@@ -1,7 +1,24 @@
-# SPDX-FileCopyrightText: 2026 Harmony contributors
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+node_modules
 
-target/
-web/node_modules/
-web/build/
-web/.svelte-kit/
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+.cloudflare
+/.svelte-kit
+/build
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
