@@ -1,0 +1,466 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import type { Backend } from '../backend/backend';
+import type {
+	Attachment,
+	BackendEvent,
+	Category,
+	Channel,
+	Community,
+	DirectConversation,
+	Id,
+	Member,
+	Message,
+	Presence,
+	Role,
+	Session,
+	User
+} from '../backend/types';
+import { insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
+import { mergeOlder, oldestLoadedId } from '../logic/pagination';
+import { toggleReaction } from '../logic/reactions';
+import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
+import { applyIncoming, markReadState, sumUnread, type ReadStates } from '../logic/unread';
+
+export const PAGE_SIZE = 40;
+const TYPING_TIMEOUT = 6000;
+
+export interface Conversation {
+	messages: Message[];
+	hasMore: boolean;
+	loading: boolean;
+	loaded: boolean;
+}
+
+export type Theme = 'dark' | 'light' | 'system';
+
+const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false });
+
+function readPref(key: string): string | null {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+function writePref(key: string, value: string) {
+	try {
+		localStorage.setItem(key, value);
+	} catch {
+		/* storage can be unavailable; the preference then lasts for the session */
+	}
+}
+
+export class AppState {
+	ready = $state(false);
+	meId = $state<Id | null>(null);
+	users = $state<Record<Id, User>>({});
+	communities = $state<Community[]>([]);
+	structure = $state<Record<Id, { categories: Category[]; channels: Channel[] }>>({});
+	roster = $state<Record<Id, { roles: Role[]; members: Member[] }>>({});
+	dms = $state<DirectConversation[]>([]);
+	conversations = $state<Record<Id, Conversation>>({});
+	readStates = $state<ReadStates>({});
+	sessions = $state<Session[]>([]);
+	collapsed = $state<Record<Id, boolean>>({});
+	replyTo = $state<Record<Id, Id | undefined>>({});
+	/** Conversation the user is looking at, for unread bookkeeping. */
+	activeId = $state<Id | null>(null);
+	theme = $state<Theme>('dark');
+	navOpen = $state(false);
+	membersOpen = $state(false);
+	error = $state<string | null>(null);
+	private tick = $state(0);
+
+	private typing = new TypingTracker(TYPING_TIMEOUT);
+	private throttle = new TypingThrottle(3000);
+	private unsubscribe?: () => void;
+	private nonceCounter = 0;
+
+	constructor(public backend: Backend) {
+		const saved = readPref('harmony.theme');
+		if (saved === 'dark' || saved === 'light' || saved === 'system') this.theme = saved;
+	}
+
+	get me(): User | null {
+		return this.meId ? (this.users[this.meId] ?? null) : null;
+	}
+
+	// --- bootstrap -------------------------------------------------------
+
+	async init(): Promise<void> {
+		if (this.ready) return;
+		const auth = await this.backend.getAuthStatus();
+		if (auth.authenticated && auth.user) {
+			this.users[auth.user.id] = auth.user;
+			this.meId = auth.user.id;
+			await this.loadAll();
+		}
+		this.ready = true;
+	}
+
+	private async loadAll() {
+		const [communities, dms, reads] = await Promise.all([
+			this.backend.listCommunities(),
+			this.backend.listDirectConversations(),
+			this.backend.getReadStates()
+		]);
+		this.communities = communities;
+		this.dms = dms.conversations;
+		for (const u of dms.users) this.users[u.id] = u;
+		this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
+		// Channel lists are needed for the unread badges on the community rail.
+		await Promise.all(communities.map((c) => this.loadCommunity(c.id)));
+		this.unsubscribe?.();
+		this.unsubscribe = this.backend.subscribe((e) => this.handleEvent(e));
+	}
+
+	async loadCommunity(id: Id): Promise<void> {
+		const [chans, members] = await Promise.all([
+			this.backend.listChannels(id),
+			this.backend.listMembers(id)
+		]);
+		this.structure[id] = chans;
+		this.roster[id] = { roles: members.roles, members: members.members };
+		for (const u of members.users) this.users[u.id] = u;
+	}
+
+	async login(returnTo?: string) {
+		await this.backend.startLogin(returnTo);
+		const auth = await this.backend.getAuthStatus();
+		if (auth.user) {
+			this.users[auth.user.id] = auth.user;
+			this.meId = auth.user.id;
+			await this.loadAll();
+		}
+	}
+
+	async logout() {
+		await this.backend.logout();
+		this.unsubscribe?.();
+		this.meId = null;
+		this.conversations = {};
+		this.communities = [];
+		this.dms = [];
+	}
+
+	// --- lookups ---------------------------------------------------------
+
+	userName(id: Id): string {
+		return this.users[id]?.displayName ?? 'Unknown user';
+	}
+
+	community(id: Id): Community | undefined {
+		return this.communities.find((c) => c.id === id);
+	}
+
+	channel(communityId: Id, channelId: Id): Channel | undefined {
+		return this.structure[communityId]?.channels.find((c) => c.id === channelId);
+	}
+
+	dm(id: Id): DirectConversation | undefined {
+		return this.dms.find((d) => d.id === id);
+	}
+
+	dmTitle(dm: DirectConversation): string {
+		if (dm.name) return dm.name;
+		return dm.memberIds
+			.filter((m) => m !== this.me?.id)
+			.map((m) => this.userName(m))
+			.join(', ');
+	}
+
+	/** The other participant of a 1:1 DM, for presence display. */
+	dmPeer(dm: DirectConversation): User | undefined {
+		if (dm.kind !== 'dm') return undefined;
+		const other = dm.memberIds.find((m) => m !== this.me?.id);
+		return other ? this.users[other] : undefined;
+	}
+
+	/** Returns the reactive proxy; mutating the object passed to `??=` would bypass it. */
+	private ensure(id: Id): Conversation {
+		if (!this.conversations[id]) this.conversations[id] = empty();
+		return this.conversations[id];
+	}
+
+	conversation(id: Id): Conversation {
+		return this.conversations[id] ?? empty();
+	}
+
+	unreadFor(id: Id) {
+		return this.readStates[id] ?? { unread: 0, mentions: 0 };
+	}
+
+	communityUnread(communityId: Id) {
+		const ids = (this.structure[communityId]?.channels ?? []).map((c) => c.id);
+		return sumUnread(this.readStates, ids);
+	}
+
+	dmUnread() {
+		return sumUnread(
+			this.readStates,
+			this.dms.map((d) => d.id)
+		);
+	}
+
+	typingNames(conversationId: Id): string {
+		void this.tick; // re-evaluate when the timer fires
+		const ids = this.typing.who(conversationId, Date.now()).filter((u) => u !== this.me?.id);
+		return typingLabel(ids.map((u) => this.userName(u)));
+	}
+
+	// --- conversations ---------------------------------------------------
+
+	/** Loads the newest page the first time a conversation is opened. */
+	async open(conversationId: Id): Promise<void> {
+		this.activeId = conversationId;
+		const conv = this.ensure(conversationId);
+		if (!conv.loaded && !conv.loading) {
+			conv.loading = true;
+			try {
+				const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE });
+				// Events may have arrived while loading; merge instead of replace.
+				conv.messages = mergeOlder(conv.messages, page.messages);
+				conv.hasMore = page.hasMore;
+				conv.loaded = true;
+			} catch (e) {
+				this.error = String(e);
+			} finally {
+				conv.loading = false;
+			}
+		}
+		this.markConversationRead(conversationId);
+	}
+
+	async loadOlder(conversationId: Id): Promise<void> {
+		const conv = this.conversations[conversationId];
+		if (!conv || conv.loading || !conv.hasMore) return;
+		conv.loading = true;
+		try {
+			const page = await this.backend.getMessages(conversationId, {
+				limit: PAGE_SIZE,
+				before: oldestLoadedId(conv.messages)
+			});
+			conv.messages = mergeOlder(conv.messages, page.messages);
+			conv.hasMore = page.hasMore;
+		} finally {
+			conv.loading = false;
+		}
+	}
+
+	markConversationRead(conversationId: Id) {
+		const list = this.conversations[conversationId]?.messages;
+		const last = list?.findLast((m) => !m.id.startsWith('pending:'));
+		if (!last) return;
+		const state = this.readStates[conversationId];
+		if (state && state.unread === 0 && state.lastReadId === last.id) return;
+		this.readStates = markReadState(this.readStates, conversationId, last.id);
+		void this.backend.markRead(conversationId, last.id);
+	}
+
+	// --- messages --------------------------------------------------------
+
+	async send(conversationId: Id, content: string, files: File[] = []): Promise<void> {
+		const text = content.trim();
+		if (!text && files.length === 0) return;
+		if (!this.me) return;
+		const nonce = `${Date.now().toString(36)}-${++this.nonceCounter}`;
+		const replyTo = this.replyTo[conversationId];
+		this.replyTo[conversationId] = undefined;
+		const conv = this.ensure(conversationId);
+		let attachments: Attachment[] = [];
+		const pending = createPending({
+			nonce,
+			conversationId,
+			authorId: this.me.id,
+			content: text,
+			now: Date.now(),
+			replyTo,
+			attachments: files.map((f) => ({ id: 'tmp:' + f.name, name: f.name, size: f.size, mime: f.type }))
+		});
+		conv.messages = insertMessage(conv.messages, pending);
+		try {
+			attachments = await Promise.all(files.map((f) => this.backend.uploadAttachment(f)));
+			const sent = await this.backend.sendMessage(conversationId, { content: text, replyTo, attachments, nonce });
+			conv.messages = reconcile(conv.messages, nonce, sent);
+		} catch {
+			conv.messages = markFailed(conv.messages, nonce);
+		}
+		this.markConversationRead(conversationId);
+	}
+
+	async retry(conversationId: Id, nonce: string): Promise<void> {
+		const conv = this.conversations[conversationId];
+		const m = conv?.messages.find((x) => x.nonce === nonce);
+		if (!conv || !m) return;
+		conv.messages = retryPending(conv.messages, nonce);
+		try {
+			const sent = await this.backend.sendMessage(conversationId, {
+				content: m.content,
+				replyTo: m.replyTo,
+				attachments: m.attachments.filter((a) => !a.id.startsWith('tmp:')),
+				nonce
+			});
+			conv.messages = reconcile(conv.messages, nonce, sent);
+		} catch {
+			conv.messages = markFailed(conv.messages, nonce);
+		}
+	}
+
+	discardFailed(conversationId: Id, nonce: string) {
+		const conv = this.conversations[conversationId];
+		if (conv) conv.messages = conv.messages.filter((m) => m.nonce !== nonce || m.delivery !== 'failed');
+	}
+
+	async edit(conversationId: Id, messageId: Id, content: string) {
+		const updated = await this.backend.editMessage(conversationId, messageId, content);
+		this.applyUpdate(updated);
+	}
+
+	async remove(conversationId: Id, messageId: Id) {
+		await this.backend.deleteMessage(conversationId, messageId);
+		this.applyDelete(conversationId, messageId);
+	}
+
+	async react(conversationId: Id, messageId: Id, emoji: string) {
+		if (!this.me) return;
+		const conv = this.conversations[conversationId];
+		const m = conv?.messages.find((x) => x.id === messageId);
+		if (!m) return;
+		// Optimistic toggle; the server's answer replaces it.
+		m.reactions = toggleReaction(m.reactions, emoji, this.me.id);
+		try {
+			this.applyUpdate(await this.backend.toggleReaction(conversationId, messageId, emoji));
+		} catch {
+			m.reactions = toggleReaction(m.reactions, emoji, this.me.id);
+		}
+	}
+
+	setReply(conversationId: Id, messageId: Id | undefined) {
+		this.replyTo[conversationId] = messageId;
+	}
+
+	notifyTyping(conversationId: Id) {
+		if (this.throttle.shouldSend(conversationId, Date.now())) void this.backend.sendTyping(conversationId);
+	}
+
+	// --- events ----------------------------------------------------------
+
+	private applyUpdate(message: Message) {
+		const conv = this.conversations[message.conversationId];
+		if (!conv) return;
+		conv.messages = conv.messages.map((m) => (m.id === message.id ? { ...message, nonce: m.nonce } : m));
+	}
+
+	private applyDelete(conversationId: Id, messageId: Id) {
+		const conv = this.conversations[conversationId];
+		if (conv) conv.messages = conv.messages.filter((m) => m.id !== messageId);
+	}
+
+	handleEvent(e: BackendEvent) {
+		switch (e.type) {
+			case 'message.created': {
+				const m = e.message;
+				this.typing.clear(m.conversationId, m.authorId);
+				const conv = this.conversations[m.conversationId];
+				if (conv) conv.messages = insertMessage(conv.messages, m);
+				const dm = this.dms.find((d) => d.id === m.conversationId);
+				if (dm) {
+					dm.lastMessageAt = m.createdAt;
+					this.dms = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+				}
+				if (m.authorId !== this.me?.id) {
+					const names = this.me ? [this.me.handle.split('@')[0], this.me.displayName.split(' ')[0]] : [];
+					this.readStates = applyIncoming(this.readStates, m, {
+						activeId: this.activeId,
+						selfId: this.me?.id ?? '',
+						selfNames: names
+					});
+				}
+				if (m.conversationId === this.activeId) this.markConversationRead(m.conversationId);
+				break;
+			}
+			case 'message.updated':
+				this.applyUpdate(e.message);
+				break;
+			case 'message.deleted':
+				this.applyDelete(e.conversationId, e.messageId);
+				break;
+			case 'typing':
+				if (e.userId === this.me?.id) break;
+				this.typing.note(e.conversationId, e.userId, Date.now());
+				this.tick = Date.now();
+				setTimeout(() => (this.tick = Date.now()), TYPING_TIMEOUT + 50);
+				break;
+			case 'presence':
+				if (this.users[e.userId]) this.users[e.userId].presence = e.presence;
+				break;
+			case 'channel.created':
+				this.structure[e.channel.communityId]?.channels.push(e.channel);
+				break;
+			case 'conversation.created':
+				if (!this.dms.some((d) => d.id === e.conversation.id)) this.dms = [e.conversation, ...this.dms];
+				break;
+		}
+	}
+
+	// --- communities -----------------------------------------------------
+
+	async createCommunity(name: string): Promise<Community> {
+		const c = await this.backend.createCommunity(name);
+		await this.loadCommunity(c.id);
+		this.communities = [...this.communities, c];
+		return c;
+	}
+
+	async createChannel(communityId: Id, name: string, categoryId: Id | null): Promise<Channel> {
+		const before = this.structure[communityId]?.channels.length ?? 0;
+		const ch = await this.backend.createChannel(communityId, name, categoryId);
+		// The event may already have added it.
+		const list = this.structure[communityId];
+		if (list && list.channels.length === before) list.channels.push(ch);
+		return ch;
+	}
+
+	async joinInvite(code: string): Promise<Community> {
+		const c = await this.backend.acceptInvite(code);
+		if (!this.communities.some((x) => x.id === c.id)) {
+			await this.loadCommunity(c.id);
+			this.communities = [...this.communities, c];
+		}
+		return c;
+	}
+
+	toggleCategory(id: Id) {
+		this.collapsed[id] = !this.collapsed[id];
+	}
+
+	// --- sessions, preferences -------------------------------------------
+
+	async loadSessions() {
+		this.sessions = await this.backend.listSessions();
+	}
+
+	async revokeSession(id: Id) {
+		await this.backend.revokeSession(id);
+		this.sessions = this.sessions.filter((s) => s.id !== id);
+	}
+
+	async setPresence(p: Presence) {
+		await this.backend.setPresence(p);
+		if (this.me) this.users[this.me.id].presence = p;
+	}
+
+	setTheme(theme: Theme) {
+		this.theme = theme;
+		writePref('harmony.theme', theme);
+		this.applyTheme();
+	}
+
+	applyTheme() {
+		if (typeof document === 'undefined') return;
+		const dark = this.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : this.theme === 'dark';
+		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+	}
+}

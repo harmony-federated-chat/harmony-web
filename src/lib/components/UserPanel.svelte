@@ -1,0 +1,77 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<script lang="ts">
+	import { useApp } from '../state/context';
+	import type { Presence } from '../backend/types';
+	import Avatar from './Avatar.svelte';
+	import Icon from './Icon.svelte';
+
+	const app = useApp();
+	const options: Presence[] = ['online', 'idle', 'dnd', 'offline'];
+	const label: Record<Presence, string> = {
+		online: 'Online',
+		idle: 'Idle',
+		dnd: 'Do not disturb',
+		offline: 'Invisible'
+	};
+</script>
+
+{#if app.me}
+	<div class="panel">
+		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} />
+		<div class="who">
+			<strong>{app.me.displayName}</strong>
+			<select
+				aria-label="Your status"
+				value={app.me.presence}
+				onchange={(e) => app.setPresence(e.currentTarget.value as Presence)}
+			>
+				{#each options as o}
+					<option value={o}>{label[o]}</option>
+				{/each}
+			</select>
+		</div>
+		<a class="icon-btn" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
+	</div>
+{/if}
+
+<style>
+	.panel {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.55rem 0.6rem;
+		border-top: 1px solid var(--border);
+		background: var(--bg-rail);
+	}
+	.who {
+		display: grid;
+		min-width: 0;
+		flex: 1;
+		line-height: 1.2;
+	}
+	strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.9rem;
+	}
+	select {
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--text-muted);
+		font-size: 0.78rem;
+		cursor: pointer;
+	}
+	select option {
+		background: var(--bg-raised);
+		color: var(--text);
+	}
+	.icon-btn {
+		text-decoration: none;
+	}
+</style>

@@ -1,0 +1,53 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import { describe, expect, it } from 'vitest';
+import { groupMembers, initials } from './members';
+import type { Member, Role, User } from '../backend/types';
+
+const u = (id: string, displayName: string, presence: User['presence']): User => ({
+	id,
+	handle: id + '@x',
+	displayName,
+	presence
+});
+const roles: Role[] = [
+	{ id: 'admin', name: 'Admin', position: 0, hoist: true },
+	{ id: 'mod', name: 'Moderator', position: 1, hoist: true },
+	{ id: 'member', name: 'Member', position: 2, hoist: false }
+];
+
+describe('groupMembers', () => {
+	const users = Object.fromEntries(
+		[u('a', 'Zed', 'online'), u('b', 'Amy', 'online'), u('c', 'Bob', 'offline'), u('d', 'Cat', 'idle'), u('e', 'Dan', 'offline')].map((x) => [x.id, x])
+	);
+	const members: Member[] = [
+		{ userId: 'a', roleIds: ['admin'] },
+		{ userId: 'b', roleIds: ['member'] },
+		{ userId: 'c', roleIds: ['mod'] },
+		{ userId: 'd', roleIds: ['member'] },
+		{ userId: 'e', roleIds: ['member'] }
+	];
+
+	it('lists online members of hoisted roles first, then Online and Offline', () => {
+		const groups = groupMembers(roles, members, users);
+		expect(groups.map((g) => [g.title, g.users.map((x) => x.displayName)])).toEqual([
+			['Admin', ['Zed']],
+			['Online', ['Amy', 'Cat']],
+			['Offline', ['Bob', 'Dan']]
+		]);
+	});
+
+	it('omits empty groups and unknown users', () => {
+		const groups = groupMembers(roles, [{ userId: 'zz', roleIds: [] }], users);
+		expect(groups).toEqual([]);
+	});
+});
+
+describe('initials', () => {
+	it('uses up to two letters', () => {
+		expect(initials('Ada Lindqvist')).toBe('AL');
+		expect(initials('cy')).toBe('C');
+		expect(initials('  ')).toBe('?');
+	});
+});

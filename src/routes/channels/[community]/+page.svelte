@@ -1,0 +1,29 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { channelPath } from '../../../lib/logic/routes';
+	import { useApp } from '../../../lib/state/context';
+
+	const app = useApp();
+
+	// A community URL without a channel opens its first channel.
+	$effect(() => {
+		const id = page.params.community ?? '';
+		const s = app.structure[id];
+		const first = s?.channels[0];
+		if (first) void goto(channelPath(id, first.id), { replaceState: true });
+	});
+</script>
+
+<p class="missing">This community has no channels yet.</p>
+
+<style>
+	.missing {
+		margin: auto;
+		color: var(--text-muted);
+	}
+</style>

@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import { describe, expect, it } from 'vitest';
+import { MockBackend } from './mock';
+import type { BackendEvent } from './types';
+
+const make = () => new MockBackend({ latencyMs: 0, simulate: false });
+
+describe('MockBackend', () => {
+	it('is authenticated as a demo user with communities and DMs', async () => {
+		const b = make();
+		const auth = await b.getAuthStatus();
+		expect(auth.authenticated).toBe(true);
+		expect((await b.listCommunities()).length).toBeGreaterThanOrEqual(2);
+		expect((await b.listDirectConversations()).conversations.length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('lists categories and channels per community', async () => {
+		const b = make();
+		const [c] = await b.listCommunities();
+		const { categories, channels } = await b.listChannels(c.id);
+		expect(categories.length).toBeGreaterThan(0);
+		expect(channels.every((ch) => ch.communityId === c.id)).toBe(true);
+	});
+
+	it('pages messages backwards', async () => {
+		const b = make();
+		const [c] = await b.listCommunities();
+		const { channels } = await b.listChannels(c.id);
+		const first = await b.getMessages(channels[0].id, { limit: 20 });
+		expect(first.messages).toHaveLength(20);
+		expect(first.hasMore).toBe(true);
+		const older = await b.getMessages(channels[0].id, { limit: 20, before: first.messages[0].id });
+		expect(older.messages.at(-1)!.createdAt).toBeLessThanOrEqual(first.messages[0].createdAt);
+		expect(older.messages.some((m) => first.messages.some((f) => f.id === m.id))).toBe(false);
+	});
+
+	it('sends, edits, reacts and deletes with events', async () => {
+		const b = make();
+		const events: BackendEvent[] = [];
+		b.subscribe((e) => events.push(e));
+		const [c] = await b.listCommunities();
+		const { channels } = await b.listChannels(c.id);
+		const id = channels[0].id;
+		const sent = await b.sendMessage(id, { content: 'hello', nonce: 'n1' });
+		expect(sent).toMatchObject({ content: 'hello', nonce: 'n1', delivery: 'sent' });
+		const edited = await b.editMessage(id, sent.id, 'hello!');
+		expect(edited.editedAt).toBeDefined();
+		const reacted = await b.toggleReaction(id, sent.id, '👍');
+		expect(reacted.reactions).toHaveLength(1);
+		await b.deleteMessage(id, sent.id);
+		const page = await b.getMessages(id, { limit: 100 });
+		expect(page.messages.find((m) => m.id === sent.id)).toBeUndefined();
+		expect(events.map((e) => e.type)).toEqual([
+			'message.created',
+			'message.updated',
+			'message.updated',
+			'message.deleted'
+		]);
+	});
+
+	it('creates communities, channels and invites', async () => {
+		const b = make();
+		const co = await b.createCommunity('Garden');
+		const { channels } = await b.listChannels(co.id);
+		expect(channels.map((c) => c.name)).toContain('general');
+		const ch = await b.createChannel(co.id, 'plants', null);
+		expect(ch.name).toBe('plants');
+		const code = await b.createInvite(co.id);
+		expect((await b.getInvite(code))?.communityName).toBe('Garden');
+		expect(await b.getInvite('missing')).toBeNull();
+	});
+
+	it('revokes sessions but not the current one', async () => {
+		const b = make();
+		const sessions = await b.listSessions();
+		const other = sessions.find((s) => !s.current)!;
+		await b.revokeSession(other.id);
+		expect((await b.listSessions()).some((s) => s.id === other.id)).toBe(false);
+		await expect(b.revokeSession(sessions.find((s) => s.current)!.id)).rejects.toThrow();
+	});
+
+	it('tracks read state', async () => {
+		const b = make();
+		const states = await b.getReadStates();
+		const unread = states.find((s) => s.unread > 0)!;
+		expect(unread).toBeDefined();
+		await b.markRead(unread.conversationId, 'x');
+		const after = await b.getReadStates();
+		expect(after.find((s) => s.conversationId === unread.conversationId)!.unread).toBe(0);
+	});
+});

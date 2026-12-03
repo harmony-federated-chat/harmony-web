@@ -1,0 +1,124 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<script lang="ts">
+	import { page } from '$app/state';
+	import { useApp } from '../state/context';
+	import { dmPath } from '../logic/routes';
+	import Avatar from './Avatar.svelte';
+
+	let { onnavigate }: { onnavigate?: () => void } = $props();
+	const app = useApp();
+</script>
+
+<div class="sidebar">
+	<header><h2>Direct messages</h2></header>
+	<div class="list" role="group" aria-label="Direct messages">
+		{#each app.dms as dm (dm.id)}
+			{@const u = app.unreadFor(dm.id)}
+			{@const active = page.params.dm === dm.id}
+			{@const peer = app.dmPeer(dm)}
+			{@const title = app.dmTitle(dm)}
+			<a
+				class="dm"
+				class:active
+				class:unread={u.unread > 0 && !active}
+				href={dmPath(dm.id)}
+				aria-current={active ? 'page' : undefined}
+				aria-label="{title}{u.unread ? `, ${u.unread} unread` : ''}"
+				onclick={() => onnavigate?.()}
+			>
+				{#if peer}
+					<Avatar id={peer.id} name={peer.displayName} size={32} presence={peer.presence} />
+				{:else}
+					<Avatar id={dm.id} name={title} size={32} />
+				{/if}
+				<span class="name">
+					{title}
+					{#if dm.kind === 'group'}<small>{dm.memberIds.length} members</small>{/if}
+				</span>
+				{#if u.unread > 0 && !active}
+					<span class="badge">{u.unread}</span>
+				{/if}
+			</a>
+		{:else}
+			<p class="empty">No conversations yet. Open a member's profile in a community to say hello.</p>
+		{/each}
+	</div>
+</div>
+
+<style>
+	.sidebar {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		flex: 1;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		height: 52px;
+		padding: 0 1rem;
+		border-bottom: 1px solid var(--border);
+		flex: none;
+	}
+	h2 {
+		margin: 0;
+		font-size: 1rem;
+	}
+	.list {
+		flex: 1;
+		overflow-y: auto;
+		padding: 0.5rem;
+	}
+	.dm {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.4rem 0.5rem;
+		border-radius: 8px;
+		color: var(--text-muted);
+		text-decoration: none;
+	}
+	.dm:hover {
+		background: var(--bg-hover);
+	}
+	.dm.active {
+		background: var(--accent-soft);
+		color: var(--text);
+	}
+	.dm.unread {
+		color: var(--text);
+		font-weight: 600;
+	}
+	.name {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		line-height: 1.2;
+	}
+	small {
+		color: var(--text-faint);
+		font-weight: 400;
+	}
+	.badge {
+		min-width: 18px;
+		padding: 0 5px;
+		border-radius: 9px;
+		background: var(--danger);
+		color: #fff;
+		font-size: 0.7rem;
+		font-weight: 700;
+		line-height: 18px;
+		text-align: center;
+	}
+	.empty {
+		padding: 1rem;
+		color: var(--text-faint);
+		font-size: 0.9rem;
+	}
+</style>
