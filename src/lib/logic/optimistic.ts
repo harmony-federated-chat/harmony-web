@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import type { Id, Message } from '../backend/types';
+
+export function compareMessages(a: Message, b: Message): number {
+	return a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+export function createPending(p: {
+	nonce: string;
+	conversationId: Id;
+	authorId: Id;
+	content: string;
+	now: number;
+	replyTo?: Id;
+	attachments?: Message['attachments'];
+}): Message {
+	return {
+		id: 'pending:' + p.nonce,
+		nonce: p.nonce,
+		conversationId: p.conversationId,
+		authorId: p.authorId,
+		content: p.content,
+		createdAt: p.now,
+		replyTo: p.replyTo,
+		reactions: [],
+		attachments: p.attachments ?? [],
+		delivery: 'pending'
+	};
+}
+
+/** Inserts or replaces a message (from an event), keeping time order. */
+export function insertMessage(list: Message[], message: Message): Message[] {
+	const rest = list.filter(
+		(m) => m.id !== message.id && !(message.nonce && m.nonce === message.nonce && m.delivery !== 'sent')
+	);
+	rest.push(message);
+	return rest.sort(compareMessages);
+}
+
+/** Swaps the optimistic message with the server's confirmation. */
+export function reconcile(list: Message[], nonce: string, confirmed: Message): Message[] {
+	const rest = list.filter((m) => m.nonce !== nonce && m.id !== confirmed.id);
+	rest.push({ ...confirmed, nonce, delivery: confirmed.delivery === 'pending' ? 'sent' : confirmed.delivery });
+	return rest.sort(compareMessages);
+}
+
+function setDelivery(list: Message[], nonce: string, delivery: Message['delivery']): Message[] {
+	return list.map((m) => (m.nonce === nonce && m.id.startsWith('pending:') ? { ...m, delivery } : m));
+}
+
+export const markFailed = (list: Message[], nonce: string) => setDelivery(list, nonce, 'failed');
+export const retryPending = (list: Message[], nonce: string) => setDelivery(list, nonce, 'pending');

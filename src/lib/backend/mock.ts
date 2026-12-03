@@ -1,0 +1,566 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import type { Backend, Unsubscribe } from './backend';
+import { toggleReaction } from '../logic/reactions';
+import type {
+	Attachment,
+	AuthStatus,
+	BackendEvent,
+	Category,
+	Channel,
+	Community,
+	DirectConversation,
+	Id,
+	InvitePreview,
+	Member,
+	Message,
+	MessagePage,
+	NewMessage,
+	Presence,
+	ReadState,
+	Role,
+	Session,
+	User
+} from './types';
+
+export interface MockOptions {
+	/** Artificial delay for every call, in ms. */
+	latencyMs?: number;
+	/** Whether to emit simulated typing and incoming messages. */
+	simulate?: boolean;
+}
+
+const ME = 'u-me';
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+function mulberry32(seed: number) {
+	return () => {
+		seed = (seed + 0x6d2b79f5) | 0;
+		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+const USERS: User[] = [
+	{ id: ME, handle: 'mira@harmony.example', displayName: 'Mira Voss', presence: 'online', statusText: 'Tinkering' },
+	{ id: 'u-ada', handle: 'ada@harmony.example', displayName: 'Ada Lindqvist', presence: 'online' },
+	{ id: 'u-bo', handle: 'bo@harmony.example', displayName: 'Bo Takahashi', presence: 'idle' },
+	{ id: 'u-cy', handle: 'cy@chat.example.net', displayName: 'Cy Okafor', presence: 'online', statusText: 'Reviewing PRs' },
+	{ id: 'u-dee', handle: 'dee@harmony.example', displayName: 'Dee Marchetti', presence: 'dnd', statusText: 'Deep work' },
+	{ id: 'u-eli', handle: 'eli@chat.example.net', displayName: 'Eli Brandt', presence: 'offline' },
+	{ id: 'u-fay', handle: 'fay@harmony.example', displayName: 'Fay Novak', presence: 'online' },
+	{ id: 'u-gus', handle: 'gus@elsewhere.example', displayName: 'Gus Almeida', presence: 'offline' },
+	{ id: 'u-hana', handle: 'hana@elsewhere.example', displayName: 'Hana Ito', presence: 'idle' },
+	{ id: 'u-ivo', handle: 'ivo@harmony.example', displayName: 'Ivo Petrov', presence: 'online' }
+];
+
+const PHRASES = [
+	'Has anyone tried the new release yet?',
+	'I pushed a fix for that earlier, can you pull and check?',
+	'That makes sense. I would keep it simple for now.',
+	'Lunch break, back in 20.',
+	'The build is green again 🎉',
+	'Can we move the sync to Thursday?',
+	'I will write that up in the docs tonight.',
+	'Good catch, thanks!',
+	'Not sure yet, I need to look at the logs.',
+	'Here is the diagram from yesterday.',
+	'Works on my machine, but I will test on the other laptop too.',
+	'+1 from me',
+	'Could you share the link again?',
+	'Just noticed a typo in the readme, fixing it now.',
+	'Anyone up for a quick call?',
+	'This is the nicest solution so far.',
+	'Let me think about that and get back to you.',
+	'Merged. Thanks everyone.',
+	'The new colours look great in dark mode.',
+	'I have a few ideas for the onboarding flow.'
+];
+
+const REACTIONS = ['👍', '🎉', '❤️', '😄', '👀', '🚀'];
+
+interface CommunityData {
+	community: Community;
+	roles: Role[];
+	members: Member[];
+	categories: Category[];
+	channels: Channel[];
+}
+
+export class MockBackend implements Backend {
+	private latency: number;
+	private listeners = new Set<(e: BackendEvent) => void>();
+	private users = new Map<Id, User>(USERS.map((u) => [u.id, { ...u }]));
+	private communities = new Map<Id, CommunityData>();
+	private dms: DirectConversation[] = [];
+	private messages = new Map<Id, Message[]>();
+	private readStates = new Map<Id, ReadState>();
+	private invites = new Map<string, Id>();
+	private sessions: Session[] = [];
+	private counter = 0;
+	private timers: ReturnType<typeof setTimeout>[] = [];
+	private interval?: ReturnType<typeof setInterval>;
+	private rand = mulberry32(42);
+	private loggedIn = true;
+
+	constructor(opts: MockOptions = {}) {
+		this.latency = opts.latencyMs ?? 120;
+		this.seed();
+		if (opts.simulate ?? true) this.startSimulation();
+	}
+
+	/** Stops the simulation timers. */
+	dispose() {
+		if (this.interval) clearInterval(this.interval);
+		this.timers.forEach(clearTimeout);
+		this.listeners.clear();
+	}
+
+	// --- seeding ---------------------------------------------------------
+
+	private nextId(prefix: string) {
+		return prefix + String(++this.counter).padStart(6, '0');
+	}
+
+	private pick<T>(arr: T[]): T {
+		return arr[Math.floor(this.rand() * arr.length)];
+	}
+
+	private seed() {
+		const now = Date.now();
+		this.addCommunity(
+			'co-hw',
+			'Open Hardware Club',
+			['u-ada', 'u-bo', 'u-cy', 'u-dee', 'u-eli', 'u-fay', 'u-ivo'],
+			{ admin: ['u-ada'], mod: ['u-cy', 'u-dee'] },
+			[
+				['Info', ['welcome', 'announcements']],
+				['Workshop', ['general', 'pcb-design', 'firmware', 'show-and-tell']],
+				['Off topic', ['music', 'memes']]
+			],
+			now
+		);
+		this.addCommunity(
+			'co-cafe',
+			'Fediverse Café',
+			['u-bo', 'u-fay', 'u-gus', 'u-hana', 'u-ivo'],
+			{ admin: ['u-fay'], mod: ['u-hana'] },
+			[
+				['Lounge', ['hello', 'general', 'recommendations']],
+				['Projects', ['servers', 'clients']]
+			],
+			now
+		);
+		this.addCommunity(
+			'co-rust',
+			'Rust Reading Group',
+			['u-ada', 'u-cy', 'u-gus', 'u-eli'],
+			{ admin: ['u-cy'], mod: [] },
+			[['Study', ['chapters', 'exercises', 'questions']]],
+			now
+		);
+
+		const dmDefs: [string, 'dm' | 'group', string[], string | undefined][] = [
+			['dm-ada', 'dm', ['u-ada'], undefined],
+			['dm-bo', 'dm', ['u-bo'], undefined],
+			['dm-fay', 'dm', ['u-fay'], undefined],
+			['dm-grp', 'group', ['u-cy', 'u-dee', 'u-ivo'], 'Weekend build crew']
+		];
+		for (const [id, kind, others, name] of dmDefs) {
+			this.dms.push({ id, kind, name, memberIds: [ME, ...others], lastMessageAt: now });
+			this.messages.set(id, this.generate(id, [ME, ...others], 30, now - 2 * DAY));
+			this.touchDm(id);
+		}
+
+		// A few unread markers and a mention for the demo.
+		this.setUnread('ch-co-hw-announcements', 3, 1);
+		this.setUnread('ch-co-hw-pcb-design', 5, 0);
+		this.setUnread('ch-co-cafe-general', 2, 0);
+		this.setUnread('dm-ada', 2, 0);
+		this.setUnread('dm-grp', 7, 0);
+
+		this.sessions = [
+			{ id: 's-1', device: 'Firefox on Linux', location: 'Stockholm, SE', createdAt: now - 2 * HOUR, lastSeenAt: now, current: true },
+			{ id: 's-2', device: 'Harmony Desktop on Linux', location: 'Stockholm, SE', createdAt: now - 9 * DAY, lastSeenAt: now - 3 * HOUR, current: false },
+			{ id: 's-3', device: 'Chrome on Android', location: 'Uppsala, SE', createdAt: now - 21 * DAY, lastSeenAt: now - 2 * DAY, current: false }
+		];
+	}
+
+	private setUnread(conversationId: Id, unread: number, mentions: number) {
+		if (this.messages.has(conversationId)) {
+			this.readStates.set(conversationId, { conversationId, lastReadId: null, unread, mentions });
+		}
+	}
+
+	private addCommunity(
+		id: Id,
+		name: string,
+		memberIds: Id[],
+		special: { admin: Id[]; mod: Id[] },
+		layout: [string, string[]][],
+		now: number
+	) {
+		const roles: Role[] = [
+			{ id: `${id}-admin`, name: 'Admin', color: '#e5846b', position: 0, hoist: true },
+			{ id: `${id}-mod`, name: 'Moderator', color: '#5fb3a1', position: 1, hoist: true },
+			{ id: `${id}-member`, name: 'Member', position: 2, hoist: false }
+		];
+		const members: Member[] = [ME, ...memberIds].map((uid) => ({
+			userId: uid,
+			roleIds: special.admin.includes(uid) || (uid === ME && id === 'co-hw')
+				? [`${id}-admin`]
+				: special.mod.includes(uid)
+					? [`${id}-mod`]
+					: [`${id}-member`]
+		}));
+		const categories: Category[] = [];
+		const channels: Channel[] = [];
+		layout.forEach(([catName, chans], ci) => {
+			const catId = `cat-${id}-${ci}`;
+			categories.push({ id: catId, communityId: id, name: catName, position: ci });
+			chans.forEach((chName, i) => {
+				const chId = `ch-${id}-${chName}`;
+				channels.push({
+					id: chId,
+					communityId: id,
+					categoryId: catId,
+					name: chName,
+					topic: i === 0 ? `Talk about ${chName.replace(/-/g, ' ')}` : undefined,
+					position: i
+				});
+				this.messages.set(
+					chId,
+					this.generate(chId, [ME, ...memberIds], 45 + Math.floor(this.rand() * 40), now - 3 * DAY)
+				);
+			});
+		});
+		this.communities.set(id, {
+			community: { id, name, ownerId: special.admin[0] ?? ME },
+			roles,
+			members,
+			categories,
+			channels
+		});
+	}
+
+	/** Generates a plausible history ending shortly before `end`. */
+	private generate(conversationId: Id, authors: Id[], count: number, start: number): Message[] {
+		const out: Message[] = [];
+		let t = start;
+		const span = Date.now() - 20 * MIN - start;
+		for (let i = 0; i < count; i++) {
+			t += (span / count) * (0.4 + this.rand() * 1.2);
+			// Bursts by one author make grouping visible.
+			const author = i > 0 && this.rand() < 0.4 ? out[i - 1].authorId : this.pick(authors);
+			if (i > 0 && author === out[i - 1].authorId) t = Math.min(out[i - 1].createdAt + 40_000 + this.rand() * 4 * MIN, Date.now() - 20 * MIN);
+			const m: Message = {
+				id: this.nextId('m'),
+				conversationId,
+				authorId: author,
+				content: this.pick(PHRASES),
+				createdAt: Math.round(t),
+				reactions: [],
+				attachments: [],
+				delivery: 'sent'
+			};
+			if (i > 3 && this.rand() < 0.12) m.replyTo = out[i - 1 - Math.floor(this.rand() * 3)].id;
+			if (this.rand() < 0.15) {
+				const emoji = this.pick(REACTIONS);
+				m.reactions = [{ emoji, userIds: authors.filter(() => this.rand() < 0.4).slice(0, 4) }].filter((r) => r.userIds.length);
+			}
+			if (this.rand() < 0.07) {
+				m.attachments = [
+					this.rand() < 0.5
+						? { id: this.nextId('a'), name: 'board-v3.pdf', size: 482_113, mime: 'application/pdf' }
+						: { id: this.nextId('a'), name: 'photo-of-prototype.jpg', size: 2_104_332, mime: 'image/jpeg' }
+				];
+			}
+			if (i === count - 1 && conversationId === 'ch-co-hw-announcements') m.content = 'Welcome to the club, @Mira. Please read the rules in #welcome.';
+			out.push(m);
+		}
+		return out;
+	}
+
+	private touchDm(id: Id) {
+		const dm = this.dms.find((d) => d.id === id);
+		const list = this.messages.get(id);
+		if (dm && list?.length) dm.lastMessageAt = list[list.length - 1].createdAt;
+	}
+
+	// --- simulation ------------------------------------------------------
+
+	private startSimulation() {
+		this.interval = setInterval(() => this.simulateOnce(), 11_000);
+		this.timers.push(setTimeout(() => this.simulateOnce(), 4000));
+	}
+
+	private simulateOnce() {
+		const ids = [...this.messages.keys()];
+		const conversationId = this.pick(ids);
+		const members = this.participants(conversationId).filter((u) => u !== ME);
+		if (!members.length) return;
+		const userId = this.pick(members);
+		this.emit({ type: 'typing', conversationId, userId });
+		this.timers.push(
+			setTimeout(() => {
+				const m = this.append(conversationId, userId, this.pick(PHRASES));
+				this.emit({ type: 'message.created', message: m });
+			}, 2500)
+		);
+	}
+
+	private participants(conversationId: Id): Id[] {
+		const dm = this.dms.find((d) => d.id === conversationId);
+		if (dm) return dm.memberIds;
+		for (const c of this.communities.values()) {
+			if (c.channels.some((ch) => ch.id === conversationId)) return c.members.map((m) => m.userId);
+		}
+		return [];
+	}
+
+	private append(conversationId: Id, authorId: Id, content: string, extra: Partial<Message> = {}): Message {
+		const m: Message = {
+			id: this.nextId('m'),
+			conversationId,
+			authorId,
+			content,
+			createdAt: Date.now(),
+			reactions: [],
+			attachments: [],
+			delivery: 'sent',
+			...extra
+		};
+		const list = this.messages.get(conversationId) ?? [];
+		list.push(m);
+		this.messages.set(conversationId, list);
+		this.touchDm(conversationId);
+		if (authorId !== ME) {
+			const rs = this.readStates.get(conversationId) ?? { conversationId, lastReadId: null, unread: 0, mentions: 0 };
+			this.readStates.set(conversationId, { ...rs, unread: rs.unread + 1 });
+		}
+		return m;
+	}
+
+	private emit(e: BackendEvent) {
+		this.listeners.forEach((l) => l(e));
+	}
+
+	private async delay<T>(value: T): Promise<T> {
+		if (this.latency > 0) await new Promise((r) => setTimeout(r, this.latency));
+		return structuredClone(value);
+	}
+
+	private community(id: Id): CommunityData {
+		const c = this.communities.get(id);
+		if (!c) throw new Error('Unknown community');
+		return c;
+	}
+
+	private find(conversationId: Id, messageId: Id): Message {
+		const m = this.messages.get(conversationId)?.find((x) => x.id === messageId);
+		if (!m) throw new Error('Unknown message');
+		return m;
+	}
+
+	// --- Backend ---------------------------------------------------------
+
+	getAuthStatus(): Promise<AuthStatus> {
+		return this.delay(
+			this.loggedIn ? { authenticated: true, user: this.users.get(ME) } : { authenticated: false }
+		);
+	}
+
+	async startLogin(): Promise<void> {
+		// The real backend redirects to the home server's OIDC flow.
+		this.loggedIn = true;
+		await this.delay(null);
+	}
+
+	async logout(): Promise<void> {
+		this.loggedIn = false;
+		await this.delay(null);
+	}
+
+	listCommunities(): Promise<Community[]> {
+		return this.delay([...this.communities.values()].map((c) => c.community));
+	}
+
+	async createCommunity(name: string): Promise<Community> {
+		const id = this.nextId('co-');
+		const chId = `ch-${id}-general`;
+		const catId = `cat-${id}-0`;
+		const me = this.users.get(ME)!;
+		this.communities.set(id, {
+			community: { id, name, ownerId: me.id },
+			roles: [
+				{ id: `${id}-admin`, name: 'Admin', color: '#e5846b', position: 0, hoist: true },
+				{ id: `${id}-member`, name: 'Member', position: 1, hoist: false }
+			],
+			members: [{ userId: ME, roleIds: [`${id}-admin`] }],
+			categories: [{ id: catId, communityId: id, name: 'Text', position: 0 }],
+			channels: [{ id: chId, communityId: id, categoryId: catId, name: 'general', position: 0 }]
+		});
+		this.messages.set(chId, []);
+		return this.delay(this.community(id).community);
+	}
+
+	listChannels(communityId: Id) {
+		const c = this.community(communityId);
+		return this.delay({ categories: c.categories, channels: c.channels });
+	}
+
+	async createChannel(communityId: Id, name: string, categoryId: Id | null): Promise<Channel> {
+		const c = this.community(communityId);
+		const clean = name.trim().toLowerCase().replace(/\s+/g, '-');
+		const ch: Channel = {
+			id: `ch-${communityId}-${clean}-${++this.counter}`,
+			communityId,
+			categoryId,
+			name: clean,
+			position: c.channels.filter((x) => x.categoryId === categoryId).length
+		};
+		c.channels.push(ch);
+		this.messages.set(ch.id, []);
+		this.emit({ type: 'channel.created', channel: ch });
+		return this.delay(ch);
+	}
+
+	listMembers(communityId: Id) {
+		const c = this.community(communityId);
+		const users = c.members.map((m) => this.users.get(m.userId)!);
+		return this.delay({ roles: c.roles, members: c.members, users });
+	}
+
+	async createInvite(communityId: Id): Promise<string> {
+		this.community(communityId);
+		const code = Math.abs(Math.floor(this.rand() * 1e12) + this.counter).toString(36).slice(0, 8);
+		this.invites.set(code, communityId);
+		return this.delay(code);
+	}
+
+	async getInvite(code: string): Promise<InvitePreview | null> {
+		const id = this.invites.get(code) ?? (code === 'demo' ? 'co-cafe' : undefined);
+		if (!id) return this.delay(null);
+		const c = this.community(id);
+		return this.delay({
+			code,
+			communityName: c.community.name,
+			memberCount: c.members.length,
+			inviterName: this.users.get(c.community.ownerId)?.displayName ?? 'Someone'
+		});
+	}
+
+	async acceptInvite(code: string): Promise<Community> {
+		const id = this.invites.get(code) ?? (code === 'demo' ? 'co-cafe' : undefined);
+		if (!id) throw new Error('Invite not found');
+		return this.delay(this.community(id).community);
+	}
+
+	listDirectConversations() {
+		const ids = new Set(this.dms.flatMap((d) => d.memberIds));
+		const users = [...ids].map((id) => this.users.get(id)!);
+		const conversations = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+		return this.delay({ conversations, users });
+	}
+
+	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {
+		const members = [ME, ...userIds.filter((u) => u !== ME)];
+		const existing = this.dms.find(
+			(d) => d.memberIds.length === members.length && members.every((m) => d.memberIds.includes(m))
+		);
+		if (existing) return this.delay(existing);
+		const dm: DirectConversation = {
+			id: this.nextId('dm-'),
+			kind: members.length > 2 ? 'group' : 'dm',
+			memberIds: members,
+			lastMessageAt: Date.now()
+		};
+		this.dms.push(dm);
+		this.messages.set(dm.id, []);
+		this.emit({ type: 'conversation.created', conversation: dm });
+		return this.delay(dm);
+	}
+
+	getMessages(conversationId: Id, opts: { before?: Id; limit: number }): Promise<MessagePage> {
+		const all = this.messages.get(conversationId) ?? [];
+		const end = opts.before ? all.findIndex((m) => m.id === opts.before) : all.length;
+		const stop = end < 0 ? all.length : end;
+		const start = Math.max(0, stop - opts.limit);
+		return this.delay({ messages: all.slice(start, stop), hasMore: start > 0 });
+	}
+
+	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
+		await this.delay(null);
+		const m = this.append(conversationId, ME, message.content, {
+			replyTo: message.replyTo,
+			attachments: message.attachments ?? [],
+			nonce: message.nonce
+		});
+		this.emit({ type: 'message.created', message: structuredClone(m) });
+		return structuredClone(m);
+	}
+
+	async editMessage(conversationId: Id, messageId: Id, content: string): Promise<Message> {
+		const m = this.find(conversationId, messageId);
+		m.content = content;
+		m.editedAt = Date.now();
+		this.emit({ type: 'message.updated', message: structuredClone(m) });
+		return this.delay(m);
+	}
+
+	async deleteMessage(conversationId: Id, messageId: Id): Promise<void> {
+		const list = this.messages.get(conversationId) ?? [];
+		this.messages.set(conversationId, list.filter((m) => m.id !== messageId));
+		this.emit({ type: 'message.deleted', conversationId, messageId });
+		await this.delay(null);
+	}
+
+	async toggleReaction(conversationId: Id, messageId: Id, emoji: string): Promise<Message> {
+		const m = this.find(conversationId, messageId);
+		m.reactions = toggleReaction(m.reactions, emoji, ME);
+		this.emit({ type: 'message.updated', message: structuredClone(m) });
+		return this.delay(m);
+	}
+
+	async uploadAttachment(file: File): Promise<Attachment> {
+		return this.delay({ id: this.nextId('a'), name: file.name, size: file.size, mime: file.type || 'application/octet-stream' });
+	}
+
+	async sendTyping(): Promise<void> {
+		// Nothing to do: there is nobody else on the mock server.
+	}
+
+	async setPresence(presence: Presence): Promise<void> {
+		this.users.get(ME)!.presence = presence;
+		this.emit({ type: 'presence', userId: ME, presence });
+	}
+
+	getReadStates(): Promise<ReadState[]> {
+		return this.delay([...this.readStates.values()]);
+	}
+
+	async markRead(conversationId: Id, messageId: Id): Promise<void> {
+		this.readStates.set(conversationId, { conversationId, lastReadId: messageId, unread: 0, mentions: 0 });
+	}
+
+	listSessions(): Promise<Session[]> {
+		return this.delay(this.sessions);
+	}
+
+	async revokeSession(sessionId: Id): Promise<void> {
+		const s = this.sessions.find((x) => x.id === sessionId);
+		if (!s) throw new Error('Unknown session');
+		if (s.current) throw new Error('Cannot revoke the current session; log out instead');
+		this.sessions = this.sessions.filter((x) => x.id !== sessionId);
+		await this.delay(null);
+	}
+
+	subscribe(listener: (event: BackendEvent) => void): Unsubscribe {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+}
