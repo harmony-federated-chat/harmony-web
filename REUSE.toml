@@ -3,6 +3,8 @@ version = 1
 [[annotations]]
 path = [
     "README.md",
+    "docs/**",
+    "CHANGELOG.md",
     "package.json",
     "package-lock.json",
     "tsconfig.json",
