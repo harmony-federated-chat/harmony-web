@@ -1,10 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Harmony contributors
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-target/
-web/node_modules/
-web/build/
-web/.svelte-kit/
+node_modules/
+build/
+.svelte-kit/
 .env
-dist/
-.fed/
+# The WebAssembly package built from the harmony repository (scripts/build-wasm.sh).
+src/lib/wasm/
