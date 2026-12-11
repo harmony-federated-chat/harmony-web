@@ -1,0 +1,270 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import { describe, expect, it } from 'vitest';
+import type * as W from './wasm-api';
+import {
+	localPart,
+	toCommunity,
+	toDm,
+	toDmRequest,
+	toEvents,
+	toMembers,
+	toMessage,
+	toSignIn,
+	toStructure,
+	userOf
+} from './wasm-map';
+
+const ME = 'alice@chat.example';
+const BOB = 'bob@chat.example';
+
+function wire(over: Partial<W.ChatMessage> = {}): W.ChatMessage {
+	return {
+		id: 'm1',
+		channel_id: 'ch1',
+		author: BOB,
+		session_id: 's1',
+		created_at: 1_700_000_000_000,
+		edited: false,
+		thread_id: null,
+		state: 'ready',
+		body: {
+			text: 'hello',
+			format: 'markdown',
+			reply_to: null,
+			silent: false,
+			verification: 'currentVerified',
+			attachments: []
+		},
+		...over
+	};
+}
+
+describe('messages', () => {
+	it('maps a readable message', () => {
+		expect(toMessage(wire())).toEqual({
+			id: 'm1',
+			conversationId: 'ch1',
+			authorId: BOB,
+			content: 'hello',
+			createdAt: 1_700_000_000_000,
+			replyTo: undefined,
+			reactions: [],
+			attachments: [],
+			delivery: 'sent'
+		});
+	});
+
+	it('keeps the reply and marks an edit', () => {
+		const body = { ...wire().body!, reply_to: 'm0' };
+		const m = toMessage(wire({ edited: true, body }));
+		expect(m.replyTo).toBe('m0');
+		expect(m.editedAt).toBe(1_700_000_000_000);
+	});
+
+	// The desktop's `map::content`: only unreadable messages show a problem.
+	it('shows a message that cannot be read yet as waiting for the keys', () => {
+		const m = toMessage(wire({ state: 'pending', pending: 'key', body: undefined }));
+		expect(m.delivery).toBe('problem');
+		expect(m.content).toContain('Waiting');
+		expect(m.problem).toContain('cannot be read yet');
+	});
+
+	it('shows a rejected message as not verified, with the reason', () => {
+		const m = toMessage(wire({ state: 'rejected', reason: 'bad signature', body: undefined }));
+		expect(m.delivery).toBe('problem');
+		expect(m.content).toBe('This message could not be verified.');
+		expect(m.problem).toBe('bad signature');
+	});
+});
+
+describe('communities and channels', () => {
+	it('maps a community with its owner', () => {
+		expect(toCommunity({ id: 'g1', name: 'Friends', owner: ME })).toEqual({ id: 'g1', name: 'Friends', ownerId: ME });
+		expect(toCommunity({ id: 'g1', name: 'Friends' }).ownerId).toBe('');
+	});
+
+	it('orders categories and text channels and leaves out voice', () => {
+		const view: W.CommunityView = {
+			community: { id: 'g1', name: 'Friends' },
+			channels: [
+				{ id: 'c2', type: 'text', name: 'random', parent_id: 'cat1', position: 2 },
+				{ id: 'cat1', type: 'category', name: 'Text channels', position: 0 },
+				{ id: 'c1', type: 'text', name: 'general', parent_id: 'cat1', position: 1, topic: 'Hi' },
+				{ id: 'v1', type: 'voice', name: 'Lounge', parent_id: 'cat1', position: 3 },
+				{ id: 'c3', type: 'announcement', name: 'news', position: 4, parent_id: 'gone' }
+			]
+		};
+		const s = toStructure(view);
+		expect(s.categories).toEqual([{ id: 'cat1', communityId: 'g1', name: 'Text channels', position: 0 }]);
+		expect(s.channels.map((c) => [c.id, c.categoryId])).toEqual([
+			['c1', 'cat1'],
+			['c2', 'cat1'],
+			['c3', null]
+		]);
+		expect(s.channels[0]).toEqual({
+			id: 'c1',
+			communityId: 'g1',
+			categoryId: 'cat1',
+			name: 'general',
+			topic: 'Hi',
+			position: 1
+		});
+	});
+
+	it('maps members and roles, with people named by their address', () => {
+		const r = toMembers(
+			[
+				{ community_id: 'g1', fid: ME, roles: [] },
+				{ community_id: 'g1', fid: BOB, roles: ['r1'], nick: 'Bobby' }
+			],
+			[{ id: 'r1', name: 'Mods', color: 0x00ff80, position: 2, hoist: true }]
+		);
+		expect(r.roles).toEqual([{ id: 'r1', name: 'Mods', color: '#00ff80', position: 2, hoist: true }]);
+		expect(r.members).toEqual([
+			{ userId: ME, roleIds: [] },
+			{ userId: BOB, roleIds: ['r1'] }
+		]);
+		expect(r.users.map((u) => u.displayName)).toEqual(['alice', 'Bobby']);
+	});
+});
+
+describe('people and DMs', () => {
+	it('names an unknown person by the local part of the address', () => {
+		expect(localPart(BOB)).toBe('bob');
+		expect(userOf(BOB)).toEqual({ id: BOB, handle: BOB, displayName: 'bob', presence: 'offline' });
+	});
+
+	it('maps a DM and a group DM', () => {
+		const dm = toDm({ id: 'd1', type: 'dm', recipients: [ME, BOB], created_at: 5 });
+		expect(dm).toEqual({ id: 'd1', kind: 'dm', name: undefined, memberIds: [ME, BOB], lastMessageAt: 5 });
+		const group = toDm({ id: 'd2', type: 'group_dm', name: 'Trip', recipients: [BOB] });
+		expect(group.kind).toBe('group');
+		expect(group.name).toBe('Trip');
+		expect(group.lastMessageAt).toBe(0);
+	});
+
+	it('maps a message request', () => {
+		const r = toDmRequest({
+			id: 'q1',
+			from: BOB,
+			host: 'chat.example',
+			channel_id: 'd1',
+			channel_type: 'dm',
+			created_at: 9,
+			ignored: false,
+			display_name: null,
+			avatar: null,
+			message: { text: 'hi there', sent_at: 8, signature_checked: true }
+		});
+		expect(r).toEqual({
+			id: 'q1',
+			from: BOB,
+			conversationId: 'd1',
+			name: 'bob',
+			text: 'hi there',
+			ignored: false,
+			createdAt: 9
+		});
+	});
+
+	it('maps a sign-in notice like the desktop', () => {
+		const n = toSignIn({
+			session_id: 's2',
+			client_hint: null,
+			sign_in_method: 'oidc',
+			approver_session: null,
+			signed_in_at: 7,
+			approved: false
+		});
+		expect(n).toEqual({ session: 's2', device: 'Unknown device', method: 'oidc', at: 7, approved: false });
+	});
+});
+
+describe('events', () => {
+	const me = { fid: ME, sessionId: 'me-session' };
+
+	it('turns new and decrypted messages into created messages (replaced by id)', () => {
+		expect(toEvents({ type: 'messageCreated', message: wire() }, me)).toEqual([
+			{ type: 'message.created', message: toMessage(wire()) }
+		]);
+		expect(toEvents({ type: 'messageDecrypted', message: wire() }, me)[0].type).toBe('message.created');
+	});
+
+	it('maps edits (an unreadable edit is left out, as on the desktop) and deletions', () => {
+		const body = { ...wire().body!, text: 'changed' };
+		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', body }, me)).toEqual([
+			{ type: 'message.edited', conversationId: 'ch1', messageId: 'm1', content: 'changed' }
+		]);
+		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', body: null }, me)).toEqual([]);
+		expect(toEvents({ type: 'messageDeleted', channel_id: 'ch1', id: 'm1' }, me)).toEqual([
+			{ type: 'message.deleted', conversationId: 'ch1', messageId: 'm1' }
+		]);
+	});
+
+	it('maps communities, channels and DMs', () => {
+		const view: W.CommunityView = {
+			community: { id: 'g1', name: 'Friends', owner: ME },
+			channels: [{ id: 'c1', type: 'text', name: 'general', position: 0 }]
+		};
+		const [created] = toEvents({ type: 'communityCreated', community: view }, me);
+		expect(created).toMatchObject({ type: 'community.created', community: { id: 'g1' } });
+		expect(toEvents({ type: 'communityRemoved', community_id: 'g1', reason: 'left' }, me)).toEqual([
+			{ type: 'community.removed', communityId: 'g1' }
+		]);
+		const [ch] = toEvents(
+			{ type: 'channelCreated', channel: { id: 'c2', type: 'text', community_id: 'g1', name: 'x', position: 1 } },
+			me
+		);
+		expect(ch).toMatchObject({ type: 'channel.created', channel: { id: 'c2', communityId: 'g1' } });
+		expect(
+			toEvents({ type: 'channelCreated', channel: { id: 'k', type: 'category', community_id: 'g1' } }, me)
+		).toEqual([]);
+		expect(toEvents({ type: 'channelDeleted', id: 'c2', community_id: 'g1' }, me)).toEqual([
+			{ type: 'channel.deleted', communityId: 'g1', channelId: 'c2' }
+		]);
+		const [dm] = toEvents({ type: 'dmCreated', channel: { id: 'd1', type: 'dm', recipients: [ME, BOB] } }, me);
+		expect(dm).toMatchObject({ type: 'conversation.created', conversation: { id: 'd1' } });
+	});
+
+	it('maps the approval events like the desktop', () => {
+		expect(toEvents({ type: 'approvalNeeded' }, me)).toEqual([{ type: 'approval.changed', approval: 'waiting' }]);
+		expect(toEvents({ type: 'verificationCode', session_id: 'me-session', code: '123456' }, me)).toEqual([
+			{ type: 'approval.code', code: '123456' }
+		]);
+		expect(toEvents({ type: 'verificationCode', session_id: 'other', code: '1' }, me)).toEqual([]);
+		expect(toEvents({ type: 'deviceApproved', session_id: 'me-session' }, me)).toEqual([
+			{ type: 'approval.changed', approval: 'approved' },
+			{ type: 'signin.approved', session: 'me-session' }
+		]);
+		expect(toEvents({ type: 'deviceApproved', session_id: 's2' }, me)).toEqual([
+			{ type: 'signin.approved', session: 's2' }
+		]);
+		const [n] = toEvents(
+			{
+				type: 'newSignIn',
+				sign_in: {
+					session_id: 's2',
+					client_hint: 'Phone',
+					sign_in_method: 'oidc',
+					approver_session: null,
+					signed_in_at: 1,
+					approved: false
+				}
+			},
+			me
+		);
+		expect(n).toEqual({
+			type: 'signin.new',
+			notice: { session: 's2', device: 'Phone', method: 'oidc', at: 1, approved: false }
+		});
+	});
+
+	it('maps the connection and leaves out what the app does not use', () => {
+		expect(toEvents({ type: 'connected', resumed: false }, me)).toEqual([{ type: 'connection', connected: true }]);
+		expect(toEvents({ type: 'disconnected', reason: 'x' }, me)).toEqual([{ type: 'connection', connected: false }]);
+		expect(toEvents({ type: 'keysUpdated' }, me)).toEqual([]);
+		expect(toEvents({ type: 'other', name: 'TYPING_START' }, me)).toEqual([]);
+	});
+});

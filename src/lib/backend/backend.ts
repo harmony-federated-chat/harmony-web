@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type {
+	Approval,
 	Attachment,
 	AuthStatus,
+	BackupStatus,
 	BackendEvent,
 	Category,
 	Channel,
 	Community,
 	DirectConversation,
+	DmRequest,
 	Id,
 	InvitePreview,
 	Member,
@@ -19,6 +22,7 @@ import type {
 	ReadState,
 	Role,
 	Session,
+	SignInNotice,
 	User
 } from './types';
 
@@ -34,7 +38,32 @@ export interface Backend {
 	getAuthStatus(): Promise<AuthStatus>;
 	/** Starts the OIDC login; the browser leaves the page. */
 	startLogin(returnTo?: string): Promise<void>;
+	/**
+	 * Finishes the sign-in from the URL the browser came back to (`/auth/callback`) and
+	 * enrols this device. Returns the path the user started from, if any.
+	 */
+	completeLogin(callbackUrl: string): Promise<string | undefined>;
 	logout(): Promise<void>;
+
+	// Device approval (harmony-chat §4.2.7)
+	approvalStatus(): Promise<Approval>;
+	/** Other sign-ins of this account that wait for approval, newest first. */
+	waitingSignIns(): Promise<SignInNotice[]>;
+	/** Starts comparing codes with a waiting sign-in; the code both devices show. */
+	startVerification(session: Id): Promise<string>;
+	/** Approves a sign-in after its codes matched. A sensitive action: the backend has the
+	 * user confirm at the identity provider. */
+	approveDevice(session: Id): Promise<void>;
+	/** "This wasn't me": signs the waiting session out. */
+	rejectSignIn(session: Id): Promise<void>;
+	/** Whether the account has a key backup this waiting device can be approved with. */
+	backupStatus(): Promise<BackupStatus>;
+	/** Approves this waiting device with a passkey of the key backup and restores it. */
+	approveWithPasskey(): Promise<void>;
+	/** The same with the recovery code. */
+	approveWithRecoveryCode(code: string): Promise<void>;
+	/** Makes this device the account's new first device (a sensitive action). */
+	startFresh(): Promise<void>;
 
 	// Communities
 	listCommunities(): Promise<Community[]>;
@@ -49,6 +78,10 @@ export interface Backend {
 	// Direct conversations
 	listDirectConversations(): Promise<{ conversations: DirectConversation[]; users: User[] }>;
 	openDirectConversation(userIds: Id[]): Promise<DirectConversation>;
+	/** The message requests (harmony-chat §3.3.1). */
+	listDmRequests(): Promise<DmRequest[]>;
+	/** Accepts a request: the conversation opens. */
+	acceptDmRequest(id: Id): Promise<DirectConversation>;
 
 	// Messages
 	getMessages(conversationId: Id, opts: { before?: Id; limit: number }): Promise<MessagePage>;

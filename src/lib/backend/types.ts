@@ -78,8 +78,10 @@ export interface Reaction {
  * Delivery state of a message. Encryption is invisible: "sent" covers
  * everything that went well. "unverified" is only set when the content could
  * not be authenticated (something is genuinely wrong) and the UI then warns.
+ * "problem" is a message this device cannot read (yet), or that was rejected:
+ * `content` then says so and `problem` tells why (desktop `Delivery::Problem`).
  */
-export type Delivery = 'pending' | 'sent' | 'failed' | 'unverified';
+export type Delivery = 'pending' | 'sent' | 'failed' | 'unverified' | 'problem';
 
 export interface Message {
 	id: Id;
@@ -95,6 +97,8 @@ export interface Message {
 	delivery: Delivery;
 	/** Client-chosen id that ties an optimistic message to its confirmation. */
 	nonce?: string;
+	/** Why the message cannot be shown, with `delivery: 'problem'`. */
+	problem?: string;
 }
 
 export interface ReadState {
@@ -137,6 +141,41 @@ export interface NewMessage {
 	nonce: string;
 }
 
+/** Whether this device may read (harmony-chat §4.2.7). `waiting`: another device must approve it,
+ * or the key backup must; `noRoot`: no approved device is left. */
+export type Approval = 'approved' | 'waiting' | 'noRoot';
+
+/** A sign-in of this account on another device: the new-sign-in notice, and the approval
+ * prompt while it is not approved (desktop `SignInNotice`). */
+export interface SignInNotice {
+	session: Id;
+	device: string;
+	/** How it signed in: `new_device_link`, `admin_link`, `device_flow`, `bot` or a browser. */
+	method: string;
+	at: number;
+	approved: boolean;
+}
+
+/** The account's key backup, as a waiting device sees it. */
+export interface BackupStatus {
+	exists: boolean;
+	hasPasskey: boolean;
+	hasRecoveryCode: boolean;
+}
+
+/** A message request (harmony-chat §3.3.1): a DM from someone new, joined once accepted. */
+export interface DmRequest {
+	id: Id;
+	/** The sender's FID. */
+	from: Id;
+	conversationId: Id;
+	name: string;
+	/** The first message, as the sender wrote it (not verified). */
+	text?: string;
+	ignored: boolean;
+	createdAt: number;
+}
+
 export type BackendEvent =
 	| { type: 'message.created'; message: Message }
 	| { type: 'message.updated'; message: Message }
@@ -144,4 +183,14 @@ export type BackendEvent =
 	| { type: 'typing'; conversationId: Id; userId: Id }
 	| { type: 'presence'; userId: Id; presence: Presence }
 	| { type: 'channel.created'; channel: Channel }
-	| { type: 'conversation.created'; conversation: DirectConversation };
+	| { type: 'conversation.created'; conversation: DirectConversation }
+	| { type: 'message.edited'; conversationId: Id; messageId: Id; content: string }
+	| { type: 'community.created'; community: Community; categories: Category[]; channels: Channel[] }
+	| { type: 'community.removed'; communityId: Id }
+	| { type: 'channel.deleted'; communityId: Id; channelId: Id }
+	| { type: 'dm.request'; request: DmRequest }
+	| { type: 'approval.changed'; approval: Approval }
+	| { type: 'approval.code'; code: string }
+	| { type: 'signin.new'; notice: SignInNotice }
+	| { type: 'signin.approved'; session: Id }
+	| { type: 'connection'; connected: boolean };

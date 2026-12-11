@@ -4,6 +4,10 @@
 import type { Backend, Unsubscribe } from './backend';
 import { toggleReaction } from '../logic/reactions';
 import type {
+	Approval,
+	BackupStatus,
+	DmRequest,
+	SignInNotice,
 	Attachment,
 	AuthStatus,
 	BackendEvent,
@@ -380,8 +384,52 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
+	async completeLogin(): Promise<string | undefined> {
+		this.loggedIn = true;
+		return this.delay(undefined);
+	}
+
 	async logout(): Promise<void> {
 		this.loggedIn = false;
+		await this.delay(null);
+	}
+
+	// --- device approval: the mock's one device is approved ----------------
+
+	approvalStatus(): Promise<Approval> {
+		return this.delay('approved' as Approval);
+	}
+
+	waitingSignIns(): Promise<SignInNotice[]> {
+		return this.delay([]);
+	}
+
+	startVerification(): Promise<string> {
+		return this.delay('123456');
+	}
+
+	async approveDevice(session: Id): Promise<void> {
+		await this.delay(null);
+		this.emit({ type: 'signin.approved', session });
+	}
+
+	async rejectSignIn(): Promise<void> {
+		await this.delay(null);
+	}
+
+	backupStatus(): Promise<BackupStatus> {
+		return this.delay({ exists: false, hasPasskey: false, hasRecoveryCode: false });
+	}
+
+	async approveWithPasskey(): Promise<void> {
+		throw new Error('The mock has no key backup.');
+	}
+
+	async approveWithRecoveryCode(): Promise<void> {
+		throw new Error('The mock has no key backup.');
+	}
+
+	async startFresh(): Promise<void> {
 		await this.delay(null);
 	}
 
@@ -465,6 +513,14 @@ export class MockBackend implements Backend {
 		const users = [...ids].map((id) => this.users.get(id)!);
 		const conversations = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 		return this.delay({ conversations, users });
+	}
+
+	listDmRequests(): Promise<DmRequest[]> {
+		return this.delay([]);
+	}
+
+	async acceptDmRequest(): Promise<DirectConversation> {
+		throw new Error('No such request.');
 	}
 
 	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {

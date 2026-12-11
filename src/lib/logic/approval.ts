@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+/**
+ * Device approval in the app (harmony-chat §4.2.7), ported from the desktop's `approval.rs`:
+ * the new-sign-in notices with "Approve" and "This wasn't me", and the waiting screen of a
+ * device nobody approved yet (key backup with a passkey or the recovery code, "Start fresh").
+ * The widgets are `ApprovalBanner.svelte` and `WaitingScreen.svelte`.
+ */
+
+import type { Backend } from '../backend/backend';
+import type { Approval, BackendEvent, BackupStatus, Id, SignInNotice } from '../backend/types';
+
+/** What the user is told before starting fresh. */
+export const FRESH_WARNING =
+	'Starting fresh makes this device the only one you trust. Your other devices are signed out ' +
+	'of your messages, and your contacts see that you started fresh. Old messages stay unreadable ' +
+	'unless your key backup or other people have them.';
+
+/** New sign-ins shown at once; older ones wait until these are dismissed. */
+export const SHOWN = 2;
+
+export interface ApprovalUi {
+	/** Whether this device may read. */
+	state: Approval;
+	/** New sign-ins to show, newest first. */
+	notices: SignInNotice[];
+	/** The recovery code as typed. */
+	recovery: string;
+	busy: boolean;
+	error: string | null;
+	/** "Start fresh" was clicked once and asks to be confirmed. */
+	freshArmed: boolean;
+	/** The comparison codes of waiting sign-ins, by session, once the new device answered. */
+	codes: Record<Id, string>;
+	/** This waiting device's own comparison code, once an approving device asked. */
+	ownCode: string | null;
+	/** The key backup, for the waiting screen. */
+	backup: BackupStatus | null;
+}
+
+export const initialApproval = (): ApprovalUi => ({
+	state: 'approved',
+	notices: [],
+	recovery: '',
+	busy: false,
+	error: null,
+	freshArmed: false,
+	codes: {},
+	ownCode: null,
+	backup: null
+});
+
+/** `123 456` for a six-digit code. */
+export const spaced = (code: string) => (/^\d{6}$/.test(code) ? `${code.slice(0, 3)} ${code.slice(3)}` : code);
+
+/** How a sign-in happened, as the notice says it (desktop `SignInNotice::method_label`). */
+export function methodLabel(method: string): string {
+	switch (method) {
+		case 'device_flow':
+			return 'with a code you approved on another device';
+		case 'new_device_link':
+			return 'with a new-device link';
+		case 'admin_link':
+			return 'with a login link a server administrator made';
+		case 'bot':
+			return 'as a bot';
+		default:
+			return 'in a browser';
+	}
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The approval state of the app and what the user does with it. `ui` may be a reactive proxy:
+ * every change goes through it. */
+export class ApprovalFlow {
+	constructor(
+		private backend: Backend,
+		public ui: ApprovalUi,
+		private toast: (text: string) => void
+	) {}
+
+	/** What a signed-in app asks at start: its own approval, the sign-ins that wait, and on a
+	 * waiting device the key backup. */
+	async load(): Promise<void> {
+		const [state, waiting] = await Promise.all([
+			this.backend.approvalStatus().catch((e) => {
+				this.toast(`Could not check this device: ${message(e)}`);
+				return null;
+			}),
+			this.backend.waitingSignIns().catch(() => [] as SignInNotice[])
+		]);
+		if (state) this.ui.state = state;
+		for (const n of [...waiting].reverse()) this.addNotice(n);
+		if (this.ui.state !== 'approved') {
+			this.ui.backup = await this.backend.backupStatus().catch(() => null);
+		}
+	}
+
+	/** A backend event about approvals; others are ignored. */
+	event(e: BackendEvent): void {
+		switch (e.type) {
+			case 'signin.new':
+				this.addNotice(e.notice);
+				break;
+			case 'signin.approved':
+				this.markApproved(e.session);
+				break;
+			case 'approval.code':
+				this.ui.ownCode = e.code;
+				break;
+			case 'approval.changed':
+				this.ui.state = e.approval;
+				if (e.approval === 'approved') this.approved();
+				break;
+		}
+	}
+
+	private approved() {
+		this.ui.state = 'approved';
+		this.ui.error = null;
+		this.ui.ownCode = null;
+		this.ui.freshArmed = false;
+	}
+
+	private addNotice(n: SignInNotice) {
+		const old = this.ui.notices.find((x) => x.session === n.session);
+		if (old) old.approved ||= n.approved;
+		else this.ui.notices.unshift(n);
+	}
+
+	private markApproved(session: Id) {
+		for (const n of this.ui.notices) if (n.session === session) n.approved = true;
+		delete this.ui.codes[session];
+	}
+
+	/** "Approve": first the code to compare (harmony-chat §4.2.7). */
+	async compare(session: Id): Promise<void> {
+		if (this.ui.busy) return;
+		this.ui.busy = true;
+		try {
+			this.ui.codes[session] = await this.backend.startVerification(session);
+		} catch (e) {
+			this.toast(message(e));
+		} finally {
+			this.ui.busy = false;
+		}
+	}
+
+	/** "It matches, approve": only after the codes were compared. */
+	async approve(session: Id): Promise<void> {
+		if (this.ui.busy || !(session in this.ui.codes)) return;
+		this.ui.busy = true;
+		try {
+			await this.backend.approveDevice(session);
+			this.markApproved(session);
+		} catch (e) {
+			this.toast(message(e));
+		} finally {
+			this.ui.busy = false;
+		}
+	}
+
+	async notMe(session: Id): Promise<void> {
+		this.ui.busy = true;
+		try {
+			await this.backend.rejectSignIn(session);
+			this.ui.notices = this.ui.notices.filter((n) => n.session !== session);
+		} catch (e) {
+			this.toast(message(e));
+		} finally {
+			this.ui.busy = false;
+		}
+	}
+
+	dismiss(session: Id): void {
+		this.ui.notices = this.ui.notices.filter((n) => n.session !== session);
+		delete this.ui.codes[session];
+	}
+
+	private async restore(run: () => Promise<void>): Promise<void> {
+		this.ui.busy = true;
+		this.ui.error = null;
+		try {
+			await run();
+			this.approved();
+		} catch (e) {
+			this.ui.error = message(e);
+		} finally {
+			this.ui.busy = false;
+		}
+	}
+
+	async useRecovery(): Promise<void> {
+		const code = this.ui.recovery.trim();
+		if (!code || this.ui.busy) return;
+		await this.restore(async () => {
+			await this.backend.approveWithRecoveryCode(code);
+			this.ui.recovery = '';
+		});
+	}
+
+	async usePasskey(): Promise<void> {
+		if (this.ui.busy) return;
+		await this.restore(() => this.backend.approveWithPasskey());
+	}
+
+	async startFresh(): Promise<void> {
+		if (this.ui.busy) return;
+		if (!this.ui.freshArmed) {
+			this.ui.freshArmed = true;
+			return;
+		}
+		await this.restore(() => this.backend.startFresh());
+		this.ui.freshArmed = false;
+	}
+}
