@@ -37,6 +37,10 @@ scripts/build-wasm.sh            # writes src/lib/wasm/ (gitignored)
 The web app does not import the package yet, so `npm ci`, `check`, `test` and `build` work without it. In CI,
 the `wasm` job checks out harmony (private: needs the `HARMONY_CORE_DEPLOY_KEY` secret) and builds it.
 
+## Feature parity with the desktop client
+
+The desktop client (`harmony-desktop`) and the web client (`harmony-web`) have the same features. Until the web client catches up (task F2), the desktop client is the reference it ports from. After that, a feature added, changed or removed in one client goes into the other in the same change. The only exceptions are features the other platform can't support, and those are listed with the reason in the parity checklist.
+
 ## Other repositories
 
 [harmony](https://github.com/harmony-federated-chat/harmony),
