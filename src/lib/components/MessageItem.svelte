@@ -108,6 +108,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<!-- svelte-ignore a11y_autofocus -->
 				<textarea class="input edit" bind:value={draft} onkeydown={editKey} rows="2" aria-label="Edit message" autofocus></textarea>
 				<small class="hint">Enter to save, Escape to cancel</small>
+			{:else if message.delivery === 'problem'}
+				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->
+				<p class="text problem" title={message.problem}>{message.content}</p>
 			{:else if message.content}
 				<p class="text">
 					{#each tokenize(message.content) as t}
@@ -165,7 +168,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</div>
 	</div>
 
-	{#if !pending && message.delivery !== 'failed' && !editing}
+	{#if !pending && message.delivery !== 'failed' && message.delivery !== 'problem' && !editing}
 		<div class="toolbar" role="toolbar" aria-label="Message actions">
 			<div class="pickwrap">
 				<button class="icon-btn" aria-label="Add reaction" aria-expanded={picker} onclick={() => (picker = !picker)}>
@@ -413,5 +416,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.emoji {
 		font-size: 1.1rem;
+	}
+	.problem {
+		color: var(--text-muted);
+		font-style: italic;
 	}
 </style>

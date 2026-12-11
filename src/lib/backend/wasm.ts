@@ -1,0 +1,383 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import type { Backend, Unsubscribe } from './backend';
+import type {
+	Approval,
+	Attachment,
+	AuthStatus,
+	BackendEvent,
+	BackupStatus,
+	Category,
+	Channel,
+	Community,
+	DirectConversation,
+	DmRequest,
+	Id,
+	InvitePreview,
+	Member,
+	Message,
+	MessagePage,
+	NewMessage,
+	ReadState,
+	Role,
+	Session,
+	SignInNotice,
+	User
+} from './types';
+import type * as W from './wasm-api';
+import {
+	toCommunity,
+	toDm,
+	toDmRequest,
+	toEvents,
+	toMembers,
+	toMessage,
+	toSignIn,
+	toStructure,
+	userOf
+} from './wasm-map';
+
+/** What the backend needs of the browser, so a test can stand in for it. */
+export interface BrowserEnv {
+	/** The server's origin: the app is served by the home server. */
+	origin: string;
+	/** Keeps the started sign-in while the browser is at the identity provider
+	 * (`sessionStorage`). */
+	storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+	/** Leaves the page for `url`. */
+	navigate(url: string): void;
+	/** Opens `url` in a popup and resolves with the URL it came back to (`/auth/callback`). */
+	confirmInPopup(url: string): Promise<string>;
+	fetch: typeof fetch;
+}
+
+const LOGIN_KEY = 'harmony.login';
+const RETURN_KEY = 'harmony.returnTo';
+/** The name of the session in the key store; one account per browser profile for now. */
+const SESSION = 'default';
+const CLIENT_HINT = 'Web browser';
+const MEMBER_PAGES = 20;
+
+/** What the user is told for the errors the app reacts to (`ChatErrorName`). */
+const FRIENDLY: Record<string, string> = {
+	VaultKeyWrong: 'That recovery code is not right.',
+	NoVault: 'Your account has no key backup.',
+	VaultLocked: 'This device does not have the key backup yet.',
+	NoPasskey: 'The key backup has no passkey of this site.',
+	PrfUnavailable: 'The passkey could not be used.'
+};
+
+function friendly(e: unknown): Error {
+	if (e instanceof Error) {
+		if (e.name === 'VaultKeyWrong' && /passkey|prf/i.test(e.message)) {
+			return new Error('That passkey does not open the key backup.');
+		}
+		const text = FRIENDLY[e.name];
+		return text ? Object.assign(new Error(text), { name: e.name }) : e;
+	}
+	return new Error(String(e));
+}
+
+const notAvailable = (what: string) => Promise.reject(new Error(`${what} is not available in the web app yet.`));
+
+/**
+ * The backend on the Harmony client library in the browser (`harmony-wasm`): the same
+ * `ChatClient` the desktop app uses, so behaviour matches. Encryption stays inside it.
+ */
+export class WasmBackend implements Backend {
+	private store?: W.WasmKeyStore;
+	private session?: W.WasmSession;
+	private chat?: W.WasmChat;
+	private listeners = new Set<(e: BackendEvent) => void>();
+	/** Events that came before anyone listened (the app subscribes once it has loaded). */
+	private early: BackendEvent[] = [];
+	private views = new Map<Id, W.CommunityView>();
+
+	constructor(
+		private mod: W.HarmonyWasm,
+		private env: BrowserEnv
+	) {}
+
+	private get redirectUri() {
+		return `${this.env.origin}/auth/callback`;
+	}
+
+	private async keyStore(): Promise<W.WasmKeyStore> {
+		this.store ??= await this.mod.WebKeyStore.open();
+		return this.store;
+	}
+
+	private client(): W.WasmChat {
+		if (!this.chat) throw new Error('Not signed in.');
+		return this.chat;
+	}
+
+	private async start(session: W.WasmSession): Promise<void> {
+		this.session = session;
+		const me = { fid: session.fid, sessionId: session.sessionId };
+		this.chat = await this.mod.ChatClient.start(await this.keyStore(), session, (event) => {
+			for (const e of toEvents(event, me)) this.emit(e);
+		});
+	}
+
+	private emit(e: BackendEvent) {
+		if (this.listeners.size === 0) this.early.push(e);
+		for (const l of this.listeners) l(e);
+	}
+
+	private me(): User {
+		return userOf(this.client().fid);
+	}
+
+	// --- auth --------------------------------------------------------------
+
+	async getAuthStatus(): Promise<AuthStatus> {
+		if (!this.chat) {
+			const saved = await (await this.keyStore()).load(SESSION);
+			if (!saved) return { authenticated: false };
+			await this.start(saved);
+		}
+		return { authenticated: true, user: this.me() };
+	}
+
+	async startLogin(returnTo?: string): Promise<void> {
+		const login = this.mod.Login.start(this.env.origin, this.redirectUri, CLIENT_HINT);
+		this.env.storage.setItem(LOGIN_KEY, login.save());
+		if (returnTo) this.env.storage.setItem(RETURN_KEY, returnTo);
+		else this.env.storage.removeItem(RETURN_KEY);
+		this.env.navigate(login.authorizeUrl);
+		// The page is left; nothing follows.
+		await new Promise(() => {});
+	}
+
+	async completeLogin(callbackUrl: string): Promise<string | undefined> {
+		const saved = this.env.storage.getItem(LOGIN_KEY);
+		if (!saved) throw new Error('No sign-in was started in this tab.');
+		const returnTo = this.env.storage.getItem(RETURN_KEY) ?? undefined;
+		this.env.storage.removeItem(LOGIN_KEY);
+		this.env.storage.removeItem(RETURN_KEY);
+		const signedIn = await this.mod.Login.restore(saved).finish(callbackUrl);
+		const session = await signedIn.enroll();
+		await (await this.keyStore()).save(SESSION, session);
+		this.chat?.close();
+		await this.start(session);
+		return returnTo;
+	}
+
+	async logout(): Promise<void> {
+		this.chat?.close();
+		this.chat = undefined;
+		this.session = undefined;
+		this.views.clear();
+		await (await this.keyStore()).remove(SESSION);
+	}
+
+	/** Runs a sensitive action; if the server wants it confirmed (core §6.6), the user
+	 * confirms at the identity provider in a popup, which keeps this page and its client. */
+	private async sensitive(run: (proof?: string) => Promise<void>): Promise<void> {
+		try {
+			await run();
+		} catch (e) {
+			const nonce = (e as { nonce?: string }).nonce;
+			if (!(e instanceof Error) || e.name !== 'StepUpRequired' || !nonce || !this.session) throw friendly(e);
+			const stepUp = await this.mod.StepUp.start(this.session, nonce, this.redirectUri);
+			const back = await this.env.confirmInPopup(stepUp.authorizeUrl);
+			await run(stepUp.finish(back)).catch((err) => Promise.reject(friendly(err)));
+		}
+	}
+
+	// --- device approval ---------------------------------------------------
+
+	approvalStatus(): Promise<Approval> {
+		return this.client().approvalStatus();
+	}
+
+	async waitingSignIns(): Promise<SignInNotice[]> {
+		return (await this.client().devicesWaiting()).map(toSignIn);
+	}
+
+	startVerification(session: Id): Promise<string> {
+		return this.client().startVerification(session);
+	}
+
+	approveDevice(session: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => (proof ? chat.approveDevice(session, proof) : chat.approveDevice(session)));
+	}
+
+	rejectSignIn(session: Id): Promise<void> {
+		return this.client().refuseDevice(session);
+	}
+
+	async backupStatus(): Promise<BackupStatus> {
+		const s = await this.client().vaultStatus();
+		return { exists: s.exists, hasPasskey: s.has_passkey, hasRecoveryCode: s.has_recovery_code };
+	}
+
+	async approveWithPasskey(): Promise<void> {
+		const fid = this.client().fid;
+		const provider = this.mod.webAuthnPrfProvider({ userName: fid, userDisplayName: fid });
+		await this.client().approveWithPasskey(provider).catch((e) => {
+			throw e instanceof Error && e.name === 'VaultKeyWrong'
+				? new Error('That passkey does not open the key backup.')
+				: friendly(e);
+		});
+	}
+
+	async approveWithRecoveryCode(code: string): Promise<void> {
+		await this.client().approveWithRecoveryCode(code).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	startFresh(): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => (proof ? chat.startFresh(proof) : chat.startFresh()));
+	}
+
+	// --- communities -------------------------------------------------------
+
+	async listCommunities(): Promise<Community[]> {
+		return (await this.client().listCommunities()).map(toCommunity);
+	}
+
+	async createCommunity(name: string): Promise<Community> {
+		const view = await this.client().createCommunity(name);
+		this.views.set(view.community.id, view);
+		return toCommunity(view.community);
+	}
+
+	private async view(id: Id): Promise<W.CommunityView> {
+		const view = await this.client().getCommunity(id);
+		this.views.set(id, view);
+		return view;
+	}
+
+	async listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[] }> {
+		return toStructure(await this.view(communityId));
+	}
+
+	createChannel(): Promise<Channel> {
+		return notAvailable('Creating channels');
+	}
+
+	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[] }> {
+		const chat = this.client();
+		const view = this.views.get(communityId) ?? (await this.view(communityId));
+		const members: W.Member[] = [];
+		let after: string | undefined;
+		for (let i = 0; i < MEMBER_PAGES; i++) {
+			const page = await chat.listMembers(communityId, after);
+			members.push(...page.items);
+			if (typeof page.next !== 'string' || page.items.length === 0) break;
+			after = page.next;
+		}
+		return toMembers(members, view.roles ?? []);
+	}
+
+	async createInvite(communityId: Id): Promise<string> {
+		return (await this.client().createInvite(communityId, {})).code;
+	}
+
+	/** The public preview of an invite on this server (harmony-chat §5.7). */
+	async getInvite(code: string): Promise<InvitePreview | null> {
+		const res = await this.env.fetch(`${this.env.origin}/.p2/harmony-chat/v0/invites/${encodeURIComponent(code)}`);
+		if (!res.ok) return null;
+		const p = (await res.json()) as {
+			community?: { name?: string; member_count?: number };
+			inviter?: { fid?: string; display_name?: string };
+		};
+		return {
+			code,
+			communityName: p.community?.name ?? '',
+			memberCount: p.community?.member_count ?? 0,
+			inviterName: p.inviter?.display_name || (p.inviter?.fid ? userOf(p.inviter.fid).displayName : 'Someone')
+		};
+	}
+
+	async acceptInvite(code: string): Promise<Community> {
+		const joined = (await this.client().acceptInvite(code)) as { community: W.Community };
+		return toCommunity(joined.community);
+	}
+
+	// --- direct conversations ----------------------------------------------
+
+	async listDirectConversations(): Promise<{ conversations: DirectConversation[]; users: User[] }> {
+		// A request the user has not accepted is listed under the message requests.
+		const conversations = (await this.client().listDms()).filter((c) => !c.request).map(toDm);
+		const people = new Set(conversations.flatMap((c) => c.memberIds));
+		return { conversations, users: [...people].map((f) => userOf(f)) };
+	}
+
+	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {
+		const me = this.client().fid;
+		return toDm(await this.client().createDm(userIds.filter((u) => u !== me)));
+	}
+
+	async listDmRequests(): Promise<DmRequest[]> {
+		return (await this.client().listDmRequests()).map(toDmRequest);
+	}
+
+	async acceptDmRequest(id: Id): Promise<DirectConversation> {
+		return toDm(await this.client().acceptDmRequest(id));
+	}
+
+	// --- messages ----------------------------------------------------------
+
+	async getMessages(conversationId: Id, opts: { before?: Id; limit: number }): Promise<MessagePage> {
+		const query: W.MessageQuery = {};
+		if (opts.before) query.before = opts.before;
+		query.limit = opts.limit;
+		const page = await this.client().listMessages(conversationId, query);
+		return { messages: page.items.map(toMessage), hasMore: page.has_more_before };
+	}
+
+	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
+		return toMessage(await this.client().sendText(conversationId, message.content));
+	}
+
+	editMessage(): Promise<Message> {
+		return notAvailable('Editing messages');
+	}
+
+	deleteMessage(): Promise<void> {
+		return notAvailable('Deleting messages');
+	}
+
+	toggleReaction(): Promise<Message> {
+		return notAvailable('Reactions');
+	}
+
+	uploadAttachment(): Promise<Attachment> {
+		return notAvailable('Sending files');
+	}
+
+	// --- ephemeral state: not in the web client yet; the UI calls these by itself ---
+
+	async sendTyping(): Promise<void> {}
+
+	async setPresence(): Promise<void> {}
+
+	async getReadStates(): Promise<ReadState[]> {
+		return [];
+	}
+
+	async markRead(): Promise<void> {}
+
+	// --- sessions ----------------------------------------------------------
+
+	listSessions(): Promise<Session[]> {
+		return notAvailable('The list of sessions');
+	}
+
+	revokeSession(): Promise<void> {
+		return notAvailable('Signing out other sessions');
+	}
+
+	subscribe(listener: (event: BackendEvent) => void): Unsubscribe {
+		this.listeners.add(listener);
+		const early = this.early;
+		this.early = [];
+		for (const e of early) listener(e);
+		return () => this.listeners.delete(listener);
+	}
+}

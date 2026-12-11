@@ -9,6 +9,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import CommunityRail from '../../lib/components/CommunityRail.svelte';
 	import DmList from '../../lib/components/DmList.svelte';
 	import UserPanel from '../../lib/components/UserPanel.svelte';
+	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
+	import WaitingScreen from '../../lib/components/WaitingScreen.svelte';
 	import { useApp } from '../../lib/state/context';
 	import type { LayoutProps } from './$types';
 
@@ -29,6 +31,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <svelte:window {onkeydown} />
 
+{#if app.approvalUi.state !== 'approved'}
+	<WaitingScreen />
+{:else}
 <div class="shell" class:nav-open={app.navOpen}>
 	{#if app.navOpen}
 		<button class="scrim" aria-label="Close navigation" onclick={() => (app.navOpen = false)}></button>
@@ -44,8 +49,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<UserPanel />
 		</div>
 	</div>
-	<main>{@render children()}</main>
+	<div class="content">
+		<ApprovalBanner />
+		<main>{@render children()}</main>
+	</div>
 </div>
+{/if}
 
 <style>
 	.shell {
@@ -65,9 +74,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: var(--bg-sidebar);
 		min-height: 0;
 	}
+	.content {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+		background: var(--bg-main);
+	}
 	main {
 		display: flex;
 		flex: 1;
+		min-height: 0;
 		min-width: 0;
 		background: var(--bg-main);
 	}

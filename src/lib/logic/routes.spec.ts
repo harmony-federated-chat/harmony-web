@@ -19,6 +19,7 @@ describe('routes', () => {
 		expect(parseRoute('/channels/@me/d1')).toEqual({ kind: 'dm', dmId: 'd1' });
 		expect(parseRoute('/settings')).toEqual({ kind: 'settings' });
 		expect(parseRoute('/login')).toEqual({ kind: 'login' });
+		expect(parseRoute('/auth/callback')).toEqual({ kind: 'callback' });
 		expect(parseRoute('/invite/abc')).toEqual({ kind: 'invite', code: 'abc' });
 		expect(parseRoute('/')).toEqual({ kind: 'home' });
 		expect(parseRoute('/nope')).toEqual({ kind: 'unknown' });

@@ -6,6 +6,7 @@ export const ME = '@me';
 export type Route =
 	| { kind: 'home' }
 	| { kind: 'login' }
+	| { kind: 'callback' }
 	| { kind: 'settings' }
 	| { kind: 'invite'; code: string }
 	| { kind: 'dm-home' }
@@ -26,6 +27,7 @@ export function parseRoute(pathname: string): Route {
 	const [a, b, c] = parts;
 	if (parts.length === 0) return { kind: 'home' };
 	if (a === 'login' && parts.length === 1) return { kind: 'login' };
+	if (a === 'auth' && b === 'callback' && parts.length === 2) return { kind: 'callback' };
 	if (a === 'settings') return { kind: 'settings' };
 	if (a === 'invite' && b && parts.length === 2) return { kind: 'invite', code: b };
 	if (a === 'channels' && b && parts.length <= 3) {

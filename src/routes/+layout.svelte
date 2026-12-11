@@ -24,7 +24,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const mq = matchMedia('(prefers-color-scheme: dark)');
 		const onChange = () => app.theme === 'system' && app.applyTheme();
 		mq.addEventListener('change', onChange);
-		void app.init();
+		// The way back from the identity provider finishes the sign-in itself; in a step-up
+		// popup it must not start a second chat client on the same keys.
+		if (parseRoute(location.pathname).kind !== 'callback') void app.init();
 		return () => mq.removeEventListener('change', onChange);
 	});
 
@@ -32,6 +34,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect(() => {
 		if (!app.ready) return;
 		const route = parseRoute(page.url.pathname);
+		if (route.kind === 'callback') return;
 		const public_ = route.kind === 'login';
 		if (!app.me && !public_) {
 			const back = route.kind === 'home' ? '' : `?next=${encodeURIComponent(page.url.pathname)}`;
@@ -44,13 +47,35 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <svelte:head><title>Harmony</title></svelte:head>
 
-{#if app.ready}
+{#if app.ready || parseRoute(page.url.pathname).kind === 'callback'}
 	{@render children()}
+	{#if app.error}
+		<div class="toast" role="alert">
+			<span>{app.error}</span>
+			<button class="icon-btn" aria-label="Dismiss" onclick={() => (app.error = null)}>×</button>
+		</div>
+	{/if}
 {:else}
 	<div class="splash" role="status">Loading Harmony…</div>
 {/if}
 
 <style>
+	.toast {
+		position: fixed;
+		left: 50%;
+		bottom: 24px;
+		transform: translateX(-50%);
+		z-index: 100;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		max-width: min(560px, calc(100vw - 32px));
+		padding: 10px 14px;
+		border-radius: 8px;
+		background: var(--bg-raised, var(--bg-sidebar));
+		color: var(--text);
+		box-shadow: var(--shadow);
+	}
 	.splash {
 		display: grid;
 		place-items: center;

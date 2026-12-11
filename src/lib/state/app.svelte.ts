@@ -9,6 +9,7 @@ import type {
 	Channel,
 	Community,
 	DirectConversation,
+	DmRequest,
 	Id,
 	Member,
 	Message,
@@ -21,6 +22,7 @@ import { insertMessage, markFailed, createPending, reconcile, retryPending } fro
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { toggleReaction } from '../logic/reactions';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
+import { ApprovalFlow, initialApproval } from '../logic/approval';
 import { applyIncoming, markReadState, sumUnread, type ReadStates } from '../logic/unread';
 
 export const PAGE_SIZE = 40;
@@ -60,6 +62,12 @@ export class AppState {
 	structure = $state<Record<Id, { categories: Category[]; channels: Channel[] }>>({});
 	roster = $state<Record<Id, { roles: Role[]; members: Member[] }>>({});
 	dms = $state<DirectConversation[]>([]);
+	/** Message requests (harmony-chat §3.3.1). */
+	dmRequests = $state<DmRequest[]>([]);
+	/** Device approval: this device's state and the new sign-ins of others. */
+	approvalUi = $state(initialApproval());
+	/** Whether the live connection is up; `null` before it first connected. */
+	connected = $state<boolean | null>(null);
 	conversations = $state<Record<Id, Conversation>>({});
 	readStates = $state<ReadStates>({});
 	sessions = $state<Session[]>([]);
@@ -78,9 +86,22 @@ export class AppState {
 	private unsubscribe?: () => void;
 	private nonceCounter = 0;
 
-	constructor(public backend: Backend) {
+	/** Set once `boot` has it; the UI renders only after that (`ready`). */
+	backend!: Backend;
+	approval!: ApprovalFlow;
+	private backendPromise: Promise<Backend>;
+
+	constructor(backend: Backend | Promise<Backend>) {
+		this.backendPromise = Promise.resolve(backend);
 		const saved = readPref('harmony.theme');
 		if (saved === 'dark' || saved === 'light' || saved === 'system') this.theme = saved;
+	}
+
+	/** Waits for the backend (the WebAssembly client loads first). */
+	async boot(): Promise<void> {
+		if (this.backend) return;
+		this.backend = await this.backendPromise;
+		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
 	}
 
 	get me(): User | null {
@@ -91,23 +112,44 @@ export class AppState {
 
 	async init(): Promise<void> {
 		if (this.ready) return;
-		const auth = await this.backend.getAuthStatus();
-		if (auth.authenticated && auth.user) {
-			this.users[auth.user.id] = auth.user;
-			this.meId = auth.user.id;
-			await this.loadAll();
+		await this.boot();
+		try {
+			const auth = await this.backend.getAuthStatus();
+			if (auth.authenticated && auth.user) await this.signedIn(auth.user);
+		} catch (e) {
+			this.error = `Could not start: ${e instanceof Error ? e.message : String(e)}`;
 		}
 		this.ready = true;
 	}
 
+	/** The sign-in page's way back (`/auth/callback`): finishes the sign-in and returns the
+	 * path the user started from. */
+	async completeLogin(callbackUrl: string): Promise<string | undefined> {
+		await this.boot();
+		const back = await this.backend.completeLogin(callbackUrl);
+		const auth = await this.backend.getAuthStatus();
+		if (auth.user) await this.signedIn(auth.user);
+		this.ready = true;
+		return back;
+	}
+
+	private async signedIn(user: User) {
+		this.users[user.id] = user;
+		this.meId = user.id;
+		await this.loadAll();
+	}
+
 	private async loadAll() {
-		const [communities, dms, reads] = await Promise.all([
+		const [communities, dms, reads, requests] = await Promise.all([
 			this.backend.listCommunities(),
 			this.backend.listDirectConversations(),
-			this.backend.getReadStates()
+			this.backend.getReadStates(),
+			this.backend.listDmRequests().catch(() => [] as DmRequest[]),
+			this.approval.load()
 		]);
 		this.communities = communities;
 		this.dms = dms.conversations;
+		this.dmRequests = requests;
 		for (const u of dms.users) this.users[u.id] = u;
 		this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
 		// Channel lists are needed for the unread badges on the community rail.
@@ -119,7 +161,7 @@ export class AppState {
 	async loadCommunity(id: Id): Promise<void> {
 		const [chans, members] = await Promise.all([
 			this.backend.listChannels(id),
-			this.backend.listMembers(id)
+			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [] }))
 		]);
 		this.structure[id] = chans;
 		this.roster[id] = { roles: members.roles, members: members.members };
@@ -143,12 +185,16 @@ export class AppState {
 		this.conversations = {};
 		this.communities = [];
 		this.dms = [];
+		this.dmRequests = [];
+		this.approvalUi = initialApproval();
+		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
 	}
 
 	// --- lookups ---------------------------------------------------------
 
 	userName(id: Id): string {
-		return this.users[id]?.displayName ?? 'Unknown user';
+		// Someone not loaded yet is named by their address, like on the desktop.
+		return this.users[id]?.displayName ?? (id.includes('@') ? id.split('@')[0] : 'Unknown user');
 	}
 
 	community(id: Id): Community | undefined {
@@ -353,6 +399,14 @@ export class AppState {
 		conv.messages = conv.messages.map((m) => (m.id === message.id ? { ...message, nonce: m.nonce } : m));
 	}
 
+	private applyEdit(conversationId: Id, messageId: Id, content: string) {
+		const conv = this.conversations[conversationId];
+		if (!conv) return;
+		conv.messages = conv.messages.map((m) =>
+			m.id === messageId ? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined } : m
+		);
+	}
+
 	private applyDelete(conversationId: Id, messageId: Id) {
 		const conv = this.conversations[conversationId];
 		if (conv) conv.messages = conv.messages.filter((m) => m.id !== messageId);
@@ -401,8 +455,51 @@ export class AppState {
 				break;
 			case 'conversation.created':
 				if (!this.dms.some((d) => d.id === e.conversation.id)) this.dms = [e.conversation, ...this.dms];
+				for (const id of e.conversation.memberIds) this.users[id] ??= this.placeholder(id);
+				break;
+			case 'message.edited':
+				this.applyEdit(e.conversationId, e.messageId, e.content);
+				break;
+			case 'community.created':
+				this.structure[e.community.id] = { categories: e.categories, channels: e.channels };
+				if (!this.communities.some((c) => c.id === e.community.id)) {
+					this.communities = [...this.communities, e.community];
+					void this.loadCommunity(e.community.id).catch(() => {});
+				}
+				break;
+			case 'community.removed':
+				this.communities = this.communities.filter((c) => c.id !== e.communityId);
+				break;
+			case 'channel.deleted': {
+				const s = this.structure[e.communityId];
+				if (s) s.channels = s.channels.filter((c) => c.id !== e.channelId);
+				break;
+			}
+			case 'dm.request':
+				if (!this.dmRequests.some((r) => r.id === e.request.id)) this.dmRequests = [...this.dmRequests, e.request];
+				break;
+			case 'connection':
+				this.connected = e.connected;
+				break;
+			case 'approval.changed':
+			case 'approval.code':
+			case 'signin.new':
+			case 'signin.approved':
+				this.approval.event(e);
 				break;
 		}
+	}
+
+	private placeholder(id: Id): User {
+		return { id, handle: id, displayName: this.userName(id), presence: 'offline' };
+	}
+
+	/** Accepts a message request: the conversation opens. */
+	async acceptDmRequest(id: Id): Promise<DirectConversation> {
+		const dm = await this.backend.acceptDmRequest(id);
+		this.dmRequests = this.dmRequests.filter((r) => r.id !== id);
+		this.handleEvent({ type: 'conversation.created', conversation: dm });
+		return dm;
 	}
 
 	// --- communities -----------------------------------------------------
@@ -410,7 +507,8 @@ export class AppState {
 	async createCommunity(name: string): Promise<Community> {
 		const c = await this.backend.createCommunity(name);
 		await this.loadCommunity(c.id);
-		this.communities = [...this.communities, c];
+		// The live event may have added it already.
+		if (!this.communities.some((x) => x.id === c.id)) this.communities = [...this.communities, c];
 		return c;
 	}
 
