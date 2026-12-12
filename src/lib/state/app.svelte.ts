@@ -437,8 +437,11 @@ export class AppState {
 	/** Shows a conversation beside the main one (an extra lane, an open thread): it loads, and
 	 * counts as read while shown. Call the result when it is no longer shown. */
 	watch(conversationId: Id): () => void {
-		this.watching[conversationId] = (this.watching[conversationId] ?? 0) + 1;
-		void this.open(conversationId, true);
+		// Called inside effects: it writes `watching`, so it must not read it as a dependency.
+		untrack(() => {
+			this.watching[conversationId] = (this.watching[conversationId] ?? 0) + 1;
+			void this.open(conversationId, true);
+		});
 		return () => {
 			const n = (this.watching[conversationId] ?? 1) - 1;
 			if (n > 0) this.watching[conversationId] = n;

@@ -69,7 +69,7 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 	await lane(f.page, 'Threads').getByRole('button', { name: 'Rename' }).click();
 	await lane(f.page, 'Threads').getByRole('textbox', { name: 'Thread name' }).fill('Plans v2');
 	await lane(f.page, 'Threads').getByRole('button', { name: 'Save' }).click();
-	await expect(lane(f.page, 'Threads').getByRole('heading', { name: 'Plans v2' })).toBeVisible();
+	await expect(lane(f.page, 'Threads').getByRole('heading', { name: 'Plans v2', exact: true })).toBeVisible();
 	await expect(main(g.page).getByRole('link', { name: /Plans v2/ })).toBeVisible();
 	// Deleting asks first; the thread is gone for both.
 	await lane(f.page, 'Threads').getByRole('button', { name: 'Delete', exact: true }).click();
