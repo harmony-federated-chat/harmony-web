@@ -717,7 +717,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await b.page.goto(channelUrl);
 	await b.page.getByRole('button', { name: `Menu of ${hereName}` }).first().click({ force: true });
 	await b.page.getByRole('menuitem', { name: 'Notifications...' }).click();
-	await b.page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: 'Unmute' }).click();
+	await b.page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: 'Unmute', exact: true }).click();
 	await b.page.keyboard.press('Escape');
 
 	// A pinned channel: Alice pins it; it shows under "Pinned" and stays after a reload.
