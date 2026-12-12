@@ -7,9 +7,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Avatar from '../../lib/components/Avatar.svelte';
 	import Dialog from '../../lib/components/Dialog.svelte';
 	import Icon from '../../lib/components/Icon.svelte';
+	import AdminSection from '../../lib/components/AdminSection.svelte';
+	import BotsSection from '../../lib/components/BotsSection.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
 	import PersonasSection from '../../lib/components/PersonasSection.svelte';
 	import Qr from '../../lib/components/Qr.svelte';
+	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
+	import { adminLinkNote } from '../../lib/logic/admin';
+	import type { AdminLinkInfo } from '../../lib/backend/types';
 	import { AccountFlow, SHARE_WARNING, initialAccount } from '../../lib/logic/account';
 	import { bioText, checkImage } from '../../lib/logic/profile';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
@@ -24,7 +29,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{ id: 'light', label: 'Light' },
 		{ id: 'system', label: 'Match system' }
 	];
-	type Section = 'account' | 'backup' | 'sessions' | 'approve' | 'appearance';
+	type Section = 'account' | 'backup' | 'sessions' | 'approve' | 'appearance' | 'bots' | 'admin';
 	let section = $state<Section>('account');
 	let revoking = $state<string | null>(null);
 	let note = $state<string | null>(null);
@@ -33,20 +38,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const acct = $state(initialAccount());
 	const account = new AccountFlow(app.backend, acct, {
 		toast: (t) => (app.error = t),
-		save: (name, blob) => {
-			const url = URL.createObjectURL(blob);
-			const a = document.createElement('a');
-			a.href = url;
-			a.download = name;
-			a.click();
-			setTimeout(() => URL.revokeObjectURL(url), 10_000);
-		},
+		save: (name, blob) => hooksSave(name, blob),
 		open: (url) => void window.open(url, '_blank', 'noopener'),
 		signOut: async () => {
 			await app.logout();
 			await goto('/login');
 		}
 	});
+	const mv = $state(initialMove());
+	const move = new MoveFlow(app.backend, mv, {
+		done: (t) => (acct.notice = t),
+		save: (name, blob) => hooksSave(name, blob)
+	});
+	function hooksSave(name: string, blob: Blob) {
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = name;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(url), 10_000);
+	}
+	let adminLinks = $state<AdminLinkInfo[] | null>(null);
 	const linkQr = $derived<QrModules | null>(acct.link ? app.backend.qrCode(acct.link.url) : null);
 	let bio = $state('');
 	let editingBio = $state(false);
@@ -66,6 +78,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect(() => {
 		void app.loadSessions();
 		void account.load();
+		void app.backend.adminLoginLinks().then((l) => (adminLinks = l), () => (adminLinks = []));
 		void app.backend.securityInfo().then((i) => (security = i), () => (security = null));
 		void app.backend.myProfile().then((p) => (bio = p.bio ?? ''), () => {});
 	});
@@ -137,7 +150,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="page">
 	<nav aria-label="Settings sections">
 		<a class="back" href="/channels/@me"><Icon name="chevron" size={14} /> Back to chat</a>
-		{#each [['account', 'Account'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in']] as [id, label]}
+		{#each [['account', 'Account'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in'], ['bots', 'Bots'], ...(acct.info?.isAdmin ? [['admin', 'Administration']] : [])] as [id, label]}
 			<button
 				class:active={section === id}
 				aria-current={section === id ? 'page' : undefined}
@@ -295,7 +308,47 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							<button class="btn danger" onclick={() => account.arm('delete-account')}>Delete my account</button>
 						{/if}
 					</div>
+					<div class="row">
+						<button class="btn" disabled={acct.busy} onclick={() => move.open(false)}>Move my account...</button>
+						<button class="btn" disabled={acct.busy} onclick={() => move.open(true)}>Finish a move to this account...</button>
+					</div>
+					<span class="muted">Moving: make the account on the other server first. Moving needs two steps, one as each account.</span>
 				</div>
+				<Dialog bind:open={mv.open} title={mv.finish ? MOVE_TEXTS.finishTitle : MOVE_TEXTS.startTitle}>
+					<form
+						class="col"
+						onsubmit={(e) => {
+							e.preventDefault();
+							void move.submit();
+						}}
+					>
+						{#if mv.finish}
+							<p class="muted">{MOVE_TEXTS.finishBody}</p>
+						{:else}
+							<p class="muted">{MOVE_TEXTS.startBody}</p>
+							<p class="muted">{MOVE_TEXTS.startSteps}</p>
+							<p class="muted">{MOVE_TEXTS.startNot}</p>
+						{/if}
+						<input
+							class="input"
+							aria-label={mv.finish ? 'Old account' : 'New account'}
+							placeholder={mv.finish ? 'Old account, like you@old.example' : 'New account, like you@new.example'}
+							value={mv.input}
+							oninput={(e) => move.input(e.currentTarget.value)}
+						/>
+						{#if !mv.finish}
+							<label class="radio"><input type="checkbox" bind:checked={mv.confirmed} /> I understand and want to start the move</label>
+						{/if}
+						{#if mv.busy}<p class="muted">Waiting for you in the browser...</p>{/if}
+						{#if mv.error}<p class="warning" role="alert">{mv.error}</p>{/if}
+						<div class="row end">
+							<button class="btn" type="button" onclick={() => move.close()}>Cancel</button>
+							<button class="btn primary" type="submit" disabled={!move.ready}>
+								{mv.busy ? 'Working...' : mv.finish ? 'Confirm the move' : 'Continue in browser'}
+							</button>
+						</div>
+					</form>
+				</Dialog>
 				{#if acct.notice}<p class="muted" role="status">{acct.notice}</p>{/if}
 			{/if}
 			<p class="muted">
@@ -346,6 +399,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					</li>
 				{/each}
 			</ul>
+			<h2>Login links from administrators</h2>
+			<p class="muted">A server administrator can make a link that signs in as you. A device that signs in that way still needs your approval before it can read your messages.</p>
+			{#if adminLinks === null}
+				<p class="muted">Loading…</p>
+			{:else if adminLinks.length === 0}
+				<p class="muted">None in the last 30 days.</p>
+			{:else}
+				<ul class="list">
+					{#each adminLinks as l (l.createdAt + l.createdBy)}
+						<li class="card" data-testid="admin-link-record">
+							<div>
+								<strong>Made by {l.createdBy}</strong>
+								<div class="muted">{formatAgo(Date.now(), l.createdAt)} - {adminLinkNote(l, Date.now())}</div>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			<Dialog bind:open={confirmOthers} title="Sign out all other devices?">
 				<p>Every other device loses access to your account. To make sure it is you, your browser opens and asks you to sign in again.</p>
 				<div class="row end">
@@ -386,6 +457,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</div>
 			{/if}
 			{#if appr.notice}<p class="muted" role="status">{appr.notice}</p>{/if}
+		{:else if section === 'admin' && acct.info?.isAdmin}
+			<AdminSection
+				me={acct.info.username}
+				demoted={() => {
+					if (acct.info) acct.info.isAdmin = false;
+					section = 'account';
+					app.error = 'You are no longer a server administrator.';
+				}}
+			/>
+		{:else if section === 'bots'}
+			<BotsSection />
 		{:else if section === 'appearance'}
 			<h1>Appearance</h1>
 			<fieldset>
