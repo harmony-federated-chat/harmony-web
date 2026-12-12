@@ -162,6 +162,10 @@ export class AppState {
 	navOpen = $state(false);
 	/** On a phone: what the navigation drawer shows, the communities or the direct messages. */
 	navTab = $state<'servers' | 'messages'>('servers');
+	/** On a phone: the Threads or Search tab covering the chat (null: the chat itself). */
+	phoneView = $state<'threads' | 'search' | null>(null);
+	/** On a phone: the on-screen keyboard is open (the tab bar gives its row to it). */
+	keyboardOpen = $state(false);
 	error = $state<string | null>(null);
 	private tick = $state(0);
 	/** The message the user is asked to confirm deleting. */

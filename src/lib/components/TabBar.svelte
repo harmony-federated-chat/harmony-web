@@ -5,51 +5,42 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { page } from '$app/state';
 	import { useApp } from '../state/context';
-	import { parseRoute } from '../logic/routes';
 	import Icon from './Icon.svelte';
 
 	/**
 	 * The bottom tab bar of a phone (hidden on wider windows): Servers and Messages open the
-	 * navigation drawer on the communities or the direct messages, Threads opens the thread list of
-	 * the open channel (a channel's threads are a panel, see ChatView), Search the quick search.
+	 * navigation drawer on the communities or the direct messages, Threads lists the threads of
+	 * the community and Search finds channels and messages (PhoneThreads, PhoneSearch).
 	 */
 	const app = useApp();
-	const route = $derived(parseRoute(page.url.pathname));
 	const isDm = $derived(page.url.pathname.startsWith('/channels/@me'));
 
 	const current = $derived(
-		app.nav.searchOpen
-			? 'search'
-			: app.navOpen
-				? app.navTab
-				: app.lanes.panel === 'threads'
-					? 'threads'
-					: isDm
-						? 'messages'
-						: 'servers'
+		app.navOpen ? app.navTab : (app.phoneView ?? (isDm ? 'messages' : 'servers'))
 	);
 
 	function servers() {
+		app.phoneView = null;
 		app.lanes.close('threads');
 		app.navTab = 'servers';
 		app.navOpen = true;
 	}
 	function messages() {
+		app.phoneView = null;
 		app.navTab = 'messages';
 		app.navOpen = true;
 	}
 	function threads() {
 		app.navOpen = false;
-		// Outside a channel there is no thread list: choose a channel first.
-		if (route.kind === 'channel') app.lanes.open('threads');
-		else servers();
+		app.phoneView = 'threads';
 	}
 	function search() {
 		app.navOpen = false;
-		app.nav.searchOpen = true;
+		app.phoneView = 'search';
 	}
 </script>
 
+{#if !app.keyboardOpen}
 <nav class="tabs" aria-label="Main">
 	<button aria-current={current === 'servers' ? 'page' : undefined} onclick={servers}>
 		<Icon name="hash" /><span>Servers</span>
@@ -64,6 +55,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<Icon name="search" /><span>Search</span>
 	</button>
 </nav>
+{/if}
 
 <style>
 	.tabs {

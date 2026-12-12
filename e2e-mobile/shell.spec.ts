@@ -69,11 +69,12 @@ test('Servers shows the rail and the channel list, Messages the DM list', async 
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-servers.png` });
 });
 
-test('Search opens quick search', async ({ page }) => {
+test('Search opens the search screen', async ({ page }) => {
 	await tab(page, 'Search').click();
-	await expect(page.getByRole('dialog')).toBeVisible();
-	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog')).toBeHidden();
+	await expect(page.getByRole('region', { name: 'Search' })).toBeVisible();
+	await expect(tab(page, 'Search')).toHaveAttribute('aria-current', 'page');
+	await tab(page, 'Servers').click();
+	await expect(page.getByRole('region', { name: 'Search' })).toBeHidden();
 });
 
 test('Threads opens the thread list of the channel', async ({ page }, info) => {
@@ -116,7 +117,7 @@ test('the member list is a drawer, by tap and by swipe', async ({ page }, info) 
 
 test('touch targets in the chat header are at least 44 px', async ({ page }) => {
 	await openChannel(page);
-	for (const name of ['Open navigation', 'Threads', 'Pinned messages', 'Toggle member list']) {
+	for (const name of ['Back', 'Threads', 'Pinned messages', 'Toggle member list']) {
 		const box = await page.getByRole('button', { name, exact: true }).first().boundingBox();
 		expect(box!.width, name).toBeGreaterThanOrEqual(44);
 		expect(box!.height, name).toBeGreaterThanOrEqual(44);

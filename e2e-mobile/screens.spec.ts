@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// The phone screens on the mock backend: channel, thread, the Threads tab, the Search tab, and the
+// composer above the on-screen keyboard (emulated by shrinking the viewport).
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+
+const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
+
+const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
+const tab = (page: Page, name: string) => tabs(page).getByRole('button', { name, exact: true });
+
+async function shot(page: Page, info: { project: { name: string } }, name: string) {
+	mkdirSync(SHOTS, { recursive: true });
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-${name}.png` });
+}
+
+async function noOverflow(page: Page) {
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+async function openChannel(page: Page) {
+	await page.goto('/channels/@me');
+	await expect(tabs(page)).toBeVisible();
+	await tab(page, 'Servers').click();
+	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /general/ }).first().click();
+	await expect(page.getByRole('log')).toBeVisible();
+}
+
+async function send(page: Page, placeholder: RegExp | string, text: string) {
+	const box = page.getByRole('textbox', { name: placeholder });
+	await box.fill(text);
+	await box.press('Enter');
+}
+
+/** Sends a message in the channel and starts a thread from it; leaves the thread screen open. */
+async function startThread(page: Page, text: string, name: string) {
+	await send(page, /Message #/, text);
+	const msg = page.getByRole('log').locator('.msg', { hasText: text });
+	await expect(msg).toBeVisible();
+	await msg.getByRole('button', { name: 'Start thread' }).dispatchEvent('click');
+	await page.getByRole('textbox', { name: 'Thread name' }).fill(name);
+	await page.getByRole('dialog', { name: 'Start a thread' }).getByRole('button', { name: /start|create/i }).click();
+	await expect(page).toHaveURL(/\?thread=/);
+}
+
+test('the channel header: back, name, online count, threads, search', async ({ page }, info) => {
+	await openChannel(page);
+	const header = page.locator('.chat .main > header');
+	await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
+	await expect(header.getByRole('button', { name: 'Back' })).toBeVisible();
+	await expect(header.getByText(/\d+ online/)).toBeVisible();
+	for (const name of ['Threads', 'Search']) {
+		const box = await header.getByRole('button', { name, exact: true }).boundingBox();
+		expect(box!.width, name).toBeGreaterThanOrEqual(44);
+	}
+	await noOverflow(page);
+	await shot(page, info, 'w2-channel');
+});
+
+test('open a channel, send, open a thread and reply', async ({ page }, info) => {
+	await openChannel(page);
+	await send(page, /Message #/, 'hello from the phone');
+	await expect(page.getByRole('log')).toContainText('hello from the phone');
+	await startThread(page, 'let us plan the trip', 'Trip');
+	const screen = page.getByRole('region', { name: 'Thread' });
+	await expect(screen.getByRole('heading', { name: 'Trip' })).toBeVisible();
+	// The starter is pinned at the top.
+	await expect(screen.getByLabel('Thread starter')).toContainText('let us plan the trip');
+	await send(page, 'Reply in thread', 'first reply');
+	await expect(screen.getByRole('log')).toContainText('first reply');
+	await expect(page.getByRole('log').first()).not.toContainText('first reply');
+	await noOverflow(page);
+	await shot(page, info, 'w2-thread');
+	await screen.getByRole('button', { name: 'Back' }).click();
+	await expect(screen).toBeHidden();
+});
+
+test('the Threads tab lists the threads of the community', async ({ page }, info) => {
+	await openChannel(page);
+	await startThread(page, 'topic for a thread', 'Listed thread');
+	await tab(page, 'Threads').click();
+	const view = page.getByRole('region', { name: 'Threads' });
+	await expect(view.getByRole('button', { name: /Listed thread/ })).toBeVisible();
+	await expect(view).toContainText('general');
+	await noOverflow(page);
+	await shot(page, info, 'w2-threads');
+	await view.getByRole('button', { name: /Listed thread/ }).click();
+	await expect(page.getByRole('region', { name: 'Thread' }).locator('header h2', { hasText: 'Listed thread' })).toBeVisible();
+});
+
+test('the Search tab finds a message and opens its channel', async ({ page }, info) => {
+	await openChannel(page);
+	await send(page, /Message #/, 'zebra crossing ahead');
+	await expect(page.getByRole('log')).toContainText('zebra crossing');
+	await tab(page, 'Servers').click();
+	await tab(page, 'Search').click();
+	const view = page.getByRole('region', { name: 'Search' });
+	await view.getByRole('searchbox').fill('zebra');
+	await expect(view.getByRole('list', { name: 'Messages' })).toContainText('zebra crossing ahead');
+	await noOverflow(page);
+	await shot(page, info, 'w2-search');
+	await view.getByRole('list', { name: 'Messages' }).getByRole('button').first().click();
+	await expect(view).toBeHidden();
+	await expect(page.getByRole('log')).toContainText('zebra crossing ahead');
+});
+
+test('the composer stays above the keyboard (the viewport shrinks)', async ({ page }, info) => {
+	await openChannel(page);
+	const { width, height } = page.viewportSize()!;
+	await page.setViewportSize({ width, height: Math.round(height * 0.55) });
+	const box = page.getByRole('textbox', { name: /Message #/ });
+	await box.focus();
+	const b = (await box.boundingBox())!;
+	expect(b.y).toBeGreaterThanOrEqual(0);
+	expect(b.y + b.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+	// The tab bar gives its row to the keyboard.
+	await expect(tabs(page)).toBeHidden();
+	await shot(page, info, 'w2-keyboard');
+	await page.setViewportSize({ width, height });
+	await expect(tabs(page)).toBeVisible();
+});

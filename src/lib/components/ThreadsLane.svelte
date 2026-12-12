@@ -13,7 +13,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	/** The thread lane (desktop `view_threads::panel`): the channel's thread list, or the open
 	 * thread with its messages and a composer. */
-	let { channelId, communityId }: { channelId: string; communityId: string } = $props();
+	let { channelId, communityId, screen = false }: { channelId: string; communityId: string; screen?: boolean } = $props();
 	const app = useApp();
 	const t = app.threads;
 
@@ -58,6 +58,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		return null;
 	});
 	const isArchivedNow = $derived(open ? t.isArchived(open) : false);
+	// A phone's thread screen pins the message the thread started from.
+	const starter = $derived(open?.origin ? app.conversations[channelId]?.messages.find((m) => m.id === open.origin) : undefined);
 	const showList = () => app.lanes.navigate(channelPath(communityId, channelId));
 </script>
 
@@ -77,17 +79,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 {#if open}
 	<div class="thread">
-		<div class="bar">
-			<button class="linklike" onclick={showList}>All threads</button>
-		</div>
+		{#if !screen}
+			<div class="bar">
+				<button class="linklike" onclick={showList}>All threads</button>
+			</div>
+		{/if}
 		{#if renaming !== null}
 			<form class="rename" onsubmit={(e) => { e.preventDefault(); saveRename(open); }}>
 				<input class="input" bind:value={renaming} aria-label="Thread name" maxlength="100" />
 				<button class="btn small primary">Save</button>
 				<button type="button" class="btn small" onclick={() => (renaming = null)}>Cancel</button>
 			</form>
-		{:else}
+		{:else if !screen}
 			<h3>{open.name}</h3>
+		{/if}
+		{#if screen && starter}
+			<div class="starter" role="group" aria-label="Thread starter">
+				<strong>{app.userName(starter.authorId)}</strong>
+				<span>{starter.content}</span>
+			</div>
 		{/if}
 		{#if t.canEdit(open)}
 			<div class="tools">
@@ -103,7 +113,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if note}
 			<p class="note">{note}</p>
 		{:else}
-			<Composer conversationId={open.id} placeholder={isArchivedNow ? 'Reply to unarchive' : 'Message the thread'} />
+			<Composer conversationId={open.id} placeholder={isArchivedNow ? 'Reply to unarchive' : screen ? 'Reply in thread' : 'Message the thread'} />
 		{/if}
 	</div>
 {:else if openId && !t.list.loaded(channelId)}
@@ -190,6 +200,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.toggle {
 		align-self: flex-start;
 		margin: 0.4rem 0.5rem;
+	}
+	.starter {
+		display: grid;
+		gap: 0.1rem;
+		flex: none;
+		max-height: 30%;
+		overflow-y: auto;
+		margin: 0.4rem 0.5rem;
+		padding: 0.5rem 0.7rem;
+		border-left: 3px solid var(--accent);
+		border-radius: 6px;
+		background: var(--bg-hover);
+		font-size: 0.9rem;
+		overflow-wrap: anywhere;
 	}
 	.bar {
 		padding: 0.4rem 0.75rem 0;

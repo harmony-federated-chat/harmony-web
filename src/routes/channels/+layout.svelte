@@ -12,10 +12,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import NavBar from '../../lib/components/NavBar.svelte';
 	import UserPanel from '../../lib/components/UserPanel.svelte';
 	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
+	import PhoneSearch from '../../lib/components/PhoneSearch.svelte';
+	import PhoneThreads from '../../lib/components/PhoneThreads.svelte';
 	import TabBar from '../../lib/components/TabBar.svelte';
 	import WaitingScreen from '../../lib/components/WaitingScreen.svelte';
 	import { swipes } from '../../lib/swipe-action';
 	import type { Swipe } from '../../lib/logic/swipe';
+	import { Viewport } from '../../lib/logic/keyboard';
 	import { useApp } from '../../lib/state/context';
 	import type { LayoutProps } from './$types';
 
@@ -38,7 +41,30 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** The community whose channels the Servers tab lists: the open one, else the first. */
 	const listed = $derived(communityId ?? (phone ? app.communities[0]?.id : undefined));
 
-	afterNavigate(() => (app.navOpen = false));
+	// The on-screen keyboard: the shell takes the visible height, the tab bar gives up its row.
+	onMount(() => {
+		const vp = new Viewport();
+		const sync = () => {
+			const v = window.visualViewport;
+			const open = vp.update(window.innerHeight, v?.height ?? window.innerHeight, window.innerWidth);
+			app.keyboardOpen = phone && open;
+			document.documentElement.style.setProperty('--vvh', `${vp.height}px`);
+			// iOS scrolls the page up to the focused field: the shell is as high as what is visible.
+			if (app.keyboardOpen) window.scrollTo(0, 0);
+		};
+		sync();
+		window.visualViewport?.addEventListener('resize', sync);
+		window.addEventListener('resize', sync);
+		return () => {
+			window.visualViewport?.removeEventListener('resize', sync);
+			window.removeEventListener('resize', sync);
+		};
+	});
+
+	afterNavigate(() => {
+		app.navOpen = false;
+		app.phoneView = null;
+	});
 
 	// Swipe right from the left edge opens the drawer; swipe left closes it.
 	function onswipe(s: Swipe) {
@@ -59,7 +85,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {#if app.approvalUi.state !== 'approved'}
 	<WaitingScreen />
 {:else}
-<div class="shell" class:nav-open={app.navOpen} use:swipes={onswipe}>
+<div class="shell" class:nav-open={app.navOpen} class:kb={app.keyboardOpen} use:swipes={onswipe}>
 	{#if app.navOpen}
 		<button class="scrim" aria-label="Close navigation" onclick={() => (app.navOpen = false)}></button>
 	{/if}
@@ -79,7 +105,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 	<div class="content">
 		<ApprovalBanner />
-		<main>{@render children()}</main>
+		<main>
+			{@render children()}
+			{#if app.phoneView}
+				<div class="phoneview">
+					{#if app.phoneView === 'threads'}<PhoneThreads communityId={listed} />{:else}<PhoneSearch />{/if}
+				</div>
+			{/if}
+		</main>
 	</div>
 </div>
 <TabBar />
@@ -120,12 +153,28 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.scrim {
 		display: none;
 	}
+	.phoneview {
+		display: none;
+	}
 	@media (max-width: 760px) {
 		/* The bottom tab bar (TabBar) takes its own row below the shell. */
 		.shell {
 			height: calc(100dvh - var(--tabbar-h));
 			padding-left: env(safe-area-inset-left);
 			padding-right: env(safe-area-inset-right);
+		}
+		/* The keyboard is up: the visible height, with no tab bar. */
+		.shell.kb {
+			height: var(--vvh);
+		}
+		main {
+			position: relative;
+		}
+		.phoneview {
+			position: absolute;
+			inset: 0;
+			z-index: 25;
+			display: flex;
 		}
 		.nav {
 			position: absolute;

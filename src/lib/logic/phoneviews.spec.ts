@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import { describe, expect, it } from 'vitest';
+import { communityThreads, searchMessages, snippet } from './phoneviews';
+import type { Message, ThreadInfo } from '../backend/types';
+
+const thread = (id: string, channelId: string, lastActivity: number, extra: Partial<ThreadInfo> = {}): ThreadInfo => ({
+	id, channelId, name: id, ownerId: 'u', archived: false, locked: false, autoArchiveMinutes: 1440,
+	lastActivity, messageCount: 0, createdAt: 1, mentionCount: 0, ...extra
+});
+const msg = (id: string, content: string, createdAt: number): Message => ({
+	id, conversationId: 'c', authorId: 'u', content, createdAt, reactions: [], attachments: [], delivery: 'sent'
+});
+
+describe('communityThreads', () => {
+	it('lists the active threads of the channels, newest activity first, with the channel name', () => {
+		const out = communityThreads(
+			[{ id: 'a', name: 'general' }, { id: 'b', name: 'music' }],
+			(c) => (c === 'a' ? [thread('t1', 'a', 10), thread('t3', 'a', 5, { archived: true })] : [thread('t2', 'b', 20)]),
+			(t) => t.archived
+		);
+		expect(out.map((e) => [e.thread.id, e.channelName])).toEqual([['t2', 'music'], ['t1', 'general']]);
+	});
+});
+
+describe('searchMessages', () => {
+	const convs = [
+		{ id: 'c1', label: 'general', messages: [msg('m1', 'Hello World', 1), msg('m2', 'nothing', 2)] },
+		{ id: 'c2', label: 'music', messages: [msg('m3', 'world music', 3)] }
+	];
+	it('finds messages by a case-insensitive part of the text, newest first', () => {
+		expect(searchMessages(convs, 'WORLD').map((h) => h.message.id)).toEqual(['m3', 'm1']);
+	});
+	it('says where each hit is', () => {
+		expect(searchMessages(convs, 'hello')[0]).toMatchObject({ conversationId: 'c1', label: 'general' });
+	});
+	it('finds nothing for a blank query and caps the list', () => {
+		expect(searchMessages(convs, '  ')).toEqual([]);
+		expect(searchMessages(convs, 'o', 1)).toHaveLength(1);
+	});
+	it('skips messages that are not sent', () => {
+		const c = [{ id: 'c', label: 'x', messages: [{ ...msg('m', 'hello', 1), delivery: 'pending' as const }] }];
+		expect(searchMessages(c, 'hello')).toEqual([]);
+	});
+});
+
+describe('snippet', () => {
+	it('keeps a short text and cuts a long one around the match', () => {
+		expect(snippet('short', 'sh')).toBe('short');
+		const long = 'x'.repeat(100) + 'needle' + 'y'.repeat(100);
+		const s = snippet(long, 'needle');
+		expect(s).toContain('needle');
+		expect(s.length).toBeLessThan(110);
+	});
+});

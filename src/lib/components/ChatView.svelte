@@ -15,6 +15,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 	import LaneContent from './LaneContent.svelte';
 	import LaneRow from './LaneRow.svelte';
+	import ThreadsLane from './ThreadsLane.svelte';
 	import Timeline from './Timeline.svelte';
 
 	/** A channel in a community, or a direct conversation. */
@@ -56,6 +57,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const dm = app.dm(conversationId);
 		return dm?.myPersona ? (dm.personas?.[app.meId ?? '']?.displayName || dm.myPersona) : null;
 	});
+	const online = $derived(
+		communityId ? (app.roster[communityId]?.members ?? []).filter((m) => (app.users[m.userId]?.presence ?? 'offline') !== 'offline').length : 0
+	);
+	const openThread = $derived(lanes.thread && communityId ? app.threads.list.get(conversationId, lanes.thread) : undefined);
 	const peer = $derived(peerId ? app.users[peerId] : undefined);
 	const isChannel = $derived(!!communityId);
 	const kind = $derived(isChannel ? app.threads.kindOf(conversationId) : 'text');
@@ -98,15 +103,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="chat" use:swipes={onswipe}>
 	<div class="main">
 		<header>
-			<button class="icon-btn menu" aria-label="Open navigation" onclick={() => (app.navOpen = true)}>
-				<Icon name="menu" />
+			<button class="icon-btn menu" aria-label="Back" title="Channels and communities" onclick={() => (app.navOpen = true)}>
+				<Icon name="left" />
 			</button>
 			{#if isChannel}
 				<span class="hash"><Icon name="hash" size={20} /></span>
 			{:else if peer}
 				<Avatar id={peer.id} name={app.shownIn(conversationId, peer.id).name} size={28} presence={peer.presence} picture={app.shownIn(conversationId, peer.id).picture} />
 			{/if}
-			<h1>{title}</h1>
+			<div class="heading">
+				<h1>{title}</h1>
+				<!-- A phone: the line under the name (the topic is a line of its own on a desktop). -->
+				{#if isChannel}<span class="online">{online} online</span>{/if}
+			</div>
 			{#if topic}<span class="topic" title={topic}>{topic}</span>{/if}
 			<span class="spacer"></span>
 			{#if !isChannel && !draft}
@@ -146,6 +155,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			>
 				<Icon name="pin" />
 			</button>
+			<button class="icon-btn search" aria-label="Search" onclick={() => (app.phoneView = 'search')}>
+				<Icon name="search" />
+			</button>
 			{#if isChannel}
 				<button class="icon-btn" aria-label="Toggle member list" aria-pressed={lanes.shown('members')} onclick={() => lanes.toggle('members')}>
 					<Icon name="users" />
@@ -166,6 +178,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	{#if lanes.wide}
 		<LaneRow {conversationId} {communityId} {ctx} onjump={(id) => timeline?.jump(id)} />
+	{:else if lanes.thread && communityId}
+		<!-- A phone: the open thread is a screen of its own, over the channel. -->
+		<section class="threadscreen" aria-label="Thread">
+			<header>
+				<button class="icon-btn" aria-label="Back" onclick={() => lanes.close('threads')}><Icon name="left" /></button>
+				<h2>{openThread?.name ?? 'Thread'}</h2>
+			</header>
+			<ThreadsLane channelId={conversationId} {communityId} screen />
+		</section>
 	{:else if lanes.panel}
 		{@const lane = lanes.panel as Lane}
 		<button class="scrim" aria-label="Close panel" onclick={() => lanes.close(lane)}></button>
@@ -227,8 +248,31 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.spacer {
 		flex: 1;
 	}
-	.menu {
+	.menu,
+	.search,
+	.online {
 		display: none;
+	}
+	.heading {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.threadscreen {
+		position: absolute;
+		inset: 0;
+		z-index: 21;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		background: var(--bg-main);
+	}
+	.threadscreen header h2 {
+		margin: 0;
+		font-size: 1.05rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.note {
 		margin: 0;
@@ -275,8 +319,30 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font-size: 1rem;
 	}
 	@media (max-width: 760px) {
-		.menu {
+		.menu,
+		.search {
 			display: inline-grid;
+		}
+		.online {
+			display: block;
+			color: var(--text-muted);
+			font-size: 0.75rem;
+		}
+		h1 {
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.heading {
+			flex: 1;
+		}
+		.spacer {
+			display: none;
+		}
+		header {
+			gap: 0.25rem;
+		}
+		header :global(.icon-btn) {
+			flex: none;
 		}
 		.topic {
 			display: none;
