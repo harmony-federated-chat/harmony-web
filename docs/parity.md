@@ -69,10 +69,10 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 
 | Feature | Desktop reference | Web | Note |
 |---|---|---|---|
-| Profile page | `profile_of`, `view_profile.rs` | done | `ProfileDialog.svelte`: banner, avatar, name, status line, bio, server, joined/created, roles, communities in common (link), Message. Opened from the member list, author names and "My profile". The bio is shown as plain text, not Markdown. e2e. |
+| Profile page | `profile_of`, `view_profile.rs` | done | `ProfileDialog.svelte`: banner, avatar, name, status line, bio, server, joined/created, roles, communities in common (link), Message. Opened from the member list, author names and "My profile". The bio is shown as plain text (Markdown: see the Markdown row under Messages). e2e. |
 | Own profile, bio, avatar, banner | `my_profile`, `set_bio`, `set_avatar`, `set_banner` | done | Settings, My account: Change avatar, Change banner (PNG/JPEG/WebP up to 2 MB, `logic/profile.ts`), Edit bio. e2e: bio and avatar seen by the other user. |
 | Personas | `personas`, `create_persona`, `delete_persona`, `edit_persona`, `set_persona_picture`, `set_community_persona`, `set_dm_persona`, `join_invite_as`, `create_community_as`, `open_dm_as`, `view/dialog/persona.rs` | todo | |
-| Status and activity | `load_status`, `set_status`, `view_status.rs` | done | `StatusDialog.svelte` (`logic/status.ts`, `status-dialog.ts`; tests ported from `status.rs`, `app/status.rs`): shown under names in the member list and user panel, live. Emoji: a small built-in picker instead of the community's custom emoji (note: custom emoji tokens are shown but not picked). e2e. |
+| Status and activity | `load_status`, `set_status`, `view_status.rs` | done | `StatusDialog.svelte` (`logic/status.ts`, `status-dialog.ts`; tests ported from `status.rs`, `app/status.rs`): shown under names in the member list and user panel, live. Emoji: a small built-in list (the full picker with custom emoji: see the Emoji picker row under Messages). e2e. |
 | Presence | `set_presence`, `focus`, `apply_ready` | done | Setting it and live `presence` events work. At start the `ready` dispatch's presences are applied and the community in view is focused (`focus`, again after a reconnect), so the server sends who of its members is online, like the desktop. |
 | Pictures | `load_image` | done | Avatars (member list, messages, DMs, own panel), community icons on the rail and the banner above the channel list; letters until loaded or when there is none (`logic/pictures.ts`). |
 
@@ -126,6 +126,13 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Read receipts | `load_read_receipts`, `receipt_settings`, `set_receipts`, `set_dm_receipts`, `view_receipts.rs` | todo | |
 | Threads, forums, announcements | `threads`, `start_thread`, `create_forum_post`, `thread_messages`, `send_thread_message`, `update_thread`, `delete_thread`, `thread_read_positions`, `mark_thread_read`, `view_threads.rs` | todo | |
 | Conversation lanes | `lanes.rs`, `view_lanes.rs` | todo | Where the screen is wide enough. |
+| Markdown in messages and the bio | `markdown_to_json` (`parseMarkdown`), `mdview.rs`, `view_profile.rs`, spec §2.11.1 | todo | The core's `parseMarkdown` and `markdownPlainText` are exported by harmony-wasm but not wired into the web (no `Backend` method). Messages and the bio are plain text with mentions only. Needs a renderer for the AST (never HTML; mentions and custom emoji stay plain in the bio). |
+| Emoji picker with search and custom emoji | `expressions.rs`, `view_expressions.rs`, `picker.rs`, `emoji_data.rs`, `emoji_usage.rs` | todo | Composer, reactions and the status dialog each use a small fixed list. Needs the full emoji data with search, "Frequently used" (per device), and the community's custom emoji (a core call to list expressions). |
+| Custom emoji and stickers in messages | `richtext.rs`, `expressions.rs`, `view/timeline.rs` | todo | Shown as `:name:` text; the desktop draws the images. Stickers are not shown. |
+| Recent channels and quick search | `recent.rs`, `navigation.rs` | todo | The desktop's empty quick search lists the channels and DMs opened last (per profile, on the device). |
+| Back and forward through places | `navhistory.rs` | todo | Up to 50 places, like a browser (the web could use the browser's own history). |
+| User menu on a user (mod actions) | `usermenu.rs`, `view_usermenu.rs` | todo | The menu drawn at the pointer on a user, with a confirmation for the mod actions. |
+| Extra chat lanes | `view_extras.rs`, `extras.rs` | todo | Another conversation beside the main chat (see Conversation lanes). |
 
 ## Settings and app
 
