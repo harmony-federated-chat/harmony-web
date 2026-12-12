@@ -67,11 +67,20 @@ export interface Attachment {
 	size: number;
 	mime: string;
 	url?: string;
+	/** What the backend needs to download it (the key material), opaque to the UI. */
+	ref?: unknown;
 }
 
 export interface Reaction {
 	emoji: string;
+	/** Who reacted, as far as known: the server tells the count first and who on request. */
 	userIds: Id[];
+	/** How many reacted, when more than `userIds` says (the real backend). */
+	count?: number;
+	/** The server's tag of the reaction, to ask who reacted. */
+	tag?: string;
+	/** Whether this account reacted, when `userIds` does not say. */
+	me?: boolean;
 }
 
 /**
@@ -131,8 +140,21 @@ export interface AuthStatus {
 
 export interface MessagePage {
 	messages: Message[];
+	/** Older messages exist. */
 	hasMore: boolean;
+	/** Newer messages exist (a page around a message). */
+	hasMoreAfter?: boolean;
 }
+
+/** A pinned message of a channel or DM. */
+export interface Pin {
+	message: Message;
+	pinnedBy: Id;
+	pinnedAt: number;
+}
+
+/** A picture: a person's avatar or a community's icon or banner. */
+export type PictureRef = { user: Id } | { community: Id; kind: 'icon' | 'banner' };
 
 export interface NewMessage {
 	content: string;
@@ -206,4 +228,6 @@ export type BackendEvent =
 	| { type: 'approval.code'; code: string }
 	| { type: 'signin.new'; notice: SignInNotice }
 	| { type: 'signin.approved'; session: Id }
+	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }
+	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }
 	| { type: 'connection'; connected: boolean };

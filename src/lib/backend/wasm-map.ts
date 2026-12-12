@@ -16,6 +16,9 @@ import type {
 	DmRequest,
 	Member,
 	Message,
+	Pin,
+	Presence,
+	ReadState,
 	Role,
 	SignInNotice,
 	User
@@ -34,7 +37,7 @@ export const userOf = (fid: string, name?: string | null): User => ({
 
 /** The text of a message and how it was delivered. A message that cannot be read yet or is
  * invalid says so, and nothing else about encryption ever shows (desktop `map::content`). */
-export function toMessage(m: W.ChatMessage): Message {
+export function toMessage(m: W.ChatMessage, me?: string): Message {
 	const out: Message = {
 		id: m.id,
 		conversationId: m.channel_id,
@@ -46,9 +49,14 @@ export function toMessage(m: W.ChatMessage): Message {
 		attachments: [],
 		delivery: 'sent'
 	};
+	// A reaction whose emoji cannot be read is left out (desktop `map::reactions`).
+	for (const r of m.reactions ?? []) {
+		if (r.emoji) out.reactions.push({ emoji: r.emoji, userIds: r.me && me ? [me] : [], count: r.count, tag: r.tag, me: r.me });
+	}
 	if (m.edited) out.editedAt = m.created_at;
 	if (m.state === 'ready' && m.body) {
 		out.content = m.body.text;
+		out.attachments = m.body.attachments.map((a) => ({ id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a }));
 	} else if (m.state === 'rejected') {
 		out.content = 'This message could not be verified.';
 		out.delivery = 'problem';
@@ -61,9 +69,34 @@ export function toMessage(m: W.ChatMessage): Message {
 	return out;
 }
 
+export const toPin = (p: W.Pin, me?: string): Pin => ({
+	message: toMessage(p.message, me),
+	pinnedBy: p.pinned_by,
+	pinnedAt: p.pinned_at
+});
+
+const PRESENCES: Presence[] = ['online', 'idle', 'dnd', 'offline'];
+export const toPresence = (status: string): Presence => PRESENCES.find((p) => p === status) ?? 'offline';
+
+/** Unread and mention counts from the account's read states: a channel with a newer message than
+ * the last one read counts as one unread; the server does not count messages (desktop `map::counts`). */
+export function toReadStates(channels: { id: string; last_message_id?: string | null }[], states: W.ReadState[]): ReadState[] {
+	const out: ReadState[] = [];
+	for (const c of channels) {
+		const state = states.find((s) => s.channel_id === c.id);
+		const read = state?.last_read_id ?? null;
+		const unread = c.last_message_id && (read === null || read < c.last_message_id) ? 1 : 0;
+		const mentions = state?.mention_count ?? 0;
+		if (unread > 0 || mentions > 0) {
+			out.push({ conversationId: c.id, lastReadId: read, unread: Math.max(unread, mentions > 0 ? 1 : 0), mentions });
+		}
+	}
+	return out;
+}
+
 export const toCommunity = (c: W.Community): Community => ({ id: c.id, name: c.name, ownerId: c.owner ?? '' });
 
-const isText = (kind: string) => kind === 'text' || kind === 'announcement' || kind === 'forum';
+export const isText = (kind: string) => kind === 'text' || kind === 'announcement' || kind === 'forum';
 
 function toChannel(c: W.Channel, communityId: string, categories: Set<string>): Channel {
 	const out: Channel = {
@@ -147,13 +180,33 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		case 'messageCreated':
 		case 'messageDecrypted':
 			// The list replaces a message with the same id: a decrypted one takes its place.
-			return [{ type: 'message.created', message: toMessage(e.message) }];
+			return [{ type: 'message.created', message: toMessage(e.message, me.fid) }];
 		case 'messageUpdated':
 			return e.body
 				? [{ type: 'message.edited', conversationId: e.channel_id, messageId: e.message_id, content: e.body.text }]
 				: [];
 		case 'messageDeleted':
 			return [{ type: 'message.deleted', conversationId: e.channel_id, messageId: e.id }];
+		case 'reactionAdded':
+		case 'reactionRemoved': {
+			const out: BackendEvent = {
+				type: 'reaction.changed',
+				conversationId: e.channel_id,
+				messageId: e.message_id,
+				tag: e.tag,
+				userId: e.fid,
+				added: e.type === 'reactionAdded',
+				count: e.count
+			};
+			if (e.type === 'reactionAdded' && e.emoji) out.emoji = e.emoji;
+			return [out];
+		}
+		case 'typing':
+			return [{ type: 'typing', conversationId: e.channel_id, userId: e.fid }];
+		case 'presence':
+			return [{ type: 'presence', userId: e.fid, presence: toPresence(e.status) }];
+		case 'readStateUpdated':
+			return [{ type: 'read.updated', conversationId: e.state.channel_id, lastReadId: e.state.last_read_id, mentions: e.state.mention_count }];
 		case 'communityCreated':
 			return [{ type: 'community.created', community: toCommunity(e.community.community), ...toStructure(e.community) }];
 		case 'communityRemoved':

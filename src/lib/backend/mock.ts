@@ -20,6 +20,8 @@ import type {
 	InvitePreview,
 	Member,
 	Message,
+	PictureRef,
+	Pin,
 	MessagePage,
 	NewMessage,
 	Presence,
@@ -597,8 +599,14 @@ export class MockBackend implements Backend {
 		return this.delay(dm);
 	}
 
-	getMessages(conversationId: Id, opts: { before?: Id; limit: number }): Promise<MessagePage> {
+	getMessages(conversationId: Id, opts: { before?: Id; around?: Id; limit: number }): Promise<MessagePage> {
 		const all = this.messages.get(conversationId) ?? [];
+		if (opts.around) {
+			const at = all.findIndex((m) => m.id === opts.around);
+			const start = Math.max(0, at - Math.floor(opts.limit / 2));
+			const stop = Math.min(all.length, start + opts.limit);
+			return this.delay({ messages: all.slice(start, stop), hasMore: start > 0, hasMoreAfter: stop < all.length });
+		}
 		const end = opts.before ? all.findIndex((m) => m.id === opts.before) : all.length;
 		const stop = end < 0 ? all.length : end;
 		const start = Math.max(0, stop - opts.limit);
@@ -616,30 +624,64 @@ export class MockBackend implements Backend {
 		return structuredClone(m);
 	}
 
-	async editMessage(conversationId: Id, messageId: Id, content: string): Promise<Message> {
+	async editMessage(conversationId: Id, messageId: Id, content: string): Promise<void> {
 		const m = this.find(conversationId, messageId);
 		m.content = content;
 		m.editedAt = Date.now();
 		this.emit({ type: 'message.updated', message: structuredClone(m) });
-		return this.delay(m);
+		await this.delay(null);
 	}
 
 	async deleteMessage(conversationId: Id, messageId: Id): Promise<void> {
 		const list = this.messages.get(conversationId) ?? [];
 		this.messages.set(conversationId, list.filter((m) => m.id !== messageId));
+		this.pins.set(conversationId, (this.pins.get(conversationId) ?? []).filter((p) => p !== messageId));
 		this.emit({ type: 'message.deleted', conversationId, messageId });
 		await this.delay(null);
 	}
 
-	async toggleReaction(conversationId: Id, messageId: Id, emoji: string): Promise<Message> {
+	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void> {
 		const m = this.find(conversationId, messageId);
-		m.reactions = toggleReaction(m.reactions, emoji, ME);
+		if (m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(ME)) !== on) {
+			m.reactions = toggleReaction(m.reactions, emoji, ME);
+		}
 		this.emit({ type: 'message.updated', message: structuredClone(m) });
-		return this.delay(m);
+		await this.delay(null);
 	}
 
-	async uploadAttachment(file: File): Promise<Attachment> {
+	async reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]> {
+		const r = this.find(conversationId, messageId).reactions.find((x) => x.emoji === emoji);
+		return this.delay(r ? [...r.userIds] : []);
+	}
+
+	async uploadAttachment(_conversationId: Id, file: File): Promise<Attachment> {
 		return this.delay({ id: this.nextId('a'), name: file.name, size: file.size, mime: file.type || 'application/octet-stream' });
+	}
+
+	async downloadAttachment(attachment: Attachment): Promise<Blob> {
+		return this.delay(new Blob([attachment.name], { type: attachment.mime }));
+	}
+
+	/** Pinned message ids per conversation, newest pin first. */
+	private pins = new Map<Id, Id[]>();
+
+	async listPins(conversationId: Id): Promise<Pin[]> {
+		const list = this.messages.get(conversationId) ?? [];
+		const pins = (this.pins.get(conversationId) ?? []).flatMap((id) => {
+			const message = list.find((m) => m.id === id);
+			return message ? [{ message: structuredClone(message), pinnedBy: ME, pinnedAt: message.createdAt }] : [];
+		});
+		return this.delay(pins);
+	}
+
+	async setPinned(conversationId: Id, messageId: Id, pinned: boolean): Promise<void> {
+		const ids = (this.pins.get(conversationId) ?? []).filter((p) => p !== messageId);
+		this.pins.set(conversationId, pinned ? [messageId, ...ids] : ids);
+		await this.delay(null);
+	}
+
+	async loadPicture(_ref: PictureRef): Promise<Blob | null> {
+		return null;
 	}
 
 	async sendTyping(): Promise<void> {

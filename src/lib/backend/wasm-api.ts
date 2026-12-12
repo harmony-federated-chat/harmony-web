@@ -8,13 +8,53 @@
  * is and a unit test can fake. Names and shapes follow `harmony_wasm.d.ts`.
  */
 
+/** An attachment of a message body; the rest is the key material, passed back as it came. */
+export interface AttachmentRef {
+	id: string;
+	name: string;
+	mime: string;
+	size: number;
+	width: number | null;
+	height: number | null;
+	[key: string]: unknown;
+}
+
+export interface ChatReaction {
+	tag: string;
+	emoji: string | null;
+	count: number;
+	me: boolean;
+}
+
+export interface ReadState {
+	channel_id: string;
+	last_read_id: string | null;
+	mention_count: number;
+}
+
+export interface Pin {
+	pinned_by: string;
+	pinned_at: number;
+	message: ChatMessage;
+}
+
+export interface Profile {
+	fid: string;
+	display_name: string | null;
+	avatar: string | null;
+	bot: boolean;
+	bio: string | null;
+	banner: string | null;
+	created_at: number | null;
+}
+
 export interface ChatMessageBody {
 	text: string;
 	format: string;
 	reply_to: string | null;
 	silent: boolean;
 	verification: string;
-	attachments: unknown[];
+	attachments: AttachmentRef[];
 }
 
 /** `state` `ready` has `body`; `pending` may become readable (a `messageDecrypted` event);
@@ -27,6 +67,7 @@ export interface ChatMessage {
 	created_at: number;
 	edited: boolean;
 	thread_id: string | null;
+	reactions?: ChatReaction[];
 	state: 'ready' | 'pending' | 'rejected';
 	body?: ChatMessageBody;
 	pending?: 'epoch' | 'key' | 'verify';
@@ -74,6 +115,8 @@ export interface Community {
 	id: string;
 	name: string;
 	owner?: string | null;
+	icon?: string | null;
+	banner?: string | null;
 }
 
 export interface Channel {
@@ -85,6 +128,7 @@ export interface Channel {
 	parent_id?: string | null;
 	position?: number;
 	recipients?: string[] | null;
+	last_message_id?: string | null;
 	created_at?: number;
 	request?: boolean;
 	pending_recipients?: string[];
@@ -147,6 +191,11 @@ export type ChatEvent =
 	| { type: 'dmRemoved'; id: string; reason: string }
 	| { type: 'memberJoined'; member: Member }
 	| { type: 'memberRemoved'; community_id: string; fid: string }
+	| { type: 'reactionAdded'; channel_id: string; message_id: string; tag: string; emoji: string | null; fid: string; count: number }
+	| { type: 'reactionRemoved'; channel_id: string; message_id: string; tag: string; fid: string; count: number }
+	| { type: 'typing'; channel_id: string; fid: string; until: number }
+	| { type: 'presence'; fid: string; status: string }
+	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'keysUpdated' }
 	| { type: 'approvalNeeded' }
 	| { type: 'deviceApproved'; session_id: string }
@@ -213,7 +262,27 @@ export interface WasmChat {
 	createDm(recipients: string[]): Promise<Channel>;
 	listDmRequests(): Promise<DmRequest[]>;
 	acceptDmRequest(request: string): Promise<Channel>;
-	sendText(channel: string, text: string): Promise<ChatMessage>;
+	sendMessage(
+		channel: string,
+		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[] }
+	): Promise<ChatMessage>;
+	editMessage(channel: string, message: string, text: string): Promise<void>;
+	deleteMessage(channel: string, message: string): Promise<void>;
+	addReaction(channel: string, message: string, emoji: string): Promise<void>;
+	removeReaction(channel: string, message: string, emoji: string): Promise<void>;
+	listReactors(channel: string, message: string, tag: string): Promise<string[]>;
+	uploadAttachment(channel: string, name: string, mime: string, data: Uint8Array): Promise<AttachmentRef>;
+	downloadAttachment(attachment: AttachmentRef): Promise<Uint8Array>;
+	listPins(channel: string): Promise<Pin[]>;
+	pinMessage(channel: string, message: string): Promise<void>;
+	unpinMessage(channel: string, message: string): Promise<void>;
+	sendTyping(channel: string): Promise<void>;
+	setPresence(status: string): Promise<void>;
+	listReadStates(): Promise<ReadState[]>;
+	markRead(channel: string, message: string): Promise<ReadState>;
+	getProfile(fid: string): Promise<Profile>;
+	downloadActorImage(fid: string, id: string): Promise<Uint8Array>;
+	downloadImage(scope: string, id: string): Promise<Uint8Array>;
 	listMessages(channel: string, query: MessageQuery): Promise<MessagePage>;
 	approvalStatus(): Promise<'approved' | 'waiting' | 'noRoot'>;
 	devicesWaiting(): Promise<SignIn[]>;

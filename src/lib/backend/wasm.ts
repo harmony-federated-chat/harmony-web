@@ -20,6 +20,8 @@ import type {
 	Message,
 	MessagePage,
 	NewMessage,
+	PictureRef,
+	Pin,
 	ReadState,
 	Role,
 	Session,
@@ -31,9 +33,12 @@ import {
 	toCommunity,
 	toDm,
 	toDmRequest,
+	isText,
 	toEvents,
 	toMembers,
 	toMessage,
+	toPin,
+	toReadStates,
 	toSignIn,
 	toStructure,
 	userOf
@@ -104,6 +109,9 @@ export class WasmBackend implements Backend {
 	/** Messages that wait for keys, by channel: listed again when keys arrive (the desktop's
 	 * `recheck_pending`). */
 	private waiting = new Map<Id, Set<Id>>();
+	/** The tags of the reactions seen, by `message emoji`, to ask who reacted. */
+	private tags = new Map<string, string>();
+	private pictures = new Map<string, Promise<Blob | null>>();
 
 	constructor(
 		private mod: W.HarmonyWasm,
@@ -129,11 +137,20 @@ export class WasmBackend implements Backend {
 		const me = { fid: session.fid, sessionId: session.sessionId };
 		this.chat = await this.mod.ChatClient.start(await this.keyStore(), session, (event) => {
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') this.note(event.message);
+			if (event.type === 'reactionAdded' && event.emoji) this.tags.set(`${event.message_id} ${event.emoji}`, event.tag);
 			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
 				void this.recheck();
 			}
-			for (const e of toEvents(event, me)) this.emit(e);
+			for (const e of toEvents(event, me)) {
+				if (e.type === 'message.created') this.tagsOf(event);
+				this.emit(e);
+			}
 		});
+	}
+
+	private tagsOf(event: W.ChatEvent) {
+		if (event.type !== 'messageCreated' && event.type !== 'messageDecrypted') return;
+		for (const r of event.message.reactions ?? []) if (r.emoji) this.tags.set(`${event.message.id} ${r.emoji}`, r.tag);
 	}
 
 	/** Keeps track of a message that cannot be read yet, and forgets one that can. */
@@ -155,7 +172,7 @@ export class WasmBackend implements Backend {
 		for (const [channel, ids] of [...this.waiting]) {
 			const page = await chat.listMessages(channel, { limit: 100 }).catch(() => null);
 			for (const m of page?.items ?? []) {
-				if (ids.has(m.id) && m.state === 'ready') this.emit({ type: 'message.created', message: toMessage(this.note(m)) });
+				if (ids.has(m.id) && m.state === 'ready') this.emit({ type: 'message.created', message: this.shown(m) });
 			}
 		}
 	}
@@ -417,45 +434,114 @@ export class WasmBackend implements Backend {
 
 	// --- messages ----------------------------------------------------------
 
-	async getMessages(conversationId: Id, opts: { before?: Id; limit: number }): Promise<MessagePage> {
+	async getMessages(conversationId: Id, opts: { before?: Id; around?: Id; limit: number }): Promise<MessagePage> {
 		const query: W.MessageQuery = {};
 		if (opts.before) query.before = opts.before;
+		if (opts.around) query.around = opts.around;
 		query.limit = opts.limit;
 		const page = await this.client().listMessages(conversationId, query);
-		return { messages: page.items.map((m) => toMessage(this.note(m))), hasMore: page.has_more_before };
+		return {
+			messages: page.items.map((m) => this.shown(m)),
+			hasMore: page.has_more_before,
+			hasMoreAfter: page.has_more_after
+		};
+	}
+
+	/** A message for the UI, remembering what the backend needs of it later. */
+	private shown(m: W.ChatMessage): Message {
+		for (const r of m.reactions ?? []) if (r.emoji) this.tags.set(`${m.id} ${r.emoji}`, r.tag);
+		return toMessage(this.note(m), this.client().fid);
 	}
 
 	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
-		return toMessage(this.note(await this.client().sendText(conversationId, message.content)));
+		const draft: Parameters<W.WasmChat['sendMessage']>[1] = { text: message.content };
+		if (message.replyTo) draft.reply_to = message.replyTo;
+		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
+		return this.shown(await this.client().sendMessage(conversationId, draft));
 	}
 
-	editMessage(): Promise<Message> {
-		return notAvailable('Editing messages');
+	editMessage(conversationId: Id, messageId: Id, content: string): Promise<void> {
+		return this.client().editMessage(conversationId, messageId, content);
 	}
 
-	deleteMessage(): Promise<void> {
-		return notAvailable('Deleting messages');
+	deleteMessage(conversationId: Id, messageId: Id): Promise<void> {
+		return this.client().deleteMessage(conversationId, messageId);
 	}
 
-	toggleReaction(): Promise<Message> {
-		return notAvailable('Reactions');
+	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void> {
+		const chat = this.client();
+		await (on ? chat.addReaction(conversationId, messageId, emoji) : chat.removeReaction(conversationId, messageId, emoji));
 	}
 
-	uploadAttachment(): Promise<Attachment> {
-		return notAvailable('Sending files');
+	async reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]> {
+		const tag = this.tags.get(`${messageId} ${emoji}`);
+		return tag ? this.client().listReactors(conversationId, messageId, tag) : [];
 	}
 
-	// --- ephemeral state: not in the web client yet; the UI calls these by itself ---
+	async uploadAttachment(conversationId: Id, file: File): Promise<Attachment> {
+		const mime = file.type || 'application/octet-stream';
+		const data = new Uint8Array(await file.arrayBuffer());
+		const a = await this.client().uploadAttachment(conversationId, file.name, mime, data);
+		return { id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a };
+	}
 
-	async sendTyping(): Promise<void> {}
+	async downloadAttachment(attachment: Attachment): Promise<Blob> {
+		const bytes = await this.client().downloadAttachment(attachment.ref as W.AttachmentRef);
+		return new Blob([bytes as BlobPart], { type: attachment.mime });
+	}
 
-	async setPresence(): Promise<void> {}
+	async listPins(conversationId: Id): Promise<Pin[]> {
+		return (await this.client().listPins(conversationId)).map((p) => toPin(p, this.client().fid));
+	}
+
+	async setPinned(conversationId: Id, messageId: Id, pinned: boolean): Promise<void> {
+		const chat = this.client();
+		await (pinned ? chat.pinMessage(conversationId, messageId) : chat.unpinMessage(conversationId, messageId));
+	}
+
+	async loadPicture(ref: PictureRef): Promise<Blob | null> {
+		const chat = this.client();
+		const key = JSON.stringify(ref);
+		let loading = this.pictures.get(key);
+		if (!loading) {
+			loading = (async () => {
+				if ('user' in ref) {
+					const id = (await chat.getProfile(ref.user)).avatar;
+					return id ? chat.downloadActorImage(ref.user, id) : null;
+				}
+				const view = this.views.get(ref.community) ?? (await this.view(ref.community));
+				const id = view.community[ref.kind];
+				return id ? chat.downloadImage(ref.community, id) : null;
+			})().then((bytes) => (bytes ? new Blob([bytes as BlobPart]) : null));
+			this.pictures.set(key, loading);
+			// A failed load is tried again next time.
+			loading.catch(() => this.pictures.delete(key));
+		}
+		return loading;
+	}
+
+	// --- ephemeral state ---------------------------------------------------
+
+	async sendTyping(conversationId: Id): Promise<void> {
+		await this.client().sendTyping(conversationId);
+	}
+
+	async setPresence(presence: Presence): Promise<void> {
+		await this.client().setPresence(presence);
+	}
 
 	async getReadStates(): Promise<ReadState[]> {
-		return [];
+		const chat = this.client();
+		const communities = await chat.listCommunities();
+		const views = await Promise.all(communities.map((c) => this.views.get(c.id) ?? this.view(c.id)));
+		const dms = (await chat.listDms()).filter((c) => !c.request);
+		const channels = [...views.flatMap((v) => v.channels.filter((c) => isText(c.type))), ...dms];
+		return toReadStates(channels, await chat.listReadStates());
 	}
 
-	async markRead(): Promise<void> {}
+	async markRead(conversationId: Id, messageId: Id): Promise<void> {
+		await this.client().markRead(conversationId, messageId);
+	}
 
 	// --- sessions ----------------------------------------------------------
 

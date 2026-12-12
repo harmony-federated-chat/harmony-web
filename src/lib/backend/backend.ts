@@ -18,6 +18,8 @@ import type {
 	Member,
 	Message,
 	MessagePage,
+	PictureRef,
+	Pin,
 	NewMessage,
 	Presence,
 	ReadState,
@@ -103,12 +105,24 @@ export interface Backend {
 	acceptDmRequest(id: Id): Promise<DirectConversation>;
 
 	// Messages
-	getMessages(conversationId: Id, opts: { before?: Id; limit: number }): Promise<MessagePage>;
+	/** A page of history: older than `before`, or around `around` (the message in the middle). */
+	getMessages(conversationId: Id, opts: { before?: Id; around?: Id; limit: number }): Promise<MessagePage>;
 	sendMessage(conversationId: Id, message: NewMessage): Promise<Message>;
-	editMessage(conversationId: Id, messageId: Id, content: string): Promise<Message>;
+	editMessage(conversationId: Id, messageId: Id, content: string): Promise<void>;
 	deleteMessage(conversationId: Id, messageId: Id): Promise<void>;
-	toggleReaction(conversationId: Id, messageId: Id, emoji: string): Promise<Message>;
-	uploadAttachment(file: File): Promise<Attachment>;
+	/** Adds this account's reaction, or takes it back. */
+	setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void>;
+	/** Who reacted with `emoji` (desktop `reaction_users`). */
+	reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]>;
+	/** Uploads a file for a message of the conversation; send the result with the message. */
+	uploadAttachment(conversationId: Id, file: File): Promise<Attachment>;
+	/** The decrypted file. */
+	downloadAttachment(attachment: Attachment): Promise<Blob>;
+	/** The pinned messages of a channel or DM, newest pin first. */
+	listPins(conversationId: Id): Promise<Pin[]>;
+	setPinned(conversationId: Id, messageId: Id, pinned: boolean): Promise<void>;
+	/** An avatar, icon or banner; `null` when there is none. */
+	loadPicture(ref: PictureRef): Promise<Blob | null>;
 
 	// Ephemeral state
 	sendTyping(conversationId: Id): Promise<void>;

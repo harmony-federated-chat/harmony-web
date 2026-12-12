@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+/**
+ * Attachments in view: which images to fetch for previews, what became of downloads, and the
+ * limits of the chat spec (§7). The web side of the desktop's `files.rs`; pure state, the app
+ * does the fetching.
+ */
+
+import type { Attachment, Id, Message } from '../backend/types';
+
+/** Attachments per message (spec §7). */
+export const MAX_ATTACHMENTS = 10;
+/** Attachment size (spec §7; hosts may allow more, the app sends at most this). */
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+/** Larger images are not fetched for a preview, only on request. */
+export const MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
+/** How many previews are fetched at the same time. */
+export const MAX_PREVIEWS_AT_ONCE = 4;
+
+export const isImage = (mime: string) => ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'].includes(mime);
+
+/** Why one more file may not be attached to a message that has `attached` files and `uploading`
+ * more on their way; `null` if it may. */
+export function mayAttach(attached: number, uploading: number, size: number): string | null {
+	if (attached + uploading >= MAX_ATTACHMENTS) return `A message can have at most ${MAX_ATTACHMENTS} files.`;
+	if (size > MAX_ATTACHMENT_BYTES) {
+		return `That file is larger than ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB, the most a message can carry.`;
+	}
+	return null;
+}
+
+export type Preview = { kind: 'loading' } | { kind: 'ready'; url: string } | { kind: 'failed'; error: string };
+export type Save = { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; error: string };
+
+export class Files {
+	private previews = new Map<Id, Preview>();
+	private saves = new Map<Id, Save>();
+
+	preview(id: Id): Preview | undefined {
+		return this.previews.get(id);
+	}
+
+	save(id: Id): Save | undefined {
+		return this.saves.get(id);
+	}
+
+	/** The images of `messages` that should be fetched now, marked as loading. At most
+	 * `MAX_PREVIEWS_AT_ONCE` are in flight. */
+	startPreviews(messages: Message[]): Attachment[] {
+		let busy = [...this.previews.values()].filter((p) => p.kind === 'loading').length;
+		const out: Attachment[] = [];
+		// Newest first: that is what is in view.
+		for (const m of [...messages].reverse()) {
+			for (const a of [...m.attachments].reverse()) {
+				if (busy >= MAX_PREVIEWS_AT_ONCE) return out;
+				if (!a.id || !isImage(a.mime) || a.size > MAX_PREVIEW_BYTES || this.previews.has(a.id)) continue;
+				this.previews.set(a.id, { kind: 'loading' });
+				out.push(a);
+				busy++;
+			}
+		}
+		return out;
+	}
+
+	/** Fetches one image on request, whatever its size. Returns whether to fetch it. */
+	startOne(a: Attachment): boolean {
+		const p = this.previews.get(a.id);
+		if (p?.kind === 'loading' || p?.kind === 'ready') return false;
+		this.previews.set(a.id, { kind: 'loading' });
+		return true;
+	}
+
+	previewDone(id: Id, result: { url: string } | { error: string }) {
+		this.previews.set(id, 'url' in result ? { kind: 'ready', url: result.url } : { kind: 'failed', error: result.error });
+	}
+
+	/** Returns whether a download should start (not while one is running). */
+	beginSave(id: Id): boolean {
+		if (this.saves.get(id)?.kind === 'saving') return false;
+		this.saves.set(id, { kind: 'saving' });
+		return true;
+	}
+
+	saveDone(id: Id, result: { error?: string }) {
+		this.saves.set(id, result.error === undefined ? { kind: 'saved' } : { kind: 'failed', error: result.error });
+	}
+}
+
+/** A file name that is safe to save: no directories, no hidden or empty names. */
+export function safeFileName(name: string): string {
+	const base = name.split(/[/\\]/).pop() ?? name;
+	// eslint-disable-next-line no-control-regex
+	const cleaned = base.replace(/[\u0000-\u001f\u007f-\u009f]/g, '_').trim().replace(/^\.+/, '');
+	return cleaned || 'file';
+}

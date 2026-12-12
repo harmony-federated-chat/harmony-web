@@ -45,10 +45,9 @@ describe('MockBackend', () => {
 		const id = channels[0].id;
 		const sent = await b.sendMessage(id, { content: 'hello', nonce: 'n1' });
 		expect(sent).toMatchObject({ content: 'hello', nonce: 'n1', delivery: 'sent' });
-		const edited = await b.editMessage(id, sent.id, 'hello!');
-		expect(edited.editedAt).toBeDefined();
-		const reacted = await b.toggleReaction(id, sent.id, '👍');
-		expect(reacted.reactions).toHaveLength(1);
+		await b.editMessage(id, sent.id, 'hello!');
+		await b.setReaction(id, sent.id, '👍', true);
+		expect((await b.getMessages(id, { limit: 100 })).messages.at(-1)).toMatchObject({ content: 'hello!', reactions: [{ emoji: '👍' }] });
 		await b.deleteMessage(id, sent.id);
 		const page = await b.getMessages(id, { limit: 100 });
 		expect(page.messages.find((m) => m.id === sent.id)).toBeUndefined();

@@ -27,6 +27,22 @@ function named(name: string, extra: Record<string, unknown> = {}) {
 	return Object.assign(new Error(name), { name }, extra);
 }
 
+function textMessage(id: string, channel: string, text: string, extra: Partial<W.ChatMessage> = {}): W.ChatMessage {
+	return {
+		id,
+		channel_id: channel,
+		author: BOB,
+		session_id: 's',
+		created_at: 4,
+		edited: false,
+		thread_id: null,
+		reactions: [],
+		state: 'ready',
+		body: { text, format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [] },
+		...extra
+	};
+}
+
 /** A fake harmony-wasm module that records what the backend asks of it. */
 function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 	const log: string[] = [];
@@ -41,12 +57,12 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			if (opts.offline) throw new Error('offline');
 			log.push('logout');
 		},
-		listCommunities: async () => [{ id: 'g1', name: 'Friends', owner: ME }],
+		listCommunities: async () => [{ id: 'g1', name: 'Friends', owner: ME, icon: 'icon1', banner: null }],
 		getCommunity: async (id) => {
 			log.push(`getCommunity ${id}`);
 			return {
-				community: { id, name: 'Friends' },
-				channels: [{ id: 'c1', type: 'text', name: 'general', position: 0 }],
+				community: { id, name: 'Friends', icon: 'icon1', banner: null },
+				channels: [{ id: 'c1', type: 'text', name: 'general', position: 0, last_message_id: '05' }],
 				roles: [{ id: 'r1', name: 'Mods', position: 1, hoist: true }]
 			};
 		},
@@ -60,7 +76,7 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 		],
 		listMessages: async (channel, query) => {
 			log.push(`listMessages ${channel} ${JSON.stringify(query)}`);
-			return { items: [], has_more_before: true, has_more_after: false };
+			return { items: [], has_more_before: true, has_more_after: !!query.around };
 		},
 		sendText: async (channel, text) => ({
 			id: 'm9',
@@ -73,6 +89,60 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			state: 'ready',
 			body: { text, format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [] }
 		}),
+		sendMessage: async (channel, draft) => ({
+			id: 'm10',
+			channel_id: channel,
+			author: ME,
+			session_id: 'sess-1',
+			created_at: 6,
+			edited: false,
+			thread_id: null,
+			reactions: [],
+			state: 'ready',
+			body: {
+				text: draft.text ?? '',
+				format: 'markdown',
+				reply_to: draft.reply_to ?? null,
+				silent: false,
+				verification: 'currentVerified',
+				attachments: draft.attachments ?? []
+			}
+		}),
+		editMessage: async (c, m, t) => void log.push(`editMessage ${c} ${m} ${t}`),
+		deleteMessage: async (c, m) => void log.push(`deleteMessage ${c} ${m}`),
+		addReaction: async (c, m, e) => void log.push(`addReaction ${c} ${m} ${e}`),
+		removeReaction: async (c, m, e) => void log.push(`removeReaction ${c} ${m} ${e}`),
+		listReactors: async (c, m, tag) => {
+			log.push(`listReactors ${c} ${m} ${tag}`);
+			return [ME, BOB];
+		},
+		uploadAttachment: async (c, name, mime, data) => {
+			log.push(`uploadAttachment ${c} ${name} ${mime} ${data.length}`);
+			return { id: 'a1', name, mime, size: data.length, width: null, height: null, key: 'k' };
+		},
+		downloadAttachment: async (a) => {
+			log.push(`downloadAttachment ${a.id}`);
+			return new Uint8Array([1, 2, 3]);
+		},
+		listPins: async (c) => [{ pinned_by: BOB, pinned_at: 9, message: textMessage('m3', c, 'pinned') }],
+		pinMessage: async (c, m) => void log.push(`pinMessage ${c} ${m}`),
+		unpinMessage: async (c, m) => void log.push(`unpinMessage ${c} ${m}`),
+		sendTyping: async (c) => void log.push(`sendTyping ${c}`),
+		setPresence: async (s) => void log.push(`setPresence ${s}`),
+		listReadStates: async () => [{ channel_id: 'c1', last_read_id: '03', mention_count: 2 }],
+		markRead: async (c, m) => {
+			log.push(`markRead ${c} ${m}`);
+			return { channel_id: c, last_read_id: m, mention_count: 0 };
+		},
+		getProfile: async (fid) => ({ fid, display_name: null, avatar: fid === BOB ? 'img-bob' : null, bot: false, bio: null, banner: null, created_at: null }),
+		downloadActorImage: async (fid, id) => {
+			log.push(`downloadActorImage ${fid} ${id}`);
+			return new Uint8Array([9]);
+		},
+		downloadImage: async (scope, id) => {
+			log.push(`downloadImage ${scope} ${id}`);
+			return new Uint8Array([8]);
+		},
 		createInvite: async () => ({ code: 'abc' }),
 		approveDevice: async (s, proof) => {
 			proofs.push(proof);
@@ -168,6 +238,7 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 		mod,
 		log,
 		saved,
+		chatRef: () => chat as W.WasmChat,
 		emit: (e: W.ChatEvent) => onEvent(e),
 		get proofs() {
 			return proofs;
@@ -290,20 +361,15 @@ describe('WasmBackend: chat', () => {
 	it('pages history back and sends text', async () => {
 		const { b, f } = await signedIn();
 		const page = await b.getMessages('c1', { before: 'm5', limit: 40 });
-		expect(page).toEqual({ messages: [], hasMore: true });
+		expect(page).toEqual({ messages: [], hasMore: true, hasMoreAfter: false });
 		expect(f.log).toContain('listMessages c1 {"before":"m5","limit":40}');
 		const sent = await b.sendMessage('c1', { content: 'hi', nonce: 'n' });
-		expect(sent).toMatchObject({ id: 'm9', content: 'hi', conversationId: 'c1', delivery: 'sent' });
+		expect(sent).toMatchObject({ id: 'm10', content: 'hi', conversationId: 'c1', delivery: 'sent' });
 	});
 
-	it('makes invite codes and leaves out what the client cannot do yet', async () => {
+	it('makes invite codes', async () => {
 		const { b } = await signedIn();
 		expect(await b.createInvite('g1')).toBe('abc');
-		await expect((b as Backend).editMessage('c1', 'm1', 'x')).rejects.toThrow(/not available/);
-		// Background calls the UI makes on its own do not fail.
-		await (b as Backend).markRead('c1', 'm1');
-		await (b as Backend).sendTyping('c1');
-		expect(await b.getReadStates()).toEqual([]);
 	});
 
 	it('hands mapped events to subscribers, keeping those that came before the first', async () => {
@@ -318,6 +384,121 @@ describe('WasmBackend: chat', () => {
 			{ type: 'approval.changed', approval: 'waiting' },
 			{ type: 'message.deleted', conversationId: 'c1', messageId: 'm1' }
 		]);
+	});
+});
+
+describe('WasmBackend: messaging', () => {
+	async function signedIn() {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		return { f, b };
+	}
+
+	it('edits and deletes', async () => {
+		const { b, f } = await signedIn();
+		await b.editMessage('c1', 'm1', 'new');
+		await b.deleteMessage('c1', 'm1');
+		expect(f.log).toContain('editMessage c1 m1 new');
+		expect(f.log).toContain('deleteMessage c1 m1');
+	});
+
+	it('reacts and takes the reaction back', async () => {
+		const { b, f } = await signedIn();
+		await b.setReaction('c1', 'm1', '👍', true);
+		await b.setReaction('c1', 'm1', '👍', false);
+		expect(f.log).toContain('addReaction c1 m1 👍');
+		expect(f.log).toContain('removeReaction c1 m1 👍');
+	});
+
+	it('sends attachments, pages around a message and tells who reacted', async () => {
+		const { b, f } = await signedIn();
+		const a = await b.uploadAttachment('c1', new File(['abc'], 'a.txt', { type: 'text/plain' }));
+		expect(a).toMatchObject({ id: 'a1', name: 'a.txt', size: 3, mime: 'text/plain' });
+		expect(f.log).toContain('uploadAttachment c1 a.txt text/plain 3');
+		const sent = await b.sendMessage('c1', { content: '', attachments: [a], nonce: 'n' });
+		expect(sent.attachments).toMatchObject([{ id: 'a1', name: 'a.txt' }]);
+		const blob = await b.downloadAttachment(sent.attachments[0]);
+		expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+		expect(f.log).toContain('downloadAttachment a1');
+	});
+
+	it('lists, sets and clears pins', async () => {
+		const { b, f } = await signedIn();
+		const pins = await b.listPins('c1');
+		expect(pins).toMatchObject([{ pinnedBy: BOB, pinnedAt: 9, message: { id: 'm3', content: 'pinned' } }]);
+		await b.setPinned('c1', 'm3', true);
+		await b.setPinned('c1', 'm3', false);
+		expect(f.log).toContain('pinMessage c1 m3');
+		expect(f.log).toContain('unpinMessage c1 m3');
+	});
+
+	it('sends typing and presence, and marks read', async () => {
+		const { b, f } = await signedIn();
+		await b.sendTyping('c1');
+		await b.setPresence('dnd');
+		await b.setPresence('offline');
+		await b.markRead('c1', '05');
+		expect(f.log).toContain('sendTyping c1');
+		expect(f.log).toContain('setPresence dnd');
+		expect(f.log).toContain('setPresence offline');
+		expect(f.log).toContain('markRead c1 05');
+	});
+
+	it('counts unread from the read states and the last message of each channel', async () => {
+		const { b } = await signedIn();
+		expect(await b.getReadStates()).toEqual([{ conversationId: 'c1', lastReadId: '03', unread: 1, mentions: 2 }]);
+	});
+
+	it('loads pictures of people and communities, nothing when there is none', async () => {
+		const { b, f } = await signedIn();
+		await b.listCommunities();
+		const bob = await b.loadPicture({ user: BOB });
+		expect(bob?.size).toBe(1);
+		expect(await b.loadPicture({ user: ME })).toBeNull();
+		expect(f.log).toContain(`downloadActorImage ${BOB} img-bob`);
+		expect((await b.loadPicture({ community: 'g1', kind: 'icon' }))?.size).toBe(1);
+		expect(f.log).toContain('downloadImage g1 icon1');
+		expect(await b.loadPicture({ community: 'g1', kind: 'banner' })).toBeNull();
+	});
+
+	it('pages around a message', async () => {
+		const { b, f } = await signedIn();
+		const page = await b.getMessages('c1', { around: 'm5', limit: 40 });
+		expect(f.log).toContain('listMessages c1 {"around":"m5","limit":40}');
+		expect(page.hasMoreAfter).toBe(true);
+	});
+
+	it('maps reaction, typing, presence and read-state events', async () => {
+		const { b, f } = await signedIn();
+		const seen: BackendEvent[] = [];
+		b.subscribe((e) => seen.push(e));
+		f.emit({ type: 'reactionAdded', channel_id: 'c1', message_id: 'm1', tag: 't', emoji: '👍', fid: BOB, count: 2 });
+		f.emit({ type: 'reactionRemoved', channel_id: 'c1', message_id: 'm1', tag: 't', fid: ME, count: 1 });
+		f.emit({ type: 'typing', channel_id: 'c1', fid: BOB, until: 9 });
+		f.emit({ type: 'presence', fid: BOB, status: 'idle' });
+		f.emit({ type: 'readStateUpdated', state: { channel_id: 'c1', last_read_id: '05', mention_count: 0 } });
+		expect(seen).toEqual([
+			{ type: 'reaction.changed', conversationId: 'c1', messageId: 'm1', tag: 't', emoji: '👍', userId: BOB, added: true, count: 2 },
+			{ type: 'reaction.changed', conversationId: 'c1', messageId: 'm1', tag: 't', userId: ME, added: false, count: 1 },
+			{ type: 'typing', conversationId: 'c1', userId: BOB },
+			{ type: 'presence', userId: BOB, presence: 'idle' },
+			{ type: 'read.updated', conversationId: 'c1', lastReadId: '05', mentions: 0 }
+		]);
+	});
+
+	it('who reacted: asks with the tag of the reaction it saw in the messages', async () => {
+		const { b, f } = await signedIn();
+		const chat = f.chatRef();
+		chat.listMessages = async () => ({
+			items: [textMessage('m1', 'c1', 'x', { reactions: [{ tag: 'tg', emoji: '👍', count: 2, me: true }] })],
+			has_more_before: false,
+			has_more_after: false
+		});
+		const page = await b.getMessages('c1', { limit: 40 });
+		expect(page.messages[0].reactions).toEqual([{ emoji: '👍', userIds: [ME], count: 2, tag: 'tg', me: true }]);
+		expect(await b.reactionUsers('c1', 'm1', '👍')).toEqual([ME, BOB]);
+		expect(f.log).toContain('listReactors c1 m1 tg');
 	});
 });
 

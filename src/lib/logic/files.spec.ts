@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import { describe, expect, it } from 'vitest';
+import type { Attachment, Message } from '../backend/types';
+import { Files, MAX_ATTACHMENT_BYTES, MAX_PREVIEW_BYTES, isImage, mayAttach, safeFileName } from './files';
+
+// Ported from the desktop's files.rs tests.
+const att = (id: string, mime: string, size: number): Attachment => ({ id, name: id, mime, size });
+const msg = (attachments: Attachment[]) => ({ attachments }) as Message;
+
+describe('attachment limits', () => {
+	it('the spec limits are enforced', () => {
+		expect(mayAttach(0, 0, 1)).toBeNull();
+		expect(mayAttach(9, 0, 1)).toBeNull();
+		expect(mayAttach(10, 0, 1)).not.toBeNull();
+		expect(mayAttach(8, 2, 1)).not.toBeNull();
+		expect(mayAttach(0, 0, MAX_ATTACHMENT_BYTES)).toBeNull();
+		expect(mayAttach(0, 0, MAX_ATTACHMENT_BYTES + 1)).toMatch(/larger than 25 MB/);
+	});
+	it('knows images', () => {
+		expect(isImage('image/png')).toBe(true);
+		expect(isImage('image/svg+xml')).toBe(false);
+		expect(isImage('text/plain')).toBe(false);
+	});
+});
+
+describe('previews and saves', () => {
+	it('only small images get a preview and only once', () => {
+		const f = new Files();
+		const m = msg([att('img', 'image/png', 10), att('huge', 'image/png', MAX_PREVIEW_BYTES + 1), att('doc', 'text/plain', 1)]);
+		const fetch = f.startPreviews([m]);
+		expect(fetch.map((a) => a.id)).toEqual(['img']);
+		expect(f.preview('img')).toEqual({ kind: 'loading' });
+		expect(f.startPreviews([m])).toEqual([]);
+		expect(f.preview('huge')).toBeUndefined();
+		// On request, whatever the size.
+		expect(f.startOne(att('huge', 'image/png', MAX_PREVIEW_BYTES + 1))).toBe(true);
+		expect(f.startOne(att('huge', 'image/png', 1))).toBe(false);
+	});
+
+	it('previews are fetched a few at a time and failures show', () => {
+		const f = new Files();
+		const m = msg(Array.from({ length: 6 }, (_, i) => att(`i${i}`, 'image/png', 1)));
+		expect(f.startPreviews([m]).map((a) => a.id)).toEqual(['i5', 'i4', 'i3', 'i2']);
+		f.previewDone('i5', { error: 'gone' });
+		expect(f.preview('i5')).toEqual({ kind: 'failed', error: 'gone' });
+		expect(f.startPreviews([m]).map((a) => a.id)).toEqual(['i1']);
+		f.previewDone('i4', { url: 'blob:x' });
+		expect(f.preview('i4')).toEqual({ kind: 'ready', url: 'blob:x' });
+	});
+
+	it('a save goes saving, then saved or failed', () => {
+		const f = new Files();
+		expect(f.beginSave('a')).toBe(true);
+		expect(f.beginSave('a')).toBe(false);
+		expect(f.save('a')).toEqual({ kind: 'saving' });
+		f.saveDone('a', {});
+		expect(f.save('a')).toEqual({ kind: 'saved' });
+		f.saveDone('a', { error: 'disk full' });
+		expect(f.save('a')).toEqual({ kind: 'failed', error: 'disk full' });
+		expect(f.beginSave('a')).toBe(true);
+	});
+
+	it('file names are made safe', () => {
+		expect(safeFileName('../../etc/passwd')).toBe('passwd');
+		expect(safeFileName('C:\\x\\a.txt')).toBe('a.txt');
+		expect(safeFileName('.bashrc')).toBe('bashrc');
+		expect(safeFileName('  ')).toBe('file');
+		expect(safeFileName('a\nb.txt')).toBe('a_b.txt');
+	});
+});
