@@ -136,7 +136,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const f = new CreateCommunityForm(
 			(host) => app.backend.creationCheck(host),
 			async (name, host) => {
-				const c = await app.createCommunityOn(name, host);
+				const c = await app.createCommunityChoosing(name, host);
+				if (!c) return;
 				creating = false;
 				go(c.id);
 			}
@@ -245,6 +246,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{@const c = menu.item.community}
 			{@const current = prefs.rail.folderOf(c)}
 			<button role="menuitem" onclick={() => prefs.openNotifications('community', c)}>Notifications...</button>
+			<button role="menuitem" onclick={() => (prefs.railMenu = null, void app.showAs({ kind: 'community', id: c }))}>Show as...</button>
 			{#if prefs.rail.folderCount() < MAX_FOLDERS}
 				<button role="menuitem" onclick={() => prefs.railAction({ newFolder: c })}>New folder</button>
 			{/if}

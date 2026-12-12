@@ -17,6 +17,7 @@ import type {
 	Member,
 	Expressions,
 	MdBlock,
+	MemberList,
 	Message,
 	ModPerms,
 	PersonaFor,
@@ -265,7 +266,7 @@ export class AppState {
 	async loadCommunity(id: Id): Promise<void> {
 		const [chans, members, commands] = await Promise.all([
 			this.backend.listChannels(id),
-			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [], mentionEveryone: false, manageExpressions: false, perms: undefined })),
+			this.backend.listMembers(id).catch((): MemberList => ({ roles: [], members: [], users: [], mentionEveryone: false, manageExpressions: false, perms: undefined })),
 			this.backend.listCommands(id).catch((): BotCommand[] => [])
 		]);
 		this.structure[id] = chans;
@@ -319,6 +320,20 @@ export class AppState {
 		if (!place) return shownAs(base, undefined);
 		const mark = markIn(this.roster[place]?.members, this.dm(place)?.personas, userId);
 		return shownAs(user ?? base, mark);
+	}
+
+	/** The place a conversation belongs to: its community, or the conversation itself for a DM. */
+	placeOf(conversationId: Id): Id {
+		if (this.dm(conversationId)) return conversationId;
+		for (const [community, s] of Object.entries(this.structure)) {
+			if (s.channels.some((c) => c.id === conversationId)) return community;
+		}
+		return conversationId;
+	}
+
+	/** What a person shows in a conversation (their persona there, or their account). */
+	shownAt(conversationId: Id, userId: Id): { name: string; picture: PictureRef } {
+		return this.shownIn(this.placeOf(conversationId), userId);
 	}
 
 	/** Loads the personas shown in the places again (after one changed or was deleted). */
@@ -412,7 +427,7 @@ export class AppState {
 		if (dm.name) return dm.name;
 		return dm.memberIds
 			.filter((m) => m !== this.me?.id)
-			.map((m) => this.userName(m))
+			.map((m) => this.shownIn(dm.id, m).name)
 			.join(', ');
 	}
 

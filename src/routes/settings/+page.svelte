@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Dialog from '../../lib/components/Dialog.svelte';
 	import Icon from '../../lib/components/Icon.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
+	import PersonasSection from '../../lib/components/PersonasSection.svelte';
 	import Qr from '../../lib/components/Qr.svelte';
 	import { AccountFlow, SHARE_WARNING, initialAccount } from '../../lib/logic/account';
 	import { bioText, checkImage } from '../../lib/logic/profile';
@@ -303,6 +304,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</p>
 		{:else if section === 'backup'}
 			<KeyBackup />
+			<PersonasSection />
 			<h2>Services</h2>
 			<p class="muted">Where your account is offered for each service. Others look this up to reach you.</p>
 			{#if !security}

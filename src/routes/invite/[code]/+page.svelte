@@ -39,7 +39,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		busy = true;
 		error = '';
 		try {
-			const c = await app.joinInvite(code);
+			const c = await app.joinInviteChoosing(code);
+			if (!c) return;
 			const ch = app.structure[c.id]?.channels[0];
 			await goto(ch ? channelPath(c.id, ch.id) : `/channels/${c.id}`);
 		} catch {

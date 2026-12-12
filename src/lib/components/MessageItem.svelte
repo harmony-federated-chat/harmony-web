@@ -30,6 +30,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	} = $props();
 
 	const app = useApp();
+	/** Who wrote it as shown in its place: a persona there, or the account. */
+	const author = $derived(app.shownAt(message.conversationId, message.authorId));
 	import { page } from '$app/state';
 	import { threadPath } from '../logic/routes';
 	import { isUnread, replies, replyCount } from '../logic/threads.svelte';
@@ -93,13 +95,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	onclick={() => (tools = !tools)}
 	id="msg-{message.id}"
 	role="article"
-	aria-label="Message from {app.userName(message.authorId)}"
+	aria-label="Message from {author.name}"
 >
 	{#if message.replyTo}
 		<button class="reply-ref" onclick={() => onjump(message.replyTo!)}>
 			<Icon name="reply" size={12} />
 			{#if replied}
-				<strong>{app.userName(replied.authorId)}</strong>
+				<strong>{app.shownAt(replied.conversationId, replied.authorId).name}</strong>
 				<span>{app.snippetOf(replied) || 'Attachment'}</span>
 			{:else}
 				<span>Original message not loaded</span>
@@ -109,7 +111,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	<div class="body">
 		{#if !compact}
-			<Avatar id={message.authorId} name={app.userName(message.authorId)} size={40} picture={{ user: message.authorId }} />
+			<Avatar id={message.authorId} name={author.name} size={40} picture={author.picture} />
 		{:else}
 			<time class="gutter-time" datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
 				{time(message.createdAt)}
@@ -119,7 +121,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if compact && pinned}<span class="pinmark" title="Pinned" aria-label="Pinned">📌</span>{/if}
 			{#if !compact}
 				<div class="head">
-					<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY))}>{app.userName(message.authorId)}</button>
+					<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY))}>{author.name}</button>
 					<time datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
 						{time(message.createdAt)}
 					</time>

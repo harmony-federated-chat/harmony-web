@@ -50,6 +50,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 	const pinCount = $derived(app.pinsOf(conversationId).length);
 
+	const myPersonaName = $derived.by(() => {
+		const dm = app.dm(conversationId);
+		return dm?.myPersona ? (dm.personas?.[app.meId ?? '']?.displayName || dm.myPersona) : null;
+	});
 	const peer = $derived(peerId ? app.users[peerId] : undefined);
 	const isChannel = $derived(!!communityId);
 	const kind = $derived(isChannel ? app.threads.kindOf(conversationId) : 'text');
@@ -91,12 +95,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if isChannel}
 				<span class="hash"><Icon name="hash" size={20} /></span>
 			{:else if peer}
-				<Avatar id={peer.id} name={peer.displayName} size={28} presence={peer.presence} picture={{ user: peer.id }} />
+				<Avatar id={peer.id} name={app.shownIn(conversationId, peer.id).name} size={28} presence={peer.presence} picture={app.shownIn(conversationId, peer.id).picture} />
 			{/if}
 			<h1>{title}</h1>
 			{#if topic}<span class="topic" title={topic}>{topic}</span>{/if}
 			<span class="spacer"></span>
 			{#if !isChannel && !draft}
+				<button class="btn small" title="Which of your identities this chat shows" onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
+					Show as: {myPersonaName ?? 'Your account'}
+				</button>
 				{@const on = app.prefs.receipts.sendsIn(conversationId)}
 				{@const mine = app.prefs.receipts.choice(conversationId) !== undefined}
 				<!-- Press: override the setting for this chat; press again: follow it. -->

@@ -68,7 +68,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!target) return;
 		busy = true;
 		try {
-			const dm = await app.openDm(target.userId);
+			const dm = await app.messageChoosing(target.userId);
+			if (!dm) return;
 			app.profileOpen = null;
 			app.lanes.openPlace({ community: null, channel: dm.id }, 'auto');
 		} catch (e) {

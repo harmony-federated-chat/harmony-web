@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ChanPermsDialog from '../lib/components/ChanPermsDialog.svelte';
 	import ModerateDialog from '../lib/components/ModerateDialog.svelte';
 	import ModDialogs from '../lib/components/ModDialogs.svelte';
+	import PersonaDialogs from '../lib/components/PersonaDialogs.svelte';
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
 	import QuickSearch from '../lib/components/QuickSearch.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
@@ -100,6 +101,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ChanPermsDialog />
 		<ModerateDialog />
 		<ModDialogs />
+		<PersonaDialogs />
 		<PrefsDialogs />
 		<QuickSearch />
 		<ThreadDialogs />
