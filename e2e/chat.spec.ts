@@ -774,17 +774,17 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.goto('/channels/@me');
 	await a1.page.getByRole('button', { name: /Message requests/ }).click();
 	const aliceRequests = a1.page.getByRole('dialog', { name: 'Message requests' });
-	await expect(aliceRequests.getByText('hi from carol')).toBeVisible({ timeout: 30_000 });
-	await expect(aliceRequests.getByText('hi from erin')).toBeVisible();
-	const carolCard = aliceRequests.locator('.card').filter({ hasText: 'hi from carol' });
-	const erinCard = aliceRequests.locator('.card').filter({ hasText: 'hi from erin' });
+	await expect(aliceRequests.getByText('carol@localhost')).toBeVisible({ timeout: 30_000 });
+	await expect(aliceRequests.getByText('erin@localhost')).toBeVisible();
+	const carolCard = aliceRequests.locator('.card').filter({ hasText: 'carol@localhost' });
+	const erinCard = aliceRequests.locator('.card').filter({ hasText: 'erin@localhost' });
 	// Ignoring marks it; stopping brings the button back.
 	await carolCard.getByRole('button', { name: 'Ignore', exact: true }).click();
 	await expect(carolCard.getByRole('button', { name: 'Stop ignoring' })).toBeVisible();
 	// Blocking (and reporting) removes the other.
 	await erinCard.getByRole('button', { name: 'Block and report' }).click();
-	await expect(aliceRequests.getByText('hi from erin')).toHaveCount(0);
-	await expect(aliceRequests.getByText('hi from carol')).toBeVisible();
+	await expect(aliceRequests.getByText('erin@localhost')).toHaveCount(0);
+	await expect(aliceRequests.getByText('carol@localhost')).toBeVisible();
 	await a1.page.keyboard.press('Escape');
 
 	// Who can message me: the setting is "only people I accepted" until Alice changes it.
