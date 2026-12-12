@@ -16,7 +16,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ChanPermsDialog from '../lib/components/ChanPermsDialog.svelte';
 	import ModerateDialog from '../lib/components/ModerateDialog.svelte';
 	import ModDialogs from '../lib/components/ModDialogs.svelte';
-	import { parseRoute } from '../lib/logic/routes';
+	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
+	import { channelPath, dmPath, parseRoute } from '../lib/logic/routes';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -30,10 +31,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const mq = matchMedia('(prefers-color-scheme: dark)');
 		const onChange = () => app.theme === 'system' && app.applyTheme();
 		mq.addEventListener('change', onChange);
+		// A click on a browser notification opens its conversation.
+		const onOpen = (e: Event) => {
+			const id = (e as CustomEvent<string>).detail;
+			const community = app.communityOf(id);
+			void goto(community ? channelPath(community, id) : dmPath(id));
+		};
+		window.addEventListener('harmony:open', onOpen);
 		// The way back from the identity provider finishes the sign-in itself; in a step-up
 		// popup it must not start a second chat client on the same keys.
 		if (parseRoute(location.pathname).kind !== 'callback') void app.init();
-		return () => mq.removeEventListener('change', onChange);
+		return () => {
+			mq.removeEventListener('change', onChange);
+			window.removeEventListener('harmony:open', onOpen);
+		};
 	});
 
 	// Send people to the right place for their auth state.
@@ -62,6 +73,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ChanPermsDialog />
 		<ModerateDialog />
 		<ModDialogs />
+		<PrefsDialogs />
 	{/if}
 	{#if app.error}
 		<div class="toast" role="alert">

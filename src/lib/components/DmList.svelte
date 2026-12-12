@@ -7,30 +7,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { dmPath } from '../logic/routes';
 	import Avatar from './Avatar.svelte';
-	import Dialog from './Dialog.svelte';
-	import { goto } from '$app/navigation';
 
 	let { onnavigate }: { onnavigate?: () => void } = $props();
 	const app = useApp();
-	let requestsOpen = $state(false);
 	const waiting = $derived(app.dmRequests.filter((r) => !r.ignored).length);
-
-	async function accept(id: string) {
-		try {
-			const dm = await app.acceptDmRequest(id);
-			if (app.dmRequests.length === 0) requestsOpen = false;
-			onnavigate?.();
-			await goto(dmPath(dm.id));
-		} catch (e) {
-			app.error = e instanceof Error ? e.message : String(e);
-		}
-	}
 </script>
 
 <div class="sidebar">
 	<header><h2>Direct messages</h2></header>
 	{#if app.dmRequests.length > 0}
-		<button class="requests" onclick={() => (requestsOpen = true)}>
+		<button class="requests" onclick={() => app.prefs.openRequests()}>
 			<span>Message requests</span>
 			{#if waiting > 0}<span class="badge">{waiting}</span>{/if}
 		</button>
@@ -69,26 +55,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 </div>
 
-<!-- The desktop's message requests dialog (view/dialog/dm.rs). Ignore and block follow later. -->
-<Dialog bind:open={requestsOpen} title="Message requests">
-	<div class="requests-list">
-		{#each app.dmRequests as r (r.id)}
-			<div class="request">
-				<Avatar id={r.from} name={r.name} size={32} picture={{ user: r.from }} />
-				<div class="what">
-					<strong>{r.name}</strong>
-					<small>{r.from}</small>
-					{#if r.text}<p>{r.text}</p>{/if}
-					<small class="faint">Unverified until you accept</small>
-				</div>
-				<button class="btn primary" onclick={() => accept(r.id)}>Accept</button>
-			</div>
-		{:else}
-			<p class="empty">No requests.</p>
-		{/each}
-	</div>
-</Dialog>
-
 <style>
 	.sidebar {
 		display: flex;
@@ -116,27 +82,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--text);
 		font-weight: 700;
 		cursor: pointer;
-	}
-	.requests-list {
-		display: grid;
-		gap: 10px;
-		min-width: min(420px, 80vw);
-	}
-	.request {
-		display: flex;
-		align-items: flex-start;
-		gap: 10px;
-	}
-	.request .what {
-		display: grid;
-		flex: 1;
-		gap: 2px;
-	}
-	.request p {
-		margin: 4px 0;
-	}
-	.faint {
-		color: var(--text-faint);
 	}
 	h2 {
 		margin: 0;
