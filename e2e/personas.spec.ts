@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // Personas on the real backend (F2h): make one, use it in a community and in a DM, change its
-// picture, delete it while it is in use (the account shows again). Erin owns the persona; Grace
+// picture, delete it while it is in use (the account shows again). Judy owns the persona; Niaj
 // joins her community and sees it there.
 import { expect, test } from '@playwright/test';
-import { ERIN, GRACE, device, send } from './helpers';
+import { JUDY, NIAJ, device, send } from './helpers';
 
 /** An 8x8 PNG, for a picture. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
 
 test('a persona: made, shown in a community and a DM, given a picture, deleted while in use', async ({ browser }) => {
 	test.setTimeout(240_000);
-	const e = await device(browser, ERIN);
+	const e = await device(browser, JUDY);
 	const page = e.page;
 	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 
@@ -22,12 +22,12 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await page.getByRole('button', { name: 'New persona' }).click();
 	const make = page.getByRole('dialog', { name: 'New persona' });
 	await make.getByRole('textbox', { name: /^ID/ }).fill('work');
-	await make.getByRole('textbox', { name: /^Display name/ }).fill('Work Erin');
+	await make.getByRole('textbox', { name: /^Display name/ }).fill('Work Judy');
 	await make.getByRole('button', { name: 'Create', exact: true }).click();
 	const created = page.getByRole('dialog', { name: 'Persona created' });
 	await expect(created.getByTestId('persona-secret')).not.toBeEmpty();
 	await created.getByRole('button', { name: 'I saved it' }).click();
-	await expect(page.getByTestId('persona-work').getByText('Work Erin')).toBeVisible();
+	await expect(page.getByTestId('persona-work').getByText('Work Judy')).toBeVisible();
 
 	// --- A community made as the persona.
 	await page.getByRole('link', { name: /Back to chat/ }).click();
@@ -35,36 +35,36 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await page.getByLabel('Community name').fill('Masks');
 	await page.getByRole('button', { name: 'Create', exact: true }).click();
 	const choose = page.getByRole('dialog', { name: 'Create as' });
-	await choose.getByRole('radio', { name: /Work Erin/ }).click();
+	await choose.getByRole('radio', { name: /Work Judy/ }).click();
 	await choose.getByRole('button', { name: 'Continue' }).click();
 	await expect(page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
 	const channelUrl = page.url();
 	const members = page.getByRole('complementary', { name: 'Members' });
 	if (!(await members.isVisible())) await page.getByRole('button', { name: 'Toggle member list' }).click();
-	await expect(members.getByRole('button', { name: /^Work Erin, / })).toBeVisible();
+	await expect(members.getByRole('button', { name: /^Work Judy, / })).toBeVisible();
 	await send(page, 'hello from the persona');
 	const article = page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' });
-	await expect(article.getByRole('button', { name: 'Work Erin' })).toBeVisible();
+	await expect(article.getByRole('button', { name: 'Work Judy' })).toBeVisible();
 
-	// --- Grace joins and sees the persona, not the account.
+	// --- Niaj joins and sees the persona, not the account.
 	await page.getByRole('button', { name: 'Invite people' }).click();
 	const invite = await page.getByLabel('Invite link').inputValue();
 	await page.keyboard.press('Escape');
-	const g = await device(browser, GRACE);
+	const g = await device(browser, NIAJ);
 	await expect(g.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await g.page.goto(invite);
 	await g.page.getByRole('button', { name: 'Accept invite' }).click();
 	await expect(g.page).toHaveURL(channelUrl);
-	await expect(g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Erin' })).toBeVisible();
+	await expect(g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' })).toBeVisible();
 
-	// --- A DM as the persona: Message in Grace's profile asks which identity.
+	// --- A DM as the persona: Message in Niaj's profile asks which identity.
 	// The new member shows live, without a reload.
-	await expect(members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Erin' })).toHaveCount(1);
+	await expect(members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Judy' })).toHaveCount(1);
 	if (!(await members.isVisible())) await page.getByRole('button', { name: 'Toggle member list' }).click();
-	await members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Erin' }).first().click();
+	await members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Judy' }).first().click();
 	await page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
 	const messageAs = page.getByRole('dialog', { name: 'Message as' });
-	await messageAs.getByRole('radio', { name: /Work Erin/ }).click();
+	await messageAs.getByRole('radio', { name: /Work Judy/ }).click();
 	await messageAs.getByRole('button', { name: 'Continue' }).click();
 	const lane = page.locator('[data-extra]').first();
 	await lane.getByRole('textbox', { name: /^Message/ }).fill('hello dm as work');
@@ -72,7 +72,7 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(lane.getByText('hello dm as work')).toBeVisible();
 	await page.goto('/channels/@me');
 	await page.locator('a.dm').first().click();
-	await expect(page.getByRole('button', { name: 'Show as: Work Erin' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Show as: Work Judy' })).toBeVisible();
 
 	// --- A picture for it.
 	await page.goto('/settings');
@@ -92,8 +92,8 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await page.locator('a.dm').first().click();
 	await expect(page.getByRole('button', { name: 'Show as: Your account' })).toBeVisible();
 	await page.goto(channelUrl);
-	await expect(page.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: /^Work Erin, / })).toHaveCount(0);
-	await expect(page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Erin' })).toHaveCount(0);
+	await expect(page.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: /^Work Judy, / })).toHaveCount(0);
+	await expect(page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' })).toHaveCount(0);
 	await page.goto('/channels/@me');
 	await page.locator('a.dm').first().click();
 	await expect(page.getByRole('button', { name: 'Show as: Your account' })).toBeVisible();

@@ -15,6 +15,8 @@ export const FRANK = process.env.FRANK_ID!;
 export const GRACE = process.env.GRACE_ID!;
 export const HEIDI = process.env.HEIDI_ID!;
 export const IVAN = process.env.IVAN_ID!;
+export const JUDY = process.env.JUDY_ID!;
+export const NIAJ = process.env.NIAJ_ID!;
 /** A server administrator (a Pocket ID administrator). */
 export const ADMIN = process.env.ADMIN_ID!;
 /** Bob's name as the app shows it: the local part of his address. */
