@@ -7,6 +7,7 @@
  */
 
 import type * as W from './wasm-api';
+import { overwritesOf } from './wasm-manage';
 import type { StatusEmoji, UserStatus } from '../logic/status';
 import type {
 	BackendEvent,
@@ -98,11 +99,15 @@ export function toReadStates(channels: { id: string; last_message_id?: string | 
 	return out;
 }
 
-export const toCommunity = (c: W.Community): Community => ({ id: c.id, name: c.name, ownerId: c.owner ?? '' });
+export function toCommunity(c: W.Community): Community {
+	const out: Community = { id: c.id, name: c.name, ownerId: c.owner ?? '' };
+	if (c.description) out.description = c.description;
+	return out;
+}
 
 export const isText = (kind: string) => kind === 'text' || kind === 'announcement' || kind === 'forum';
 
-function toChannel(c: W.Channel, communityId: string, categories: Set<string>): Channel {
+function toChannel(c: W.Channel, communityId: string, categories: Set<string>, all: W.Channel[] = []): Channel {
 	const out: Channel = {
 		id: c.id,
 		communityId,
@@ -111,6 +116,12 @@ function toChannel(c: W.Channel, communityId: string, categories: Set<string>): 
 		position: c.position ?? 0
 	};
 	if (c.topic) out.topic = c.topic;
+	if (c.type === 'announcement' || c.type === 'forum') out.kind = c.type;
+	if (c.slowmode_seconds) out.slowmode = c.slowmode_seconds;
+	// `@everyone` is denied the channel, by the overwrites in force (the category's while synced).
+	const parent = all.find((x) => x.id === c.parent_id && x.type === 'category');
+	const list = parent && c.inherit_overwrites ? parent.overwrites : c.overwrites;
+	if (overwritesOf(list).some((o) => o.kind === 'role' && o.id === communityId && (o.deny & 1n) !== 0n && (o.allow & 1n) === 0n)) out.private = true;
 	return out;
 }
 
@@ -123,7 +134,7 @@ export function toStructure(view: W.CommunityView): { categories: Category[]; ch
 	const known = new Set(cats.map((c) => c.id));
 	return {
 		categories: cats.map((c) => ({ id: c.id, communityId: id, name: c.name ?? 'Category', position: c.position ?? 0 })),
-		channels: sorted.filter((c) => isText(c.type)).map((c) => toChannel(c, id, known))
+		channels: sorted.filter((c) => isText(c.type)).map((c) => toChannel(c, id, known, sorted))
 	};
 }
 

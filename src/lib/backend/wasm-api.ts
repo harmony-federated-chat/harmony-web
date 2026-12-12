@@ -159,6 +159,7 @@ export interface Community {
 	id: string;
 	name: string;
 	owner?: string | null;
+	description?: string | null;
 	icon?: string | null;
 	banner?: string | null;
 }
@@ -166,6 +167,9 @@ export interface Community {
 export interface Channel {
 	id: string;
 	type: string;
+	overwrites?: RawOverwrite[];
+	inherit_overwrites?: boolean;
+	slowmode_seconds?: number;
 	community_id?: string | null;
 	name?: string | null;
 	topic?: string | null;
@@ -410,6 +414,86 @@ export interface WasmChat {
 	backUpKeys(): Promise<number>;
 	restoreWithPasskey(provider: PrfProvider): Promise<number>;
 	restoreWithRecoveryCode(code: string): Promise<number>;
+	updateCommunity(id: string, name: string | null, description: string | null): Promise<Community>;
+	deleteCommunity(id: string): Promise<void>;
+	setCommunityIcon(id: string, image: string | null): Promise<Community>;
+	setCommunityBanner(id: string, image: string | null): Promise<Community>;
+	createChannel(community: string, kind: string, name: string, topic: string | null, parent: string | null): Promise<Channel>;
+	updateChannel(id: string, patch: Record<string, unknown>): Promise<Channel>;
+	repositionChannels(community: string, placements: { id: string; position: number; parent: string | null }[]): Promise<Channel[]>;
+	deleteChannel(id: string): Promise<void>;
+	listRoles(community: string): Promise<Role[]>;
+	createRole(community: string, name: string): Promise<Role>;
+	updateRole(id: string, patch: Record<string, unknown>): Promise<Role>;
+	repositionRoles(community: string, positions: [string, number][]): Promise<Role[]>;
+	deleteRole(id: string): Promise<void>;
+	setMemberRoles(community: string, fid: string, roles: string[]): Promise<Member>;
+	kickMember(community: string, fid: string): Promise<void>;
+	banMember(community: string, fid: string, reason: string | null): Promise<void>;
+	timeoutMember(community: string, fid: string, until: number, reason: string | null): Promise<void>;
+	reportMessage(channel: string, message: string, reason: string, comment: string | null): Promise<RawReport>;
+	listReports(community: string): Promise<RawReport[]>;
+	resolveReport(id: string, resolved: boolean, note: string | null): Promise<RawReport>;
+	auditLog(community: string, before: string | null): Promise<Paged<RawAudit>>;
+	setSlowmode(channel: string, seconds: number): Promise<Channel>;
+	contentRules(channel: string): Promise<RawContentRules | null>;
+	setContentRules(channels: string[], rules: RawContentRules): Promise<void>;
+	listWebhooks(community: string): Promise<RawWebhook[]>;
+	createWebhook(community: string, channel: string, name: string, avatarUrl: string | null): Promise<RawWebhook & { url: string }>;
+	renameWebhook(community: string, id: string, name: string): Promise<RawWebhook>;
+	deleteWebhook(community: string, id: string): Promise<void>;
+	serverInfoOn(domain: string): Promise<{ community_creation: { local: string; foreign: string; foreign_allow: string[] } }>;
+	createCommunityOn(domain: string, name: string): Promise<CommunityView>;
+}
+
+export interface RawReport {
+	id: string;
+	community_id?: string | null;
+	channel_id: string;
+	reporter: string;
+	reason: string;
+	status: string;
+	comment?: string | null;
+	automod_rule?: string | null;
+	created_at?: number;
+	evidence_view: { message_id: string | null; author: string; text: string } | null;
+}
+export interface RawAudit {
+	id: string;
+	actor: string;
+	action: string;
+	target_id?: string | null;
+	changes?: unknown;
+	reason?: string | null;
+	created_at?: number;
+}
+export interface RawWebhook {
+	id: string;
+	community_id: string;
+	channel_id: string;
+	name: string;
+	avatar_url?: string | null;
+}
+export interface RawRule {
+	id: string;
+	name: string;
+	kind: 'keyword' | 'regex';
+	patterns: string[];
+	case_sensitive?: boolean;
+	actions: ('block' | 'flag')[];
+	timeout_seconds?: number | null;
+	exempt_roles?: string[];
+	[key: string]: unknown;
+}
+export interface RawContentRules {
+	version: number;
+	rules: RawRule[];
+}
+export interface RawOverwrite {
+	type: 'role' | 'member';
+	id: string;
+	allow: string;
+	deny: string;
 }
 
 /** The module: the classes' static functions and the free functions the app calls. */

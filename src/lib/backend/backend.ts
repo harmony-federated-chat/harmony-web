@@ -15,6 +15,20 @@ import type {
 	CustomEmoji,
 	Expressions,
 	MdBlock,
+	AuditPage,
+	ChannelPerms,
+	CreationCheck,
+	MemberAction,
+	ModPerms,
+	Overwrite,
+	Placement,
+	ReportAction,
+	ReportItem,
+	RoleInfo,
+	RolePatch,
+	RoleSet,
+	RuleSpec,
+	WebhookInfo,
 	Sticker,
 	Channel,
 	Community,
@@ -104,9 +118,44 @@ export interface Backend {
 	listCommunities(): Promise<Community[]>;
 	createCommunity(name: string): Promise<Community>;
 	listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[] }>;
-	createChannel(communityId: Id, name: string, categoryId: Id | null): Promise<Channel>;
-	/** `mentionEveryone`: whether this account may mention `@everyone` and every role there. */
-	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean }>;
+	createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum'; topic?: string }): Promise<Channel>;
+	/** `mentionEveryone`: whether this account may mention `@everyone` and every role there; `perms`: what
+	 * the caller may do here (desktop `ModPerms`). */
+	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean; perms?: ModPerms }>;
+
+	// Community management (desktop view/dialog/community.rs, chanlayout.rs, chanperms.rs, roles.rs, moderation.rs)
+	/** Where a community may be created: `null` is the home server. */
+	creationCheck(host: string | null): Promise<CreationCheck>;
+	createCommunityOn(name: string, host: string | null): Promise<Community>;
+	updateCommunity(communityId: Id, name: string, description: string): Promise<void>;
+	setCommunityIcon(communityId: Id, file: File): Promise<void>;
+	setCommunityBanner(communityId: Id, file: File): Promise<void>;
+	deleteCommunity(communityId: Id): Promise<void>;
+	createCategory(communityId: Id, name: string): Promise<Category>;
+	/** Renames a channel or category. */
+	renameChannel(id: Id, name: string): Promise<void>;
+	deleteChannel(id: Id): Promise<void>;
+	setChannelLayout(communityId: Id, placements: Placement[]): Promise<void>;
+	channelPerms(communityId: Id, id: Id): Promise<ChannelPerms>;
+	setChannelPerms(id: Id, patch: { overwrites?: Overwrite[]; inherit?: boolean }): Promise<void>;
+	roles(communityId: Id): Promise<RoleSet>;
+	createRole(communityId: Id, name: string): Promise<Id>;
+	saveRole(communityId: Id, role: Id, patch: RolePatch): Promise<void>;
+	deleteRole(communityId: Id, role: Id): Promise<void>;
+	moveRoles(communityId: Id, positions: [Id, number][]): Promise<void>;
+	setMemberRoles(communityId: Id, user: Id, roles: Id[]): Promise<void>;
+	reportMessage(channelId: Id, messageId: Id, reason: string, comment: string): Promise<void>;
+	auditLog(communityId: Id, before?: string): Promise<AuditPage>;
+	listReports(communityId: Id): Promise<ReportItem[]>;
+	actOnReport(report: ReportItem, action: ReportAction): Promise<void>;
+	moderateMember(communityId: Id, user: Id, action: MemberAction, reason?: string): Promise<void>;
+	setSlowmode(channelId: Id, seconds: number): Promise<void>;
+	contentRules(communityId: Id): Promise<RuleSpec[]>;
+	setContentRules(communityId: Id, rules: RuleSpec[]): Promise<void>;
+	listWebhooks(communityId: Id): Promise<WebhookInfo[]>;
+	createWebhook(communityId: Id, channelId: Id, name: string): Promise<{ webhook: WebhookInfo; url: string }>;
+	renameWebhook(communityId: Id, id: Id, name: string): Promise<WebhookInfo>;
+	deleteWebhook(communityId: Id, id: Id): Promise<void>;
 	/** The core's Markdown parser for message text and bios (spec §2.9.6). Never HTML. */
 	parseMarkdown(text: string): MdBlock[];
 	/** The text of a message without formatting; `names` are the display names of mentioned people by id. */

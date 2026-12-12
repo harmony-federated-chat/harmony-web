@@ -40,6 +40,7 @@ export interface Community {
 	id: Id;
 	name: string;
 	ownerId: Id;
+	description?: string;
 }
 
 export interface Category {
@@ -56,6 +57,12 @@ export interface Channel {
 	name: string;
 	topic?: string;
 	position: number;
+	/** `text` when not given. */
+	kind?: 'text' | 'announcement' | 'forum';
+	/** Seconds between a member's messages (0 or absent: off). */
+	slowmode?: number;
+	/** `@everyone` cannot see the channel. */
+	private?: boolean;
 }
 
 export interface DirectConversation {
@@ -379,3 +386,131 @@ export type BackendEvent =
 	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }
 	| { type: 'status'; userId: Id; status: UserStatus }
 	| { type: 'connection'; connected: boolean };
+
+/** What the caller may do in a community (desktop `ModPerms`; `wasm-map.ts` `modPerms`). */
+export interface ModPerms {
+	auditLog: boolean;
+	reports: boolean;
+	manageCommunity: boolean;
+	manageChannels: boolean;
+	kick: boolean;
+	ban: boolean;
+	manageRoles: boolean;
+	bypassSlowmode: boolean;
+	manageExpressions: boolean;
+	pinMessages: boolean;
+	manageMessages: boolean;
+	mentionEveryone: boolean;
+	owner: boolean;
+	createInvite: boolean;
+	manageWebhooks: boolean;
+}
+
+/** A role with its permission bits (desktop `RoleInfo`). `color` is `[r, g, b]`. */
+export interface RoleInfo {
+	id: Id;
+	name: string;
+	color: [number, number, number] | null;
+	position: number;
+	permissions: bigint;
+	hoist: boolean;
+	mentionable: boolean;
+}
+
+/** The roles of a community, highest first, and where the caller stands (desktop `RoleSet`). */
+export interface RoleSet {
+	community: Id;
+	owner: boolean;
+	position: number;
+	permissions: bigint;
+	roles: RoleInfo[];
+}
+
+export interface RolePatch {
+	name: string;
+	color: [number, number, number] | null;
+	permissions: bigint;
+	hoist: boolean;
+	mentionable: boolean;
+}
+
+export interface Overwrite {
+	kind: 'role' | 'member';
+	id: Id;
+	allow: bigint;
+	deny: bigint;
+}
+
+/** The overwrites of a channel or category, with its category's (desktop `ChannelPerms`). */
+export interface ChannelPerms {
+	overwrites: Overwrite[];
+	inherit: boolean;
+	hasParent: boolean;
+	parentName: string;
+	parent: Overwrite[];
+}
+
+export interface AuditItem {
+	id: string;
+	actor: Id;
+	action: string;
+	target?: string;
+	reason?: string;
+	detail: string;
+	at: number;
+}
+
+export interface AuditPage {
+	items: AuditItem[];
+	next?: string;
+}
+
+export interface ReportItem {
+	id: string;
+	community: Id;
+	channel: Id;
+	message?: Id;
+	reporter: Id;
+	author?: Id;
+	reason: string;
+	comment: string;
+	status: string;
+	rule?: string;
+	evidence?: string;
+	createdAt: number;
+}
+
+export type ReportAction = 'dismiss' | 'resolve' | 'deleteMessage' | 'kick' | 'ban' | { timeout: number };
+export type MemberAction = 'kick' | 'ban' | { timeout: number };
+
+/** A content rule as the moderation screen edits it. */
+export interface RuleSpec {
+	id: string;
+	name: string;
+	regex: boolean;
+	patterns: string[];
+	block: boolean;
+	flag: boolean;
+}
+
+export interface WebhookInfo {
+	id: Id;
+	community: Id;
+	channel: Id;
+	name: string;
+	avatarUrl?: string;
+}
+
+/** Whether a community may be created on a server, and what to tell the user. */
+export interface CreationCheck {
+	allowed: boolean;
+	note: string;
+	host: string;
+}
+
+/** A place in the channel list: the sidebar's groups (`-` is the group without a category). */
+export interface Placement {
+	id: Id;
+	position: number;
+	parent: Id | null;
+}

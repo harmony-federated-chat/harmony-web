@@ -43,7 +43,20 @@ import type {
 	ReadState,
 	Role,
 	Session,
-	User
+	User,
+	AuditPage,
+	ChannelPerms,
+	CreationCheck,
+	MemberAction,
+	ModPerms,
+	Overwrite,
+	Placement,
+	ReportAction,
+	ReportItem,
+	RolePatch,
+	RoleSet,
+	RuleSpec,
+	WebhookInfo
 } from './types';
 
 export interface MockOptions {
@@ -112,6 +125,12 @@ interface CommunityData {
 	categories: Category[];
 	channels: Channel[];
 }
+
+const ALL_PERMS: ModPerms = {
+	auditLog: true, reports: true, manageCommunity: true, manageChannels: true, kick: true, ban: true, manageRoles: true,
+	bypassSlowmode: true, manageExpressions: true, pinMessages: true, manageMessages: true, mentionEveryone: true,
+	owner: true, createInvite: true, manageWebhooks: true
+};
 
 export class MockBackend implements Backend {
 	private latency: number;
@@ -534,7 +553,7 @@ export class MockBackend implements Backend {
 		return this.delay({ categories: c.categories, channels: c.channels });
 	}
 
-	async createChannel(communityId: Id, name: string, categoryId: Id | null): Promise<Channel> {
+	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts: { kind?: 'text' | 'announcement' | 'forum'; topic?: string } = {}): Promise<Channel> {
 		const c = this.community(communityId);
 		const clean = name.trim().toLowerCase().replace(/\s+/g, '-');
 		const ch: Channel = {
@@ -544,6 +563,8 @@ export class MockBackend implements Backend {
 			name: clean,
 			position: c.channels.filter((x) => x.categoryId === categoryId).length
 		};
+		if (opts.kind && opts.kind !== 'text') ch.kind = opts.kind;
+		if (opts.topic?.trim()) ch.topic = opts.topic.trim();
 		c.channels.push(ch);
 		this.messages.set(ch.id, []);
 		this.emit({ type: 'channel.created', channel: ch });
@@ -553,7 +574,7 @@ export class MockBackend implements Backend {
 	listMembers(communityId: Id) {
 		const c = this.community(communityId);
 		const users = c.members.map((m) => this.users.get(m.userId)!);
-		return this.delay({ roles: c.roles, members: c.members, users, manageExpressions: true });
+		return this.delay({ roles: c.roles, members: c.members, users, manageExpressions: true, perms: ALL_PERMS });
 	}
 
 	/** The emoji and stickers of each community; the first ask seeds a few. */
@@ -570,6 +591,222 @@ export class MockBackend implements Backend {
 			this.expressions.set(communityId, e);
 		}
 		return e;
+	}
+
+	// --- community management (a small in-memory stand-in) ----------------------
+
+	async creationCheck(host: string | null): Promise<CreationCheck> {
+		return this.delay({ allowed: true, note: '', host: host?.trim() || 'home.example' });
+	}
+
+	createCommunityOn(name: string): Promise<Community> {
+		return this.createCommunity(name);
+	}
+
+	async updateCommunity(communityId: Id, name: string, description: string): Promise<void> {
+		const c = this.community(communityId).community;
+		c.name = name.trim();
+		c.description = description.trim();
+		return this.delay(undefined);
+	}
+
+	setCommunityIcon(): Promise<void> {
+		return this.delay(undefined);
+	}
+
+	setCommunityBanner(): Promise<void> {
+		return this.delay(undefined);
+	}
+
+	async deleteCommunity(communityId: Id): Promise<void> {
+		this.communities.delete(communityId);
+		this.emit({ type: 'community.removed', communityId });
+		return this.delay(undefined);
+	}
+
+	async createCategory(communityId: Id, name: string): Promise<Category> {
+		const c = this.community(communityId);
+		const cat: Category = { id: `cat-${++this.counter}`, communityId, name: name.trim(), position: c.categories.length };
+		c.categories.push(cat);
+		return this.delay(cat);
+	}
+
+	async renameChannel(id: Id, name: string): Promise<void> {
+		for (const c of this.communities.values()) {
+			const cat = c.categories.find((x) => x.id === id);
+			if (cat) cat.name = name.trim();
+			const ch = c.channels.find((x) => x.id === id);
+			if (ch) ch.name = name.trim().toLowerCase().replace(/\s+/g, '-');
+		}
+		return this.delay(undefined);
+	}
+
+	async deleteChannel(id: Id): Promise<void> {
+		for (const c of this.communities.values()) {
+			if (c.channels.some((x) => x.id === id)) {
+				c.channels = c.channels.filter((x) => x.id !== id);
+				this.emit({ type: 'channel.deleted', communityId: c.community.id, channelId: id });
+			}
+			if (c.categories.some((x) => x.id === id)) {
+				c.categories = c.categories.filter((x) => x.id !== id);
+				for (const ch of c.channels) if (ch.categoryId === id) ch.categoryId = null;
+			}
+		}
+		return this.delay(undefined);
+	}
+
+	async setChannelLayout(communityId: Id, placements: Placement[]): Promise<void> {
+		const c = this.community(communityId);
+		for (const p of placements) {
+			const cat = c.categories.find((x) => x.id === p.id);
+			if (cat) cat.position = p.position;
+			const ch = c.channels.find((x) => x.id === p.id);
+			if (ch) {
+				ch.position = p.position;
+				ch.categoryId = p.parent;
+			}
+		}
+		return this.delay(undefined);
+	}
+
+	private overwrites = new Map<Id, { list: Overwrite[]; inherit: boolean }>();
+
+	async channelPerms(communityId: Id, id: Id): Promise<ChannelPerms> {
+		const c = this.community(communityId);
+		const ch = c.channels.find((x) => x.id === id);
+		const parent = ch ? c.categories.find((x) => x.id === ch.categoryId) : undefined;
+		const mine = this.overwrites.get(id) ?? { list: [], inherit: false };
+		return this.delay({
+			overwrites: mine.list,
+			inherit: mine.inherit,
+			hasParent: !!parent,
+			parentName: parent?.name ?? '',
+			parent: parent ? (this.overwrites.get(parent.id)?.list ?? []) : []
+		});
+	}
+
+	async setChannelPerms(id: Id, patch: { overwrites?: Overwrite[]; inherit?: boolean }): Promise<void> {
+		const mine = this.overwrites.get(id) ?? { list: [], inherit: false };
+		this.overwrites.set(id, { list: patch.overwrites ?? mine.list, inherit: patch.inherit ?? mine.inherit });
+		return this.delay(undefined);
+	}
+
+	async roles(communityId: Id): Promise<RoleSet> {
+		const c = this.community(communityId);
+		return this.delay({
+			community: communityId,
+			owner: true,
+			position: 2147483647,
+			permissions: 0xffffffffffffffffn,
+			roles: [...c.roles]
+				.sort((a, b) => b.position - a.position)
+				.map((r) => ({ id: r.id, name: r.name, color: null, position: r.position, permissions: 0n, hoist: r.hoist, mentionable: !!r.mentionable }))
+		});
+	}
+
+	async createRole(communityId: Id, name: string): Promise<Id> {
+		const c = this.community(communityId);
+		const role = { id: `role-${++this.counter}`, name, position: c.roles.length, hoist: false };
+		c.roles.push(role);
+		return this.delay(role.id);
+	}
+
+	async saveRole(communityId: Id, role: Id, patch: RolePatch): Promise<void> {
+		const r = this.community(communityId).roles.find((x) => x.id === role);
+		if (r) Object.assign(r, { name: patch.name, hoist: patch.hoist, mentionable: patch.mentionable });
+		return this.delay(undefined);
+	}
+
+	async deleteRole(communityId: Id, role: Id): Promise<void> {
+		const c = this.community(communityId);
+		c.roles = c.roles.filter((x) => x.id !== role);
+		return this.delay(undefined);
+	}
+
+	async moveRoles(communityId: Id, positions: [Id, number][]): Promise<void> {
+		const c = this.community(communityId);
+		for (const [id, position] of positions) {
+			const r = c.roles.find((x) => x.id === id);
+			if (r) r.position = position;
+		}
+		return this.delay(undefined);
+	}
+
+	async setMemberRoles(communityId: Id, user: Id, roles: Id[]): Promise<void> {
+		const m = this.community(communityId).members.find((x) => x.userId === user);
+		if (m) m.roleIds = roles;
+		return this.delay(undefined);
+	}
+
+	private reports: ReportItem[] = [];
+
+	async reportMessage(channelId: Id, messageId: Id, reason: string, comment: string): Promise<void> {
+		const community = [...this.communities.values()].find((c) => c.channels.some((x) => x.id === channelId))?.community.id ?? '';
+		const author = this.messages.get(channelId)?.find((x) => x.id === messageId)?.authorId;
+		this.reports.push({ id: `rep-${++this.counter}`, community, channel: channelId, message: messageId, reporter: ME, author, reason, comment, status: 'open', createdAt: Date.now() });
+		return this.delay(undefined);
+	}
+
+	async auditLog(): Promise<AuditPage> {
+		return this.delay({ items: [] });
+	}
+
+	async listReports(communityId: Id): Promise<ReportItem[]> {
+		return this.delay(this.reports.filter((r) => r.community === communityId && r.status === 'open'));
+	}
+
+	async actOnReport(report: ReportItem, action: ReportAction): Promise<void> {
+		const r = this.reports.find((x) => x.id === report.id);
+		if (r) r.status = action === 'dismiss' ? 'dismissed' : 'resolved';
+		if (action === 'deleteMessage' && report.message) await this.deleteMessage(report.channel, report.message);
+		return this.delay(undefined);
+	}
+
+	moderateMember(_communityId: Id, _user: Id, _action: MemberAction): Promise<void> {
+		return this.delay(undefined);
+	}
+
+	async setSlowmode(channelId: Id, seconds: number): Promise<void> {
+		for (const c of this.communities.values()) {
+			const ch = c.channels.find((x) => x.id === channelId);
+			if (ch) ch.slowmode = seconds || undefined;
+		}
+		return this.delay(undefined);
+	}
+
+	private rules = new Map<Id, RuleSpec[]>();
+
+	async contentRules(communityId: Id): Promise<RuleSpec[]> {
+		return this.delay(this.rules.get(communityId) ?? []);
+	}
+
+	async setContentRules(communityId: Id, rules: RuleSpec[]): Promise<void> {
+		this.rules.set(communityId, rules);
+		return this.delay(undefined);
+	}
+
+	private webhooks: WebhookInfo[] = [];
+
+	async listWebhooks(communityId: Id): Promise<WebhookInfo[]> {
+		return this.delay(this.webhooks.filter((w) => w.community === communityId));
+	}
+
+	async createWebhook(communityId: Id, channelId: Id, name: string): Promise<{ webhook: WebhookInfo; url: string }> {
+		const webhook = { id: `wh-${++this.counter}`, community: communityId, channel: channelId, name };
+		this.webhooks.push(webhook);
+		return this.delay({ webhook, url: `https://mock.example/webhooks/${webhook.id}/secret` });
+	}
+
+	async renameWebhook(communityId: Id, id: Id, name: string): Promise<WebhookInfo> {
+		const w = this.webhooks.find((x) => x.id === id && x.community === communityId);
+		if (!w) throw new Error('No such webhook');
+		w.name = name;
+		return this.delay({ ...w });
+	}
+
+	async deleteWebhook(_communityId: Id, id: Id): Promise<void> {
+		this.webhooks = this.webhooks.filter((w) => w.id !== id);
+		return this.delay(undefined);
 	}
 
 	parseMarkdown(text: string): MdBlock[] {

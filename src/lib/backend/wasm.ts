@@ -40,7 +40,20 @@ import type {
 	SignInCode,
 	SignInRequest,
 	SignInNotice,
-	User
+	User,
+	AuditPage,
+	ChannelPerms,
+	CreationCheck,
+	MemberAction,
+	ModPerms,
+	Overwrite,
+	Placement,
+	ReportAction,
+	ReportItem,
+	RolePatch,
+	RoleSet,
+	RuleSpec,
+	WebhookInfo
 } from './types';
 import type * as W from './wasm-api';
 import type { UserStatus } from '../logic/status';
@@ -64,6 +77,19 @@ import {
 	toSticker,
 	userOf
 } from './wasm-map';
+import {
+	auditItem,
+	colorBits,
+	creationRefusal,
+	fromRuleSpec,
+	modPerms,
+	overwritesOf,
+	overwritesWire,
+	reportItem,
+	roleSet,
+	toRuleSpec,
+	toWebhook
+} from './wasm-manage';
 import { parseDoc } from '../logic/markdown';
 
 /** What the backend needs of the browser, so a test can stand in for it. */
@@ -402,11 +428,230 @@ export class WasmBackend implements Backend {
 		return toStructure(await this.view(communityId));
 	}
 
-	createChannel(): Promise<Channel> {
-		return notAvailable('Creating channels');
+	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts: { kind?: string; topic?: string } = {}): Promise<Channel> {
+		// The channel's name is lower case with dashes (desktop `create_channel_kind`).
+		const clean = name.trim().toLowerCase().replace(/ /g, '-');
+		const parent = categoryId ?? (await this.defaultCategory(communityId));
+		const made = await this.client().createChannel(communityId, opts.kind ?? 'text', clean, opts.topic?.trim() || null, parent);
+		this.views.delete(communityId);
+		return toStructure({ community: { id: communityId, name: '' }, channels: [made] }).channels[0] ?? { id: made.id, communityId, categoryId: parent, name: clean, position: 0 };
 	}
 
-	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean }> {
+	/** The category new channels go into when none is chosen: the first text channel's. */
+	private async defaultCategory(communityId: Id): Promise<string | null> {
+		const view = this.views.get(communityId) ?? (await this.view(communityId));
+		return view.channels.find((c) => c.type === 'text' || c.type === 'announcement')?.parent_id ?? null;
+	}
+
+	async creationCheck(host: string | null): Promise<CreationCheck> {
+		const chat = this.client();
+		const home = chat.fid.split('@')[1] ?? '';
+		const other = host?.trim();
+		if (other && other.toLowerCase() !== home.toLowerCase()) {
+			try {
+				const info = await chat.serverInfoOn(other);
+				const note = creationRefusal(info.community_creation, home);
+				return { allowed: note === null, note: note ?? '', host: other };
+			} catch (e) {
+				return { allowed: false, note: `Could not reach ${other}: ${e instanceof Error ? e.message : String(e)}`, host: other };
+			}
+		}
+		const info = await chat.serverInfoOn(home);
+		if (info.community_creation.local !== 'admins') return { allowed: true, note: '', host: home };
+		const admin = (await this.accountInfo().catch(() => null))?.isAdmin ?? false;
+		return admin
+			? { allowed: true, note: '', host: home }
+			: { allowed: false, note: 'Only administrators of this server can create communities here.', host: home };
+	}
+
+	async createCommunityOn(name: string, host: string | null): Promise<Community> {
+		const chat = this.client();
+		const other = host?.trim();
+		const home = chat.fid.split('@')[1] ?? '';
+		if (!other || other.toLowerCase() === home.toLowerCase()) return this.createCommunity(name.trim());
+		const view = await chat.createCommunityOn(other, name.trim());
+		this.views.set(view.community.id, view);
+		return toCommunity(view.community);
+	}
+
+	async updateCommunity(communityId: Id, name: string, description: string): Promise<void> {
+		await this.client().updateCommunity(communityId, name.trim(), description.trim());
+		this.views.delete(communityId);
+	}
+
+	async setCommunityIcon(communityId: Id, file: File): Promise<void> {
+		await this.client().setCommunityIcon(communityId, await this.upload(file));
+		this.views.delete(communityId);
+		this.forgetPictures(communityId);
+	}
+
+	async setCommunityBanner(communityId: Id, file: File): Promise<void> {
+		await this.client().setCommunityBanner(communityId, await this.upload(file));
+		this.views.delete(communityId);
+		this.forgetPictures(communityId);
+	}
+
+	deleteCommunity(communityId: Id): Promise<void> {
+		this.views.delete(communityId);
+		return this.client().deleteCommunity(communityId);
+	}
+
+	async createCategory(communityId: Id, name: string): Promise<Category> {
+		const made = await this.client().createChannel(communityId, 'category', name.trim(), null, null);
+		this.views.delete(communityId);
+		return { id: made.id, communityId, name: made.name ?? name.trim(), position: made.position ?? 0 };
+	}
+
+	async renameChannel(id: Id, name: string): Promise<void> {
+		await this.client().updateChannel(id, { name: name.trim() });
+	}
+
+	deleteChannel(id: Id): Promise<void> {
+		return this.client().deleteChannel(id);
+	}
+
+	async setChannelLayout(communityId: Id, placements: Placement[]): Promise<void> {
+		await this.client().repositionChannels(communityId, placements);
+		this.views.delete(communityId);
+	}
+
+	async channelPerms(communityId: Id, id: Id): Promise<ChannelPerms> {
+		const view = await this.view(communityId);
+		const ch = view.channels.find((c) => c.id === id);
+		if (!ch) throw new Error('The channel is gone.');
+		const parent = view.channels.find((c) => c.id === ch.parent_id && c.type === 'category');
+		return {
+			overwrites: overwritesOf(ch.overwrites),
+			inherit: ch.inherit_overwrites ?? false,
+			hasParent: !!parent,
+			parentName: parent?.name ?? '',
+			parent: parent ? overwritesOf(parent.overwrites) : []
+		};
+	}
+
+	async setChannelPerms(id: Id, patch: { overwrites?: Overwrite[]; inherit?: boolean }): Promise<void> {
+		const body: Record<string, unknown> = {};
+		if (patch.overwrites) body.overwrites = overwritesWire(patch.overwrites);
+		if (patch.inherit !== undefined) body.inherit_overwrites = patch.inherit;
+		await this.client().updateChannel(id, body);
+	}
+
+	async roles(communityId: Id): Promise<RoleSet> {
+		const view = await this.view(communityId);
+		if (!view.me) throw new Error('You are not a member of this community.');
+		return roleSet(communityId, view.community.owner ?? '', view.me, await this.client().listRoles(communityId));
+	}
+
+	async createRole(communityId: Id, name: string): Promise<Id> {
+		return (await this.client().createRole(communityId, name)).id;
+	}
+
+	async saveRole(communityId: Id, role: Id, patch: RolePatch): Promise<void> {
+		const body: Record<string, unknown> = {
+			permissions: patch.permissions.toString(),
+			color: patch.color ? colorBits(patch.color) : null,
+			hoist: patch.hoist,
+			mentionable: patch.mentionable
+		};
+		// The host refuses any name for @everyone.
+		if (role !== communityId) body.name = patch.name;
+		await this.client().updateRole(role, body);
+		this.views.delete(communityId);
+	}
+
+	async deleteRole(communityId: Id, role: Id): Promise<void> {
+		await this.client().deleteRole(role);
+		this.views.delete(communityId);
+	}
+
+	async moveRoles(communityId: Id, positions: [Id, number][]): Promise<void> {
+		await this.client().repositionRoles(communityId, positions);
+		this.views.delete(communityId);
+	}
+
+	async setMemberRoles(communityId: Id, user: Id, roles: Id[]): Promise<void> {
+		await this.client().setMemberRoles(communityId, user, roles);
+	}
+
+	async reportMessage(channelId: Id, messageId: Id, reason: string, comment: string): Promise<void> {
+		await this.client().reportMessage(channelId, messageId, reason, comment || null);
+	}
+
+	async auditLog(communityId: Id, before?: string): Promise<AuditPage> {
+		const page = await this.client().auditLog(communityId, before ?? null);
+		const out: AuditPage = { items: page.items.map(auditItem) };
+		if (typeof page.next === 'string') out.next = page.next;
+		return out;
+	}
+
+	async listReports(communityId: Id): Promise<ReportItem[]> {
+		return (await this.client().listReports(communityId)).map(reportItem).sort((a, b) => b.createdAt - a.createdAt);
+	}
+
+	async actOnReport(r: ReportItem, action: ReportAction): Promise<void> {
+		const chat = this.client();
+		let resolved = true;
+		let note: string;
+		if (action === 'dismiss') {
+			resolved = false;
+			note = 'Dismissed';
+		} else if (action === 'resolve') {
+			note = 'Dealt with';
+		} else if (action === 'deleteMessage') {
+			if (!r.message) throw new Error('The report does not name a message.');
+			await chat.deleteMessage(r.channel, r.message);
+			note = 'Message deleted';
+		} else {
+			if (!r.author) throw new Error('The report does not say who wrote the message.');
+			await this.moderateMember(r.community, r.author, action, 'Reported message');
+			note = action === 'kick' ? 'Author kicked' : action === 'ban' ? 'Author banned' : 'Author timed out';
+		}
+		await chat.resolveReport(r.id, resolved, note);
+	}
+
+	async moderateMember(communityId: Id, user: Id, action: MemberAction, reason?: string): Promise<void> {
+		const chat = this.client();
+		if (action === 'kick') await chat.kickMember(communityId, user);
+		else if (action === 'ban') await chat.banMember(communityId, user, reason ?? null);
+		else await chat.timeoutMember(communityId, user, Date.now() + action.timeout * 1000, reason ?? null);
+	}
+
+	async setSlowmode(channelId: Id, seconds: number): Promise<void> {
+		await this.client().setSlowmode(channelId, seconds);
+	}
+
+	/** The rules of the community's first text channel (they are set on all of them together). */
+	async contentRules(communityId: Id): Promise<RuleSpec[]> {
+		const view = this.views.get(communityId) ?? (await this.view(communityId));
+		const ch = view.channels.find((c) => c.type === 'text');
+		if (!ch) return [];
+		return ((await this.client().contentRules(ch.id))?.rules ?? []).map(toRuleSpec);
+	}
+
+	async setContentRules(communityId: Id, rules: RuleSpec[]): Promise<void> {
+		const view = this.views.get(communityId) ?? (await this.view(communityId));
+		const channels = view.channels.filter((c) => c.type === 'text' || c.type === 'announcement').map((c) => c.id);
+		await this.client().setContentRules(channels, { version: 1, rules: rules.map(fromRuleSpec) });
+	}
+
+	async listWebhooks(communityId: Id): Promise<WebhookInfo[]> {
+		return (await this.client().listWebhooks(communityId)).map(toWebhook);
+	}
+
+	async createWebhook(communityId: Id, channelId: Id, name: string): Promise<{ webhook: WebhookInfo; url: string }> {
+		const made = await this.client().createWebhook(communityId, channelId, name, null);
+		return { webhook: toWebhook(made), url: made.url };
+	}
+
+	async renameWebhook(communityId: Id, id: Id, name: string): Promise<WebhookInfo> {
+		return toWebhook(await this.client().renameWebhook(communityId, id, name));
+	}
+
+	deleteWebhook(communityId: Id, id: Id): Promise<void> {
+		return this.client().deleteWebhook(communityId, id);
+	}
+
+	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean; perms?: ModPerms }> {
 		const chat = this.client();
 		const view = this.views.get(communityId) ?? (await this.view(communityId));
 		const members: W.Member[] = [];
@@ -417,7 +662,7 @@ export class WasmBackend implements Backend {
 			if (typeof page.next !== 'string' || page.items.length === 0) break;
 			after = page.next;
 		}
-		return { ...toMembers(members, view.roles ?? []), mentionEveryone: mayMentionEveryone(view), manageExpressions: mayManageExpressions(view) };
+		return { ...toMembers(members, view.roles ?? []), mentionEveryone: mayMentionEveryone(view), manageExpressions: mayManageExpressions(view), perms: modPerms(view) };
 	}
 
 	parseMarkdown(text: string): MdBlock[] {
