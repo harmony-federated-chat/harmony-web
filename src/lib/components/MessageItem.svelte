@@ -101,6 +101,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</time>
 		{/if}
 		<div class="content">
+			{#if compact && pinned}<span class="pinmark" title="Pinned" aria-label="Pinned">📌</span>{/if}
 			{#if !compact}
 				<div class="head">
 					<strong class="author">{app.userName(message.authorId)}</strong>
