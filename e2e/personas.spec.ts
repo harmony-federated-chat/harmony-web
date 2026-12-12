@@ -1,0 +1,96 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// Personas on the real backend (F2h): make one, use it in a community and in a DM, change its
+// picture, delete it while it is in use (the account shows again). Erin owns the persona; Grace
+// joins her community and sees it there.
+import { expect, test } from '@playwright/test';
+import { ERIN, GRACE, device, send } from './helpers';
+
+/** An 8x8 PNG, for a picture. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
+
+test('a persona: made, shown in a community and a DM, given a picture, deleted while in use', async ({ browser }) => {
+	const e = await device(browser, ERIN);
+	const page = e.page;
+	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+
+	// --- Make it, in Settings, Security. Its secret is shown once.
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Security', exact: true }).click();
+	await page.getByRole('button', { name: 'New persona' }).click();
+	const make = page.getByRole('dialog', { name: 'New persona' });
+	await make.getByRole('textbox', { name: /^ID/ }).fill('work');
+	await make.getByRole('textbox', { name: /^Display name/ }).fill('Work Erin');
+	await make.getByRole('button', { name: 'Create', exact: true }).click();
+	const created = page.getByRole('dialog', { name: 'Persona created' });
+	await expect(created.getByTestId('persona-secret')).not.toBeEmpty();
+	await created.getByRole('button', { name: 'I saved it' }).click();
+	await expect(page.getByTestId('persona-work').getByText('Work Erin')).toBeVisible();
+
+	// --- A community made as the persona.
+	await page.getByRole('link', { name: /Back to chat/ }).click();
+	await page.getByRole('button', { name: 'Create a community' }).click();
+	await page.getByLabel('Community name').fill('Masks');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	const choose = page.getByRole('dialog', { name: 'Create as' });
+	await choose.getByRole('radio', { name: /Work Erin/ }).click();
+	await choose.getByRole('button', { name: 'Continue' }).click();
+	await expect(page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	const channelUrl = page.url();
+	const members = page.getByRole('complementary', { name: 'Members' });
+	if (!(await members.isVisible())) await page.getByRole('button', { name: 'Toggle member list' }).click();
+	await expect(members.getByRole('button', { name: /^Work Erin, / })).toBeVisible();
+	await send(page, 'hello from the persona');
+	const article = page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' });
+	await expect(article.getByRole('button', { name: 'Work Erin' })).toBeVisible();
+
+	// --- Grace joins and sees the persona, not the account.
+	await page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await page.getByLabel('Invite link').inputValue();
+	await page.keyboard.press('Escape');
+	const g = await device(browser, GRACE);
+	await expect(g.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await g.page.goto(invite);
+	await g.page.getByRole('button', { name: 'Accept invite' }).click();
+	await expect(g.page).toHaveURL(channelUrl);
+	await expect(g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Erin' })).toBeVisible();
+
+	// --- A DM as the persona: Message in Grace's profile asks which identity.
+	await members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Erin' }).first().click();
+	await page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+	const messageAs = page.getByRole('dialog', { name: 'Message as' });
+	await messageAs.getByRole('radio', { name: /Work Erin/ }).click();
+	await messageAs.getByRole('button', { name: 'Continue' }).click();
+	const lane = page.locator('[data-extra]').first();
+	await lane.getByRole('textbox', { name: /^Message/ }).fill('hello dm as work');
+	await lane.getByRole('textbox', { name: /^Message/ }).press('Enter');
+	await expect(lane.getByText('hello dm as work')).toBeVisible();
+	await page.goto('/channels/@me');
+	await page.locator('a.dm').first().click();
+	await expect(page.getByRole('button', { name: 'Show as: Work Erin' })).toBeVisible();
+
+	// --- A picture for it.
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Security', exact: true }).click();
+	await page.getByTestId('persona-work').getByRole('button', { name: 'Picture' }).click();
+	const pic = page.getByRole('dialog', { name: 'Picture of persona work' });
+	await pic.locator('input[type=file]').setInputFiles({ name: 'mask.png', mimeType: 'image/png', buffer: PNG });
+	await pic.getByRole('button', { name: 'Use this picture' }).click();
+	await expect(pic).toBeHidden();
+	await expect(page.getByTestId('persona-work').locator('img')).toBeVisible();
+
+	// --- Deleting it while it is in use: the account shows again, at once and after a reload.
+	await page.getByTestId('persona-work').getByRole('button', { name: 'Delete' }).click();
+	await page.getByRole('dialog', { name: 'Delete this persona?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByTestId('persona-work')).toHaveCount(0);
+	await page.getByRole('link', { name: /Back to chat/ }).click();
+	await page.locator('a.dm').first().click();
+	await expect(page.getByRole('button', { name: 'Show as: Your account' })).toBeVisible();
+	await page.goto(channelUrl);
+	await expect(page.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: /^Work Erin, / })).toHaveCount(0);
+	await expect(page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Erin' })).toHaveCount(0);
+	await page.goto('/channels/@me');
+	await page.locator('a.dm').first().click();
+	await expect(page.getByRole('button', { name: 'Show as: Your account' })).toBeVisible();
+});
