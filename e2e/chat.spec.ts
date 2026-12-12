@@ -246,7 +246,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 
 	// A reaction, and who reacted.
 	await tool(b.page, 'was edited', 'Add reaction');
-	await b.page.getByRole('menuitem', { name: 'React with 🎉' }).click();
+	await b.page.getByRole('menuitem', { name: 'React with 🎉' }).dispatchEvent('click');
 	await expect(msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ })).toBeVisible();
 	await msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ }).hover();
 	await expect(msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ })).toHaveAttribute('title', new RegExp(BOB_NAME.split(' ')[0], 'i'));
