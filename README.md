@@ -31,7 +31,7 @@ WebAssembly (sign-in, encryption, chat). It is not committed here; build it from
 
 ```sh
 git clone git@github.com:harmony-federated-chat/harmony.git ../harmony
-scripts/build-wasm.sh            # writes src/lib/wasm/ (gitignored)
+scripts/build-wasm.sh            # writes src/lib/wasm/ and src/lib/wasm-highlight/ (gitignored)
 ```
 
 `npm ci`, `check` and `test` work without it. `npm run dev` without it, or with `?mock` in the URL or

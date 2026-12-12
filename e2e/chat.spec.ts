@@ -288,6 +288,11 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 
 	// Markdown, a reaction picked by search, a custom emoji and a sticker, in the channel.
 	const bDm = b.page.url();
+	// Code colouring: the highlighter module is not fetched until a code block with a language is shown.
+	const fetched: string[] = [];
+	b.page.on('request', (r) => {
+		if (r.url().includes('harmony_highlight_wasm')) fetched.push(r.url());
+	});
 	await a1.page.goto(channelUrl);
 	await b.page.goto(channelUrl);
 	await expect(composer(a1.page)).toBeVisible();
@@ -295,6 +300,13 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await slow(a1.page, '**bold words** and `some code`');
 	await expect(msg(b.page, 'bold words').locator('strong')).toHaveText('bold words');
 	await expect(msg(b.page, 'bold words').locator('code.inline')).toHaveText('some code');
+	// No highlighter module on a page without a code block.
+	expect(fetched).toEqual([]);
+	await slow(a1.page, '```rust\nfn main() {\n    let x = 1;\n}\n```');
+	const block = msg(b.page, 'let x = 1;');
+	await expect(block.locator('pre code')).toContainText('fn main()');
+	await expect.poll(() => block.locator('pre code span[style*="color"]').count()).toBeGreaterThan(0);
+	expect(fetched.some((u) => u.endsWith('.wasm'))).toBe(true);
 	await tool(b.page, 'bold words', 'Add reaction');
 	await b.page.getByRole('searchbox', { name: 'Search emoji' }).fill('rocket');
 	await b.page.getByRole('dialog', { name: 'Reaction picker' }).getByRole('button', { name: 'rocket', exact: true }).click();

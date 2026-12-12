@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	becomes markup: text is always text, and links need an http or https target. -->
 <script lang="ts">
 	import type { MdBlock, MdInline } from '../backend/types';
+	import CodeText from './CodeText.svelte';
 	import { defaultContext, emojiOnly, numberSpoilers, plainOf, safeUrl, type MdContext } from '../logic/markdown';
 
 	let { blocks, ctx = defaultContext }: { blocks: MdBlock[]; ctx?: MdContext } = $props();
@@ -75,7 +76,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<span>{b.lang ?? 'code'}</span>
 					<button type="button" onclick={() => copy(b.text)}>Copy</button>
 				</div>
-				<pre><code>{b.text}</code></pre>
+				<pre><code><CodeText lang={b.lang} text={b.text} /></code></pre>
 			</div>
 		{:else if b.t === 'list'}
 			{#snippet items()}

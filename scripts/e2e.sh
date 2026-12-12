@@ -42,8 +42,12 @@ if [ -z "${E2E_SKIP_WASM:-}" ]; then
     make -C "$core" wasm-pkg PODMAN="$PODMAN" >/dev/null
     rm -rf src/lib/wasm && mkdir -p src/lib/wasm
     cp -r "$core/crates/harmony-wasm/pkg/." src/lib/wasm/
+    # The code highlighter, a module of its own that the app fetches on the first code block.
+    rm -rf src/lib/wasm-highlight && mkdir -p src/lib/wasm-highlight
+    cp -r "$core/crates/harmony-highlight-wasm/pkg/." src/lib/wasm-highlight/
 fi
 [ -f src/lib/wasm/harmony_wasm.js ] || { echo "no harmony-wasm package in src/lib/wasm" >&2; exit 1; }
+[ -f src/lib/wasm-highlight/harmony_highlight_wasm.js ] || { echo "no harmony-highlight-wasm package in src/lib/wasm-highlight" >&2; exit 1; }
 node_run "$NODE_IMAGE" sh -ec 'npm ci --no-audit --no-fund --silent; npm run build >/dev/null'
 echo "ok: the app is built with harmony-wasm"
 
