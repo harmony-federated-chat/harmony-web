@@ -161,10 +161,10 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await composer(b.page).press('Enter');
 	await expect(composer(b.page)).toHaveValue(`hey @${ALICE_NAME} `);
 	await composer(b.page).press('Enter');
-	await expect(timeline(b.page).locator('.mention', { hasText: `@${ALICE_NAME}` })).toBeVisible();
+	await expect(timeline(b.page).locator('.chip', { hasText: `@${ALICE_NAME}` })).toBeVisible();
 	await expect(a1.page.getByTitle('E2E').locator('.badge')).toHaveText('1');
 	await a1.page.goto(channelUrl);
-	await expect(timeline(a1.page).locator('.mention', { hasText: `@${ALICE_NAME}` })).toBeVisible();
+	await expect(timeline(a1.page).locator('.chip', { hasText: `@${ALICE_NAME}` })).toBeVisible();
 	await a1.page.waitForTimeout(1500);
 
 	// Alice's second device waits for approval; the first compares codes and approves it.
