@@ -350,7 +350,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await composer(a1.page).press('Enter');
 	await expect(msg(b.page, 'ac').locator('img[alt=":blob:"]')).toBeVisible();
 	await composer(a1.page).fill('ok :tad');
-	await a1.page.getByRole('listbox', { name: 'Mention suggestions' }).getByRole('option', { name: /🎉/ }).click();
+	await a1.page.getByRole('listbox', { name: 'Mention suggestions' }).getByRole('option').filter({ hasText: '🎉' }).click();
 	await expect(composer(a1.page)).toHaveValue('ok 🎉');
 	await composer(a1.page).press('Enter');
 	await expect(msg(b.page, 'ok 🎉')).toBeVisible();
