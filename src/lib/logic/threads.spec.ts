@@ -171,4 +171,14 @@ describe('thread pages', () => {
 		t.upsertEvent(info('new', 5000));
 		expect(t.nextCursor('c')).toBe(before);
 	});
+
+	it('a list that arrives late keeps a thread added meanwhile', () => {
+		const t = new Threads();
+		t.upsertEvent(info('new', 5000));
+		t.setList('c', [info('old', 1000)]);
+		expect(t.of('c').map((x) => x.id).sort()).toEqual(['new', 'old']);
+		t.remove('c', 'new');
+		t.setList('c', [info('old', 1000)]);
+		expect(t.of('c').map((x) => x.id)).toEqual(['old']);
+	});
 });

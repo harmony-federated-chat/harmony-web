@@ -39,11 +39,15 @@ export class Threads {
 	private byChannel = $state<Record<Id, ThreadInfo[]>>({});
 	/** Per channel: the `before` cursor of the next page, when the last page was full. */
 	private cursor = $state<Record<Id, number>>({});
+	/** Threads added or changed by events and answers, which a list fetched earlier may lack. */
+	private fresh = new Set<Id>();
 
 	/** Replaces the list of a channel with what the host sent (read positions included). */
 	setList(channel: Id, list: ThreadInfo[]) {
 		this.setCursor(channel, list);
-		this.byChannel[channel] = list;
+		// A thread that came through an event while the list was on its way is not lost to it.
+		const kept = (this.byChannel[channel] ?? []).filter((t) => this.fresh.has(t.id) && !list.some((x) => x.id === t.id));
+		this.byChannel[channel] = [...list, ...kept];
 	}
 
 	private setCursor(channel: Id, page: ThreadInfo[]) {
@@ -70,6 +74,7 @@ export class Threads {
 
 	/** Adds or replaces one thread, read position included (an answer of the host). */
 	upsert(info: ThreadInfo) {
+		this.fresh.add(info.id);
 		const list = (this.byChannel[info.channelId] ??= []);
 		const at = list.findIndex((t) => t.id === info.id);
 		if (at < 0) list.push(info);
@@ -87,6 +92,7 @@ export class Threads {
 	}
 
 	remove(channel: Id, id: Id) {
+		this.fresh.delete(id);
 		const list = this.byChannel[channel];
 		if (list) this.byChannel[channel] = list.filter((t) => t.id !== id);
 	}
