@@ -19,7 +19,9 @@ const packages = import.meta.glob<HarmonyWasm & { default: () => Promise<unknown
 export async function createBackend(): Promise<Backend> {
 	const load = packages['../wasm/harmony_wasm.js'];
 	const mock = import.meta.env.VITE_BACKEND === 'mock' || new URLSearchParams(location.search).has('mock');
-	if (!load || mock) return new MockBackend();
+	if (mock || (!load && import.meta.env.DEV)) return new MockBackend();
+	// A release without the client library must not show made-up data.
+	if (!load) throw new Error('This build of the app has no Harmony client library (harmony-wasm).');
 	const [mod, { WasmBackend }, { browserEnv }] = await Promise.all([load(), import('./wasm'), import('./browser')]);
 	await mod.default();
 	return new WasmBackend(mod, browserEnv());

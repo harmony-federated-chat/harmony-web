@@ -112,8 +112,8 @@ export class AppState {
 
 	async init(): Promise<void> {
 		if (this.ready) return;
-		await this.boot();
 		try {
+			await this.boot();
 			const auth = await this.backend.getAuthStatus();
 			if (auth.authenticated && auth.user) await this.signedIn(auth.user);
 		} catch (e) {
