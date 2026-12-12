@@ -139,3 +139,16 @@ describe('attachments', () => {
 		expect(app.conversation(channel).messages.some((m) => m.content === 'with file')).toBe(false);
 	});
 });
+
+describe('reconnecting', () => {
+	it('lists the read states again when the connection comes up: what arrived meanwhile counts as unread', async () => {
+		const { app, backend } = await start();
+		const known = await backend.getReadStates();
+		expect(known.length).toBeGreaterThan(0);
+		const other = known.find((r) => r.conversationId !== app.activeId)!;
+		app.readStates = {};
+		app.handleEvent({ type: 'connection', connected: true });
+		await new Promise((r) => setTimeout(r, 10));
+		expect(app.readStates[other.conversationId]).toMatchObject({ unread: other.unread });
+	});
+});

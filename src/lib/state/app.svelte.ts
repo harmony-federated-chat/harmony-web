@@ -467,6 +467,21 @@ export class AppState {
 		return [...new Set(ids.filter((u) => u !== this.meId).map((u) => this.userName(u)))];
 	}
 
+	/** Messages that came while the connection was down are not events: the read states say what is
+	 * unread. The conversation in view stays as it is (it is being read). */
+	private async refreshReads() {
+		try {
+			const reads = await this.backend.getReadStates();
+			const next: ReadStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
+			const open = this.activeId;
+			if (open && this.readStates[open]) next[open] = this.readStates[open];
+			else if (open) delete next[open];
+			this.readStates = next;
+		} catch {
+			/* the badges stay as they are */
+		}
+	}
+
 	// --- pins ------------------------------------------------------------
 
 	async loadPins(conversationId: Id) {
@@ -715,6 +730,7 @@ export class AppState {
 				break;
 			case 'connection':
 				this.connected = e.connected;
+				if (e.connected) void this.refreshReads();
 				break;
 			case 'approval.changed':
 			case 'approval.code':
