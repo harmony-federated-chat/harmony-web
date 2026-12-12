@@ -90,7 +90,9 @@ const FRIENDLY: Record<string, string> = {
 	NoVault: 'Your account has no key backup.',
 	VaultLocked: 'This device does not have the key backup yet.',
 	NoPasskey: 'The key backup has no passkey of this site.',
-	PrfUnavailable: 'The passkey could not be used.'
+	PrfUnavailable: 'The passkey could not be used.',
+	SignInRefused: 'The sign-in was refused.',
+	SignInExpired: 'The code expired. Try again for a new one.'
 };
 
 function friendly(e: unknown): Error {

@@ -301,7 +301,9 @@ export type ChatErrorName =
 	| 'VaultKeyWrong'
 	| 'VaultLocked'
 	| 'NoPasskey'
-	| 'PrfUnavailable';
+	| 'PrfUnavailable'
+	| 'SignInRefused'
+	| 'SignInExpired';
 
 export interface WasmChat {
 	readonly fid: string;

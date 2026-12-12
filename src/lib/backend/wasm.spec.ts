@@ -861,4 +861,26 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		expect(opened).toEqual(['https://idp/lc/ABCD?server=https://chat.example']);
 		expect(e.storage.getItem('harmony.pair')).toBe('s3cr3t');
 	});
+
+	it('the device flow tells a refused sign-in from an expired code, as the desktop does', async () => {
+		for (const [name, text] of [
+			['SignInRefused', 'The sign-in was refused.'],
+			['SignInExpired', 'The code expired. Try again for a new one.']
+		]) {
+			const f = fake();
+			f.mod.DeviceSignIn = {
+				start: async () => ({
+					userCode: 'X',
+					verificationUri: '',
+					verificationUriComplete: '',
+					expiresIn: 600,
+					interval: 0.001,
+					poll: async () => Promise.reject(named(name))
+				})
+			};
+			const b = new WasmBackend(f.mod, env().env);
+			await b.startDeviceSignIn();
+			await expect(b.finishDeviceSignIn()).rejects.toMatchObject({ message: text, name });
+		}
+	});
 });
