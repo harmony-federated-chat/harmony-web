@@ -23,7 +23,8 @@ export function modPerms(view: W.CommunityView): ModPerms {
 	const none: ModPerms = {
 		auditLog: false, reports: false, manageCommunity: false, manageChannels: false, kick: false, ban: false,
 		manageRoles: false, bypassSlowmode: false, manageExpressions: false, pinMessages: false, manageMessages: false,
-		mentionEveryone: false, owner: false, createInvite: false, manageWebhooks: false
+		mentionEveryone: false, owner: false, createInvite: false, manageWebhooks: false,
+		createThreads: false, sendInThreads: false, manageThreads: false, postAnnouncements: false
 	};
 	const me = view.me;
 	if (!me) return none;
@@ -50,7 +51,11 @@ export function modPerms(view: W.CommunityView): ModPerms {
 		mentionEveryone: has(6),
 		owner: false,
 		createInvite: has(10),
-		manageWebhooks: has(30)
+		manageWebhooks: has(30),
+		createThreads: has(26),
+		sendInThreads: has(27),
+		manageThreads: has(28),
+		postAnnouncements: has(29)
 	};
 }
 

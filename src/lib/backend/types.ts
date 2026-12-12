@@ -127,6 +127,35 @@ export interface Message {
 	sticker?: Id;
 }
 
+/** A thread or forum post (harmony-chat §2.18.1). Its messages are those of the conversation
+ * with the thread's id (`getMessages`, `sendMessage`, ... take it like a channel's). */
+export interface ThreadInfo {
+	id: Id;
+	channelId: Id;
+	name: string;
+	ownerId: Id;
+	/** The channel message it started from (none for forum posts). */
+	origin?: Id;
+	/** Archived by a member; see `isArchived` for the derived state. */
+	archived: boolean;
+	locked: boolean;
+	autoArchiveMinutes: number;
+	lastActivity: number;
+	lastMessage?: Id;
+	messageCount: number;
+	createdAt: number;
+	/** The signed-in member's read position, and the mentions after it. */
+	lastRead?: Id;
+	mentionCount: number;
+}
+
+/** What to change of a thread; a field left out stays. */
+export interface ThreadEdit {
+	name?: string;
+	archived?: boolean;
+	locked?: boolean;
+}
+
 export interface ReadState {
 	conversationId: Id;
 	lastReadId: Id | null;
@@ -371,6 +400,11 @@ export type BackendEvent =
 	| { type: 'message.updated'; message: Message }
 	| { type: 'message.deleted'; conversationId: Id; messageId: Id }
 	| { type: 'typing'; conversationId: Id; userId: Id }
+	/** A thread was started or changed (renamed, archived, locked, new message). */
+	| { type: 'thread.changed'; thread: ThreadInfo }
+	| { type: 'thread.removed'; channelId: Id; threadId: Id }
+	/** This member's read position in a thread changed (on any device). */
+	| { type: 'thread.read'; channelId: Id; threadId: Id; lastRead: Id | null; mentions: number }
 	| { type: 'presence'; userId: Id; presence: Presence }
 	| { type: 'channel.created'; channel: Channel }
 	| { type: 'conversation.created'; conversation: DirectConversation }
@@ -418,6 +452,14 @@ export interface ModPerms {
 	owner: boolean;
 	createInvite: boolean;
 	manageWebhooks: boolean;
+	/** May start threads and forum posts (`CREATE_THREADS`). */
+	createThreads: boolean;
+	/** May write in threads (`SEND_MESSAGES_IN_THREADS`). */
+	sendInThreads: boolean;
+	/** May rename, archive, lock and delete any thread (`MANAGE_THREADS`). */
+	manageThreads: boolean;
+	/** May write in announcement channels (`POST_ANNOUNCEMENTS`). */
+	postAnnouncements: boolean;
 }
 
 /** A role with its permission bits (desktop `RoleInfo`). `color` is `[r, g, b]`. */

@@ -32,6 +32,37 @@ export interface ReadState {
 	mention_count: number;
 }
 
+export interface ChatThread {
+	id: string;
+	channel_id: string;
+	community_id?: string | null;
+	name: string;
+	owner: string;
+	origin_message_id?: string | null;
+	first_message_id?: string | null;
+	archived: boolean;
+	locked: boolean;
+	auto_archive_minutes: number;
+	last_activity_at: number;
+	last_message_id?: string | null;
+	message_count: number;
+	created_at: number;
+	last_read_id?: string | null;
+	mention_count: number;
+}
+
+export interface ThreadReadPosition {
+	fid: string;
+	last_read_id: string;
+}
+
+export interface ThreadPatch {
+	name?: string;
+	archived?: boolean;
+	locked?: boolean;
+	auto_archive_minutes?: number;
+}
+
 export interface Pin {
 	pinned_by: string;
 	pinned_at: number;
@@ -265,6 +296,10 @@ export type ChatEvent =
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'spacesUpdated'; items: Space[] }
 	| { type: 'notificationSettingsUpdated'; scope: 'community' | 'channel'; id: string; community_id: string | null; level: 'all' | 'mentions' | 'none' | null; muted_until: number | null }
+	| { type: 'threadChanged'; thread: ChatThread }
+	| { type: 'threadRemoved'; channel_id: string; thread_id: string }
+	| { type: 'threadReadState'; thread_id: string; channel_id: string; last_read_id: string | null; mention_count: number }
+	| { type: 'threadReadReceipt'; thread_id: string; channel_id: string; fid: string; last_read_id: string | null }
 	| { type: 'readReceipt'; channel_id: string; fid: string; last_read_id: string | null; read_at: number | null }
 	| { type: 'keysUpdated' }
 	| { type: 'approvalNeeded' }
@@ -430,6 +465,22 @@ export interface WasmChat {
 		channel: string,
 		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }
 	): Promise<ChatMessage>;
+	listThreads(channel: string, before?: number | null): Promise<ChatThread[]>;
+	startThread(channel: string, message: string, name: string): Promise<ChatThread>;
+	createForumPost(
+		channel: string,
+		title: string,
+		draft: { text?: string; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }
+	): Promise<ChatThread>;
+	sendThreadMessage(
+		channel: string,
+		thread: string,
+		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }
+	): Promise<ChatMessage>;
+	updateThread(channel: string, thread: string, patch: ThreadPatch): Promise<ChatThread>;
+	deleteThread(channel: string, thread: string): Promise<void>;
+	markThreadRead(channel: string, thread: string, message: string): Promise<void>;
+	threadReadPositions(channel: string, thread: string): Promise<ThreadReadPosition[]>;
 	editMessage(channel: string, message: string, text: string): Promise<void>;
 	deleteMessage(channel: string, message: string): Promise<void>;
 	addReaction(channel: string, message: string, emoji: string): Promise<void>;

@@ -22,6 +22,7 @@ import type {
 	Member,
 	Message,
 	Pin,
+	ThreadInfo,
 	Presence,
 	ReadState,
 	Role,
@@ -45,7 +46,8 @@ export const userOf = (fid: string, name?: string | null): User => ({
 export function toMessage(m: W.ChatMessage, me?: string): Message {
 	const out: Message = {
 		id: m.id,
-		conversationId: m.channel_id,
+		// A thread's messages belong to the thread, which the app treats like a conversation.
+		conversationId: m.thread_id ?? m.channel_id,
 		authorId: m.author,
 		content: '',
 		createdAt: m.created_at,
@@ -210,6 +212,23 @@ export function toDmRequest(r: W.DmRequest): DmRequest {
 	return out;
 }
 
+export const toThread = (t: W.ChatThread): ThreadInfo => ({
+	id: t.id,
+	channelId: t.channel_id,
+	name: t.name,
+	ownerId: t.owner,
+	...(t.origin_message_id ? { origin: t.origin_message_id } : {}),
+	archived: t.archived,
+	locked: t.locked,
+	autoArchiveMinutes: t.auto_archive_minutes,
+	lastActivity: t.last_activity_at,
+	...(t.last_message_id ? { lastMessage: t.last_message_id } : {}),
+	messageCount: t.message_count,
+	createdAt: t.created_at,
+	...(t.last_read_id ? { lastRead: t.last_read_id } : {}),
+	mentionCount: t.mention_count
+});
+
 export const toSignIn = (s: W.SignIn): SignInNotice => ({
 	session: s.session_id,
 	device: s.client_hint ?? 'Unknown device',
@@ -251,6 +270,14 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		}
 		case 'typing':
 			return [{ type: 'typing', conversationId: e.channel_id, userId: e.fid }];
+		case 'threadChanged':
+			return [{ type: 'thread.changed', thread: toThread(e.thread) }];
+		case 'threadRemoved':
+			return [{ type: 'thread.removed', channelId: e.channel_id, threadId: e.thread_id }];
+		case 'threadReadState':
+			return [{ type: 'thread.read', channelId: e.channel_id, threadId: e.thread_id, lastRead: e.last_read_id, mentions: e.mention_count }];
+		case 'threadReadReceipt':
+			return e.fid === me.fid ? [] : [{ type: 'receipt', conversationId: e.thread_id, userId: e.fid, upTo: e.last_read_id, at: Date.now() }];
 		case 'pinsChanged':
 			return [{ type: 'pins.changed', conversationId: e.channel_id }];
 		case 'expressionsChanged':

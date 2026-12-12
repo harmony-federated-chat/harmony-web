@@ -63,7 +63,9 @@ import type {
 	RolePatch,
 	RoleSet,
 	RuleSpec,
-	WebhookInfo
+	WebhookInfo,
+	ThreadEdit,
+	ThreadInfo
 } from './types';
 
 export interface MockOptions {
@@ -136,7 +138,8 @@ interface CommunityData {
 const ALL_PERMS: ModPerms = {
 	auditLog: true, reports: true, manageCommunity: true, manageChannels: true, kick: true, ban: true, manageRoles: true,
 	bypassSlowmode: true, manageExpressions: true, pinMessages: true, manageMessages: true, mentionEveryone: true,
-	owner: true, createInvite: true, manageWebhooks: true
+	owner: true, createInvite: true, manageWebhooks: true, createThreads: true, sendInThreads: true,
+	manageThreads: true, postAnnouncements: true
 };
 
 export class MockBackend implements Backend {
@@ -373,6 +376,38 @@ export class MockBackend implements Backend {
 		return [];
 	}
 
+	/** The threads of each channel; a thread's messages are kept under its id like a channel's. */
+	private threadsOf = new Map<Id, ThreadInfo[]>();
+
+	private threadById(id: Id): ThreadInfo | undefined {
+		for (const list of this.threadsOf.values()) {
+			const t = list.find((x) => x.id === id);
+			if (t) return t;
+		}
+		return undefined;
+	}
+
+	private addThread(channelId: Id, name: string, origin?: Id): ThreadInfo {
+		const now = Date.now();
+		const t: ThreadInfo = {
+			id: this.nextId('t'),
+			channelId,
+			name,
+			ownerId: ME,
+			...(origin ? { origin } : {}),
+			archived: false,
+			locked: false,
+			autoArchiveMinutes: 1440,
+			lastActivity: now,
+			messageCount: 0,
+			createdAt: now,
+			mentionCount: 0
+		};
+		this.threadsOf.set(channelId, [t, ...(this.threadsOf.get(channelId) ?? [])]);
+		this.emit({ type: 'thread.changed', thread: structuredClone(t) });
+		return t;
+	}
+
 	private append(conversationId: Id, authorId: Id, content: string, extra: Partial<Message> = {}): Message {
 		const m: Message = {
 			id: this.nextId('m'),
@@ -389,6 +424,14 @@ export class MockBackend implements Backend {
 		list.push(m);
 		this.messages.set(conversationId, list);
 		this.touchDm(conversationId);
+		const thread = this.threadById(conversationId);
+		if (thread) {
+			thread.messageCount += 1;
+			thread.lastActivity = m.createdAt;
+			thread.lastMessage = m.id;
+			if (authorId === ME) thread.lastRead = m.id;
+			this.emit({ type: 'thread.changed', thread: structuredClone(thread) });
+		}
 		if (authorId !== ME) {
 			const rs = this.readStates.get(conversationId) ?? { conversationId, lastReadId: null, unread: 0, mentions: 0 };
 			this.readStates.set(conversationId, { ...rs, unread: rs.unread + 1 });
@@ -1156,7 +1199,44 @@ export class MockBackend implements Backend {
 		return this.delay([...this.readStates.values()]);
 	}
 
+	async threads(channelId: Id, before?: number): Promise<ThreadInfo[]> {
+		const all = [...(this.threadsOf.get(channelId) ?? [])].sort((a, b) => b.lastActivity - a.lastActivity);
+		return this.delay(structuredClone(all.filter((t) => before === undefined || t.lastActivity < before).slice(0, 50)));
+	}
+
+	async startThread(channelId: Id, messageId: Id, name: string): Promise<ThreadInfo> {
+		return this.delay(structuredClone(this.addThread(channelId, name, messageId)));
+	}
+
+	async createForumPost(channelId: Id, title: string, message: NewMessage): Promise<ThreadInfo> {
+		const t = this.addThread(channelId, title);
+		const m = this.append(t.id, ME, message.content, { attachments: message.attachments ?? [] });
+		this.emit({ type: 'message.created', message: structuredClone(m) });
+		return this.delay(structuredClone(t));
+	}
+
+	async updateThread(channelId: Id, threadId: Id, edit: ThreadEdit): Promise<ThreadInfo> {
+		const t = this.threadById(threadId);
+		if (!t || t.channelId !== channelId) throw new Error('Unknown thread');
+		Object.assign(t, edit);
+		this.emit({ type: 'thread.changed', thread: structuredClone(t) });
+		return this.delay(structuredClone(t));
+	}
+
+	async deleteThread(channelId: Id, threadId: Id): Promise<void> {
+		this.threadsOf.set(channelId, (this.threadsOf.get(channelId) ?? []).filter((t) => t.id !== threadId));
+		this.messages.delete(threadId);
+		this.emit({ type: 'thread.removed', channelId, threadId });
+		await this.delay(null);
+	}
+
 	async markRead(conversationId: Id, messageId: Id): Promise<void> {
+		const thread = this.threadById(conversationId);
+		if (thread) {
+			thread.lastRead = messageId;
+			thread.mentionCount = 0;
+			return;
+		}
 		this.readStates.set(conversationId, { conversationId, lastReadId: messageId, unread: 0, mentions: 0 });
 	}
 

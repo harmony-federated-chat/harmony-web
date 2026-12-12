@@ -8,14 +8,14 @@ import { CAP, Places } from './navhistory';
 const any = () => true;
 
 /** Walks the places like the browser buttons: `back` as the app does, then reports where it is. */
-const goBack = (h: Places, exists = any) => {
+const goBack = (h: Places, exists: (p: string) => boolean = any) => {
 	const d = h.back(exists);
 	if (d === null) return null;
 	const target = (h as unknown as { list: string[]; at: number }).list[(h as unknown as { at: number }).at + d];
 	h.moved(d, target);
 	return target;
 };
-const goForward = (h: Places, exists = any) => {
+const goForward = (h: Places, exists: (p: string) => boolean = any) => {
 	const d = h.forward(exists);
 	if (d === null) return null;
 	const target = (h as unknown as { list: string[]; at: number }).list[(h as unknown as { at: number }).at + d];

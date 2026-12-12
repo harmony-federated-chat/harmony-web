@@ -49,6 +49,8 @@ import type {
 	SignInNotice,
 	User,
 	AuditPage,
+	ThreadEdit,
+	ThreadInfo,
 	ChannelPerms,
 	CreationCheck,
 	MemberAction,
@@ -70,6 +72,7 @@ import {
 	toDmRequest,
 	isText,
 	toEvents,
+	toThread,
 	toMembers,
 	mayMentionEveryone,
 	mayManageExpressions,
@@ -176,6 +179,9 @@ export class WasmBackend implements Backend {
 	private waiting = new Map<Id, Set<Id>>();
 	/** The tags of the reactions seen, by `message emoji`, to ask who reacted. */
 	private tags = new Map<string, string>();
+	/** The channel of each thread seen: the app treats a thread like a conversation (its id), the
+	 * client library wants the channel and the thread. */
+	private threadChan = new Map<Id, Id>();
 	private pictures = new Map<string, Promise<Blob | null>>();
 	/** Content rules by channel, for sending and reading. */
 	private guard: ContentGuard;
@@ -209,6 +215,8 @@ export class WasmBackend implements Backend {
 				this.note(event.message);
 				void this.flagIncoming(event.message);
 			}
+			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') this.noteThreadOf(event.message);
+			if (event.type === 'threadChanged') this.threadChan.set(event.thread.id, event.thread.channel_id);
 			if (event.type === 'reactionAdded' && event.emoji) this.tags.set(`${event.message_id} ${event.emoji}`, event.tag);
 			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
 				void this.recheck();
@@ -248,6 +256,20 @@ export class WasmBackend implements Backend {
 		if (!text) return;
 		const rule = await this.guard.flagging(m.channel_id, text);
 		if (rule) await this.client().reportAutomodMatch(m.channel_id, m.id, rule).catch(() => {});
+	}
+
+	private noteThreadOf(m: W.ChatMessage) {
+		if (m.thread_id) this.threadChan.set(m.thread_id, m.channel_id);
+	}
+
+	/** The channel behind a conversation id: a thread's channel, else the id itself. */
+	private chan(conversationId: Id): Id {
+		return this.threadChan.get(conversationId) ?? conversationId;
+	}
+
+	private thread(t: W.ChatThread): ThreadInfo {
+		this.threadChan.set(t.id, t.channel_id);
+		return toThread(t);
 	}
 
 	private tagsOf(event: W.ChatEvent) {
@@ -863,6 +885,11 @@ export class WasmBackend implements Backend {
 	// --- read receipts, notification settings, rail and pinned channels -----
 
 	async loadReadReceipts(channelId: Id): Promise<ReadReceipt[]> {
+		const parent = this.chan(channelId);
+		if (parent !== channelId) {
+			const list = await this.client().threadReadPositions(parent, channelId);
+			return list.map((p) => ({ user: p.fid, upTo: p.last_read_id, at: Date.now() }));
+		}
 		const list = await this.client().readPositions(channelId, 200);
 		return list.map((p) => ({ user: p.fid, upTo: p.last_read_id, at: p.read_at }));
 	}
@@ -931,10 +958,12 @@ export class WasmBackend implements Backend {
 
 	async getMessages(conversationId: Id, opts: { before?: Id; around?: Id; limit: number }): Promise<MessagePage> {
 		const query: W.MessageQuery = {};
+		const channel = this.chan(conversationId);
+		if (channel !== conversationId) query.thread_id = conversationId;
 		if (opts.before) query.before = opts.before;
 		if (opts.around) query.around = opts.around;
 		query.limit = opts.limit;
-		const page = await this.client().listMessages(conversationId, query);
+		const page = await this.client().listMessages(channel, query);
 		return {
 			messages: page.items.map((m) => this.shown(m)),
 			hasMore: page.has_more_before,
@@ -945,47 +974,77 @@ export class WasmBackend implements Backend {
 	/** A message for the UI, remembering what the backend needs of it later. */
 	private shown(m: W.ChatMessage): Message {
 		for (const r of m.reactions ?? []) if (r.emoji) this.tags.set(`${m.id} ${r.emoji}`, r.tag);
+		this.noteThreadOf(m);
 		return toMessage(this.note(m), this.client().fid);
 	}
 
 	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
-		await this.checkRules(conversationId, message.content);
+		const channel = this.chan(conversationId);
+		await this.checkRules(channel, message.content);
 		const draft: Parameters<W.WasmChat['sendMessage']>[1] = { text: message.content };
 		if (message.replyTo) draft.reply_to = message.replyTo;
 		if (message.mentions) draft.mentions = message.mentions;
 		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
 		if (message.sticker) draft.sticker = message.sticker;
+		if (channel !== conversationId) return this.shown(await this.client().sendThreadMessage(channel, conversationId, draft));
 		return this.shown(await this.client().sendMessage(conversationId, draft));
 	}
 
 	editMessage(conversationId: Id, messageId: Id, content: string): Promise<void> {
-		return this.client().editMessage(conversationId, messageId, content);
+		return this.client().editMessage(this.chan(conversationId), messageId, content);
 	}
 
 	deleteMessage(conversationId: Id, messageId: Id): Promise<void> {
-		return this.client().deleteMessage(conversationId, messageId);
+		return this.client().deleteMessage(this.chan(conversationId), messageId);
 	}
 
 	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void> {
 		const chat = this.client();
-		await (on ? chat.addReaction(conversationId, messageId, emoji) : chat.removeReaction(conversationId, messageId, emoji));
+		const channel = this.chan(conversationId);
+		await (on ? chat.addReaction(channel, messageId, emoji) : chat.removeReaction(channel, messageId, emoji));
 	}
 
 	async reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]> {
 		const tag = this.tags.get(`${messageId} ${emoji}`);
-		return tag ? this.client().listReactors(conversationId, messageId, tag) : [];
+		return tag ? this.client().listReactors(this.chan(conversationId), messageId, tag) : [];
 	}
 
 	async uploadAttachment(conversationId: Id, file: File): Promise<Attachment> {
 		const mime = file.type || 'application/octet-stream';
 		const data = new Uint8Array(await file.arrayBuffer());
-		const a = await this.client().uploadAttachment(conversationId, file.name, mime, data);
+		const a = await this.client().uploadAttachment(this.chan(conversationId), file.name, mime, data);
 		return { id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a };
 	}
 
 	async downloadAttachment(attachment: Attachment): Promise<Blob> {
 		const bytes = await this.client().downloadAttachment(attachment.ref as W.AttachmentRef);
 		return new Blob([bytes as BlobPart], { type: attachment.mime });
+	}
+
+	// --- threads, forums and announcements ---------------------------------
+
+	async threads(channelId: Id, before?: number): Promise<ThreadInfo[]> {
+		return (await this.client().listThreads(channelId, before ?? null)).map((t) => this.thread(t));
+	}
+
+	async startThread(channelId: Id, messageId: Id, name: string): Promise<ThreadInfo> {
+		return this.thread(await this.client().startThread(channelId, messageId, name));
+	}
+
+	async createForumPost(channelId: Id, title: string, message: NewMessage): Promise<ThreadInfo> {
+		await this.checkRules(channelId, message.content);
+		const draft: Parameters<W.WasmChat['createForumPost']>[2] = { text: message.content };
+		if (message.mentions) draft.mentions = message.mentions;
+		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
+		return this.thread(await this.client().createForumPost(channelId, title, draft));
+	}
+
+	async updateThread(channelId: Id, threadId: Id, edit: ThreadEdit): Promise<ThreadInfo> {
+		return this.thread(await this.client().updateThread(channelId, threadId, edit));
+	}
+
+	deleteThread(channelId: Id, threadId: Id): Promise<void> {
+		return this.client().deleteThread(channelId, threadId);
 	}
 
 	async listPins(conversationId: Id): Promise<Pin[]> {
@@ -1023,7 +1082,7 @@ export class WasmBackend implements Backend {
 	// --- ephemeral state ---------------------------------------------------
 
 	async sendTyping(conversationId: Id): Promise<void> {
-		await this.client().sendTyping(conversationId);
+		await this.client().sendTyping(this.chan(conversationId));
 	}
 
 	async setPresence(presence: Presence): Promise<void> {
@@ -1040,7 +1099,9 @@ export class WasmBackend implements Backend {
 	}
 
 	async markRead(conversationId: Id, messageId: Id): Promise<void> {
-		await this.client().markRead(conversationId, messageId);
+		const channel = this.chan(conversationId);
+		if (channel !== conversationId) await this.client().markThreadRead(channel, conversationId, messageId);
+		else await this.client().markRead(conversationId, messageId);
 	}
 
 	// --- sessions, security, account ---------------------------------------

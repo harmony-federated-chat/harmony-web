@@ -53,6 +53,8 @@ import type {
 	SignInCode,
 	SignInRequest,
 	Pin,
+	ThreadEdit,
+	ThreadInfo,
 	NewMessage,
 	BotCommand,
 	Presence,
@@ -241,6 +243,17 @@ export interface Backend {
 	uploadAttachment(conversationId: Id, file: File): Promise<Attachment>;
 	/** The decrypted file. */
 	downloadAttachment(attachment: Attachment): Promise<Blob>;
+	// Threads, forums and announcements (harmony-chat §2.18). The messages of a thread are read
+	// and written with `getMessages`, `sendMessage`, `editMessage`, ... on the thread's id.
+	/** A page of a channel's threads, newest activity first (archived ones included); `before` is
+	 * the last activity of the oldest one known. */
+	threads(channelId: Id, before?: number): Promise<ThreadInfo[]>;
+	/** Starts a thread from a message of the channel. */
+	startThread(channelId: Id, messageId: Id, name: string): Promise<ThreadInfo>;
+	/** Posts to a forum channel: the title and the first message. */
+	createForumPost(channelId: Id, title: string, message: NewMessage): Promise<ThreadInfo>;
+	updateThread(channelId: Id, threadId: Id, edit: ThreadEdit): Promise<ThreadInfo>;
+	deleteThread(channelId: Id, threadId: Id): Promise<void>;
 	/** The pinned messages of a channel or DM, newest pin first. */
 	listPins(conversationId: Id): Promise<Pin[]>;
 	setPinned(conversationId: Id, messageId: Id, pinned: boolean): Promise<void>;

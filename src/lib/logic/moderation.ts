@@ -22,7 +22,11 @@ export const NO_PERMS: ModPerms = {
 	mentionEveryone: false,
 	owner: false,
 	createInvite: false,
-	manageWebhooks: false
+	manageWebhooks: false,
+	createThreads: false,
+	sendInThreads: false,
+	manageThreads: false,
+	postAnnouncements: false
 };
 
 export type ModTab = 'reports' | 'audit' | 'rules' | 'channels' | 'roles' | 'expressions' | 'webhooks';
