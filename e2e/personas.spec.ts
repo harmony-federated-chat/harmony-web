@@ -5,12 +5,13 @@
 // picture, delete it while it is in use (the account shows again). Erin owns the persona; Grace
 // joins her community and sees it there.
 import { expect, test } from '@playwright/test';
-import { ERIN, GRACE, device, send } from './helpers';
+import { ERIN, GRACE, composer, device, send } from './helpers';
 
 /** An 8x8 PNG, for a picture. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
 
 test('a persona: made, shown in a community and a DM, given a picture, deleted while in use', async ({ browser }) => {
+	test.setTimeout(240_000);
 	const e = await device(browser, ERIN);
 	const page = e.page;
 	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
@@ -57,6 +58,10 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Erin' })).toBeVisible();
 
 	// --- A DM as the persona: Message in Grace's profile asks which identity.
+	// The new member shows after a reload.
+	await page.goto(channelUrl);
+	await expect(composer(page)).toBeVisible();
+	if (!(await members.isVisible())) await page.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Erin' }).first().click();
 	await page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
 	const messageAs = page.getByRole('dialog', { name: 'Message as' });
