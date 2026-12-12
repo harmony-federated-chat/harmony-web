@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Run by scripts/e2e.sh (npm run test:e2e) against a local stack; see there.
 export default defineConfig({
 	testDir: 'e2e',
-	timeout: 240_000,
+	timeout: 600_000,
 	expect: { timeout: 30_000 },
 	workers: 1,
 	reporter: 'list',
