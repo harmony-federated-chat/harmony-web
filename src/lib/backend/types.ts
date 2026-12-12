@@ -227,6 +227,8 @@ export interface ProfileView {
 
 export interface InvitePreview {
 	code: string;
+	/** A personal invite (`dm`) opens a chat with the inviter; the default is a community. */
+	kind?: 'community' | 'dm';
 	communityName: string;
 	memberCount: number;
 	inviterName: string;

@@ -1016,6 +1016,10 @@ export class MockBackend implements Backend {
 		this.pinnedChannels[communityId] = [...channels];
 	}
 
+	async acceptDmInvite(): Promise<DirectConversation> {
+		throw new Error('No such invite.');
+	}
+
 	async sendFirstMessage(to: Id, content: string): Promise<DirectConversation> {
 		const dm: DirectConversation = { id: this.nextId('dm-'), kind: 'dm', memberIds: [ME, to], lastMessageAt: Date.now() };
 		this.dms.push(dm);

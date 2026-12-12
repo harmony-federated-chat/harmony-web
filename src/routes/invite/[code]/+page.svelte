@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import type { InvitePreview } from '../../../lib/backend';
 	import Avatar from '../../../lib/components/Avatar.svelte';
-	import { channelPath } from '../../../lib/logic/routes';
+	import { channelPath, dmPath } from '../../../lib/logic/routes';
 	import { useApp } from '../../../lib/state/context';
 
 	const app = useApp();
@@ -21,6 +21,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		invite = undefined;
 		void app.backend.getInvite(c).then((i: InvitePreview | null) => (invite = i));
 	});
+
+	async function chat() {
+		busy = true;
+		error = '';
+		try {
+			const dm = await app.joinDmInvite(code);
+			await goto(dmPath(dm.id));
+		} catch {
+			error = 'Could not start the chat. The link may have been revoked.';
+		} finally {
+			busy = false;
+		}
+	}
 
 	async function join() {
 		busy = true;
@@ -47,6 +60,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<h1>Invite not found</h1>
 			<p>This invite link is invalid or has expired.</p>
 			<a class="btn" href="/channels/@me">Back to Harmony</a>
+		{:else if invite.kind === 'dm'}
+			<Avatar id={invite.code} name={invite.inviterName} size={72} />
+			<h1>{invite.inviterName}</h1>
+			<p class="count">invites you to chat</p>
+			<button class="btn primary" onclick={chat} disabled={busy}>Start the chat</button>
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{:else}
 			<Avatar id={invite.code} name={invite.communityName} size={72} square />
 			<p>{invite.inviterName} invited you to join</p>

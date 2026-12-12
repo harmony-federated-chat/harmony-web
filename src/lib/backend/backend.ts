@@ -182,6 +182,8 @@ export interface Backend {
 	createInvite(communityId: Id): Promise<string>;
 	getInvite(code: string): Promise<InvitePreview | null>;
 	acceptInvite(code: string): Promise<Community>;
+	/** Accepts a personal invite link: the chat with the person who made it. */
+	acceptDmInvite(code: string): Promise<DirectConversation>;
 
 	// Direct conversations
 	listDirectConversations(): Promise<{ conversations: DirectConversation[]; users: User[] }>;

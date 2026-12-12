@@ -175,7 +175,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					class="item folder"
 					class:open
 					style:--folder={f.color ?? undefined}
-					aria-label="Folder {folderTitle(f)}{u.unread ? `, ${u.unread} unread` : ''}"
+					aria-label="{f.name ? `Folder ${f.name}` : 'Folder'}{u.unread ? `, ${u.unread} unread` : ''}"
 					aria-expanded={open}
 					title={folderTitle(f)}
 					onclick={() => prefs.clickRail({ folder: f.id })}

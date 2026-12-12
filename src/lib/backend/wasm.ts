@@ -774,15 +774,21 @@ export class WasmBackend implements Backend {
 		const res = await this.env.fetch(`${this.env.origin}/.p2/harmony-chat/v0/invites/${encodeURIComponent(code)}`);
 		if (!res.ok) return null;
 		const p = (await res.json()) as {
+			kind?: string;
 			community?: { name?: string; member_count?: number };
 			inviter?: { fid?: string; display_name?: string };
 		};
 		return {
 			code,
+			kind: p.kind === 'dm' ? 'dm' : 'community',
 			communityName: p.community?.name ?? '',
 			memberCount: p.community?.member_count ?? 0,
 			inviterName: p.inviter?.display_name || (p.inviter?.fid ? userOf(p.inviter.fid).displayName : 'Someone')
 		};
+	}
+
+	async acceptDmInvite(code: string): Promise<DirectConversation> {
+		return toDm(await this.client().acceptDmInvite(new URL(this.env.origin).host, code));
 	}
 
 	async acceptInvite(code: string): Promise<Community> {

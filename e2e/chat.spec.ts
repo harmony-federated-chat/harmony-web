@@ -18,6 +18,9 @@ const pocketId = process.env.POCKET_ID_URL!;
 const apiKey = process.env.POCKET_ID_API_KEY!;
 const ALICE = process.env.ALICE_ID!;
 const BOB = process.env.BOB_ID!;
+const CAROL = process.env.CAROL_ID!;
+const DAVE = process.env.DAVE_ID!;
+const ERIN = process.env.ERIN_ID!;
 /** Bob's name as the app shows it: the local part of his address. */
 const BOB_NAME = process.env.BOB_NAME ?? 'bob';
 const ALICE_NAME = process.env.ALICE_NAME ?? 'alice';
@@ -217,13 +220,17 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(profile.getByText('Communities in common (1)')).toBeVisible();
 	await expect(profile.getByText('Account made on')).toBeVisible();
 	await profile.getByRole('button', { name: 'Message' }).click();
-	await expect(a1.page).toHaveURL(/\/channels\/@me\/.+/);
+	// Someone new: a draft until the first message, which starts it as a message request.
+	await expect(a1.page).toHaveURL(/\/channels\/@me\/draft/);
+	await send(a1.page, 'hello dm');
+	await expect(a1.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
 	const dmUrl = a1.page.url();
 	await b.page.goto('/channels/@me');
 	await b.page.getByRole('button', { name: /Message requests/ }).click();
-	await b.page.getByRole('dialog', { name: 'Message requests' }).getByRole('button', { name: 'Accept' }).click();
+	const requests = b.page.getByRole('dialog', { name: 'Message requests' });
+	await expect(requests.getByText('hello dm')).toBeVisible();
+	await requests.getByRole('button', { name: 'Accept' }).click();
 	await expect(b.page).toHaveURL(dmUrl);
-	await send(a1.page, 'hello dm');
 	await expect(timeline(b.page).getByText('hello dm')).toBeVisible();
 	await send(b.page, 'hi back');
 	await expect(timeline(a1.page).getByText('hi back')).toBeVisible();
@@ -668,6 +675,150 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(b.page.getByRole('menuitem', { name: 'Profile' })).toBeVisible();
 	await expect(b.page.getByRole('menuitem', { name: 'Kick' })).toHaveCount(0);
 	await b.page.keyboard.press('Escape');
+	await a1.page.goto(dmUrl);
+	await b.page.goto(bDm);
+
+	// --- DMs, privacy, notifications, read receipts, pinned channels and the rail (F2f)
+	const bobMutedLine = () => b.page.getByTitle('E2E');
+	// A read receipt: Bob has the DM open; Alice's message shows as read by him, and turning sharing off
+	// for this chat takes it away again.
+	await a1.page.goto(dmUrl);
+	await b.page.goto(bDm);
+	await expect(composer(b.page)).toBeVisible();
+	await slow(a1.page, 'receipt probe');
+	await expect(timeline(b.page).getByText('receipt probe')).toBeVisible();
+	await expect(timeline(a1.page).getByRole('button', { name: new RegExp(`^Read by ${BOB_NAME}`) })).toBeVisible({ timeout: 30_000 });
+	await b.page.getByRole('button', { name: /^Read receipts: on/ }).click();
+	await expect(b.page.getByRole('button', { name: 'Read receipts: off (this chat)' })).toBeVisible();
+	await expect(timeline(a1.page).getByRole('button', { name: /^Read by/ })).toHaveCount(0, { timeout: 30_000 });
+	await b.page.getByRole('button', { name: 'Read receipts: off (this chat)' }).click();
+	await expect(b.page.getByRole('button', { name: 'Read receipts: on' })).toBeVisible();
+
+	// A muted channel does not badge: Bob has the channel unread, then mutes it (its menu, "Notifications...").
+	await b.page.goto('/channels/@me');
+	await a1.page.goto(channelUrl);
+	await expect(composer(a1.page)).toBeVisible();
+	await slow(a1.page, 'loud message');
+	await expect(bobMutedLine()).toHaveAttribute('aria-label', /unread/, { timeout: 30_000 });
+	await b.page.goto(channelUrl);
+	await expect(composer(b.page)).toBeVisible();
+	const hereLine = b.page.getByRole('group', { name: 'Channels' }).locator('a[aria-current=page]').first();
+	const hereName = (await hereLine.innerText()).trim();
+	await b.page.getByRole('button', { name: `Menu of ${hereName}` }).first().click({ force: true });
+	await b.page.getByRole('menuitem', { name: 'Notifications...' }).click();
+	const notifs = b.page.getByRole('dialog', { name: 'Notifications' });
+	await notifs.getByRole('button', { name: 'Mute until I unmute' }).click();
+	await expect(notifs.getByText('Muted until you unmute')).toBeVisible();
+	await notifs.getByRole('button', { name: 'Close' }).click();
+	await b.page.goto('/channels/@me');
+	await slow(a1.page, 'quiet message');
+	await expect(bobMutedLine()).toHaveAttribute('aria-label', 'E2E');
+	// Unmuting brings the count back.
+	await b.page.goto(channelUrl);
+	await b.page.getByRole('button', { name: `Menu of ${hereName}` }).first().click({ force: true });
+	await b.page.getByRole('menuitem', { name: 'Notifications...' }).click();
+	await b.page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: 'Unmute' }).click();
+	await b.page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: 'Close' }).click();
+
+	// A pinned channel: Alice pins it; it shows under "Pinned" and stays after a reload.
+	await a1.page.goto(channelUrl);
+	await a1.page.getByRole('button', { name: `Menu of ${hereName}` }).first().click({ force: true });
+	await a1.page.getByRole('menuitem', { name: 'Pin to top' }).click();
+	const pinnedHead = a1.page.getByText('Pinned', { exact: true });
+	await expect(pinnedHead).toBeVisible();
+	await a1.page.reload();
+	await expect(composer(a1.page)).toBeVisible();
+	await expect(pinnedHead).toBeVisible();
+	await a1.page.getByRole('button', { name: `Menu of ${hereName}` }).first().click({ force: true });
+	await a1.page.getByRole('menuitem', { name: 'Unpin' }).click();
+	await expect(pinnedHead).toHaveCount(0);
+
+	// A rail folder survives a reload: a folder of the community, named, then dissolved.
+	await a1.page.getByTitle('E2E').click({ button: 'right' });
+	await a1.page.getByRole('menuitem', { name: 'New folder' }).click();
+	await expect(a1.page.getByRole('button', { name: /^Folder/ })).toBeVisible();
+	await a1.page.getByRole('button', { name: /^Folder/ }).click({ button: 'right' });
+	await a1.page.getByRole('menuitem', { name: 'Rename...' }).click();
+	await a1.page.getByLabel('Name', { exact: true }).fill('Games');
+	await a1.page.getByRole('button', { name: 'Save', exact: true }).click();
+	await a1.page.reload();
+	await expect(a1.page.getByRole('button', { name: /^Folder Games/ })).toBeVisible();
+	await a1.page.getByRole('button', { name: /^Folder Games/ }).click();
+	await expect(a1.page.getByTitle('E2E')).toBeVisible();
+	await a1.page.getByRole('button', { name: /^Folder Games/ }).click({ button: 'right' });
+	await a1.page.getByRole('menuitem', { name: 'Dissolve folder' }).click();
+	await expect(a1.page.getByRole('button', { name: /^Folder/ })).toHaveCount(0);
+
+	// Message requests and who can message me. Carol and Erin join the community and write to Alice
+	// from the member list: Alice accepts nobody she does not know, so each is a request.
+	async function joinAndMessageAlice(user: string, text: string) {
+		const d = await device(browser, user);
+		await d.page.goto(invite);
+		await d.page.getByRole('button', { name: 'Accept invite' }).click();
+		await expect(d.page).toHaveURL(channelUrl);
+		const list = d.page.getByRole('complementary', { name: 'Members' });
+		if (!(await list.isVisible())) await d.page.getByRole('button', { name: 'Toggle member list' }).click();
+		await list.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, .*open profile`) }).click();
+		await d.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+		await expect(d.page).toHaveURL(/\/channels\/@me\/draft/);
+		await send(d.page, text);
+		await expect(d.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
+		return d;
+	}
+	const carol = await joinAndMessageAlice(CAROL, 'hi from carol');
+	const erin = await joinAndMessageAlice(ERIN, 'hi from erin');
+	await a1.page.goto('/channels/@me');
+	await a1.page.getByRole('button', { name: /Message requests/ }).click();
+	const aliceRequests = a1.page.getByRole('dialog', { name: 'Message requests' });
+	await expect(aliceRequests.getByText('hi from carol')).toBeVisible({ timeout: 30_000 });
+	await expect(aliceRequests.getByText('hi from erin')).toBeVisible();
+	const carolCard = aliceRequests.locator('.card').filter({ hasText: 'hi from carol' });
+	const erinCard = aliceRequests.locator('.card').filter({ hasText: 'hi from erin' });
+	// Ignoring marks it; stopping brings the button back.
+	await carolCard.getByRole('button', { name: 'Ignore', exact: true }).click();
+	await expect(carolCard.getByRole('button', { name: 'Stop ignoring' })).toBeVisible();
+	// Blocking (and reporting) removes the other.
+	await erinCard.getByRole('button', { name: 'Block and report' }).click();
+	await expect(aliceRequests.getByText('hi from erin')).toHaveCount(0);
+	await expect(aliceRequests.getByText('hi from carol')).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+
+	// Who can message me: the setting is "only people I accepted" until Alice changes it.
+	await a1.page.goto('/settings');
+	await a1.page.getByRole('button', { name: 'Who can message me' }).click();
+	const privacy = a1.page.getByRole('dialog', { name: 'Who can message me' });
+	await expect(privacy.getByRole('radio', { name: /Only people I accepted/ })).toHaveAttribute('aria-checked', 'true');
+	await privacy.getByRole('radio', { name: /People who share a community/ }).click();
+	await expect(privacy.getByRole('radio', { name: /People who share a community/ })).toHaveAttribute('aria-checked', 'true');
+	await a1.page.keyboard.press('Escape');
+	await a1.page.getByRole('button', { name: 'Who can message me' }).click();
+	await expect(a1.page.getByRole('dialog', { name: 'Who can message me' }).getByRole('radio', { name: /People who share a community/ })).toHaveAttribute('aria-checked', 'true');
+	await a1.page.keyboard.press('Escape');
+
+	// A personal invite link: Dave uses it and has a chat with Alice at once (no request); Alice revokes it,
+	// and Carol, opening it afterwards, finds nothing.
+	await a1.page.getByRole('button', { name: 'Invite to DM' }).click();
+	const links = a1.page.getByRole('dialog', { name: 'Invite to DM' });
+	await links.getByRole('button', { name: 'New link' }).click();
+	const personal = (await links.locator('code.link').first().innerText()).trim();
+	expect(personal).toMatch(/\/invite\/.+/);
+	const dave = await device(browser, DAVE);
+	await dave.page.goto(personal);
+	await expect(dave.page.getByText('invites you to chat')).toBeVisible();
+	await dave.page.getByRole('button', { name: 'Start the chat' }).click();
+	await expect(dave.page).toHaveURL(/\/channels\/@me\/.+/);
+	await send(dave.page, 'hello via your link');
+	await a1.page.keyboard.press('Escape');
+	await a1.page.goto('/channels/@me');
+	await expect(a1.page.getByRole('link', { name: new RegExp('^dave') })).toBeVisible({ timeout: 30_000 });
+	await a1.page.goto('/settings');
+	await a1.page.getByRole('button', { name: 'Invite to DM' }).click();
+	await expect(a1.page.getByRole('dialog', { name: 'Invite to DM' }).getByText('1 used')).toBeVisible();
+	await a1.page.getByRole('dialog', { name: 'Invite to DM' }).getByRole('button', { name: 'Revoke' }).click();
+	await expect(a1.page.getByRole('dialog', { name: 'Invite to DM' }).getByText('You have no links yet.')).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+	await carol.page.goto(personal);
+	await expect(carol.page.getByRole('heading', { name: 'Invite not found' })).toBeVisible();
 	await a1.page.goto(dmUrl);
 	await b.page.goto(bDm);
 

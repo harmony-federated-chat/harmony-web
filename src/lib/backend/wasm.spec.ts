@@ -963,3 +963,58 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		}
 	});
 });
+
+describe('WasmBackend: DMs, privacy, receipts and the rail', () => {
+	async function signedIn() {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		return { f, b, chat: f.chatRef() as unknown as Record<string, (...a: unknown[]) => Promise<unknown>> };
+	}
+
+	it('a DM with someone new is a draft until the first message starts it', async () => {
+		const { b, chat } = await signedIn();
+		const dm = { id: 'd1', type: 'dm', recipients: [ME, BOB], created_at: 1 };
+		chat.findDm = async () => null;
+		chat.startDm = async (peer, first) => ({ ...dm, id: `real-${String(peer)}-${String(first)}` });
+		const draft = await b.openDirectConversation([BOB]);
+		expect(draft).toMatchObject({ draft: true, id: `draft:${BOB}`, memberIds: [ME, BOB] });
+		const started = await b.sendFirstMessage(BOB, 'hi');
+		expect(started.id).toBe(`real-${BOB}-hi`);
+		chat.findDm = async () => dm;
+		expect(await b.openDirectConversation([BOB])).toMatchObject({ id: 'd1' });
+		expect((await b.openDirectConversation([BOB])).draft).toBeUndefined();
+	});
+
+	it('the privacy settings and personal invites are mapped, the link is on the server', async () => {
+		const { b, chat } = await signedIn();
+		chat.dmSettings = async () => ({ dm_from: 'community', communities: { g1: false } });
+		expect(await b.dmPrivacy()).toEqual({ dmFrom: 'community', communities: { g1: false } });
+		chat.listDmInvites = async () => [{ code: 'abc', uses: 2, max_uses: null }];
+		expect(await b.listDmInvites()).toEqual([{ code: 'abc', link: `${ORIGIN}/invite/abc`, expiresAt: null, uses: 2, maxUses: null }]);
+	});
+
+	it('a read position names who read up to which message', async () => {
+		const { b, chat } = await signedIn();
+		chat.readPositions = async () => [{ fid: BOB, last_read_id: 'm5', read_at: 9 }];
+		expect(await b.loadReadReceipts('c1')).toEqual([{ user: BOB, upTo: 'm5', at: 9 }]);
+	});
+
+	it('saving the rail puts the changed spaces and deletes the folders that are gone, keeping the pins', async () => {
+		const { b, chat } = await signedIn();
+		const puts: string[] = [];
+		const deleted: string[] = [];
+		chat.listSpaces = async () => [
+			{ key: 'chat.example/g1', host: 'chat.example', kind: 'community', id: 'g1', position: 0, pinned: ['x'] },
+			{ key: 'folder/old', host: '', kind: 'folder', id: 'old', position: 1 }
+		];
+		chat.putSpace = async (s) => void puts.push(JSON.stringify([(s as W.Space).key, (s as W.Space).pinned ?? []]));
+		chat.deleteSpace = async (k) => void deleted.push(String(k));
+		await b.saveRail([{ community: 'g1' }]);
+		// The community is unchanged (same place, pins kept): nothing to put.
+		expect(puts).toEqual([]);
+		expect(deleted).toEqual(['folder/old']);
+		await b.saveRail([{ folder: { id: 'f', name: null, color: null, communities: ['g1'] } }]);
+		expect(puts).toEqual([JSON.stringify(['folder/f', []]), JSON.stringify(['chat.example/g1', ['x']])]);
+	});
+});

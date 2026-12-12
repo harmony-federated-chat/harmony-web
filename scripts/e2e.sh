@@ -118,12 +118,15 @@ user() { # name -> Pocket ID user id
 }
 alice=$(user alice)
 bob=$(user bob)
+carol=$(user carol)
+dave=$(user dave)
+erin=$(user erin)
 echo "ok: the users exist"
 
-[ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob"; E2E_KEEP=1; exit 0; }
+[ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob CAROL_ID=$carol DAVE_ID=$dave ERIN_ID=$erin"; E2E_KEEP=1; exit 0; }
 
 $PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
     -e HARMONY_URL="$base" -e POCKET_ID_URL="http://localhost:$POCKET_ID_PORT" -e POCKET_ID_API_KEY="$api_key" \
-    -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CI=1 \
+    -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CAROL_ID="$carol" -e DAVE_ID="$dave" -e ERIN_ID="$erin" -e CI=1 \
     "$PW_IMAGE" npx playwright test ${E2E_ARGS:-}
 echo "e2e test passed"
