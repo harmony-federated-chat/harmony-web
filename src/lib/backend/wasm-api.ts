@@ -228,6 +228,7 @@ export interface WasmChat {
 	addPasskey(provider: PrfProvider): Promise<VaultWrapper>;
 	createRecoveryCode(): Promise<string>;
 	removeVaultWrapper(id: string): Promise<void>;
+	deleteVault(proof?: string | null): Promise<void>;
 	backUpKeys(): Promise<number>;
 	restoreWithPasskey(provider: PrfProvider): Promise<number>;
 	restoreWithRecoveryCode(code: string): Promise<number>;

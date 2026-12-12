@@ -102,6 +102,11 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			return 'ABCD-EFGH';
 		},
 		removeVaultWrapper: async (id) => void log.push(`removeVaultWrapper ${id}`),
+		deleteVault: async (proof) => {
+			proofs.push(proof);
+			log.push('deleteVault');
+			if (!proof) throw named('StepUpRequired', { nonce: 'n1' });
+		},
 		backUpKeys: async () => {
 			log.push('backUpKeys');
 			return 2;
@@ -326,6 +331,17 @@ describe('WasmBackend: approval', () => {
 		expect(f.log).toContain(`StepUp.start sess-1 n1 ${ORIGIN}/auth/callback`);
 		expect(e.popups).toEqual(['https://idp/step-up']);
 		expect(f.proofs).toEqual([undefined, `proof-of-${ORIGIN}/auth/callback?code=x&state=y`]);
+	});
+
+	it('deletes the key backup through the same step-up popup', async () => {
+		const f = fake({ saved: true });
+		const e = env();
+		const b = new WasmBackend(f.mod, e.env);
+		await b.getAuthStatus();
+		await b.deleteBackup();
+		expect(e.popups).toEqual(['https://idp/step-up']);
+		expect(f.proofs).toEqual([undefined, `proof-of-${ORIGIN}/auth/callback?code=x&state=y`]);
+		expect(f.log.filter((l) => l === 'deleteVault')).toHaveLength(2);
 	});
 
 	it('tells the user what a wrong recovery code means', async () => {

@@ -4,6 +4,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import type { BackupStatus, BackupWrapper } from '../backend/types';
+	import Dialog from './Dialog.svelte';
 	import { useApp } from '../state/context';
 
 	/** Settings, Key backup (desktop Settings, Security): the backup's status, backing up now,
@@ -18,6 +19,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** A new recovery code: shown once, until the user says it is saved. */
 	let newCode = $state<string | null>(null);
 	let restoreCode = $state('');
+	let confirmDelete = $state(false);
 
 	async function load() {
 		const [s, w] = await Promise.all([app.backend.backupStatus(), app.backend.backupWrappers()]);
@@ -59,6 +61,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		});
 	const backUp = () => run(async () => `Backed up ${keys(await app.backend.backUpKeys())}.`);
 	const remove = (w: BackupWrapper) => run(() => app.backend.removeBackupWrapper(w.id));
+	const deleteBackup = () =>
+		run(async () => {
+			confirmDelete = false;
+			await app.backend.deleteBackup();
+			return 'The key backup is deleted.';
+		});
 	const restorePasskey = () => run(async () => `Restored ${keys(await app.backend.restoreWithPasskey())}.`);
 	const restoreRecovery = () =>
 		run(async () => {
@@ -131,6 +139,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</div>
 	{/if}
 
+	{#if status.exists}
+		<div>
+			<button class="btn danger" disabled={busy} onclick={() => (confirmDelete = true)}>Delete the key backup</button>
+		</div>
+	{/if}
+
 	{#if notice}<p class="notice" role="status">{notice}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -152,6 +166,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if status.exists}<p class="muted">The backup holds {keys(status.records)}.</p>{/if}
 	{/if}
 {/if}
+
+<Dialog bind:open={confirmDelete} title="Delete the key backup?">
+	<p class="muted">
+		Devices you add later will not get your old messages, and a recovery code stops working. You may be asked to
+		sign in again.
+	</p>
+	<div class="row">
+		<button class="btn danger" disabled={busy} onclick={deleteBackup}>Delete the key backup</button>
+		<button class="btn" onclick={() => (confirmDelete = false)}>Cancel</button>
+	</div>
+</Dialog>
 
 <style>
 	h1 {

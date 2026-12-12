@@ -309,6 +309,11 @@ export class WasmBackend implements Backend {
 		return this.client().removeVaultWrapper(id).catch((e) => Promise.reject(friendly(e)));
 	}
 
+	deleteBackup(): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => (proof ? chat.deleteVault(proof) : chat.deleteVault()));
+	}
+
 	backUpKeys(): Promise<number> {
 		return this.client().backUpKeys().catch((e) => Promise.reject(friendly(e)));
 	}

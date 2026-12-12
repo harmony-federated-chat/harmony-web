@@ -93,6 +93,9 @@ describe('MockBackend', () => {
 		expect((await b.backupStatus()).hasPasskey).toBe(false);
 		expect(await b.restoreWithRecoveryCode(code)).toBeGreaterThanOrEqual(0);
 		await expect(b.restoreWithRecoveryCode('WRONG')).rejects.toThrow();
+		await b.deleteBackup();
+		expect(await b.backupStatus()).toMatchObject({ exists: false, hasPasskey: false, hasRecoveryCode: false });
+		expect(await b.backupWrappers()).toEqual([]);
 	});
 
 	it('tracks read state', async () => {

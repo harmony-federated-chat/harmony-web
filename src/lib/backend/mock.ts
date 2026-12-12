@@ -457,6 +457,12 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
+	async deleteBackup(): Promise<void> {
+		this.backup = [];
+		this.recoveryCodes.clear();
+		await this.delay(null);
+	}
+
 	backUpKeys(): Promise<number> {
 		return this.delay(0);
 	}

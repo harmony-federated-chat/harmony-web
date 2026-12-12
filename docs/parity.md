@@ -51,7 +51,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Restore the backup on an approved device | `restore_from_recovery_code` | done | With the recovery code or a passkey (`restoreWithPasskey`), when this device lacks the backup's key. |
 | Add a passkey to the backup, back up keys | — (web: `addPasskey`, `backUpKeys`) | done | Settings, Key backup: "Add a passkey", "Back up now". e2e: restored with the passkey on Chromium's virtual authenticator (PRF). |
 | Ways to open the backup, remove one | — (web: `vaultWrappers`, `removeVaultWrapper`) | done | Settings, Key backup. |
-| Delete the key backup | `delete_key_backup` | todo | |
+| Delete the key backup | `delete_key_backup` | done | Settings, Key backup: "Delete the key backup", confirmation, step-up popup (`deleteBackup`). |
 
 ## Account and administration
 

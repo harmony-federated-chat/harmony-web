@@ -76,6 +76,8 @@ export interface Backend {
 	createRecoveryCode(): Promise<string>;
 	/** That passkey or recovery code no longer opens the backup. */
 	removeBackupWrapper(id: Id): Promise<void>;
+	/** Deletes the key backup (a sensitive action: may ask to confirm at the identity provider). */
+	deleteBackup(): Promise<void>;
 	/** Uploads the keys the backup does not have yet; returns how many. */
 	backUpKeys(): Promise<number>;
 	/** On an approved device without the backup's key: restores the backup's keys. */
