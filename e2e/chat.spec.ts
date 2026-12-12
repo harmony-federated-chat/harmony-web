@@ -726,6 +726,8 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.getByRole('menuitem', { name: 'Pin to top' }).click();
 	const pinnedHead = a1.page.getByText('Pinned', { exact: true });
 	await expect(pinnedHead).toBeVisible();
+	// The save goes out in the background: let it finish before the page goes away.
+	await a1.page.waitForTimeout(1500);
 	await a1.page.reload();
 	await expect(composer(a1.page)).toBeVisible();
 	await expect(pinnedHead).toBeVisible();
@@ -741,6 +743,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.getByRole('menuitem', { name: 'Rename...' }).click();
 	await a1.page.getByLabel('Name', { exact: true }).fill('Games');
 	await a1.page.getByRole('button', { name: 'Save', exact: true }).click();
+	await a1.page.waitForTimeout(1500);
 	await a1.page.reload();
 	await expect(a1.page.getByRole('button', { name: /^Folder Games/ })).toBeVisible();
 	await a1.page.getByRole('button', { name: /^Folder Games/ }).click();
