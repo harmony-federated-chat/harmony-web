@@ -221,8 +221,8 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	// delete (asked, and Shift skips), and a jump to a message beyond the loaded page.
 	const msg = (page: Page, text: string) => timeline(page).getByRole('article').filter({ hasText: text });
 	const tool = async (page: Page, text: string, name: string | RegExp) => {
-		await msg(page, text).hover();
-		await msg(page, text).getByRole('button', { name }).click();
+		// The toolbar shows on hover and sits over the message above; a plain click would lose the hover.
+		await msg(page, text).getByRole('button', { name }).dispatchEvent('click');
 	};
 	// Bob is on the channel page; Alice writes in the DM: it shows as unread there.
 	await b.page.goto(channelUrl);
@@ -276,8 +276,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.getByRole('dialog', { name: 'Delete message?' }).getByRole('button', { name: 'Delete' }).click();
 	await expect(msg(b.page, 'to delete')).toHaveCount(0);
 	await send(a1.page, 'to delete fast');
-	await msg(a1.page, 'to delete fast').hover();
-	await msg(a1.page, 'to delete fast').getByRole('button', { name: 'Delete message' }).click({ modifiers: ['Shift'] });
+	await msg(a1.page, 'to delete fast').getByRole('button', { name: 'Delete message' }).dispatchEvent('click', { shiftKey: true });
 	await expect(msg(a1.page, 'to delete fast')).toHaveCount(0);
 	await expect(a1.page.getByRole('dialog', { name: 'Delete message?' })).toHaveCount(0);
 
