@@ -284,6 +284,10 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 					channel: toChannel(e.channel, e.channel.community_id, new Set(e.channel.parent_id ? [e.channel.parent_id] : []))
 				}
 			];
+		case 'communityUpdated':
+			return [{ type: 'community.changed', communityId: e.community.id }];
+		case 'channelUpdated':
+			return e.channel.community_id ? [{ type: 'community.changed', communityId: e.channel.community_id }] : [];
 		case 'channelDeleted':
 			return [{ type: 'channel.deleted', communityId: e.community_id, channelId: e.id }];
 		case 'dmCreated':

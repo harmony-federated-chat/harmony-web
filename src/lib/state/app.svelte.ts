@@ -18,6 +18,7 @@ import type {
 	Expressions,
 	MdBlock,
 	Message,
+	ModPerms,
 	PictureRef,
 	Pin,
 	Presence,
@@ -37,6 +38,8 @@ import { ApprovalFlow, initialApproval } from '../logic/approval';
 import type { MdContext } from '../logic/markdown';
 import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
+import { NO_PERMS } from '../logic/moderation';
+import { ManageState } from './manage.svelte';
 import {
 	DESCRIPTION_MAX,
 	EMOJI_BYTES,
@@ -97,6 +100,10 @@ export class AppState {
 	/** The custom emoji and stickers of each community, and whether this account may manage them. */
 	expressions = $state<Record<Id, Expressions>>({});
 	manageExpressions = $state<Record<Id, boolean>>({});
+	/** What this account may do in each community (desktop `detail.perms`). */
+	perms = $state<Record<Id, ModPerms>>({});
+	/** Community management: dialogs, menus, channel order, permissions, roles, moderation. */
+	manage = new ManageState(this);
 	/** Which emoji this user uses (this device only), for the quick reactions and "Frequently used". */
 	private usageTick = $state(0);
 	emojiUsage = new EmojiUsage();
@@ -226,12 +233,13 @@ export class AppState {
 	async loadCommunity(id: Id): Promise<void> {
 		const [chans, members, commands] = await Promise.all([
 			this.backend.listChannels(id),
-			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [], mentionEveryone: false, manageExpressions: false })),
+			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [], mentionEveryone: false, manageExpressions: false, perms: undefined })),
 			this.backend.listCommands(id).catch((): BotCommand[] => [])
 		]);
 		this.structure[id] = chans;
 		this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone };
 		this.manageExpressions[id] = !!members.manageExpressions;
+		if (members.perms) this.perms[id] = members.perms;
 		await this.loadExpressions(id);
 		this.commands[id] = commands;
 		for (const u of members.users) this.users[u.id] = u;
@@ -1027,6 +1035,9 @@ export class AppState {
 			case 'community.removed':
 				this.communities = this.communities.filter((c) => c.id !== e.communityId);
 				break;
+			case 'community.changed':
+				void this.loadCommunity(e.communityId).catch(() => {});
+				break;
 			case 'channel.deleted': {
 				const s = this.structure[e.communityId];
 				if (s) s.channels = s.channels.filter((c) => c.id !== e.channelId);
@@ -1073,9 +1084,14 @@ export class AppState {
 		return c;
 	}
 
-	async createChannel(communityId: Id, name: string, categoryId: Id | null): Promise<Channel> {
+	/** What the account may do in a community; nothing until it is loaded. */
+	permsOf(communityId: Id): ModPerms {
+		return this.perms[communityId] ?? NO_PERMS;
+	}
+
+	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum'; topic?: string }): Promise<Channel> {
 		const before = this.structure[communityId]?.channels.length ?? 0;
-		const ch = await this.backend.createChannel(communityId, name, categoryId);
+		const ch = await this.backend.createChannel(communityId, name, categoryId, opts);
 		// The event may already have added it.
 		const list = this.structure[communityId];
 		if (list && list.channels.length === before) list.channels.push(ch);
@@ -1128,6 +1144,13 @@ export class AppState {
 
 	openProfile(userId: Id, communityId?: Id) {
 		this.profileOpen = { userId, ...(communityId ? { communityId } : {}) };
+	}
+
+	/** A new icon or banner of a community: the pictures are fetched again. */
+	forgetCommunityPictures(communityId: Id) {
+		for (const key of this.pictureCache.forget((k) => k.includes(`"community":${JSON.stringify(communityId)}`) && !k.includes('expression'))) {
+			delete this.pictureUrls[key];
+		}
 	}
 
 	/** A new avatar or banner of the user: pictures of theirs are fetched again. */

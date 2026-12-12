@@ -1,0 +1,158 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// The flows of the desktop's `app/chanperms.rs`, `app/dialogs.rs` and `roles.rs` tests, for the web.
+import { describe, expect, it } from 'vitest';
+import { MockBackend } from '../backend/mock';
+import { NO_PERMS } from '../logic/moderation';
+import { AppState } from './app.svelte';
+
+async function start() {
+	const backend = new MockBackend({ latencyMs: 0, simulate: false });
+	const app = new AppState(backend);
+	await app.init();
+	const [c] = app.communities;
+	return { app, backend, c: c.id, struct: () => app.structure[c.id] };
+}
+
+describe('channel and category dialogs', () => {
+	it('needs a name, then creates the channel with its kind and topic', async () => {
+		const { app, c, struct } = await start();
+		app.manage.openNewChannel(c, null);
+		await expect(app.manage.createChannel(c, '  ', null, 'text', '')).rejects.toThrow('Give it a name.');
+		const before = struct().channels.length;
+		const ch = await app.manage.createChannel(c, 'Plans', null, 'announcement', ' soon ');
+		expect(app.manage.newChannel).toBeNull();
+		expect(struct().channels.length).toBe(before + 1);
+		expect(ch.name).toBe('plans');
+	});
+
+	it('creates, renames and deletes a category, its channels move out', async () => {
+		const { app, c, struct } = await start();
+		await app.manage.createCategory(c, 'Fun');
+		const cat = struct().categories.find((x) => x.name === 'Fun')!;
+		await app.manage.rename(c, cat.id, 'Games');
+		expect(struct().categories.find((x) => x.id === cat.id)!.name).toBe('Games');
+		await app.manage.rename(c, cat.id, 'Games');
+		await expect(app.manage.rename(c, cat.id, ' ')).rejects.toThrow('Give it a name.');
+		const ch = await app.createChannel(c, 'chess', cat.id);
+		app.manage.askDeleteChannel(c, cat.id);
+		expect(app.manage.deletingChannel).toMatchObject({ title: 'Delete Games?', body: 'Its 1 channel(s) are kept and move out of the category.' });
+		await app.manage.deleteChannel(c, cat.id);
+		expect(struct().categories.some((x) => x.id === cat.id)).toBe(false);
+		expect(struct().channels.find((x) => x.id === ch.id)!.categoryId).toBeNull();
+	});
+
+	it('asks before deleting a channel, with the desktop wording', async () => {
+		const { app, c, struct } = await start();
+		const ch = struct().channels[0];
+		app.manage.askDeleteChannel(c, ch.id);
+		expect(app.manage.deletingChannel).toMatchObject({
+			community: c,
+			id: ch.id,
+			title: `Delete #${ch.name}?`,
+			body: 'The channel and all its messages are deleted for everyone. This cannot be undone.'
+		});
+		await app.manage.deleteChannel(c, ch.id);
+		expect(struct().channels.some((x) => x.id === ch.id)).toBe(false);
+		expect(app.manage.deletingChannel).toBeNull();
+	});
+
+	it('deletes a community only once its name is typed exactly', async () => {
+		const { app, c } = await start();
+		const name = app.communities[0].name;
+		await expect(app.manage.deleteCommunityConfirmed(c, name, 'nope')).rejects.toThrow("Type the community's name exactly to delete it.");
+		expect(app.communities.some((x) => x.id === c)).toBe(true);
+		await app.manage.deleteCommunityConfirmed(c, name, name);
+		expect(app.communities.some((x) => x.id === c)).toBe(false);
+	});
+});
+
+describe('channel order', () => {
+	it('moves a channel up, down and to another category', async () => {
+		const { app, c, struct } = await start();
+		await app.manage.createCategory(c, 'Other');
+		const other = struct().categories.find((x) => x.name === 'Other')!;
+		const ch = struct().channels[0];
+		await app.manage.moveChannelTo(c, ch.id, other.id);
+		expect(struct().channels.find((x) => x.id === ch.id)!.categoryId).toBe(other.id);
+		await app.manage.moveChannelTo(c, ch.id, '-');
+		expect(struct().channels.find((x) => x.id === ch.id)!.categoryId).toBeNull();
+	});
+
+	it('reorders categories with a drop', async () => {
+		const { app, c, struct } = await start();
+		await app.manage.createCategory(c, 'A2');
+		await app.manage.createCategory(c, 'B2');
+		const [a, b] = ['A2', 'B2'].map((n) => struct().categories.find((x) => x.name === n)!);
+		await app.manage.dropCategory(c, b.id, { category: a.id, half: 'upper' });
+		const order = struct().categories.sort((x, y) => x.position - y.position).map((x) => x.id);
+		expect(order.indexOf(b.id)).toBeLessThan(order.indexOf(a.id));
+	});
+});
+
+describe('the Permissions dialog', () => {
+	it('opens, loads, edits and closes on save', async () => {
+		const { app, c, struct } = await start();
+		const ch = struct().channels[0];
+		const opening = app.manage.openChanPerms(c, ch.id, ch.name, false);
+		const e = app.manage.chanPerms!.editor;
+		expect(e.loaded).toBeNull();
+		expect(e.roles.length > 0 && e.roles.every(([id]) => id !== c)).toBe(true);
+		expect(e.members.length).toBeGreaterThan(0);
+		await opening;
+		// Nothing changed: saving just closes it.
+		await app.manage.saveChanPerms();
+		expect(app.manage.chanPerms).toBeNull();
+
+		await app.manage.openChanPerms(c, ch.id, ch.name, false);
+		const e2 = app.manage.chanPerms!.editor;
+		e2.setPrivate(true);
+		e2.setRoleView(e2.roles[0][0], true);
+		expect(e2.private).toBe(true);
+		await app.manage.saveChanPerms();
+		expect(app.manage.chanPerms).toBeNull();
+		await app.manage.openChanPerms(c, ch.id, ch.name, false);
+		expect(app.manage.chanPerms!.editor.private).toBe(true);
+	});
+
+	it('lets a member in or picks them as the subject', async () => {
+		const { app, c, struct } = await start();
+		const ch = struct().channels[0];
+		await app.manage.openChanPerms(c, ch.id, ch.name, false);
+		const e = app.manage.chanPerms!.editor;
+		const fid = e.members[0][0];
+		e.picking = 'viewer';
+		e.setMemberView(fid, true);
+		e.picking = null;
+		expect(e.effective.some((o) => o.kind === 'member' && o.id === fid)).toBe(true);
+	});
+});
+
+describe('the Moderate screen', () => {
+	it('opens on the Roles tab and loads the roles', async () => {
+		const { app, c } = await start();
+		app.perms[c] = { ...NO_PERMS, manageRoles: true };
+		await app.manage.openModerate(c);
+		expect(app.manage.moderate!.tab).toBe('roles');
+		expect(app.manage.moderate!.roles).not.toBeNull();
+	});
+
+	it('does not open for someone with no permissions', async () => {
+		const { app, c } = await start();
+		app.perms[c] = { ...NO_PERMS };
+		await app.manage.openModerate(c);
+		expect(app.manage.moderate).toBeNull();
+	});
+
+	it('makes a role and selects it', async () => {
+		const { app, c } = await start();
+		app.perms[c] = { ...NO_PERMS, manageRoles: true };
+		await app.manage.openModerate(c);
+		const t = app.manage.moderate!.roles!;
+		t.newName = 'Helpers';
+		await t.create();
+		expect(t.set.roles.some((r) => r.name === 'Helpers')).toBe(true);
+		expect(t.selected).toBe(t.set.roles.find((r) => r.name === 'Helpers')!.id);
+	});
+});

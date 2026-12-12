@@ -1,0 +1,333 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+/** Community management (desktop `view/dialog/community.rs`, `app/dialogs.rs`, `app/navigation.rs`
+ * channel moves, `app/chanperms.rs`, `moderation.rs`): which dialog or menu is open, and what
+ * changing a community, its channels and categories, their order, their permissions and the
+ * roles does. The widgets are in `components/`. */
+
+import type { Id } from '../backend/types';
+import { ChanPermsEditor } from '../logic/chanperms.svelte';
+import {
+	dropCategory,
+	dropChannel,
+	groupsOf,
+	layout,
+	moveCategory,
+	moveChannel,
+	moveChannelTo,
+	removeCategory,
+	removeChannel,
+	withPlacements,
+	type DropAt,
+	type Group,
+	type Step
+} from '../logic/chanlayout';
+import { firstTab, type ModTab } from '../logic/moderation';
+import { MemberRoles, RolesTab } from '../logic/roles.svelte';
+import type { AppState } from './app.svelte';
+
+export type ChannelKind = 'text' | 'announcement' | 'forum';
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The Moderate screen of one community. */
+export class ModerateState {
+	tab = $state<ModTab>('roles');
+	roles = $state<RolesTab | null>(null);
+	notice = $state<string | null>(null);
+	constructor(readonly community: Id) {}
+}
+
+interface Form {
+	busy: boolean;
+	error: string | null;
+}
+
+export class ManageState {
+	/** The community settings dialog: name and description as typed, and a note after saving. */
+	settings = $state<(Form & { community: Id; name: string; description: string; note: string | null }) | null>(null);
+	/** Confirming the deletion of a community: the name has to be typed. */
+	deleteCommunity = $state<(Form & { community: Id; name: string; typed: string }) | null>(null);
+	/** New channel: in which community, and the category it starts in. */
+	newChannel = $state<(Form & { community: Id; category: Id | null; kind: ChannelKind; name: string; topic: string }) | null>(null);
+	newCategory = $state<(Form & { community: Id; name: string }) | null>(null);
+	renaming = $state<(Form & { community: Id; id: Id; name: string; category: boolean }) | null>(null);
+	deletingChannel = $state<(Form & { community: Id; id: Id; title: string; body: string }) | null>(null);
+	/** The channel or category whose menu is open. */
+	menu = $state<{ kind: 'channel' | 'category'; id: Id } | null>(null);
+	chanPerms = $state<{ community: Id; editor: ChanPermsEditor } | null>(null);
+	moderate = $state<ModerateState | null>(null);
+
+	/** Runs a dialog's job: busy meanwhile, the refusal shown in the dialog. */
+	async attempt<T>(form: Form | null, job: () => Promise<T>): Promise<T | undefined> {
+		if (!form || form.busy) return undefined;
+		form.busy = true;
+		form.error = null;
+		try {
+			return await job();
+		} catch (e) {
+			form.error = message(e);
+			return undefined;
+		} finally {
+			form.busy = false;
+		}
+	}
+
+	constructor(private app: AppState) {}
+
+	private get backend() {
+		return this.app.backend;
+	}
+
+	// --- the community ---------------------------------------------------
+
+	openSettings(community: Id) {
+		const c = this.app.communities.find((x) => x.id === community);
+		this.settings = { community, name: c?.name ?? '', description: c?.description ?? '', note: null, busy: false, error: null };
+	}
+
+	openDeleteCommunity(community: Id) {
+		const name = this.app.communities.find((x) => x.id === community)?.name ?? '';
+		this.deleteCommunity = { community, name, typed: '', busy: false, error: null };
+	}
+
+	openNewChannel(community: Id, category: Id | null) {
+		this.newChannel = { community, category, kind: 'text', name: '', topic: '', busy: false, error: null };
+	}
+
+	openNewCategory(community: Id) {
+		this.newCategory = { community, name: '', busy: false, error: null };
+	}
+
+	async saveCommunity(community: Id, name: string, description: string) {
+		await this.backend.updateCommunity(community, name.trim(), description.trim());
+		await this.app.loadCommunity(community);
+		const c = this.app.communities.find((x) => x.id === community);
+		if (c) {
+			c.name = name.trim();
+			c.description = description.trim();
+		}
+	}
+
+	async setIcon(community: Id, file: File) {
+		await this.backend.setCommunityIcon(community, file);
+		this.app.forgetCommunityPictures(community);
+	}
+
+	async setBanner(community: Id, file: File) {
+		await this.backend.setCommunityBanner(community, file);
+		this.app.forgetCommunityPictures(community);
+	}
+
+	/** Deletes the community once its name is typed exactly. */
+	async deleteCommunityConfirmed(community: Id, name: string, typed: string) {
+		if (typed !== name) throw new Error("Type the community's name exactly to delete it.");
+		await this.backend.deleteCommunity(community);
+		this.app.handleEvent({ type: 'community.removed', communityId: community });
+		this.deleteCommunity = null;
+		this.settings = null;
+	}
+
+	// --- channels and categories -----------------------------------------
+
+	async createChannel(community: Id, name: string, category: Id | null, kind: ChannelKind, topic: string) {
+		if (!name.trim()) throw new Error('Give it a name.');
+		const ch = await this.app.createChannel(community, name.trim(), category, { kind, topic: topic.trim() });
+		this.newChannel = null;
+		return ch;
+	}
+
+	async createCategory(community: Id, name: string) {
+		if (!name.trim()) throw new Error('Give it a name.');
+		await this.backend.createCategory(community, name.trim());
+		await this.app.loadCommunity(community);
+		this.newCategory = null;
+	}
+
+	openRename(community: Id, id: Id, name: string, category: boolean) {
+		this.menu = null;
+		this.renaming = { community, id, name, category, busy: false, error: null };
+	}
+
+	async rename(community: Id, id: Id, name: string) {
+		if (!name.trim()) throw new Error('Give it a name.');
+		await this.backend.renameChannel(id, name.trim());
+		await this.app.loadCommunity(community);
+		this.renaming = null;
+	}
+
+	/** Asks first: the text is the desktop's. */
+	askDeleteChannel(community: Id, id: Id) {
+		const s = this.app.structure[community];
+		this.menu = null;
+		const ch = s?.channels.find((c) => c.id === id);
+		if (ch) {
+			this.deletingChannel = { community, id, title: `Delete #${ch.name}?`, body: 'The channel and all its messages are deleted for everyone. This cannot be undone.', busy: false, error: null };
+			return;
+		}
+		const cat = s?.categories.find((c) => c.id === id);
+		if (!cat) return;
+		const n = s.channels.filter((c) => c.categoryId === id).length;
+		this.deletingChannel = {
+			community,
+			id,
+			title: `Delete ${cat.name}?`,
+			body: n ? `Its ${n} channel(s) are kept and move out of the category.` : 'The category is deleted.',
+			busy: false,
+			error: null
+		};
+	}
+
+	async deleteChannel(community: Id, id: Id) {
+		await this.backend.deleteChannel(id);
+		const s = this.app.structure[community];
+		if (s) {
+			// Shown at once; the host's answer follows with the reload.
+			const next = removeChannel(groupsOf(s), id);
+			const gone = s.categories.some((c) => c.id === id) ? removeCategory(next, id) : next;
+			if (gone) this.app.structure[community] = withPlacements({ ...s, channels: s.channels.filter((c) => c.id !== id), categories: s.categories.filter((c) => c.id !== id) }, layout(gone));
+		}
+		await this.app.loadCommunity(community);
+		this.deletingChannel = null;
+	}
+
+	// --- channel order -----------------------------------------------------
+
+	groups(community: Id): Group<import('../backend/types').Channel>[] {
+		const s = this.app.structure[community];
+		return s ? groupsOf(s) : [];
+	}
+
+	/** Shows the new order at once and sends it; a refusal brings the old one back. */
+	private async place(community: Id, next: Group[] | null) {
+		const s = this.app.structure[community];
+		if (!next || !s) return;
+		const placements = layout(next);
+		this.app.structure[community] = withPlacements(s, placements);
+		try {
+			await this.backend.setChannelLayout(community, placements);
+		} catch (e) {
+			this.app.error = `Could not move it: ${message(e)}`;
+		}
+		await this.app.loadCommunity(community);
+	}
+
+	async moveChannel(community: Id, id: Id, step: Step) {
+		this.menu = null;
+		await this.place(community, moveChannel(this.groups(community), id, step));
+	}
+	async moveChannelTo(community: Id, id: Id, target: Id) {
+		this.menu = null;
+		await this.place(community, moveChannelTo(this.groups(community), id, target));
+	}
+	async moveCategory(community: Id, id: Id, step: Step) {
+		this.menu = null;
+		await this.place(community, moveCategory(this.groups(community), id, step));
+	}
+	async dropChannel(community: Id, id: Id, at: DropAt) {
+		await this.place(community, dropChannel(this.groups(community), id, at));
+	}
+	async dropCategory(community: Id, id: Id, at: DropAt) {
+		await this.place(community, dropCategory(this.groups(community), id, at));
+	}
+
+	// --- channel permissions -----------------------------------------------
+
+	/** Opens the dialog; the roles and members come from the community, the overwrites from the host. */
+	async openChanPerms(community: Id, id: Id, name: string, category: boolean) {
+		this.menu = null;
+		const r = this.app.roster[community];
+		const roles: [string, string][] = (r?.roles ?? []).filter((x) => x.id !== community).map((x) => [x.id, x.name]);
+		const members: [string, string][] = (r?.members ?? []).map((m) => [m.userId, this.app.userName(m.userId)]);
+		const editor = new ChanPermsEditor(community, id, name, category, roles, members);
+		this.chanPerms = { community, editor };
+		try {
+			editor.load(await this.backend.channelPerms(community, id));
+		} catch (e) {
+			editor.error = `Could not load the permissions: ${message(e)}`;
+		}
+	}
+
+	/** Saves what changed and closes; nothing changed just closes. */
+	async saveChanPerms() {
+		const open = this.chanPerms;
+		if (!open || open.editor.busy) return;
+		const patch = open.editor.patch();
+		if (!patch) {
+			this.chanPerms = null;
+			return;
+		}
+		open.editor.busy = true;
+		open.editor.error = null;
+		try {
+			await this.backend.setChannelPerms(open.editor.id, patch);
+			this.chanPerms = null;
+			await this.app.loadCommunity(open.community);
+		} catch (e) {
+			open.editor.busy = false;
+			open.editor.error = message(e);
+		}
+	}
+
+	// --- roles and the Moderate screen ---------------------------------------
+
+	async openModerate(community: Id) {
+		const tab = firstTab(this.app.permsOf(community));
+		if (!tab) return;
+		const m = new ModerateState(community);
+		m.tab = tab;
+		this.moderate = m;
+		if (tab === 'roles') await this.showTab('roles');
+	}
+
+	async showTab(tab: ModTab) {
+		const m = this.moderate;
+		if (!m) return;
+		m.tab = tab;
+		m.notice = null;
+		if (tab === 'roles') await this.loadRoles(m);
+	}
+
+	private async loadRoles(m: ModerateState) {
+		const c = m.community;
+		try {
+			const set = await this.backend.roles(c);
+			if (m.roles) m.roles.loaded(set);
+			else
+				m.roles = new RolesTab(set, {
+					saveRole: (id, patch) => this.backend.saveRole(c, id, patch),
+					createRole: (name) => this.backend.createRole(c, name),
+					moveRoles: (positions) => this.backend.moveRoles(c, positions),
+					deleteRole: (id) => this.backend.deleteRole(c, id),
+					// After a change: the roles again, and the community (member list, name colours).
+					changed: async () => {
+						m.roles?.loaded(await this.backend.roles(c));
+						await this.app.loadCommunity(c);
+					}
+				});
+		} catch (e) {
+			m.notice = `Could not load the roles: ${message(e)}`;
+		}
+	}
+
+	closeModerate() {
+		this.moderate = null;
+	}
+
+	/** The role checklist of a member's profile: `current` are their roles, `highest` the position of the highest. */
+	memberRoles(community: Id, user: Id, current: Id[], highest: number): MemberRoles {
+		return new MemberRoles(current, highest, async (roles) => {
+			await this.backend.setMemberRoles(community, user, roles);
+			await this.app.loadCommunity(community);
+		});
+	}
+
+	/** Loads the roles the checklist offers. */
+	async loadMemberRoles(community: Id, list: MemberRoles) {
+		try {
+			list.loaded(await this.backend.roles(community));
+		} catch (e) {
+			list.note = message(e);
+		}
+	}
+}
