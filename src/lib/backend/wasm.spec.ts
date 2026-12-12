@@ -78,7 +78,9 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			log.push(`listMessages ${channel} ${JSON.stringify(query)}`);
 			return { items: [], has_more_before: true, has_more_after: !!query.around };
 		},
-		sendMessage: async (channel, draft) => ({
+		focus: async (c) => void log.push(`focus ${c}`),
+		listCommands: async (c) => [{ bot: BOB, commands: [{ name: 'roll', description: 'Roll', options: [] }] }],
+		sendMessage: async (channel, draft) => (log.push(`sendMessage ${JSON.stringify(draft.mentions ?? null)}`), {
 			id: 'm10',
 			channel_id: channel,
 			author: ME,
@@ -354,6 +356,23 @@ describe('WasmBackend: chat', () => {
 		expect(f.log).toContain('listMessages c1 {"before":"m5","limit":40}');
 		const sent = await b.sendMessage('c1', { content: 'hi', nonce: 'n' });
 		expect(sent).toMatchObject({ id: 'm10', content: 'hi', conversationId: 'c1', delivery: 'sent' });
+	});
+
+	it('sends the mentions with the message', async () => {
+		const { b, f } = await signedIn();
+		const mentions = { users: [BOB], roles: ['r1'], everyone: false };
+		await b.sendMessage('c1', { content: 'hi <@bob>', nonce: 'n', mentions });
+		expect(f.log).toContain(`sendMessage ${JSON.stringify(mentions)}`);
+	});
+
+	it('focuses a community, lists its bots commands and tells who may mention everyone', async () => {
+		const { b, f } = await signedIn();
+		await b.focus('g1');
+		await b.focus(null);
+		expect(f.log).toContain('focus g1');
+		expect(f.log).toContain('focus null');
+		expect(await b.listCommands('g1')).toEqual([{ bot: BOB, name: 'roll', description: 'Roll', options: [] }]);
+		expect((await b.listMembers('g1')).mentionEveryone).toBe(false);
 	});
 
 	it('makes invite codes', async () => {

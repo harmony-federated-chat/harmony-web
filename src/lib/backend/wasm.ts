@@ -19,6 +19,7 @@ import type {
 	Member,
 	Message,
 	MessagePage,
+	BotCommand,
 	NewMessage,
 	PictureRef,
 	Pin,
@@ -37,6 +38,7 @@ import {
 	isText,
 	toEvents,
 	toMembers,
+	mayMentionEveryone,
 	toMessage,
 	toPin,
 	toReadStates,
@@ -372,7 +374,7 @@ export class WasmBackend implements Backend {
 		return notAvailable('Creating channels');
 	}
 
-	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[] }> {
+	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean }> {
 		const chat = this.client();
 		const view = this.views.get(communityId) ?? (await this.view(communityId));
 		const members: W.Member[] = [];
@@ -383,7 +385,16 @@ export class WasmBackend implements Backend {
 			if (typeof page.next !== 'string' || page.items.length === 0) break;
 			after = page.next;
 		}
-		return toMembers(members, view.roles ?? []);
+		return { ...toMembers(members, view.roles ?? []), mentionEveryone: mayMentionEveryone(view) };
+	}
+
+	async listCommands(communityId: Id): Promise<BotCommand[]> {
+		const bots = await this.client().listCommands(communityId);
+		return bots.flatMap((b) => b.commands.map((c) => ({ bot: b.bot, ...c })));
+	}
+
+	focus(communityId: Id | null): Promise<void> {
+		return this.client().focus(communityId);
 	}
 
 	async createInvite(communityId: Id): Promise<string> {
@@ -457,6 +468,7 @@ export class WasmBackend implements Backend {
 	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
 		const draft: Parameters<W.WasmChat['sendMessage']>[1] = { text: message.content };
 		if (message.replyTo) draft.reply_to = message.replyTo;
+		if (message.mentions) draft.mentions = message.mentions;
 		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
 		return this.shown(await this.client().sendMessage(conversationId, draft));
 	}

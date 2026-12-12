@@ -11,5 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Web: presence at start (`ready` presences and community focus), mentions encoded as `<@fid>`, `<@&role>` and `@everyone`, role, `@everyone` and `/command` suggestions, live pin updates, like the desktop.
 - Web: chat client shell (communities, channels, DMs, timeline, composer, members, settings,
   invites) on a mock backend; single-page-app mode; dark and light themes.

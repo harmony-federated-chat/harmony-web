@@ -140,6 +140,9 @@ export interface Role {
 	color?: number | null;
 	position: number;
 	hoist: boolean;
+	/** Permission bits as a decimal string. */
+	permissions?: string;
+	mentionable?: boolean;
 }
 
 export interface Member {
@@ -153,6 +156,14 @@ export interface CommunityView {
 	community: Community;
 	channels: Channel[];
 	roles?: Role[];
+	/** The caller's membership. */
+	me?: Member | null;
+}
+
+/** The slash commands of one bot. */
+export interface BotCommands {
+	bot: string;
+	commands: { name: string; description: string; options: { name: string; description: string; type: string; required: boolean }[] }[];
 }
 
 export interface Paged<T> {
@@ -195,6 +206,8 @@ export type ChatEvent =
 	| { type: 'reactionRemoved'; channel_id: string; message_id: string; tag: string; fid: string; count: number }
 	| { type: 'typing'; channel_id: string; fid: string; until: number }
 	| { type: 'presence'; fid: string; status: string }
+	| { type: 'pinsChanged'; channel_id: string }
+	| { type: 'ready'; presences: { fid: string; status: string }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'keysUpdated' }
 	| { type: 'approvalNeeded' }
@@ -264,7 +277,7 @@ export interface WasmChat {
 	acceptDmRequest(request: string): Promise<Channel>;
 	sendMessage(
 		channel: string,
-		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[] }
+		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean } }
 	): Promise<ChatMessage>;
 	editMessage(channel: string, message: string, text: string): Promise<void>;
 	deleteMessage(channel: string, message: string): Promise<void>;
@@ -278,6 +291,8 @@ export interface WasmChat {
 	unpinMessage(channel: string, message: string): Promise<void>;
 	sendTyping(channel: string): Promise<void>;
 	setPresence(status: string): Promise<void>;
+	focus(community: string | null): Promise<void>;
+	listCommands(community: string): Promise<BotCommands[]>;
 	listReadStates(): Promise<ReadState[]>;
 	markRead(channel: string, message: string): Promise<ReadState>;
 	getProfile(fid: string): Promise<Profile>;

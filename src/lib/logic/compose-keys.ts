@@ -57,14 +57,6 @@ export function mentionQuery(lineBeforeCursor: string): { at: number; query: str
 	return { at, query };
 }
 
-/** The names that start with `query`, then those that contain it, at most `limit`. */
-export function suggestions(query: string, names: string[], limit = 8): string[] {
-	const q = query.toLowerCase();
-	const starts = names.filter((n) => n.toLowerCase().startsWith(q));
-	const has = names.filter((n) => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q));
-	return [...starts, ...has].slice(0, limit);
-}
-
 /** Replaces the typed `@query` that ends at `cursor` with `@name ` (desktop `complete_mention`). */
 export function completeMention(value: string, cursor: number, name: string): { value: string; cursor: number } {
 	const found = mentionQuery(value.slice(0, cursor).split('\n').pop() ?? '');

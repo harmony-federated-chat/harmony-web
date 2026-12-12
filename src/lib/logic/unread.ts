@@ -2,19 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { Id, Message, ReadState } from '../backend/types';
+import { tokenizeMentions } from './mentions';
 
 export type ReadStates = Record<Id, ReadState>;
 
 export interface IncomingContext {
 	activeId: Id | null;
 	selfId: Id;
-	/** Names that count as a mention of the user ("@name"). */
-	selfNames?: string[];
+	/** The roles the user has in the community of the message. */
+	selfRoles?: Id[];
 }
 
-export function mentionsUser(content: string, names: string[]): boolean {
-	const lower = content.toLowerCase();
-	return names.some((n) => lower.includes('@' + n.toLowerCase()));
+/** Whether `content` mentions `me`: by `<@fid>`, by `@everyone`, or by a role in `roles`. */
+export function mentionsUser(content: string, me: Id, roles: Id[]): boolean {
+	return tokenizeMentions(content).some((t) => t.kind === 'everyone' || (t.kind === 'user' && t.id === me) || (t.kind === 'role' && roles.includes(t.id)));
 }
 
 export function applyIncoming(states: ReadStates, message: Message, ctx: IncomingContext): ReadStates {
@@ -25,7 +26,7 @@ export function applyIncoming(states: ReadStates, message: Message, ctx: Incomin
 		unread: 0,
 		mentions: 0
 	};
-	const mention = ctx.selfNames ? mentionsUser(message.content, ctx.selfNames) : false;
+	const mention = mentionsUser(message.content, ctx.selfId, ctx.selfRoles ?? []);
 	return {
 		...states,
 		[message.conversationId]: {

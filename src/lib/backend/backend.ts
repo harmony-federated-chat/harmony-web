@@ -21,6 +21,7 @@ import type {
 	PictureRef,
 	Pin,
 	NewMessage,
+	BotCommand,
 	Presence,
 	ReadState,
 	Role,
@@ -91,7 +92,12 @@ export interface Backend {
 	createCommunity(name: string): Promise<Community>;
 	listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[] }>;
 	createChannel(communityId: Id, name: string, categoryId: Id | null): Promise<Channel>;
-	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[] }>;
+	/** `mentionEveryone`: whether this account may mention `@everyone` and every role there. */
+	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean }>;
+	/** The slash commands of the bots in a community. */
+	listCommands(communityId: Id): Promise<BotCommand[]>;
+	/** Looks at a community (or none): the server then sends who of its members is online. */
+	focus(communityId: Id | null): Promise<void>;
 	createInvite(communityId: Id): Promise<string>;
 	getInvite(code: string): Promise<InvitePreview | null>;
 	acceptInvite(code: string): Promise<Community>;

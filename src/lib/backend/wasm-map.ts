@@ -132,12 +132,34 @@ export function toMembers(
 	return {
 		roles: roles.map((r) => {
 			const role: Role = { id: r.id, name: r.name, position: r.position, hoist: r.hoist };
+			if (r.mentionable) role.mentionable = true;
 			if (r.color) role.color = hex(r.color);
 			return role;
 		}),
 		members: members.map((m) => ({ userId: m.fid, roleIds: m.roles })),
 		users: members.map((m) => userOf(m.fid, m.nick))
 	};
+}
+
+const MENTION_EVERYONE = 1n << 6n;
+const ADMINISTRATOR = 1n << 31n;
+
+/** Whether the caller may mention `@everyone` and every role: the owner, administrators, and those
+ * with the bit in `@everyone` (whose id is the community's) or their roles (desktop `map::perms`). */
+export function mayMentionEveryone(view: W.CommunityView): boolean {
+	const me = view.me;
+	if (!me) return false;
+	if (view.community.owner === me.fid) return true;
+	let bits = 0n;
+	for (const r of view.roles ?? []) {
+		if (r.id !== view.community.id && !me.roles.includes(r.id)) continue;
+		try {
+			bits |= BigInt(r.permissions ?? '0');
+		} catch {
+			// not a number: no bits
+		}
+	}
+	return (bits & (ADMINISTRATOR | MENTION_EVERYONE)) !== 0n;
 }
 
 export const toDm = (c: W.Channel): DirectConversation => ({
@@ -203,6 +225,11 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		}
 		case 'typing':
 			return [{ type: 'typing', conversationId: e.channel_id, userId: e.fid }];
+		case 'pinsChanged':
+			return [{ type: 'pins.changed', conversationId: e.channel_id }];
+		case 'ready':
+			// Who is online at start (desktop `apply_ready`); this account's own status is its own.
+			return e.presences.filter((p) => p.fid !== me.fid).map((p) => ({ type: 'presence', userId: p.fid, presence: toPresence(p.status) }));
 		case 'presence':
 			return [{ type: 'presence', userId: e.fid, presence: toPresence(e.status) }];
 		case 'readStateUpdated':

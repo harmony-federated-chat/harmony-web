@@ -23,6 +23,8 @@ export interface Role {
 	position: number;
 	/** Whether members with this role are listed separately. */
 	hoist: boolean;
+	/** Whether anyone may mention the role. */
+	mentionable?: boolean;
 }
 
 export interface Member {
@@ -156,10 +158,20 @@ export interface Pin {
 /** A picture: a person's avatar or a community's icon or banner. */
 export type PictureRef = { user: Id } | { community: Id; kind: 'icon' | 'banner' };
 
+/** A slash command of a bot (harmony-chat §2.20.3). */
+export interface BotCommand {
+	bot: Id;
+	name: string;
+	description: string;
+	options: { name: string; description: string; type: string; required: boolean }[];
+}
+
 export interface NewMessage {
 	content: string;
 	replyTo?: Id;
 	attachments?: Attachment[];
+	/** Who the text mentions (`<@fid>`, `<@&role>`, `@everyone` in it). */
+	mentions?: { users: Id[]; roles: Id[]; everyone: boolean };
 	nonce: string;
 }
 
@@ -229,5 +241,6 @@ export type BackendEvent =
 	| { type: 'signin.new'; notice: SignInNotice }
 	| { type: 'signin.approved'; session: Id }
 	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }
+	| { type: 'pins.changed'; conversationId: Id }
 	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }
 	| { type: 'connection'; connected: boolean };

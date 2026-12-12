@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { hasReacted, reactionCount } from '../logic/reactions';
 	import { isImage } from '../logic/files';
 	import { formatBytes, tokenize } from '../logic/text';
+	import { tokenizeMentions } from '../logic/mentions';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 	import ImageViewer from './ImageViewer.svelte';
@@ -41,7 +42,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const canPin = $derived(message.delivery === 'sent');
 
 	function startEdit() {
-		draft = message.content;
+		draft = app.mentionText(message.content);
 		editing = true;
 		picker = false;
 	}
@@ -49,7 +50,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	async function saveEdit() {
 		const text = draft.trim();
 		editing = false;
-		if (text && text !== message.content) await app.edit(message.conversationId, message.id, text);
+		if (text && text !== app.mentionText(message.content)) await app.edit(message.conversationId, message.id, text);
 	}
 
 	function editKey(e: KeyboardEvent) {
@@ -121,10 +122,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<p class="text problem" title={message.problem}>{message.content}</p>
 			{:else if message.content}
 				<p class="text">
-					{#each tokenize(message.content) as t}
-						{#if t.kind === 'mention'}<span class="mention">{t.text}</span>
-						{:else if t.kind === 'channel'}<span class="chanref">{t.text}</span>
-						{:else}{t.text}{/if}
+					{#each tokenizeMentions(message.content) as m}
+						{#if m.kind === 'user'}<span class="mention">@{app.userName(m.id)}</span>
+						{:else if m.kind === 'role'}<span class="mention">@{app.roleName(m.id) ?? 'unknown role'}</span>
+						{:else if m.kind === 'everyone'}<span class="mention">@everyone</span>
+						{:else}
+							{#each tokenize(m.text) as t}
+								{#if t.kind === 'mention'}<span class="mention">{t.text}</span>
+								{:else if t.kind === 'channel'}<span class="chanref">{t.text}</span>
+								{:else}{t.text}{/if}
+							{/each}
+						{/if}
 					{/each}
 					{#if message.editedAt}<span class="edited" title={full(message.editedAt)}>(edited)</span>{/if}
 				</p>

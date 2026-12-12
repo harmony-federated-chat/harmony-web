@@ -31,13 +31,16 @@ describe('unread', () => {
 		expect(b.c1?.unread ?? 0).toBe(0);
 	});
 
-	it('counts mentions of the user', () => {
-		const next = applyIncoming({}, msg('m', { content: 'hey @me look' }), {
-			activeId: null,
-			selfId: 'me',
-			selfNames: ['me']
-		});
-		expect(next.c1).toMatchObject({ unread: 1, mentions: 1 });
+	// Desktop `mentions_user`: `<@fid>`, `@everyone`, or a role the user has; not in code.
+	it('counts mentions of the user, of everyone and of a role the user has', () => {
+		const count = (content: string, selfRoles: string[] = []) =>
+			applyIncoming({}, msg('m', { content }), { activeId: null, selfId: 'me', selfRoles }).c1;
+		expect(count('see <@me>')).toMatchObject({ unread: 1, mentions: 1 });
+		expect(count('see <@bob>')).toMatchObject({ unread: 1, mentions: 0 });
+		expect(count('@everyone meeting')).toMatchObject({ mentions: 1 });
+		expect(count('hey <@&r1>', ['r1'])).toMatchObject({ mentions: 1 });
+		expect(count('hey <@&r2>', ['r1'])).toMatchObject({ mentions: 0 });
+		expect(count('hey `<@me>`')).toMatchObject({ mentions: 0 });
 	});
 
 	it('does not mutate its input', () => {

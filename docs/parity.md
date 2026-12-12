@@ -73,7 +73,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Own profile, bio, avatar, banner | `my_profile`, `set_bio`, `set_avatar`, `set_banner` | todo | |
 | Personas | `personas`, `create_persona`, `delete_persona`, `edit_persona`, `set_persona_picture`, `set_community_persona`, `set_dm_persona`, `join_invite_as`, `create_community_as`, `open_dm_as`, `view/dialog/persona.rs` | todo | |
 | Status and activity | `load_status`, `set_status`, `view_status.rs` | todo | |
-| Presence | `set_presence` | partial | Setting it and live `presence` events work; the server sends no one's presence at start, so people show as offline until they change. |
+| Presence | `set_presence`, `focus`, `apply_ready` | done | Setting it and live `presence` events work. At start the `ready` dispatch's presences are applied and the community in view is focused (`focus`, again after a reconnect), so the server sends who of its members is online, like the desktop. |
 | Pictures | `load_image` | done | Avatars (member list, messages, DMs, own panel), community icons on the rail and the banner above the channel list; letters until loaded or when there is none (`logic/pictures.ts`). |
 
 ## Communities and channels
@@ -84,7 +84,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Rail arrangement, folders | `load_rail`, `save_rail`, `rail.rs` | todo | |
 | Channel list with categories | `community_detail`, `view/navigation.rs` | done | `toStructure` follows `map::categories` (voice left out). |
 | Pinned channels | `load_pinned_channels`, `save_pinned_channels` | todo | |
-| Member list | `community_detail`, `view/members.rs` | done | `listMembers` added to harmony-wasm; names and roles, no presence yet. |
+| Member list | `community_detail`, `view/members.rs` | done | `listMembers` added to harmony-wasm; names, roles and presence (see Presence). |
 | Create a community | `create_community` | done | |
 | Create on another server, creation check | `create_community_on`, `creation_check` | todo | |
 | Community settings, icon, banner, delete | `update_community`, `set_community_icon`, `set_community_banner`, `delete_community`, `view/dialog/community.rs` | todo | |
@@ -115,12 +115,12 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 |---|---|---|---|
 | Timeline with history | `load_messages`, `view/timeline.rs` | done | Pages back; unreadable messages say so (`map::content`). |
 | Jump to a message | `messages_around` | done | `app.jumpTo`: a message not loaded is loaded with the page around it (pins panel, reply references); "Jump to the latest messages" returns. |
-| Send text | `send_message`, `view/composer.rs` | done | Replies, mentions and commands are todo. |
+| Send text | `send_message`, `view/composer.rs` | done | `@name` is sent as `<@fid>` / `<@&role>` with the mention list, code left alone (`logic/mentions.ts`, tests ported); `<@fid>` shows as `@Name` in messages and when editing; mention badges count `<@me>`, `@everyone` and roles the user has. Sending a bot command as a command (not as text) is todo. |
 | Live events: new, edited, deleted, decrypted | `events`, `real/live.rs` | done | |
 | Edit, delete | `edit_message`, `delete_message` | done | "Delete message?" confirmation; Shift+click on Delete skips it (tip in the dialog). |
 | Reactions | `set_reaction`, `reaction_users` | done | Counts and own reaction from the server; who reacted on hover (title), asked once. |
 | Attachments | `upload_attachment`, `download_attachment`, `view/attachments.rs`, `view/dialog/viewer.rs` | done | Limits (10 files, 25 MB), previews of images up to 8 MB (4 at a time; "Show" for larger), viewer, Save through the browser's download. |
-| Pins | `pins`, `set_pinned`, `pins.rs` | done | Pin/Unpin in the message menu, pin mark, "Pinned messages" panel with Jump and Unpin. Pinned channels (`pins.rs`) are the Pinned channels row. |
+| Pins | `pins`, `set_pinned`, `pins.rs` | done | The desktop updates pins live (`PinAdded`/`PinRemoved` become `PinsChanged`): the web client reloads the channel's pins on a `pinsChanged` event too. Pin/Unpin in the message menu, pin mark, "Pinned messages" panel with Jump and Unpin. Pinned channels (`pins.rs`) are the Pinned channels row. |
 | Typing | `send_typing`, `focus` | done | Sent (throttled) while typing; shown from `typing` events. `focus` is not sent. |
 | Read state, unread badges | `mark_read`, `receipts.rs` | done | A channel with a newer message than the last read counts as one unread (`map::counts`); mentions from the server; another device's reading clears it live. |
 | Read receipts | `load_read_receipts`, `receipt_settings`, `set_receipts`, `set_dm_receipts`, `view_receipts.rs` | todo | |
@@ -133,4 +133,4 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 |---|---|---|---|
 | Settings screen | `view/settings.rs` | partial | Appearance only; the rest follows the rows above. |
 | Theme | `theme.rs` | done | |
-| Keyboard shortcuts in the composer | `compose_keys.rs` | done | Enter / Shift+Enter, Ctrl/Cmd+B/I/E (`logic/compose-keys.ts`, tests ported), Escape, `@name` suggestions with Enter/Tab/arrows. Ctrl+Backspace/Delete (word, or just the selection) is the browser's own. Roles, `@everyone` and `/commands` in the suggestions, and encoding mentions in the message, are todo. |
+| Keyboard shortcuts in the composer | `compose_keys.rs` | done | Enter / Shift+Enter, Ctrl/Cmd+B/I/E (`logic/compose-keys.ts`, tests ported), Escape, `@name` suggestions (people, roles, `@everyone` where allowed) and `/command` suggestions (bots' commands, `command_candidates_in`) with Enter/Tab/arrows. Ctrl+Backspace/Delete: the browser's textarea already deletes a word, or only the selection when text is selected, which is what the desktop does, so nothing is added. |

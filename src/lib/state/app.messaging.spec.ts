@@ -152,3 +152,66 @@ describe('reconnecting', () => {
 		expect(app.readStates[other.conversationId]).toMatchObject({ unread: other.unread });
 	});
 });
+
+// Ported from the desktop's state_tests.rs mention and command tests.
+describe('mentions and commands', () => {
+	it('sending turns @names into <@fid> and sends who is mentioned', async () => {
+		const { app, backend, channel } = await start();
+		const sent: { content: string; mentions?: unknown }[] = [];
+		const real = backend.sendMessage.bind(backend);
+		backend.sendMessage = (c, m) => (sent.push({ content: m.content, mentions: m.mentions }), real(c, m));
+		await app.send(channel, 'hi @Ada Lindqvist and `@Bo Takahashi`');
+		expect(sent[0].content).toBe('hi <@u-ada> and `@Bo Takahashi`');
+		expect(sent[0].mentions).toEqual({ users: ['u-ada'], roles: [], everyone: false });
+		expect(app.mentionText('hi <@u-ada> <@&r1> <@zz>')).toBe('hi @Ada Lindqvist <@&r1> <@zz>');
+	});
+
+	it('roles are offered when mentionable, all roles and @everyone with the permission, not in DMs', async () => {
+		const { app, channel } = await start();
+		const g = app.communities[0].id;
+		const role = (id: string, name: string, mentionable: boolean) => ({ id, name, position: 1, hoist: false, mentionable });
+		const r = app.roster[g];
+		app.roster[g] = { ...r, roles: [role('r1', 'Mods', true), role('r2', 'Staff', false)], mentionEveryone: false };
+		const offered = () => app.mentionables(channel).map((m) => m.name);
+		expect(offered()).toContain('Mods');
+		expect(offered()).not.toContain('Staff');
+		expect(offered()).not.toContain('everyone');
+		expect(offered()).not.toContain('Mira Voss');
+		app.roster[g] = { ...app.roster[g], mentionEveryone: true };
+		expect(offered()).toEqual(expect.arrayContaining(['Mods', 'Staff', 'everyone']));
+		const dm = app.dms[0].id;
+		expect(app.mentionables(dm).every((m) => m.kind === 'user')).toBe(true);
+		// A role the sender may not mention is left as plain text.
+		app.roster[g] = { ...app.roster[g], mentionEveryone: false };
+		expect(app.mentionables(channel).some((m) => m.name === 'Staff')).toBe(false);
+	});
+
+	it('commands come from the bots that are still members', async () => {
+		const { app, channel } = await start();
+		const g = app.communities[0].id;
+		const cmd = (bot: string, name: string) => ({ bot, name, description: '', options: [] });
+		app.commands[g] = [cmd('u-ada', 'roll'), cmd('ghost', 'boo')];
+		expect(app.commandCandidates(channel, 'ro').map((c) => c.name)).toEqual(['roll']);
+		expect(app.commandCandidates(channel, '')).toHaveLength(1);
+		expect(app.commandCandidates(app.dms[0].id, '')).toEqual([]);
+	});
+
+	it('another user pinning a message updates the pins of an open channel live', async () => {
+		const { app, backend, channel } = await start();
+		expect(app.pinsOf(channel)).toEqual([]);
+		const first = app.conversation(channel).messages[0];
+		await backend.setPinned(channel, first.id, true);
+		(backend as unknown as { emit(e: unknown): void }).emit({ type: 'pins.changed', conversationId: channel });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(app.pinsOf(channel).map((p) => p.message.id)).toEqual([first.id]);
+	});
+
+	it('opening a channel focuses its community, a DM none', async () => {
+		const { app, backend, channel } = await start();
+		const seen: (string | null)[] = [];
+		backend.focus = async (c) => void seen.push(c);
+		await app.open(channel);
+		await app.open(app.dms[0].id);
+		expect(seen).toEqual([app.communities[0].id, null]);
+	});
+});

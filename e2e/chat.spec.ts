@@ -16,6 +16,7 @@ const ALICE = process.env.ALICE_ID!;
 const BOB = process.env.BOB_ID!;
 /** Bob's name as the app shows it: the local part of his address. */
 const BOB_NAME = process.env.BOB_NAME ?? 'bob';
+const ALICE_NAME = process.env.ALICE_NAME ?? 'alice';
 
 /** Signs the browser context in at Pocket ID the way a script can: a one-time access token
  * instead of a passkey. */
@@ -119,6 +120,29 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(timeline(b.page).getByText('hello channel')).toBeVisible();
 	await send(b.page, 'hi from bob');
 	await expect(timeline(a1.page).getByText('hi from bob')).toBeVisible();
+
+	// Presence at start: Alice loads the page afresh, and Bob shows as online without changing anything.
+	await a1.page.reload();
+	await expect(composer(a1.page)).toBeVisible();
+	const aliceMembers = a1.page.getByRole('complementary', { name: 'Members' });
+	if (!(await aliceMembers.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
+	await expect(aliceMembers.getByRole('button', { name: new RegExp(`^${BOB_NAME}, online`) })).toBeVisible();
+
+	// A mention is sent as a mention: with Alice looking at her DMs, the community shows a mention
+	// badge (from the server's read state, so the message carried `<@alice>`, not just text).
+	await a1.page.goto('/channels/@me');
+	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	// A typed prefix finds Alice, and Enter completes the name.
+	await composer(b.page).fill(`hey @${ALICE_NAME.slice(0, 3)}`);
+	await expect(b.page.getByRole('listbox', { name: 'Mention suggestions' }).getByRole('option', { name: `@${ALICE_NAME}` })).toBeVisible();
+	await composer(b.page).press('Enter');
+	await expect(composer(b.page)).toHaveValue(`hey @${ALICE_NAME} `);
+	await composer(b.page).press('Enter');
+	await expect(timeline(b.page).locator('.mention', { hasText: `@${ALICE_NAME}` })).toBeVisible();
+	await expect(a1.page.getByTitle('E2E').locator('.badge')).toHaveText('1');
+	await a1.page.goto(channelUrl);
+	await expect(timeline(a1.page).locator('.mention', { hasText: `@${ALICE_NAME}` })).toBeVisible();
+	await a1.page.waitForTimeout(1500);
 
 	// Alice's second device waits for approval; the first compares codes and approves it.
 	const a2 = await device(browser, ALICE);

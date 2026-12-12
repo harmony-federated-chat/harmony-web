@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { applyFormat, completeMention, formatOfKey, mentionQuery, suggestions } from './compose-keys';
+import { applyFormat, completeMention, formatOfKey, mentionQuery } from './compose-keys';
 
 // Ported from the desktop's compose_keys.rs tests.
 describe('formatting shortcuts', () => {
@@ -44,14 +44,6 @@ describe('mentions', () => {
 		expect(mentionQuery('@al ')).toBeNull();
 		expect(mentionQuery('no mention')).toBeNull();
 		expect(mentionQuery('@' + 'a'.repeat(33))).toBeNull();
-	});
-
-	it('suggests names that start with the query, then those that contain it, at most 8', () => {
-		const names = ['Bea', 'Alice', 'Malik', 'alan', 'Zed'];
-		expect(suggestions('al', names)).toEqual(['Alice', 'alan', 'Malik']);
-		expect(suggestions('', names)).toEqual(names);
-		expect(suggestions('q', names)).toEqual([]);
-		expect(suggestions('', Array.from({ length: 12 }, (_, i) => `n${i}`))).toHaveLength(8);
 	});
 
 	it('completes the typed @query with the pick and a space', () => {

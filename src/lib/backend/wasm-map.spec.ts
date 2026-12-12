@@ -10,6 +10,7 @@ import {
 	toDmRequest,
 	toEvents,
 	toMembers,
+	mayMentionEveryone,
 	toMessage,
 	toSignIn,
 	toStructure,
@@ -128,6 +129,29 @@ describe('communities and channels', () => {
 		]);
 		expect(r.users.map((u) => u.displayName)).toEqual(['alice', 'Bobby']);
 	});
+
+	it('carries whether a role can be mentioned', () => {
+		const r = toMembers([], [{ id: 'r1', name: 'Mods', position: 2, hoist: true, mentionable: true }]);
+		expect(r.roles[0].mentionable).toBe(true);
+	});
+
+	// Ported from the desktop's map.rs test of the MENTION_EVERYONE bit.
+	it('the mention-everyone bit decides what may be mentioned', () => {
+		const view = (me: string, bits: string) => ({
+			community: { id: 'c1', name: 'Club', owner: 'ada@x.org' },
+			channels: [],
+			roles: [
+				{ id: 'c1', name: '@everyone', position: 0, hoist: false, permissions: '2' },
+				{ id: 'r1', name: 'Mod', position: 3, hoist: false, permissions: bits }
+			],
+			me: { community_id: 'c1', fid: me, roles: ['r1'] }
+		});
+		expect(mayMentionEveryone(view('bob@x.org', '2'))).toBe(false);
+		expect(mayMentionEveryone(view('bob@x.org', '66'))).toBe(true);
+		expect(mayMentionEveryone(view('bob@x.org', '2147483648'))).toBe(true);
+		expect(mayMentionEveryone(view('ada@x.org', '0'))).toBe(true);
+		expect(mayMentionEveryone({ community: { id: 'c1', name: 'x' }, channels: [] })).toBe(false);
+	});
 });
 
 describe('people and DMs', () => {
@@ -183,6 +207,20 @@ describe('people and DMs', () => {
 });
 
 describe('events', () => {
+	// Desktop `live.rs`: `PinAdded` and `PinRemoved` both become `PinsChanged`.
+	it('a pin changing names the channel', () => {
+		expect(toEvents({ type: 'pinsChanged', channel_id: 'ch1' }, me)).toEqual([{ type: 'pins.changed', conversationId: 'ch1' }]);
+	});
+
+	// Desktop `live.rs` `apply_ready`: the presences of the ready dispatch are who is online at start.
+	it('the ready dispatch gives the presences of the others, not of this account', () => {
+		const ready = { type: 'ready' as const, presences: [{ fid: BOB, status: 'online' }, { fid: ME, status: 'offline' }, { fid: 'eve@x', status: 'weird' }] };
+		expect(toEvents(ready, { fid: ME, sessionId: 's' })).toEqual([
+			{ type: 'presence', userId: BOB, presence: 'online' },
+			{ type: 'presence', userId: 'eve@x', presence: 'offline' }
+		]);
+	});
+
 	const me = { fid: ME, sessionId: 'me-session' };
 
 	it('turns new and decrypted messages into created messages (replaced by id)', () => {

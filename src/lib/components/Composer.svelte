@@ -6,7 +6,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
 	import { formatBytes } from '../logic/text';
-	import { applyFormat, completeMention, formatOfKey, mentionQuery, suggestions } from '../logic/compose-keys';
+	import { applyFormat, completeMention, formatOfKey, mentionQuery } from '../logic/compose-keys';
+	import { commandQuery, completeCommand, suggestions } from '../logic/mentions';
 	import { mayAttach } from '../logic/files';
 	import Icon from './Icon.svelte';
 
@@ -60,21 +61,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		area?.focus();
 	}
 
-	// The `@name` suggestions for the word before the cursor.
+	// The `@name` (people, roles, @everyone) or `/command` suggestions for the word before the cursor.
 	let cursor = $state(0);
 	let selected = $state(0);
 	let dismissed = $state(false);
-	const popup = $derived.by(() => {
+	type Pick = { name: string; hint?: string; command: boolean };
+	const popup = $derived.by((): Pick[] => {
 		if (dismissed) return [];
-		const line = text.slice(0, cursor).split('\n').pop() ?? '';
-		const q = mentionQuery(line);
-		return q ? suggestions(q.query, app.mentionNames(conversationId)) : [];
+		const before = text.slice(0, cursor);
+		const cq = before.includes('\n') ? null : commandQuery(before);
+		if (cq !== null) {
+			const commands = app.commandCandidates(conversationId, cq);
+			if (commands.length) return commands.map((c) => ({ name: c.name, hint: c.description, command: true }));
+		}
+		const q = mentionQuery(before.split('\n').pop() ?? '');
+		return q ? suggestions(q.query, app.mentionables(conversationId)).map((m) => ({ name: m.name, command: false })) : [];
 	});
 
 	function pickMention(i: number) {
-		const name = popup[i];
-		if (!name || !area) return;
-		const r = completeMention(text, area.selectionStart, name);
+		const picked = popup[i];
+		if (!picked || !area) return;
+		const r = picked.command ? completeCommand(text, area.selectionStart, picked.name) : completeMention(text, area.selectionStart, picked.name);
 		text = r.value;
 		void tick().then(() => {
 			area?.setSelectionRange(r.cursor, r.cursor);
@@ -180,9 +187,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 	{#if popup.length}
 		<ul class="mentions" role="listbox" aria-label="Mention suggestions">
-			{#each popup as name, i}
+			{#each popup as p, i}
 				<li role="option" aria-selected={i === selected}>
-					<button class:sel={i === selected} onmousedown={(e) => { e.preventDefault(); pickMention(i); }}>@{name}</button>
+					<button class:sel={i === selected} onmousedown={(e) => { e.preventDefault(); pickMention(i); }}>{p.command ? '/' : '@'}{p.name}{#if p.hint}<small> {p.hint}</small>{/if}</button>
 				</li>
 			{/each}
 		</ul>

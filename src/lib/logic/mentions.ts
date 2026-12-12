@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// Mentions in the composer and in message text, ported from the desktop's richtext.rs
+// (`resolve`, `suggestions`, `to_display`, `mentions_in`) and integrations.rs (commands).
+
+import type { BotCommand } from '../backend/types';
+
+/** Something that can be mentioned: a member, a role or everyone. */
+export interface Mentionable {
+	kind: 'user' | 'role' | 'everyone';
+	id: string;
+	name: string;
+	/** A role's CSS colour. */
+	color?: string;
+}
+
+export interface Resolved {
+	/** The text with `@Name` replaced by `<@fid>` or `<@&role>`. */
+	text: string;
+	users: string[];
+	roles: string[];
+	everyone: boolean;
+}
+
+/** UTF-16 ranges of `text` that are code (fenced blocks and inline code spans), where no mention is
+ * made (chat spec §2.9.6.3). An approximation of the desktop's `harmony_markdown::code_ranges`. */
+export function codeRanges(text: string): [number, number][] {
+	const out: [number, number][] = [];
+	const lines = text.split('\n');
+	const starts: number[] = [];
+	let at = 0;
+	for (const l of lines) {
+		starts.push(at);
+		at += l.length + 1;
+	}
+	const fenceOf = (l: string) => /^ {0,3}(`{3,})/.exec(l)?.[1].length ?? 0;
+	let seg: [number, number] | null = null;
+	const flush = () => {
+		if (seg) inlineCode(text.slice(seg[0], seg[1]), seg[0], out);
+		seg = null;
+	};
+	for (let i = 0; i < lines.length; ) {
+		const n = fenceOf(lines[i]);
+		if (n > 0) {
+			flush();
+			let close = i + 1;
+			while (close < lines.length && !(fenceOf(lines[close]) >= n && /^ {0,3}`+\s*$/.test(lines[close]))) close++;
+			const last = Math.min(close, lines.length - 1);
+			out.push([starts[i], Math.min(starts[last] + lines[last].length, text.length)]);
+			i = close + 1;
+		} else if (lines[i].trim() === '') {
+			flush();
+			i++;
+		} else {
+			seg = [seg ? seg[0] : starts[i], starts[i] + lines[i].length];
+			i++;
+		}
+	}
+	flush();
+	return out;
+}
+
+function inlineCode(src: string, base: number, out: [number, number][]) {
+	const runs: [number, number][] = [];
+	for (let i = 0; i < src.length; ) {
+		if (src[i] === '`') {
+			let n = 0;
+			while (src[i + n] === '`') n++;
+			runs.push([i, n]);
+			i += n;
+		} else i++;
+	}
+	for (let a = 0; a < runs.length; a++) {
+		const b = runs.findIndex((r, j) => j > a && r[1] === runs[a][1]);
+		if (b < 0) continue;
+		out.push([base + runs[a][0], base + runs[b][0] + runs[b][1]]);
+		a = b;
+	}
+}
+
+const wordStart = (before: string | undefined) => before === undefined || /\s/.test(before) || '([{"\''.includes(before);
+const alnum = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+
+/** `@everyone` at `i`, not followed by a letter, a digit or `_`. */
+const everyoneAt = (chars: string[], i: number) =>
+	chars.slice(i, i + 9).join('') === '@everyone' && (chars[i + 9] === undefined || !(alnum(chars[i + 9]) || chars[i + 9] === '_'));
+
+/** Replaces `@Name` (a member's or role's name, longest match first, not followed by a letter) by
+ * `<@fid>` or `<@&role_id>` and collects who is mentioned. `@everyone` is kept as it is. */
+export function resolve(text: string, members: Mentionable[]): Resolved {
+	const byLen = members.filter((m) => m.name && m.kind !== 'everyone').sort((a, b) => [...b.name].length - [...a.name].length);
+	const chars = [...text];
+	// Code point index to UTF-16 offset, to look the position up in the code ranges.
+	const code = codeRanges(text);
+	const offsets: number[] = [];
+	let o = 0;
+	for (const c of chars) {
+		offsets.push(o);
+		o += c.length;
+	}
+	const out: Resolved = { text: '', users: [], roles: [], everyone: false };
+	let i = 0;
+	while (i < chars.length) {
+		const inCode = () => code.some(([a, b]) => offsets[i] >= a && offsets[i] < b);
+		if (chars[i] === '@' && wordStart(chars[i - 1]) && !inCode()) {
+			if (everyoneAt(chars, i)) {
+				out.everyone = true;
+				out.text += '@everyone';
+				i += 9;
+				continue;
+			}
+			let found: [Mentionable, number] | undefined;
+			for (const m of byLen) {
+				const name = [...m.name.toLowerCase()];
+				const end = i + 1 + name.length;
+				if (end > chars.length) continue;
+				if (chars.slice(i + 1, end).join('').toLowerCase() === name.join('') && !alnum(chars[end])) {
+					found = [m, end];
+					break;
+				}
+			}
+			if (found) {
+				const [m, end] = found;
+				if (m.kind === 'user') {
+					out.text += `<@${m.id}>`;
+					if (!out.users.includes(m.id)) out.users.push(m.id);
+				} else {
+					out.text += `<@&${m.id}>`;
+					if (!out.roles.includes(m.id)) out.roles.push(m.id);
+				}
+				i = end;
+				continue;
+			}
+		}
+		out.text += chars[i];
+		i++;
+	}
+	return out;
+}
+
+export type MentionToken = { kind: 'text'; text: string } | { kind: 'user'; id: string } | { kind: 'role'; id: string } | { kind: 'everyone' };
+
+/** Splits message text into plain text, `<@fid>`, `<@&role>` and `@everyone`. Code is left alone. */
+export function tokenizeMentions(text: string): MentionToken[] {
+	const code = codeRanges(text);
+	const out: MentionToken[] = [];
+	const push = (t: MentionToken) => {
+		const last = out[out.length - 1];
+		if (t.kind === 'text' && last?.kind === 'text') last.text += t.text;
+		else out.push(t);
+	};
+	const chars = [...text];
+	let off = 0;
+	for (let i = 0; i < chars.length; ) {
+		const c = chars[i];
+		const inCode = code.some(([a, b]) => off >= a && off < b);
+		let hit: { t: MentionToken; n: number } | null = null;
+		if (!inCode && c === '<' && chars[i + 1] === '@') {
+			const end = chars.indexOf('>', i);
+			if (end > 0) {
+				const body = chars.slice(i + 2, end).join('');
+				if (body.startsWith('&')) {
+					const id = body.slice(1);
+					if (/^[A-Za-z0-9]{1,64}$/.test(id)) hit = { t: { kind: 'role', id }, n: end + 1 - i };
+				} else if (body && !/\s/.test(body)) hit = { t: { kind: 'user', id: body }, n: end + 1 - i };
+			}
+		} else if (!inCode && everyoneAt(chars, i)) hit = { t: { kind: 'everyone' }, n: 9 };
+		if (hit) {
+			push(hit.t);
+			for (let k = 0; k < hit.n; k++) off += chars[i + k].length;
+			i += hit.n;
+		} else {
+			push({ kind: 'text', text: c });
+			off += c.length;
+			i++;
+		}
+	}
+	return out;
+}
+
+/** The users, roles and `@everyone` a text mentions with `<@fid>` and `<@&id>`, not in code. */
+export function mentionsIn(text: string): { users: string[]; roles: string[]; everyone: boolean } {
+	const out = { users: [] as string[], roles: [] as string[], everyone: false };
+	for (const t of tokenizeMentions(text)) {
+		if (t.kind === 'user' && !out.users.includes(t.id)) out.users.push(t.id);
+		else if (t.kind === 'role' && !out.roles.includes(t.id)) out.roles.push(t.id);
+		else if (t.kind === 'everyone') out.everyone = true;
+	}
+	return out;
+}
+
+/** The inverse of `resolve`, for editing: `<@fid>` becomes `@Name` where the name is known. */
+export function toDisplay(text: string, nameOf: (fid: string) => string | undefined, roleNameOf: (id: string) => string | undefined): string {
+	return tokenizeMentions(text)
+		.map((t) => {
+			if (t.kind === 'text') return t.text;
+			if (t.kind === 'everyone') return '@everyone';
+			if (t.kind === 'user') {
+				const n = nameOf(t.id);
+				return n ? `@${n}` : `<@${t.id}>`;
+			}
+			const n = roleNameOf(t.id);
+			return n ? `@${n}` : `<@&${t.id}>`;
+		})
+		.join('');
+}
+
+/** Places in the suggestions kept for roles when there are many people. */
+const ROLE_PLACES = 3;
+
+/** Mentionables whose name starts with (then contains) `query`, best first, at most `limit`. Among
+ * equal matches people come before roles; `@everyone` comes first for a typed prefix of it and
+ * last when nothing is typed. */
+export function suggestions(query: string, members: Mentionable[], limit = 8): Mentionable[] {
+	const q = query.toLowerCase();
+	const hits: { rank: number; kind: number; m: Mentionable }[] = [];
+	for (const m of members) {
+		const name = m.name.toLowerCase();
+		const rank = name.startsWith(q) ? 0 : name.split(/\s+/).some((w) => w.startsWith(q)) ? 1 : name.includes(q) ? 2 : -1;
+		if (rank < 0) continue;
+		const kind = m.kind === 'everyone' ? (q === '' ? 3 : 0) : m.kind === 'user' ? 1 : 2;
+		hits.push({ rank, kind, m });
+	}
+	hits.sort((a, b) => a.rank - b.rank || a.kind - b.kind || (a.m.name.toLowerCase() < b.m.name.toLowerCase() ? -1 : a.m.name.toLowerCase() > b.m.name.toLowerCase() ? 1 : 0));
+	// Many people must not push every role out of the list: the last few places go to the best
+	// roles when none made it.
+	const person = (h: { m: Mentionable }) => h.m.kind === 'user';
+	const rest = hits.slice(limit).filter((h) => !person(h));
+	let shown = hits;
+	if (hits.slice(0, limit).every(person) && rest.length > 0) {
+		const n = Math.min(rest.length, ROLE_PLACES);
+		const taken = rest.slice(0, n);
+		shown = [...hits.filter((h) => !taken.includes(h)).slice(0, Math.max(0, limit - n)), ...taken];
+	}
+	return shown.slice(0, limit).map((h) => h.m);
+}
+
+/** What is being typed if the text before the cursor is `/word` at the very start of the composer:
+ * the word after the slash. */
+export function commandQuery(textBeforeCursor: string): string | null {
+	if (!textBeforeCursor.startsWith('/')) return null;
+	const rest = textBeforeCursor.slice(1);
+	return /\s/.test(rest) ? null : rest;
+}
+
+/** The commands whose name starts with `query`, then those that contain it, at most `limit`. */
+export function filterCommands(commands: BotCommand[], query: string, limit = 8): BotCommand[] {
+	const q = query.toLowerCase();
+	return [...commands.filter((c) => c.name.startsWith(q)), ...commands.filter((c) => !c.name.startsWith(q) && c.name.includes(q))].slice(0, limit);
+}
+
+/** Replaces the typed `/query` that ends at `cursor` with `/name `. */
+export function completeCommand(value: string, cursor: number, name: string): { value: string; cursor: number } {
+	const picked = `/${name} `;
+	return { value: picked + value.slice(cursor), cursor: picked.length };
+}

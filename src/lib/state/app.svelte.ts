@@ -6,6 +6,7 @@ import type { Backend } from '../backend/backend';
 import type {
 	Attachment,
 	BackendEvent,
+	BotCommand,
 	Category,
 	Channel,
 	Community,
@@ -21,6 +22,7 @@ import type {
 	Session,
 	User
 } from '../backend/types';
+import { filterCommands, mentionsIn, resolve, toDisplay, type Mentionable } from '../logic/mentions';
 import { insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
@@ -69,7 +71,9 @@ export class AppState {
 	users = $state<Record<Id, User>>({});
 	communities = $state<Community[]>([]);
 	structure = $state<Record<Id, { categories: Category[]; channels: Channel[] }>>({});
-	roster = $state<Record<Id, { roles: Role[]; members: Member[] }>>({});
+	roster = $state<Record<Id, { roles: Role[]; members: Member[]; mentionEveryone?: boolean }>>({});
+	/** The slash commands of the bots of each community. */
+	commands = $state<Record<Id, BotCommand[]>>({});
 	dms = $state<DirectConversation[]>([]);
 	/** Message requests (harmony-chat §3.3.1). */
 	dmRequests = $state<DmRequest[]>([]);
@@ -181,12 +185,14 @@ export class AppState {
 	}
 
 	async loadCommunity(id: Id): Promise<void> {
-		const [chans, members] = await Promise.all([
+		const [chans, members, commands] = await Promise.all([
 			this.backend.listChannels(id),
-			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [] }))
+			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [], mentionEveryone: false })),
+			this.backend.listCommands(id).catch((): BotCommand[] => [])
 		]);
 		this.structure[id] = chans;
-		this.roster[id] = { roles: members.roles, members: members.members };
+		this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone };
+		this.commands[id] = commands;
 		for (const u of members.users) this.users[u.id] = u;
 	}
 
@@ -280,9 +286,18 @@ export class AppState {
 
 	// --- conversations ---------------------------------------------------
 
+	/** Tells the server which community is in view: it then sends who of its members is online. A new
+	 * connection starts with no focus, so this is repeated when it is up (desktop `restore_connection_state`). */
+	private focus() {
+		// Read untracked: `open` runs inside an effect, which must not depend on the whole structure.
+		const community = untrack(() => (this.activeId ? this.communityOf(this.activeId) : undefined));
+		void this.backend.focus(community ?? null).catch(() => {});
+	}
+
 	/** Loads the newest page the first time a conversation is opened. */
 	async open(conversationId: Id): Promise<void> {
 		this.activeId = conversationId;
+		this.focus();
 		const conv = this.ensure(conversationId);
 		if (!conv.loaded && !conv.loading) {
 			conv.loading = true;
@@ -333,7 +348,9 @@ export class AppState {
 	// --- messages --------------------------------------------------------
 
 	async send(conversationId: Id, content: string, files: File[] = []): Promise<void> {
-		const text = content.trim();
+		const resolved = resolve(content.trim(), this.mentionables(conversationId));
+		const text = resolved.text;
+		const mentions = { users: resolved.users, roles: resolved.roles, everyone: resolved.everyone };
 		if (!text && files.length === 0) return;
 		if (!this.me) return;
 		for (const [i, f] of files.entries()) {
@@ -360,7 +377,7 @@ export class AppState {
 		conv.messages = insertMessage(conv.messages, pending);
 		try {
 			attachments = await Promise.all(files.map((f) => this.backend.uploadAttachment(conversationId, f)));
-			const sent = await this.backend.sendMessage(conversationId, { content: text, replyTo, attachments, nonce });
+			const sent = await this.backend.sendMessage(conversationId, { content: text, replyTo, attachments, mentions, nonce });
 			conv.messages = reconcile(conv.messages, nonce, sent);
 		} catch {
 			conv.messages = markFailed(conv.messages, nonce);
@@ -376,6 +393,7 @@ export class AppState {
 		try {
 			const sent = await this.backend.sendMessage(conversationId, {
 				content: m.content,
+				mentions: mentionsIn(m.content),
 				replyTo: m.replyTo,
 				attachments: m.attachments.filter((a) => !a.id.startsWith('tmp:')),
 				nonce
@@ -391,7 +409,8 @@ export class AppState {
 		if (conv) conv.messages = conv.messages.filter((m) => m.nonce !== nonce || m.delivery !== 'failed');
 	}
 
-	async edit(conversationId: Id, messageId: Id, content: string) {
+	async edit(conversationId: Id, messageId: Id, typed: string) {
+		const content = resolve(typed, this.mentionables(conversationId)).text;
 		await this.backend.editMessage(conversationId, messageId, content);
 		this.applyEdit(conversationId, messageId, content);
 	}
@@ -456,17 +475,48 @@ export class AppState {
 		return (this.reactors[`${messageId} ${emoji}`] ?? []).map((u) => this.userName(u));
 	}
 
-	/** The names the `@` suggestions offer in a conversation: the members of its community, or the
-	 * people of the DM (not this account). */
-	mentionNames(conversationId: Id): string[] {
+	/** The community a channel belongs to. */
+	private communityOf(conversationId: Id): Id | undefined {
+		return Object.keys(this.structure).find((c) => this.structure[c].channels.some((ch) => ch.id === conversationId));
+	}
+
+	/** People who can be mentioned where the user is: the members of the community or the other
+	 * people of the DM, and in a community its roles and `@everyone`. Roles that are not mentionable,
+	 * and `@everyone`, are offered only with the permission (desktop `mentionables`). */
+	mentionables(conversationId: Id): Mentionable[] {
 		const dm = this.dms.find((d) => d.id === conversationId);
-		let ids: Id[] = [];
-		if (dm) ids = dm.memberIds;
-		else {
-			const community = Object.keys(this.structure).find((c) => this.structure[c].channels.some((ch) => ch.id === conversationId));
-			ids = community ? (this.roster[community]?.members ?? []).map((m) => m.userId) : [];
+		const community = dm ? undefined : this.communityOf(conversationId);
+		const ids = dm ? dm.memberIds : community ? (this.roster[community]?.members ?? []).map((m) => m.userId) : [];
+		const out: Mentionable[] = [...new Set(ids.filter((u) => u !== this.meId))].map((u) => ({ kind: 'user', id: u, name: this.userName(u) }));
+		const roster = community ? this.roster[community] : undefined;
+		if (community && roster) {
+			const all = !!roster.mentionEveryone;
+			for (const r of roster.roles) if (r.id !== community && (r.mentionable || all)) out.push({ kind: 'role', id: r.id, name: r.name, color: r.color });
+			if (all) out.push({ kind: 'everyone', id: '', name: 'everyone' });
 		}
-		return [...new Set(ids.filter((u) => u !== this.meId).map((u) => this.userName(u)))];
+		return out;
+	}
+
+	/** The bot commands to offer for the word typed after the `/`: those of bots that are still members. */
+	commandCandidates(conversationId: Id, query: string): BotCommand[] {
+		const community = this.communityOf(conversationId);
+		if (!community) return [];
+		const members = new Set((this.roster[community]?.members ?? []).map((m) => m.userId));
+		return filterCommands((this.commands[community] ?? []).filter((c) => members.has(c.bot)), query);
+	}
+
+	/** The name of a role of any community. */
+	roleName(id: Id): string | undefined {
+		for (const r of Object.values(this.roster)) {
+			const role = r.roles.find((x) => x.id === id);
+			if (role) return role.name;
+		}
+		return undefined;
+	}
+
+	/** Message text for editing: `<@fid>` shown as `@Name`. */
+	mentionText(content: string): string {
+		return toDisplay(content, (u) => (this.users[u] ? this.userName(u) : undefined), (r) => this.roleName(r));
 	}
 
 	/** Messages that came while the connection was down are not events: the read states say what is
@@ -663,11 +713,12 @@ export class AppState {
 					this.dms = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 				}
 				if (m.authorId !== this.me?.id) {
-					const names = this.me ? [this.me.handle.split('@')[0], this.me.displayName.split(' ')[0]] : [];
+					const community = this.communityOf(m.conversationId);
+					const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.me?.id) : undefined;
 					this.readStates = applyIncoming(this.readStates, m, {
 						activeId: this.activeId,
 						selfId: this.me?.id ?? '',
-						selfNames: names
+						selfRoles: mine?.roleIds ?? []
 					});
 				}
 				if (m.conversationId === this.activeId) this.markConversationRead(m.conversationId);
@@ -679,6 +730,10 @@ export class AppState {
 				if (m?.reactions) for (const r of m.reactions) delete this.reactors[`${m.id} ${r.emoji}`];
 				break;
 			}
+			case 'pins.changed':
+				// Someone pinned or unpinned: the list of a channel that was looked at is read again.
+				if (this.pins[e.conversationId] || this.activeId === e.conversationId) void this.loadPins(e.conversationId);
+				break;
 			case 'read.updated': {
 				const list = this.conversations[e.conversationId]?.messages;
 				const last = list?.findLast((m) => !m.id.startsWith('pending:'));
@@ -732,7 +787,10 @@ export class AppState {
 				break;
 			case 'connection':
 				this.connected = e.connected;
-				if (e.connected) void this.refreshReads();
+				if (e.connected) {
+					void this.refreshReads();
+					this.focus();
+				}
 				break;
 			case 'approval.changed':
 			case 'approval.code':

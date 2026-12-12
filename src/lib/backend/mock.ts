@@ -23,6 +23,7 @@ import type {
 	PictureRef,
 	Pin,
 	MessagePage,
+	BotCommand,
 	NewMessage,
 	Presence,
 	ReadState,
@@ -682,6 +683,14 @@ export class MockBackend implements Backend {
 
 	async loadPicture(_ref: PictureRef): Promise<Blob | null> {
 		return null;
+	}
+
+	async listCommands(_communityId: Id): Promise<BotCommand[]> {
+		return [];
+	}
+
+	async focus(_communityId: Id | null): Promise<void> {
+		// Presence is already known to the mock.
 	}
 
 	async sendTyping(): Promise<void> {
