@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// The mapping of personas, bots and the administration (desktop `real/account.rs` tests).
+import { describe, expect, it } from 'vitest';
+import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink, validUsername } from './wasm-admin';
+
+describe('the administration, as the desktop maps it', () => {
+	it('the allowlist is typed as domains and comes back joined', () => {
+		const s = { signups: true, emailLoginCodes: false, smtpConfigured: false, localCreation: 'admins', foreignCreation: 'allowlist', foreignAllow: 'B.test, c.test ;d.test' };
+		const p = creationPolicy(s);
+		expect(p.foreign_allow).toEqual(['b.test', 'c.test', 'd.test']);
+		expect(p.local).toBe('admins');
+		const back = toAdminSettings({ allow_signups: 'withToken', email_login_codes: true, smtp_configured: true, community_creation: p });
+		expect(back).toMatchObject({ signups: true, emailLoginCodes: true, smtpConfigured: true, foreignAllow: 'b.test, c.test, d.test' });
+		expect(toAdminSettings({ allow_signups: 'disabled', email_login_codes: false, smtp_configured: false, community_creation: p }).signups).toBe(false);
+	});
+
+	it('users map times to milliseconds and missing emails to empty', () => {
+		const u = toAdminUser({ id: '1', username: 'a', display_name: 'A', email: null, is_admin: true, admin_by_config: true, disabled: false, last_seen_at: 5 });
+		expect(u).toEqual({ id: '1', username: 'a', name: 'A', email: '', isAdmin: true, adminByConfig: true, disabled: false, lastSeen: 5000 });
+		expect(toAdminUser({ id: '2', username: 'b', display_name: 'B', email: 'b@x', is_admin: false, admin_by_config: false, disabled: true, last_seen_at: null }).lastSeen).toBeUndefined();
+	});
+
+	it('a signup link tells how many uses are left', () => {
+		expect(toSignupLink({ id: 'l', url: 'u', expires_at: 'soon', usage_limit: 5, usage_count: 7 }).usesLeft).toBe(0);
+		expect(toSignupLink({ id: 'l', url: 'u', expires_at: 'soon', usage_limit: 5, usage_count: 2 })).toEqual({ id: 'l', url: 'u', expires: 'soon', usesLeft: 3 });
+	});
+
+	it('bots and personas drop what the page does not show', () => {
+		const bot = toBot({ id: 'b', username: 'r', fid: 'r@x', name: 'R', created_at: 1, keys: [{ id: 'k', name: 'Key 1', hint: 'ab12', created_at: 1, last_used_at: null }] });
+		expect(bot).toEqual({ id: 'b', username: 'r', fid: 'r@x', name: 'R', keys: [{ id: 'k', name: 'Key 1', hint: 'ab12' }] });
+		expect(toPersona({ pid: 'work', display_name: null, bio: 'hi', avatar: null, banner: 'img' })).toEqual({ pid: 'work', bio: 'hi', banner: 'img' });
+	});
+
+	it('usernames follow the servers rules', () => {
+		expect(validUsername('robot.1_%+-')).toBe(true);
+		expect(validUsername('')).toBe(false);
+		expect(validUsername('no spaces')).toBe(false);
+		expect(validUsername('a@b')).toBe(false);
+		expect(validUsername('x'.repeat(161))).toBe(false);
+	});
+});

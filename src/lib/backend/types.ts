@@ -34,6 +34,8 @@ export interface Role {
 export interface Member {
 	userId: Id;
 	roleIds: Id[];
+	/** The persona this member presents here, verified (instead of their account's name and picture). */
+	persona?: PersonaMark;
 }
 
 export interface Community {
@@ -74,6 +76,10 @@ export interface DirectConversation {
 	lastMessageAt: number;
 	/** Not created yet: its first message starts it as a message request. */
 	draft?: boolean;
+	/** The personas the participants present here, verified, by FID. */
+	personas?: Record<Id, PersonaMark>;
+	/** The persona (its ID) the signed-in user presents here. */
+	myPersona?: string;
 }
 
 export interface Attachment {
@@ -287,7 +293,7 @@ export interface Pin {
 
 /** A picture: a person's avatar or a community's icon or banner. */
 export type PictureRef =
-	| { user: Id; kind?: 'avatar' | 'banner' }
+	| { user: Id; kind?: 'avatar' | 'banner'; image?: string }
 	| { community: Id; kind: 'icon' | 'banner' }
 	/** The picture of a custom emoji or sticker of a community. */
 	| { community: Id; expression: Id };
@@ -402,6 +408,8 @@ export type BackendEvent =
 	| { type: 'message.updated'; message: Message }
 	| { type: 'message.deleted'; conversationId: Id; messageId: Id }
 	| { type: 'typing'; conversationId: Id; userId: Id }
+	/** A bot's commands in a community changed (harmony-chat §2.20.3); `commands` are all of that bot's. */
+	| { type: 'commands.updated'; communityId: Id; bot: Id; commands: BotCommand[] }
 	/** A thread was started or changed (renamed, archived, locked, new message). */
 	| { type: 'thread.changed'; thread: ThreadInfo }
 	| { type: 'thread.removed'; channelId: Id; threadId: Id }
@@ -622,4 +630,130 @@ export interface DmInvite {
 export interface NotifSettings {
 	communities: Record<Id, { level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }>;
 	channels: Record<Id, { level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }>;
+}
+
+/** A persona of the account, besides the root identity (core §3.4, §8). */
+export interface PersonaInfo {
+	pid: string;
+	displayName?: string;
+	bio?: string;
+	/** Images of the account's chat provider. */
+	avatar?: string;
+	banner?: string;
+}
+
+/** What a verified persona certificate presents in a place (a community or a DM). */
+export interface PersonaMark {
+	pid: string;
+	displayName?: string;
+	/** An image of the persona's owner. */
+	avatar?: string;
+}
+
+/** An API key of a bot, without its secret. */
+export interface BotKeyInfo {
+	id: Id;
+	name: string;
+	/** The last characters of the key, to tell keys apart. */
+	hint: string;
+}
+
+/** An automated actor of the signed-in person. */
+export interface BotInfo {
+	id: Id;
+	username: string;
+	/** `username@server`, what people see in communities. */
+	fid: string;
+	name: string;
+	keys: BotKeyInfo[];
+}
+
+/** A bot just made, with the secret of its first key. The secret is shown once. */
+export interface BotCreated {
+	bot: BotInfo;
+	secret: string;
+}
+
+/** A key just made. The secret is shown once. */
+export interface KeyCreated {
+	key: BotKeyInfo;
+	secret: string;
+}
+
+/** A command invoked as a command, not as text (harmony-chat §2.20.4). */
+export interface CommandUse {
+	bot: Id;
+	name: string;
+	options: [string, string | number][];
+}
+
+/** A user in the administration. */
+export interface AdminUser {
+	id: Id;
+	username: string;
+	name: string;
+	email: string;
+	isAdmin: boolean;
+	/** Administrator because of the server's `ADMIN_EMAIL`: the flag cannot remove it. */
+	adminByConfig: boolean;
+	disabled: boolean;
+	/** ms */
+	lastSeen?: number;
+}
+
+/** A user with their passkeys and Harmony sessions. */
+export interface AdminUserDetail {
+	user: AdminUser;
+	passkeys: PasskeyInfo[];
+	sessions: { id: Id; device: string; lastActive: number }[];
+}
+
+export interface SignupLinkInfo {
+	id: Id;
+	url: string;
+	expires: string;
+	usesLeft: number;
+}
+
+/** The server settings of the administration. */
+export interface AdminSettings {
+	/** Whether people may sign up with a signup link. */
+	signups: boolean;
+	emailLoginCodes: boolean;
+	/** Whether the identity provider can send mail at all. */
+	smtpConfigured: boolean;
+	/** `everyone` or `admins` for this server's people. */
+	localCreation: string;
+	/** `nobody`, `allowlist` or `everyone` for people of other servers. */
+	foreignCreation: string;
+	/** The domains `allowlist` admits, comma separated. */
+	foreignAllow: string;
+}
+
+/** A login link a server administrator made for this account (Settings, Sessions). */
+export interface AdminLinkInfo {
+	createdBy: string;
+	createdAt: number;
+	expiresAt: number;
+	/** Somebody signed in while it was valid. */
+	used: boolean;
+}
+
+/** Where a persona is chosen (desktop `PersonaFor`). */
+export type PersonaFor =
+	| { kind: 'join'; code: string }
+	| { kind: 'create'; name: string; host: string | null }
+	| { kind: 'dm'; users: Id[] }
+	| { kind: 'community'; id: Id }
+	| { kind: 'dmShown'; id: Id };
+
+/** The members of a community with its roles; `myPersona` is the persona (its ID) the signed-in user presents there. */
+export interface MemberList {
+	roles: Role[];
+	members: Member[];
+	users: User[];
+	mentionEveryone?: boolean;
+	manageExpressions?: boolean;
+	perms?: ModPerms;
+	myPersona?: string;
 }

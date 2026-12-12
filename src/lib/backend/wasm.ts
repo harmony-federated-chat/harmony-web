@@ -2,8 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { Backend, Unsubscribe } from './backend';
+import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink } from './wasm-admin';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
 import type {
+	AdminLinkInfo,
+	AdminSettings,
+	AdminUser,
+	AdminUserDetail,
+	BotCreated,
+	BotInfo,
+	CommandUse,
+	KeyCreated,
+	MemberList,
+	PersonaInfo,
+	PersonaMark,
+	SignupLinkInfo,
 	Approval,
 	Attachment,
 	AuthStatus,
@@ -725,7 +738,7 @@ export class WasmBackend implements Backend {
 		return this.client().deleteWebhook(communityId, id);
 	}
 
-	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean; perms?: ModPerms }> {
+	async listMembers(communityId: Id): Promise<MemberList> {
 		const chat = this.client();
 		const view = await (this.fetching.get(communityId) ?? this.views.get(communityId) ?? this.view(communityId));
 		const members: W.Member[] = [];
@@ -736,7 +749,11 @@ export class WasmBackend implements Backend {
 			if (typeof page.next !== 'string' || page.items.length === 0) break;
 			after = page.next;
 		}
-		return { ...toMembers(members, view.roles ?? []), mentionEveryone: mayMentionEveryone(view), manageExpressions: mayManageExpressions(view), perms: modPerms(view) };
+		const marks = await this.verified(members.map((m) => [m.fid, m.persona] as const), `chat:${communityId}`);
+		const list = toMembers(members, view.roles ?? []);
+		for (const m of list.members) if (marks[m.userId]) m.persona = marks[m.userId];
+		const mine = marks[chat.fid]?.pid;
+		return { ...list, ...(mine ? { myPersona: mine } : {}), mentionEveryone: mayMentionEveryone(view), manageExpressions: mayManageExpressions(view), perms: modPerms(view) };
 	}
 
 	parseMarkdown(text: string): MdBlock[] {
@@ -822,7 +839,8 @@ export class WasmBackend implements Backend {
 
 	async listDirectConversations(): Promise<{ conversations: DirectConversation[]; users: User[] }> {
 		// A request the user has not accepted is listed under the message requests.
-		const conversations = (await this.client().listDms()).filter((c) => !c.request).map(toDm);
+		const raw = (await this.client().listDms()).filter((c) => !c.request);
+		const conversations = await Promise.all(raw.map(async (c) => this.withPersonas(toDm(c), c)));
 		const people = new Set(conversations.flatMap((c) => c.memberIds));
 		return { conversations, users: [...people].map((f) => userOf(f)) };
 	}
@@ -1063,8 +1081,10 @@ export class WasmBackend implements Backend {
 		if (!loading) {
 			loading = (async () => {
 				if ('user' in ref) {
+					// A persona's own picture is named: its owner's profile is not asked.
+					if (ref.image) return chat.downloadActorImage(ref.user, ref.image);
 					const profile = await chat.getProfile(ref.user);
-					const id = ref.kind === 'banner' ? profile.banner : profile.avatar;
+					const id = ref.image ?? (ref.kind === 'banner' ? profile.banner : profile.avatar);
 					return id ? chat.downloadActorImage(ref.user, id) : null;
 				}
 				if ('expression' in ref) return chat.downloadImage(ref.community, ref.expression);
@@ -1077,6 +1097,208 @@ export class WasmBackend implements Backend {
 			loading.catch(() => this.pictures.delete(key));
 		}
 		return loading;
+	}
+
+	// --- personas, bots, the administration, moving the account -------------
+
+	/** The personas a place's certificates present, verified; those that fail show the account. */
+	private async verified(certs: (readonly [Id, unknown])[], scope: string): Promise<Record<Id, PersonaMark>> {
+		const chat = this.client();
+		const out: Record<Id, PersonaMark> = {};
+		await Promise.all(
+			certs
+				.filter(([, cert]) => cert)
+				.map(async ([fid, cert]) => {
+					const shown = await chat.verifyPersona(cert, scope).catch(() => null);
+					if (shown) out[fid] = { pid: shown.pid, ...(shown.display_name ? { displayName: shown.display_name } : {}), ...(shown.avatar ? { avatar: shown.avatar } : {}) };
+				})
+		);
+		return out;
+	}
+
+	private async withPersonas(dm: DirectConversation, raw: W.Channel): Promise<DirectConversation> {
+		const marks = await this.verified(Object.entries(raw.personas ?? {}), `dm:${raw.id}`);
+		if (!Object.keys(marks).length) return dm;
+		const mine = marks[this.client().fid]?.pid;
+		return { ...dm, personas: marks, ...(mine ? { myPersona: mine } : {}) };
+	}
+
+	async personas(): Promise<PersonaInfo[]> {
+		return (await this.client().personas().catch((e) => Promise.reject(friendly(e)))).map(toPersona);
+	}
+
+	createPersona(pid: string, displayName: string): Promise<string> {
+		return this.client().createPersona(pid.trim(), displayName.trim()).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	deletePersona(pid: string): Promise<void> {
+		return this.client().deletePersona(pid).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	editPersona(pid: string, displayName: string, bio: string): Promise<void> {
+		return this.client().editPersona(pid, displayName, bio).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	async setPersonaPicture(pid: string, banner: boolean, file: File): Promise<void> {
+		await this.client().setPersonaPicture(pid, banner, await this.upload(file)).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	setCommunityPersona(communityId: Id, pid: string | null): Promise<void> {
+		return this.client().setCommunityPersona(communityId, pid).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	setDmPersona(conversationId: Id, pid: string | null): Promise<void> {
+		return this.client().setDmPersona(this.chan(conversationId), pid).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	async joinInviteAs(code: string, persona: string | null): Promise<Community> {
+		const community = await this.acceptInvite(code);
+		if (persona) await this.setCommunityPersona(community.id, persona);
+		return community;
+	}
+
+	async createCommunityAs(name: string, host: string | null, persona: string | null): Promise<Community> {
+		const community = await this.createCommunityOn(name, host);
+		if (persona) await this.setCommunityPersona(community.id, persona);
+		return community;
+	}
+
+	async openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation> {
+		const dm = await this.openDirectConversation(userIds);
+		// A draft has no channel yet: its first message carries the persona (the app sends it then).
+		if (persona && !dm.draft) await this.setDmPersona(dm.id, persona);
+		return persona ? { ...dm, myPersona: persona } : dm;
+	}
+
+	async bots(): Promise<BotInfo[]> {
+		return (await this.client().bots().catch((e) => Promise.reject(friendly(e)))).map(toBot);
+	}
+
+	async createBot(username: string, name: string): Promise<BotCreated> {
+		const chat = this.client();
+		let made: { bot: W.BotRecord; secret: string } | undefined;
+		await this.sensitive(async (proof) => void (made = await chat.createBot(username, name, proof ?? null)));
+		return { bot: toBot(made!.bot), secret: made!.secret };
+	}
+
+	deleteBot(id: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.deleteBot(id, proof ?? null));
+	}
+
+	async addBotKey(id: Id, name: string): Promise<KeyCreated> {
+		const chat = this.client();
+		let made: { key: W.BotKeyRecord; secret: string } | undefined;
+		await this.sensitive(async (proof) => void (made = await chat.addBotKey(id, name, proof ?? null)));
+		return { key: { id: made!.key.id, name: made!.key.name, hint: made!.key.hint }, secret: made!.secret };
+	}
+
+	deleteBotKey(id: Id, key: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.deleteBotKey(id, key, proof ?? null));
+	}
+
+	async sendCommand(conversationId: Id, command: CommandUse): Promise<void> {
+		await this.client().sendCommand(this.chan(conversationId), { bot: command.bot, name: command.name, options: Object.fromEntries(command.options) });
+	}
+
+	async adminUsers(search: string): Promise<AdminUser[]> {
+		return (await this.client().adminUsers(search.trim(), 1).catch((e) => Promise.reject(friendly(e)))).users.map(toAdminUser);
+	}
+
+	async adminUser(id: Id): Promise<AdminUserDetail> {
+		const d = await this.client().adminUser(id).catch((e) => Promise.reject(friendly(e)));
+		return {
+			user: toAdminUser(d.user),
+			passkeys: d.passkeys.map((p) => ({ id: p.id, name: p.name, created: p.created_at })),
+			sessions: d.sessions.map((r) => ({ id: r.id, device: r.client_hint ?? 'Unknown device', lastActive: r.last_seen_at * 1000 }))
+		};
+	}
+
+	async adminCreateUser(username: string, email: string, name: string): Promise<AdminUser> {
+		return toAdminUser(await this.client().adminCreateUser(username.trim(), email.trim(), name.trim()).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async adminUpdateUser(id: Id, name: string, email: string): Promise<AdminUser> {
+		return toAdminUser(await this.client().adminUpdateUser(id, name.trim(), email.trim()).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async adminSetDisabled(id: Id, disabled: boolean): Promise<AdminUser> {
+		const chat = this.client();
+		let user: W.AdminUserRecord | undefined;
+		await this.sensitive(async (proof) => void (user = await chat.adminSetDisabled(id, disabled, proof ?? null)));
+		return toAdminUser(user!);
+	}
+
+	async adminSetAdmin(id: Id, admin: boolean): Promise<AdminUser> {
+		return toAdminUser(await this.client().adminSetAdmin(id, admin).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	adminDeleteUser(id: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.adminDeleteUser(id, proof ?? null));
+	}
+
+	async adminLoginLink(id: Id): Promise<AccessLink> {
+		const l = await this.client().adminUserLoginLink(id, 60).catch((e) => Promise.reject(friendly(e)));
+		return { url: l.url, code: l.token, expiresAt: l.expires_at * 1000 };
+	}
+
+	adminRemovePasskey(id: Id, passkey: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.adminRemovePasskey(id, passkey, proof ?? null));
+	}
+
+	adminRevokeSessions(id: Id, session: Id | null): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.adminRevokeSessions(id, session, proof ?? null));
+	}
+
+	async adminSignupLinks(): Promise<SignupLinkInfo[]> {
+		return (await this.client().adminSignupLinks().catch((e) => Promise.reject(friendly(e)))).map(toSignupLink);
+	}
+
+	async adminCreateSignupLink(hours: number, uses: number): Promise<SignupLinkInfo> {
+		return toSignupLink(await this.client().adminCreateSignupLink(hours, uses).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	adminDeleteSignupLink(id: Id): Promise<void> {
+		return this.client().adminDeleteSignupLink(id).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	async adminSettings(): Promise<AdminSettings> {
+		return toAdminSettings(await this.client().adminSettings().catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async adminSetSettings(s: AdminSettings): Promise<AdminSettings> {
+		const patch = { allow_signups: s.signups ? 'withToken' : 'disabled', email_login_codes: s.emailLoginCodes, community_creation: creationPolicy(s) };
+		return toAdminSettings(await this.client().adminSetSettings(patch).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async adminLoginLinks(): Promise<AdminLinkInfo[]> {
+		const links = await this.client().adminLoginLinks().catch((e) => Promise.reject(friendly(e)));
+		return links.map((l) => ({ createdBy: l.created_by, createdAt: l.created_at * 1000, expiresAt: l.expires_at * 1000, used: l.session_record != null }));
+	}
+
+	async startAccountMove(newAccount: string): Promise<{ message: string; archive: { name: string; blob: Blob } }> {
+		const chat = this.client();
+		// A copy of the data first: it is also the step-up confirmation in the browser.
+		const archive = await this.exportMyData();
+		const status = await chat.requestAccountMove(newAccount).catch((e) => Promise.reject(friendly(e)));
+		const target = newAccount.trim();
+		return {
+			archive,
+			message:
+				status === 'active'
+					? `Moved: ${target} is now confirmed. Your data is saved as ${archive.name}.`
+					: `Your data is saved as ${archive.name}. Now sign in as ${target} and choose Settings, Account, Finish a move, to confirm from there.`
+		};
+	}
+
+	async finishAccountMove(oldAccount: string): Promise<string> {
+		const status = await this.client().finishAccountMove(oldAccount).catch((e) => Promise.reject(friendly(e)));
+		const source = oldAccount.trim();
+		return status === 'active' ? `Done: ${source} now points to this account.` : `Confirmed. ${source} still has to start the move from its side.`;
 	}
 
 	// --- ephemeral state ---------------------------------------------------

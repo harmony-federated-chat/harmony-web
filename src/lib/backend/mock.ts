@@ -16,6 +16,16 @@ import type {
 	ProfileScope,
 	ProfileView,
 	QrModules,
+	AdminLinkInfo,
+	AdminSettings,
+	AdminUser,
+	AdminUserDetail,
+	BotCreated,
+	BotInfo,
+	CommandUse,
+	KeyCreated,
+	PersonaInfo,
+	SignupLinkInfo,
 	SecurityInfo,
 	SignInCode,
 	SignInRequest,
@@ -1181,6 +1191,188 @@ export class MockBackend implements Backend {
 
 	async listCommands(_communityId: Id): Promise<BotCommand[]> {
 		return [];
+	}
+
+	/** The commands sent as commands, for tests. */
+	commandsSent: { conversationId: Id; command: CommandUse }[] = [];
+
+	async sendCommand(conversationId: Id, command: CommandUse): Promise<void> {
+		this.commandsSent.push({ conversationId, command });
+		await this.delay(null);
+	}
+
+	// --- personas, bots, the administration, moving the account (in memory)
+	private personaList: PersonaInfo[] = [];
+	private botList: BotInfo[] = [];
+	private adminUserList: AdminUser[] = [
+		{ id: 'u1', username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, adminByConfig: false, disabled: false },
+		{ id: 'u2', username: 'bob', name: 'Bob', email: '', isAdmin: false, adminByConfig: false, disabled: false }
+	];
+	private signupList: SignupLinkInfo[] = [];
+	private settings: AdminSettings = { signups: true, emailLoginCodes: false, smtpConfigured: false, localCreation: 'everyone', foreignCreation: 'nobody', foreignAllow: '' };
+
+	async personas(): Promise<PersonaInfo[]> {
+		return this.delay(structuredClone(this.personaList));
+	}
+
+	async createPersona(pid: string, displayName: string): Promise<string> {
+		if (this.personaList.some((p) => p.pid === pid)) throw new Error('That ID is taken.');
+		this.personaList.push({ pid, ...(displayName ? { displayName } : {}) });
+		return this.delay(`secret-${pid}`);
+	}
+
+	async deletePersona(pid: string): Promise<void> {
+		this.personaList = this.personaList.filter((p) => p.pid !== pid);
+		await this.delay(null);
+	}
+
+	async editPersona(pid: string, displayName: string, bio: string): Promise<void> {
+		this.personaList = this.personaList.map((p) => (p.pid === pid ? { pid, ...(displayName ? { displayName } : {}), ...(bio ? { bio } : {}) } : p));
+		await this.delay(null);
+	}
+
+	async setPersonaPicture(_pid: string, _banner: boolean, _file: File): Promise<void> {
+		await this.delay(null);
+	}
+
+	async setCommunityPersona(_communityId: Id, _pid: string | null): Promise<void> {
+		await this.delay(null);
+	}
+
+	async setDmPersona(_conversationId: Id, _pid: string | null): Promise<void> {
+		await this.delay(null);
+	}
+
+	async joinInviteAs(code: string, _persona: string | null): Promise<Community> {
+		return this.acceptInvite(code);
+	}
+
+	async createCommunityAs(name: string, _host: string | null, _persona: string | null): Promise<Community> {
+		return this.createCommunity(name);
+	}
+
+	async openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation> {
+		const dm = await this.openDirectConversation(userIds);
+		return persona ? { ...dm, myPersona: persona } : dm;
+	}
+
+	async bots(): Promise<BotInfo[]> {
+		return this.delay(structuredClone(this.botList));
+	}
+
+	async createBot(username: string, name: string): Promise<BotCreated> {
+		const bot: BotInfo = { id: `bot-${this.botList.length + 1}`, username, fid: `${username}@mock.example`, name: name || username, keys: [{ id: 'k1', name: 'Key 1', hint: 'ab12' }] };
+		this.botList.push(bot);
+		return this.delay({ bot: structuredClone(bot), secret: 'bsat_mock_secret' });
+	}
+
+	async deleteBot(id: Id): Promise<void> {
+		this.botList = this.botList.filter((b) => b.id !== id);
+		await this.delay(null);
+	}
+
+	async addBotKey(id: Id, name: string): Promise<KeyCreated> {
+		const bot = this.botList.find((b) => b.id === id);
+		if (!bot) throw new Error('There is no such bot.');
+		const key = { id: `k${bot.keys.length + 1}`, name, hint: 'cd34' };
+		bot.keys.push(key);
+		return this.delay({ key, secret: 'bsat_mock_key' });
+	}
+
+	async deleteBotKey(id: Id, key: Id): Promise<void> {
+		const bot = this.botList.find((b) => b.id === id);
+		if (bot) bot.keys = bot.keys.filter((k) => k.id !== key);
+		await this.delay(null);
+	}
+
+	async adminUsers(search: string): Promise<AdminUser[]> {
+		const q = search.trim().toLowerCase();
+		return this.delay(this.adminUserList.filter((u) => !q || u.username.includes(q) || u.name.toLowerCase().includes(q)));
+	}
+
+	async adminUser(id: Id): Promise<AdminUserDetail> {
+		const user = this.adminUserList.find((u) => u.id === id);
+		if (!user) throw new Error('There is no such user.');
+		return this.delay({ user, passkeys: [], sessions: [{ id: 's1', device: 'Mock device', lastActive: Date.now() }] });
+	}
+
+	async adminCreateUser(username: string, email: string, name: string): Promise<AdminUser> {
+		const user: AdminUser = { id: `u${this.adminUserList.length + 1}`, username, name, email, isAdmin: false, adminByConfig: false, disabled: false };
+		this.adminUserList.push(user);
+		return this.delay(user);
+	}
+
+	private async patchUser(id: Id, patch: Partial<AdminUser>): Promise<AdminUser> {
+		const user = this.adminUserList.find((u) => u.id === id);
+		if (!user) throw new Error('There is no such user.');
+		Object.assign(user, patch);
+		return this.delay({ ...user });
+	}
+
+	adminUpdateUser(id: Id, name: string, email: string): Promise<AdminUser> {
+		return this.patchUser(id, { name, email });
+	}
+
+	adminSetDisabled(id: Id, disabled: boolean): Promise<AdminUser> {
+		return this.patchUser(id, { disabled });
+	}
+
+	adminSetAdmin(id: Id, isAdmin: boolean): Promise<AdminUser> {
+		return this.patchUser(id, { isAdmin });
+	}
+
+	async adminDeleteUser(id: Id): Promise<void> {
+		this.adminUserList = this.adminUserList.filter((u) => u.id !== id);
+		await this.delay(null);
+	}
+
+	async adminLoginLink(id: Id): Promise<AccessLink> {
+		return this.delay({ url: `https://id.example/lc/admin-${id}`, code: `admin-${id}`, expiresAt: Date.now() + 60 * 60_000 });
+	}
+
+	async adminRemovePasskey(_id: Id, _passkey: Id): Promise<void> {
+		await this.delay(null);
+	}
+
+	async adminRevokeSessions(_id: Id, _session: Id | null): Promise<void> {
+		await this.delay(null);
+	}
+
+	async adminSignupLinks(): Promise<SignupLinkInfo[]> {
+		return this.delay(structuredClone(this.signupList));
+	}
+
+	async adminCreateSignupLink(hours: number, uses: number): Promise<SignupLinkInfo> {
+		const link = { id: `l${this.signupList.length + 1}`, url: `https://id.example/st/${this.signupList.length + 1}`, expires: `in ${hours} h`, usesLeft: uses };
+		this.signupList.push(link);
+		return this.delay(link);
+	}
+
+	async adminDeleteSignupLink(id: Id): Promise<void> {
+		this.signupList = this.signupList.filter((l) => l.id !== id);
+		await this.delay(null);
+	}
+
+	async adminSettings(): Promise<AdminSettings> {
+		return this.delay({ ...this.settings });
+	}
+
+	async adminSetSettings(settings: AdminSettings): Promise<AdminSettings> {
+		this.settings = { ...settings };
+		return this.delay({ ...settings });
+	}
+
+	async adminLoginLinks(): Promise<AdminLinkInfo[]> {
+		return this.delay([]);
+	}
+
+	async startAccountMove(newAccount: string): Promise<{ message: string; archive: { name: string; blob: Blob } }> {
+		const archive = await this.exportMyData();
+		return { archive, message: `Your data is saved as ${archive.name}. Now sign in as ${newAccount.trim()} and choose Settings, Account, Finish a move, to confirm from there.` };
+	}
+
+	async finishAccountMove(oldAccount: string): Promise<string> {
+		return this.delay(`Confirmed. ${oldAccount.trim()} still has to start the move from its side.`);
 	}
 
 	async focus(_communityId: Id | null): Promise<void> {

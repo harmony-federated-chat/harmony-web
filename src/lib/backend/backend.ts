@@ -49,7 +49,18 @@ import type {
 	ProfileScope,
 	ProfileView,
 	QrModules,
+	AdminLinkInfo,
+	MemberList,
+	AdminSettings,
+	AdminUser,
+	AdminUserDetail,
+	BotCreated,
+	BotInfo,
+	CommandUse,
+	KeyCreated,
+	PersonaInfo,
 	SecurityInfo,
+	SignupLinkInfo,
 	SignInCode,
 	SignInRequest,
 	Pin,
@@ -129,7 +140,7 @@ export interface Backend {
 	createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum'; topic?: string }): Promise<Channel>;
 	/** `mentionEveryone`: whether this account may mention `@everyone` and every role there; `perms`: what
 	 * the caller may do here (desktop `ModPerms`). */
-	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean; perms?: ModPerms }>;
+	listMembers(communityId: Id): Promise<MemberList>;
 
 	// Community management (desktop view/dialog/community.rs, chanlayout.rs, chanperms.rs, roles.rs, moderation.rs)
 	/** Where a community may be created: `null` is the home server. */
@@ -304,6 +315,57 @@ export interface Backend {
 	cancelDeviceSignIn(): void;
 	/** Opens the one-time login link (or code) from another device in a new tab. */
 	openSignInCode(input: string): Promise<void>;
+
+	/** Moving the account (desktop `start_account_move`). The old account's side: saves the data (a sensitive
+	 * action; `archive` is the file to download) and asks for a redirect to `newAccount`; `message` tells the user. */
+	startAccountMove(newAccount: string): Promise<{ message: string; archive: { name: string; blob: Blob } }>;
+	/** The new account's side: confirms the redirect from `oldAccount`; tells the user what happened. */
+	finishAccountMove(oldAccount: string): Promise<string>;
+
+	// Bots (desktop `view_automation.rs`); keys and deleting are sensitive actions (step-up popup)
+	bots(): Promise<BotInfo[]>;
+	createBot(username: string, name: string): Promise<BotCreated>;
+	deleteBot(id: Id): Promise<void>;
+	addBotKey(id: Id, name: string): Promise<KeyCreated>;
+	deleteBotKey(id: Id, key: Id): Promise<void>;
+	/** Sends a command the way a bot expects it (a command invocation, with its text as a fallback). */
+	sendCommand(conversationId: Id, command: CommandUse): Promise<void>;
+
+	// Server administration (administrators only); the sensitive ones go through the step-up popup
+	adminUsers(search: string): Promise<AdminUser[]>;
+	adminUser(id: Id): Promise<AdminUserDetail>;
+	adminCreateUser(username: string, email: string, name: string): Promise<AdminUser>;
+	adminUpdateUser(id: Id, name: string, email: string): Promise<AdminUser>;
+	adminSetDisabled(id: Id, disabled: boolean): Promise<AdminUser>;
+	adminSetAdmin(id: Id, admin: boolean): Promise<AdminUser>;
+	adminDeleteUser(id: Id): Promise<void>;
+	adminLoginLink(id: Id): Promise<AccessLink>;
+	adminRemovePasskey(id: Id, passkey: Id): Promise<void>;
+	/** One session of the user, or all of them (`null`). */
+	adminRevokeSessions(id: Id, session: Id | null): Promise<void>;
+	adminSignupLinks(): Promise<SignupLinkInfo[]>;
+	adminCreateSignupLink(hours: number, uses: number): Promise<SignupLinkInfo>;
+	adminDeleteSignupLink(id: Id): Promise<void>;
+	adminSettings(): Promise<AdminSettings>;
+	adminSetSettings(settings: AdminSettings): Promise<AdminSettings>;
+	/** The login links administrators made for this account. */
+	adminLoginLinks(): Promise<AdminLinkInfo[]>;
+
+	// Personas (desktop `view/dialog/persona.rs`)
+	personas(): Promise<PersonaInfo[]>;
+	/** Makes a persona; returns its secret, which is shown once. */
+	createPersona(pid: string, displayName: string): Promise<string>;
+	/** Deletes a persona; the places that show it show the account again. */
+	deletePersona(pid: string): Promise<void>;
+	editPersona(pid: string, displayName: string, bio: string): Promise<void>;
+	setPersonaPicture(pid: string, banner: boolean, file: File): Promise<void>;
+	/** Presents persona `pid` in a community (`null`: the account). */
+	setCommunityPersona(communityId: Id, pid: string | null): Promise<void>;
+	setDmPersona(conversationId: Id, pid: string | null): Promise<void>;
+	/** Joins with an invite and presents `persona` there. */
+	joinInviteAs(code: string, persona: string | null): Promise<Community>;
+	createCommunityAs(name: string, host: string | null, persona: string | null): Promise<Community>;
+	openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation>;
 
 	// Profiles and status
 	profileOf(user: Id, scope: ProfileScope): Promise<ProfileView>;

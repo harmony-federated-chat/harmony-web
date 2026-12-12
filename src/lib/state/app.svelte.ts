@@ -1117,6 +1117,10 @@ export class AppState {
 			case 'expressions.changed':
 				void this.loadExpressions(e.communityId);
 				break;
+			case 'commands.updated':
+				// The commands of the community's bots, as they are now (a bot replaces its earlier ones).
+				this.commands[e.communityId] = [...(this.commands[e.communityId] ?? []).filter((c) => c.bot !== e.bot), ...e.commands];
+				break;
 			case 'webhooks.changed':
 				void this.manage.webhooksChanged(e.communityId);
 				break;

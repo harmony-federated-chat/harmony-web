@@ -285,6 +285,8 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'expressions.changed', communityId: e.community_id }];
 		case 'webhooksChanged':
 			return [{ type: 'webhooks.changed', communityId: e.community_id }];
+		case 'commandsUpdated':
+			return [{ type: 'commands.updated', communityId: e.community_id, bot: e.bot, commands: e.commands.map((c) => ({ bot: e.bot, ...c })) }];
 		case 'ready':
 			// Who is online at start (desktop `apply_ready`); this account's own status is its own.
 			return e.presences

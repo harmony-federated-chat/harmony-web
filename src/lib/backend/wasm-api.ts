@@ -109,6 +109,67 @@ export interface RawMember {
 	nick: string | null;
 	roles: string[];
 	joined_at: number;
+	/** A persona certificate, to verify with `verifyPersona` before showing it. */
+	persona?: unknown;
+}
+
+export interface PersonaRecord {
+	pid: string;
+	display_name: string | null;
+	bio: string | null;
+	avatar: string | null;
+	banner: string | null;
+}
+export interface PersonaShown {
+	pid: string;
+	display_name: string | null;
+	bio: string | null;
+	avatar: string | null;
+}
+export interface BotKeyRecord {
+	id: string;
+	name: string;
+	hint: string;
+	created_at: number;
+	last_used_at: number | null;
+}
+export interface BotRecord {
+	id: string;
+	username: string;
+	fid: string;
+	name: string;
+	created_at: number;
+	keys: BotKeyRecord[];
+}
+export interface AdminUserRecord {
+	id: string;
+	username: string;
+	display_name: string;
+	email: string | null;
+	is_admin: boolean;
+	admin_by_config: boolean;
+	disabled: boolean;
+	last_seen_at: number | null;
+}
+export interface SignupLinkRecord {
+	id: string;
+	url: string;
+	expires_at: string;
+	usage_limit: number;
+	usage_count: number;
+}
+export interface ServerSettingsRecord {
+	community_creation: { local: string; foreign: string; foreign_allow: string[] };
+	allow_signups: string;
+	email_login_codes: boolean;
+	smtp_configured: boolean;
+}
+export interface AdminLoginLinkRecord {
+	kind: string;
+	created_by: string;
+	created_at: number;
+	expires_at: number;
+	session_record: string | null;
 }
 
 export interface Profile {
@@ -209,6 +270,8 @@ export interface Channel {
 	parent_id?: string | null;
 	position?: number;
 	recipients?: string[] | null;
+	/** The persona certificates the participants present here, by FID. */
+	personas?: Record<string, unknown>;
 	last_message_id?: string | null;
 	created_at?: number;
 	request?: boolean;
@@ -231,6 +294,7 @@ export interface Member {
 	fid: string;
 	nick?: string | null;
 	roles: string[];
+	persona?: unknown;
 }
 
 export interface CommunityView {
@@ -292,6 +356,7 @@ export type ChatEvent =
 	| { type: 'pinsChanged'; channel_id: string }
 	| { type: 'expressionsChanged'; community_id: string }
 	| { type: 'webhooksChanged'; community_id: string }
+	| { type: 'commandsUpdated'; community_id: string; bot: string; commands: BotCommands['commands'] }
 	| { type: 'ready'; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'spacesUpdated'; items: Space[] }
@@ -495,6 +560,39 @@ export interface WasmChat {
 	setPresence(status: string): Promise<void>;
 	focus(community: string | null): Promise<void>;
 	listCommands(community: string): Promise<BotCommands[]>;
+	sendCommand(channel: string, command: { bot: string; name: string; options: Record<string, string | number> }): Promise<ChatMessage>;
+	personas(): Promise<PersonaRecord[]>;
+	createPersona(pid: string, displayName: string): Promise<string>;
+	deletePersona(pid: string): Promise<void>;
+	editPersona(pid: string, displayName: string, bio: string): Promise<void>;
+	setPersonaPicture(pid: string, banner: boolean, image: string): Promise<void>;
+	setCommunityPersona(community: string, pid: string | null): Promise<void>;
+	setDmPersona(channel: string, pid: string | null): Promise<void>;
+	renewPersonas(): Promise<void>;
+	verifyPersona(cert: unknown, scope: string): Promise<PersonaShown | null>;
+	bots(): Promise<BotRecord[]>;
+	createBot(username: string, name: string, proof?: string | null): Promise<{ bot: BotRecord; secret: string }>;
+	deleteBot(id: string, proof?: string | null): Promise<void>;
+	addBotKey(id: string, name: string, proof?: string | null): Promise<{ key: BotKeyRecord; secret: string }>;
+	deleteBotKey(id: string, key: string, proof?: string | null): Promise<void>;
+	adminLoginLinks(): Promise<AdminLoginLinkRecord[]>;
+	adminUsers(search: string, page: number): Promise<{ users: AdminUserRecord[]; total: number; page: number; pages: number }>;
+	adminUser(id: string): Promise<{ user: AdminUserRecord; passkeys: AccountMe['passkeys']; sessions: SessionRecord[] }>;
+	adminCreateUser(username: string, email: string, name: string): Promise<AdminUserRecord>;
+	adminUpdateUser(id: string, name: string, email: string): Promise<AdminUserRecord>;
+	adminSetDisabled(id: string, disabled: boolean, proof?: string | null): Promise<AdminUserRecord>;
+	adminSetAdmin(id: string, admin: boolean): Promise<AdminUserRecord>;
+	adminDeleteUser(id: string, proof?: string | null): Promise<void>;
+	adminUserLoginLink(id: string, minutes: number): Promise<RawAccessLink>;
+	adminRemovePasskey(id: string, passkey: string, proof?: string | null): Promise<void>;
+	adminRevokeSessions(id: string, session: string | null, proof?: string | null): Promise<void>;
+	adminSignupLinks(): Promise<SignupLinkRecord[]>;
+	adminCreateSignupLink(hours: number, uses: number): Promise<SignupLinkRecord>;
+	adminDeleteSignupLink(id: string): Promise<void>;
+	adminSettings(): Promise<ServerSettingsRecord>;
+	adminSetSettings(settings: Partial<ServerSettingsRecord>): Promise<ServerSettingsRecord>;
+	requestAccountMove(newAccount: string): Promise<string>;
+	finishAccountMove(oldAccount: string): Promise<string>;
 	listReadStates(): Promise<ReadState[]>;
 	newDeviceLinkSecret(): string;
 	requestApproval(secret?: string | null): Promise<void>;
