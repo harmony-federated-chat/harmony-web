@@ -709,7 +709,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	const notifs = b.page.getByRole('dialog', { name: 'Notifications' });
 	await notifs.getByRole('button', { name: 'Mute until I unmute' }).click();
 	await expect(notifs.getByText('Muted until you unmute')).toBeVisible();
-	await notifs.getByRole('button', { name: 'Close' }).click();
+	await b.page.keyboard.press('Escape');
 	await b.page.goto('/channels/@me');
 	await slow(a1.page, 'quiet message');
 	await expect(bobMutedLine()).toHaveAttribute('aria-label', 'E2E');
@@ -718,7 +718,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await b.page.getByRole('button', { name: `Menu of ${hereName}` }).first().click({ force: true });
 	await b.page.getByRole('menuitem', { name: 'Notifications...' }).click();
 	await b.page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: 'Unmute' }).click();
-	await b.page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: 'Close' }).click();
+	await b.page.keyboard.press('Escape');
 
 	// A pinned channel: Alice pins it; it shows under "Pinned" and stays after a reload.
 	await a1.page.goto(channelUrl);
