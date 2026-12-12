@@ -756,6 +756,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	// from the member list: Alice accepts nobody she does not know, so each is a request.
 	async function joinAndMessageAlice(user: string, text: string) {
 		const d = await device(browser, user);
+		await expect(d.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 		await d.page.goto(invite);
 		await d.page.getByRole('button', { name: 'Accept invite' }).click();
 		await expect(d.page).toHaveURL(channelUrl);
@@ -806,6 +807,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	const personal = (await links.locator('code.link').first().innerText()).trim();
 	expect(personal).toMatch(/\/invite\/.+/);
 	const dave = await device(browser, DAVE);
+	await expect(dave.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await dave.page.goto(personal);
 	await expect(dave.page.getByText('invites you to chat')).toBeVisible();
 	await dave.page.getByRole('button', { name: 'Start the chat' }).click();
