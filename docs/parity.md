@@ -32,7 +32,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Sign in with another device (device flow) | `start_device_sign_in`, `finish_device_sign_in`, `cancel_device_sign_in` | done | Login page: code and QR, waiting, Try again, Back (`logic/sign-in.ts`, tests ported from `automation.rs`). Refused and expired are told apart by the error names `SignInRefused` / `SignInExpired`. e2e: approved from Settings. |
 | Approve another device's code | `preview_sign_in`, `approve_sign_in`, `deny_sign_in` | done | Settings, Approve a sign-in: look, Approve (step-up popup) or Refuse, with the desktop's warning. e2e. |
 | New-device link (QR) | `new_device_link`, `cancel_new_device_link` | done | Settings, My account, Add another device: warning first, code, QR (SVG from core's `qrCode`), Copy link (warns), Cancel the code. `logic/account.ts`, tests ported from `account.rs`. The link carries the pairing secret in its fragment. |
-| Administrators' login links | `admin_login_links` | todo | |
+| Administrators' login links | `admin_login_links` | done | Under Settings, Sessions: who made it, when, whether it was used or expired (`logic/admin.ts`). |
 
 ## Device approval and key backup (harmony-chat §4.2.7, §4.9)
 
@@ -60,9 +60,9 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Account info, name and email | `account_info`, `update_profile`, `view/dialog/account.rs` | done | Settings, My account: name and email form ("Saved." / "Not saved: ..."), username. |
 | Passkeys | `remove_my_passkey`, `manage_passkeys` | done | Listed, Remove (asks twice; the step-up popup); "Add or rename passkeys" opens the identity provider (`loginLink`) in a new tab, as the row said it would. |
 | Data export, delete account | `export_my_data`, `delete_my_account` | done | Export downloads the archive after the step-up popup; Delete asks twice, then signs out. e2e: export, and delete only up to its second prompt (it would end the test user). |
-| Move account | `start_account_move`, `finish_account_move` | todo | |
-| Server administration (users, links, settings) | `admin_*` | todo | |
-| Bots and keys | `bots`, `create_bot`, `delete_bot`, `add_bot_key`, `delete_bot_key`, `view_automation.rs` | todo | |
+| Move account | `start_account_move`, `finish_account_move` | done | Settings, Account: "Move my account..." (data file saved, then the redirect) and "Finish a move to this account..." (`logic/move.ts`, tests ported). A move to another server needs CORS on the old server's key trial and `redirect/confirm` routes, which the server now sends for those routes only. |
+| Server administration (users, links, settings) | `admin_*` | done | Settings, Administration, for administrators only: users (search, create, edit, disable, admin flag, delete, passkeys, sessions, login link), signup links, server settings (`logic/admin.ts`, tests ported). Sensitive changes ask twice and use the step-up popup. |
+| Bots and keys | `bots`, `create_bot`, `delete_bot`, `add_bot_key`, `delete_bot_key`, `view_automation.rs` | done | Settings, Bots: make and delete bots, add and revoke keys; a key is shown once; delete and revoke ask twice (`logic/bots.ts`, tests ported). |
 | Open a link in the browser | `open_url` | exempt | The page is the browser: links open natively. |
 
 ## Profiles, personas, status
@@ -115,7 +115,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 |---|---|---|---|
 | Timeline with history | `load_messages`, `view/timeline.rs` | done | Pages back; unreadable messages say so (`map::content`). |
 | Jump to a message | `messages_around` | done | `app.jumpTo`: a message not loaded is loaded with the page around it (pins panel, reply references); "Jump to the latest messages" returns. |
-| Send text | `send_message`, `view/composer.rs` | done | `@name` is sent as `<@fid>` / `<@&role>` with the mention list, code left alone (`logic/mentions.ts`, tests ported); `<@fid>` shows as `@Name` in messages and when editing; mention badges count `<@me>`, `@everyone` and roles the user has. Sending a bot command as a command (not as text) is todo. |
+| Send text | `send_message`, `view/composer.rs` | done | `@name` is sent as `<@fid>` / `<@&role>` with the mention list, code left alone (`logic/mentions.ts`, tests ported); `<@fid>` shows as `@Name` in messages and when editing; mention badges count `<@me>`, `@everyone` and roles the user has. A known bot `/command` is sent as a command invocation, and `commandsUpdated` is live. |
 | Live events: new, edited, deleted, decrypted | `events`, `real/live.rs` | done | |
 | Edit, delete | `edit_message`, `delete_message` | done | "Delete message?" confirmation; Shift+click on Delete skips it (tip in the dialog). |
 | Reactions | `set_reaction`, `reaction_users` | done | Counts and own reaction from the server; who reacted on hover (title), asked once. |
@@ -139,6 +139,6 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 
 | Feature | Desktop reference | Web | Note |
 |---|---|---|---|
-| Settings screen | `view/settings.rs` | done | Sections in the desktop's order: Account, Sessions, Security (key backup), Appearance, Approve a sign-in. Bots and Administration come with F2h. |
+| Settings screen | `view/settings.rs` | done | Sections in the desktop's order: Account, Sessions, Security (key backup), Appearance, Approve a sign-in, Bots, and Administration (administrators only). |
 | Theme | `theme.rs` | done | |
 | Keyboard shortcuts in the composer | `compose_keys.rs` | done | Enter / Shift+Enter, Ctrl/Cmd+B/I/E (`logic/compose-keys.ts`, tests ported), Escape, `@name` suggestions (people, roles, `@everyone` where allowed) and `/command` suggestions (bots' commands, `command_candidates_in`) with Enter/Tab/arrows. Ctrl+Backspace/Delete: the browser's textarea already deletes a word, or only the selection when text is selected, which is what the desktop does, so nothing is added. |
