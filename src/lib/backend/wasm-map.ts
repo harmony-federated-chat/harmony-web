@@ -10,6 +10,8 @@ import type * as W from './wasm-api';
 import type { StatusEmoji, UserStatus } from '../logic/status';
 import type {
 	BackendEvent,
+	CustomEmoji,
+	Sticker,
 	Category,
 	Channel,
 	Community,
@@ -58,6 +60,7 @@ export function toMessage(m: W.ChatMessage, me?: string): Message {
 	if (m.state === 'ready' && m.body) {
 		out.content = m.body.text;
 		out.attachments = m.body.attachments.map((a) => ({ id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a }));
+		if (m.body.sticker) out.sticker = m.body.sticker;
 	} else if (m.state === 'rejected') {
 		out.content = 'This message could not be verified.';
 		out.delivery = 'problem';
@@ -144,10 +147,20 @@ export function toMembers(
 
 const MENTION_EVERYONE = 1n << 6n;
 const ADMINISTRATOR = 1n << 31n;
+const MANAGE_EXPRESSIONS = 1n << 24n;
 
 /** Whether the caller may mention `@everyone` and every role: the owner, administrators, and those
  * with the bit in `@everyone` (whose id is the community's) or their roles (desktop `map::perms`). */
 export function mayMentionEveryone(view: W.CommunityView): boolean {
+	return mayDo(view, MENTION_EVERYONE);
+}
+
+/** Whether the caller may add, rename and delete the community's emoji and stickers. */
+export function mayManageExpressions(view: W.CommunityView): boolean {
+	return mayDo(view, MANAGE_EXPRESSIONS);
+}
+
+function mayDo(view: W.CommunityView, bit: bigint): boolean {
 	const me = view.me;
 	if (!me) return false;
 	if (view.community.owner === me.fid) return true;
@@ -160,7 +173,7 @@ export function mayMentionEveryone(view: W.CommunityView): boolean {
 			// not a number: no bits
 		}
 	}
-	return (bits & (ADMINISTRATOR | MENTION_EVERYONE)) !== 0n;
+	return (bits & (ADMINISTRATOR | bit)) !== 0n;
 }
 
 export const toDm = (c: W.Channel): DirectConversation => ({
@@ -309,3 +322,6 @@ export function fromStatus(s: UserStatus): W.RawUserStatus {
 		activity: s.activity
 	};
 }
+
+export const toEmoji = (e: W.RawEmoji): CustomEmoji => ({ id: e.id, name: e.name, animated: e.animated });
+export const toSticker = (s: W.RawSticker): Sticker => ({ id: s.id, name: s.name, description: s.description ?? '', animated: s.animated });

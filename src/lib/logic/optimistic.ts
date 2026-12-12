@@ -15,6 +15,7 @@ export function createPending(p: {
 	now: number;
 	replyTo?: Id;
 	attachments?: Message['attachments'];
+	sticker?: Id;
 }): Message {
 	return {
 		id: 'pending:' + p.nonce,
@@ -26,7 +27,8 @@ export function createPending(p: {
 		replyTo: p.replyTo,
 		reactions: [],
 		attachments: p.attachments ?? [],
-		delivery: 'pending'
+		delivery: 'pending',
+		...(p.sticker ? { sticker: p.sticker } : {})
 	};
 }
 

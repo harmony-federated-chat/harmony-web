@@ -9,7 +9,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { applyFormat, completeMention, formatOfKey, mentionQuery } from '../logic/compose-keys';
 	import { commandQuery, completeCommand, suggestions } from '../logic/mentions';
 	import { mayAttach } from '../logic/files';
+	import EmojiPicker from './EmojiPicker.svelte';
 	import Icon from './Icon.svelte';
+	import { parseToken } from '../logic/expressions';
 
 	let { conversationId, placeholder }: { conversationId: string; placeholder: string } = $props();
 	const app = useApp();
@@ -21,6 +23,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let files = $state<File[]>([]);
 	let area: HTMLTextAreaElement | undefined = $state();
 	let fileInput: HTMLInputElement | undefined = $state();
+	let emojiOpen = $state(false);
+	const community = $derived(app.communityOf(conversationId));
+
+	/** Puts the emoji at the cursor; a token gets a space after it so that typing goes on. */
+	function insertEmoji(emoji: string) {
+		app.noteEmoji(emoji);
+		const add = parseToken(emoji) ? emoji + ' ' : emoji;
+		const at = area?.selectionStart ?? text.length;
+		const end = area?.selectionEnd ?? at;
+		text = text.slice(0, at) + add + text.slice(end);
+		emojiOpen = false;
+		void tick().then(() => {
+			area?.focus();
+			area?.setSelectionRange(at + add.length, at + add.length);
+		});
+	}
+
+	function sendSticker(id: string) {
+		emojiOpen = false;
+		void app.sendSticker(conversationId, id);
+	}
 
 	const replyId = $derived(app.replyTo[conversationId]);
 	const replyMsg = $derived(app.conversation(conversationId).messages.find((m) => m.id === replyId));
@@ -164,7 +187,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Icon name="reply" size={14} />
 			<span>
 				Replying to <strong>{replyMsg ? app.userName(replyMsg.authorId) : 'a message'}</strong>
-				{#if replyMsg}<em>{replyMsg.content || 'Attachment'}</em>{/if}
+				{#if replyMsg}<em>{replyMsg.content || (replyMsg.sticker ? '[sticker]' : 'Attachment')}</em>{/if}
 			</span>
 			<button class="icon-btn" aria-label="Cancel reply" onclick={() => app.setReply(conversationId, undefined)}>
 				<Icon name="x" size={14} />
@@ -211,6 +234,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			aria-label={placeholder}
 			maxlength="4000"
 		></textarea>
+		<div class="emojiwrap">
+			<button class="icon-btn" data-picker-toggle aria-label="Emoji and stickers" aria-expanded={emojiOpen} onclick={() => (emojiOpen = !emojiOpen)}>
+				<Icon name="smile" />
+			</button>
+			{#if emojiOpen}
+				<div class="emojipop">
+					<EmojiPicker communityId={community} onpick={insertEmoji} onsticker={sendSticker} onclose={() => (emojiOpen = false)} />
+				</div>
+			{/if}
+		</div>
 		<button class="icon-btn send" aria-label="Send message" disabled={!text.trim() && !files.length} onclick={submit}>
 			<Icon name="send" />
 		</button>
@@ -240,6 +273,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.mentions button.sel {
 		background: var(--bg-hover);
+	}
+	.emojiwrap {
+		position: relative;
+	}
+	.emojipop {
+		position: absolute;
+		right: 0;
+		bottom: 2.6rem;
+		z-index: 20;
 	}
 	.hint {
 		margin: 0.25rem 0 0;

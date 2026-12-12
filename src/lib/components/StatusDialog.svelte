@@ -7,7 +7,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { ACTIVITY_KINDS, EXPIRIES, MAX_TEXT, charsLeft, noStatus } from '../logic/status';
 	import { StatusDialogFlow, initialStatusDialog } from '../logic/status-dialog';
+	import { page } from '$app/state';
+	import { parseToken } from '../logic/expressions';
 	import Dialog from './Dialog.svelte';
+	import EmojiPicker from './EmojiPicker.svelte';
 
 	/** "Set status" (desktop `view_status.rs`): custom status with emoji and expiry, and an activity. */
 	const app = useApp();
@@ -19,7 +22,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		() => Date.now(),
 		() => -new Date().getTimezoneOffset()
 	);
-	const EMOJI = ['🙂', '😀', '😎', '🤔', '😴', '🤒', '🎉', '💻', '📚', '🎮', '🎧', '☕', '🍕', '🏖️', '✈️', '🚗', '🏠', '🔇', '❤️', '🔥'];
+
+	/** The picked emoji: a Unicode emoji, or a custom one of the open community (`<:name:id>`). */
+	function pickEmoji(emoji: string) {
+		const t = parseToken(emoji);
+		const community = page.params.community;
+		ui.form.emoji = t && community ? { custom: { communityId: community, id: t.id, name: t.name } } : { unicode: emoji };
+		picking = false;
+	}
 
 	// Opening is only a reaction to `app.statusOpen`; closing (Save, Cancel, Escape) clears it.
 	$effect(() => {
@@ -39,15 +49,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}}
 	>
 		<div class="row">
-			<button type="button" class="btn emoji" aria-label="Choose an emoji" onclick={() => (picking = !picking)}>{emojiText || '🙂'}</button>
+			<button type="button" class="btn emoji" data-picker-toggle aria-label="Choose an emoji" onclick={() => (picking = !picking)}>{emojiText || '🙂'}</button>
 			<input class="input" placeholder="What's your status?" aria-label="Status text" bind:value={ui.form.text} />
 		</div>
 		{#if picking}
-			<div class="grid" role="group" aria-label="Emoji">
-				{#each EMOJI as e}
-					<button type="button" class="btn" onclick={() => ((ui.form.emoji = { unicode: e }), (picking = false))}>{e}</button>
-				{/each}
-			</div>
+			<EmojiPicker communityId={page.params.community} label="Status emoji" onpick={pickEmoji} onclose={() => (picking = false)} />
 		{/if}
 		{#if ui.form.emoji}
 			<button type="button" class="link" onclick={() => (ui.form.emoji = null)}>Remove the emoji</button>
@@ -102,14 +108,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.emoji {
 		font-size: 1.2rem;
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(10, 1fr);
-		gap: 0.2rem;
-	}
-	.grid .btn {
-		padding: 0.2rem;
 	}
 	h3 {
 		margin: 0.4rem 0 0;

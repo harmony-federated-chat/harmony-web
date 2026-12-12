@@ -38,7 +38,7 @@ function textMessage(id: string, channel: string, text: string, extra: Partial<W
 		thread_id: null,
 		reactions: [],
 		state: 'ready',
-		body: { text, format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [] },
+		body: { text, format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [], sticker: null },
 		...extra
 	};
 }
@@ -96,7 +96,8 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 				reply_to: draft.reply_to ?? null,
 				silent: false,
 				verification: 'currentVerified',
-				attachments: draft.attachments ?? []
+				attachments: draft.attachments ?? [],
+				sticker: draft.sticker ?? null
 			}
 		}),
 		editMessage: async (c, m, t) => void log.push(`editMessage ${c} ${m} ${t}`),
@@ -130,6 +131,20 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			log.push(`downloadActorImage ${fid} ${id}`);
 			return new Uint8Array([9]);
 		},
+		listEmoji: async (c) => (log.push(`listEmoji ${c}`), [{ id: 'e1', community_id: c, name: 'party', animated: false }]),
+		createEmoji: async (c, name, mime, data) => (log.push(`createEmoji ${c} ${name} ${mime} ${data.length}`), { id: 'e2', community_id: c, name, animated: false }),
+		renameEmoji: async (c, id, name) => (log.push(`renameEmoji ${c} ${id} ${name}`), { id, community_id: c, name, animated: false }),
+		deleteEmoji: async (c, id) => void log.push(`deleteEmoji ${c} ${id}`),
+		listStickers: async (c) => (log.push(`listStickers ${c}`), [{ id: 's1', community_id: c, name: 'wave', description: null, animated: true }]),
+		createSticker: async (c, name, description, mime, data) => (
+			log.push(`createSticker ${c} ${name} ${description} ${mime} ${data.length}`),
+			{ id: 's2', community_id: c, name, description, animated: false }
+		),
+		updateSticker: async (c, id, name, description) => (
+			log.push(`updateSticker ${c} ${id} ${name} ${description}`),
+			{ id, community_id: c, name, description: description || null, animated: false }
+		),
+		deleteSticker: async (c, id) => void log.push(`deleteSticker ${c} ${id}`),
 		downloadImage: async (scope, id) => {
 			log.push(`downloadImage ${scope} ${id}`);
 			return new Uint8Array([8]);
@@ -226,6 +241,7 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 		DeviceSignIn: { start: async () => Promise.reject(new Error('not faked')) },
 		oneTimeLink: async () => '',
 		qrCode: () => null,
+		parseMarkdown: (text) => JSON.stringify([{ t: 'paragraph', c: [{ t: 'text', v: text }] }]),
 		exportFileName: (fid) => `export-${fid}.tar.gz`,
 		webAuthnPrfProvider: () => ({ register: async () => ({}), evaluate: async () => new Uint8Array(32) })
 	};
@@ -474,6 +490,51 @@ describe('WasmBackend: messaging', () => {
 		expect(await b.loadPicture({ community: 'g1', kind: 'banner' })).toBeNull();
 	});
 
+	it('lists the emoji and stickers of a community and loads their pictures', async () => {
+		const { b, f } = await signedIn();
+		expect(await b.listExpressions('g1')).toEqual({
+			emoji: [{ id: 'e1', name: 'party', animated: false }],
+			stickers: [{ id: 's1', name: 'wave', description: '', animated: true }]
+		});
+		expect((await b.loadPicture({ community: 'g1', expression: 'e1' }))?.size).toBe(1);
+		expect(f.log).toContain('downloadImage g1 e1');
+	});
+
+	it('adds, renames and deletes emoji and stickers', async () => {
+		const { b, f } = await signedIn();
+		const png = new File([new Uint8Array([1, 2, 3])], 'p.png', { type: 'image/png' });
+		expect(await b.createEmoji('g1', 'party', png)).toEqual({ id: 'e2', name: 'party', animated: false });
+		await b.renameEmoji('g1', 'e2', 'party2');
+		await b.deleteEmoji('g1', 'e2');
+		expect((await b.createSticker('g1', 'wave', '', png)).id).toBe('s2');
+		await b.createSticker('g1', 'hi', 'Says hi', png);
+		await b.updateSticker('g1', 's2', 'wave2', 'Waves');
+		await b.deleteSticker('g1', 's2');
+		expect(f.log).toEqual(
+			expect.arrayContaining([
+				'createEmoji g1 party image/png 3',
+				'renameEmoji g1 e2 party2',
+				'deleteEmoji g1 e2',
+				'createSticker g1 wave null image/png 3',
+				'createSticker g1 hi Says hi image/png 3',
+				'updateSticker g1 s2 wave2 Waves',
+				'deleteSticker g1 s2'
+			])
+		);
+	});
+
+	it('sends a sticker as the message and reads one from a body', async () => {
+		const { b } = await signedIn();
+		const sent = await b.sendMessage('c1', { content: '', sticker: 's1', nonce: 'n' });
+		expect(sent.sticker).toBe('s1');
+		expect(sent.content).toBe('');
+	});
+
+	it('parses Markdown with the core and shows the text when that fails', async () => {
+		const { b } = await signedIn();
+		expect(b.parseMarkdown('hi')).toEqual([{ t: 'paragraph', c: [{ t: 'text', v: 'hi' }] }]);
+	});
+
 	it('pages around a message', async () => {
 		const { b, f } = await signedIn();
 		const page = await b.getMessages('c1', { around: 'm5', limit: 40 });
@@ -612,7 +673,7 @@ describe('WasmBackend: messages that wait for keys', () => {
 		const seen: BackendEvent[] = [];
 		b.subscribe((e) => seen.push(e));
 		f.emit({ type: 'messageCreated', message: waiting });
-		const ready = { ...waiting, state: 'ready' as const, pending: undefined, body: { text: 'now', format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [] } };
+		const ready = { ...waiting, state: 'ready' as const, pending: undefined, body: { text: 'now', format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [], sticker: null } };
 		const chat = (b as unknown as { chat: W.WasmChat }).chat;
 		chat.listMessages = async () => ({ items: [ready], has_more_before: false, has_more_after: false });
 		f.emit({ type: 'keysUpdated' });

@@ -6,6 +6,11 @@ import { toggleReaction } from '../logic/reactions';
 import type { UserStatus } from '../logic/status';
 import type {
 	AccessLink,
+	CustomEmoji,
+	Expressions,
+	MdBlock,
+	MdInline,
+	Sticker,
 	AccountInfo,
 	ProfileScope,
 	ProfileView,
@@ -548,7 +553,85 @@ export class MockBackend implements Backend {
 	listMembers(communityId: Id) {
 		const c = this.community(communityId);
 		const users = c.members.map((m) => this.users.get(m.userId)!);
-		return this.delay({ roles: c.roles, members: c.members, users });
+		return this.delay({ roles: c.roles, members: c.members, users, manageExpressions: true });
+	}
+
+	/** The emoji and stickers of each community; the first ask seeds a few. */
+	private expressions = new Map<Id, Expressions>();
+
+	private exprOf(communityId: Id): Expressions {
+		this.community(communityId);
+		let e = this.expressions.get(communityId);
+		if (!e) {
+			e = {
+				emoji: [{ id: this.nextId('e'), name: 'party', animated: false }],
+				stickers: [{ id: this.nextId('s'), name: 'wave', description: 'A friendly wave', animated: false }]
+			};
+			this.expressions.set(communityId, e);
+		}
+		return e;
+	}
+
+	parseMarkdown(text: string): MdBlock[] {
+		// A stand-in for the core's parser: paragraphs and line breaks, no styles.
+		return text.split(/\n{2,}/).map((para): MdBlock => ({
+			t: 'paragraph',
+			c: para.split('\n').flatMap((line, i): MdInline[] => (i ? [{ t: 'br' }, { t: 'text', v: line }] : [{ t: 'text', v: line }]))
+		}));
+	}
+
+	async listExpressions(communityId: Id): Promise<Expressions> {
+		return this.delay(this.exprOf(communityId));
+	}
+
+	private checkFree(list: { id: Id; name: string }[], name: string, except?: Id) {
+		if (list.some((x) => x.name === name && x.id !== except)) throw new Error('That name is already taken.');
+	}
+
+	async createEmoji(communityId: Id, name: string, _file: File): Promise<CustomEmoji> {
+		const e = this.exprOf(communityId);
+		this.checkFree(e.emoji, name);
+		const made = { id: this.nextId('e'), name, animated: false };
+		e.emoji.push(made);
+		return this.delay(made);
+	}
+
+	async renameEmoji(communityId: Id, id: Id, name: string): Promise<void> {
+		const e = this.exprOf(communityId);
+		this.checkFree(e.emoji, name, id);
+		const x = e.emoji.find((y) => y.id === id);
+		if (!x) throw new Error('No such emoji.');
+		x.name = name;
+		await this.delay(null);
+	}
+
+	async deleteEmoji(communityId: Id, id: Id): Promise<void> {
+		const e = this.exprOf(communityId);
+		e.emoji = e.emoji.filter((y) => y.id !== id);
+		await this.delay(null);
+	}
+
+	async createSticker(communityId: Id, name: string, description: string, _file: File): Promise<Sticker> {
+		const e = this.exprOf(communityId);
+		this.checkFree(e.stickers, name);
+		const made = { id: this.nextId('s'), name, description, animated: false };
+		e.stickers.push(made);
+		return this.delay(made);
+	}
+
+	async updateSticker(communityId: Id, id: Id, name: string, description: string): Promise<void> {
+		const e = this.exprOf(communityId);
+		this.checkFree(e.stickers, name, id);
+		const x = e.stickers.find((y) => y.id === id);
+		if (!x) throw new Error('No such sticker.');
+		Object.assign(x, { name, description });
+		await this.delay(null);
+	}
+
+	async deleteSticker(communityId: Id, id: Id): Promise<void> {
+		const e = this.exprOf(communityId);
+		e.stickers = e.stickers.filter((y) => y.id !== id);
+		await this.delay(null);
 	}
 
 	async createInvite(communityId: Id): Promise<string> {
@@ -628,7 +711,8 @@ export class MockBackend implements Backend {
 		const m = this.append(conversationId, ME, message.content, {
 			replyTo: message.replyTo,
 			attachments: message.attachments ?? [],
-			nonce: message.nonce
+			nonce: message.nonce,
+			...(message.sticker ? { sticker: message.sticker } : {})
 		});
 		this.emit({ type: 'message.created', message: structuredClone(m) });
 		return structuredClone(m);

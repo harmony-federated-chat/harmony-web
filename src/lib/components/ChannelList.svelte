@@ -92,6 +92,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<button class="icon-btn" aria-label="Invite people" title="Invite people" onclick={openInvite}>
 			<Icon name="link" />
 		</button>
+		{#if app.canManageExpressions(communityId)}
+			<button class="icon-btn" aria-label="Emoji and stickers" title="Emoji and stickers" onclick={() => (app.expressionsOpen = communityId)}>
+				<Icon name="smile" />
+			</button>
+		{/if}
 		<button class="icon-btn" aria-label="Create a channel" title="Create a channel" onclick={() => openCreate()}>
 			<Icon name="plus" />
 		</button>

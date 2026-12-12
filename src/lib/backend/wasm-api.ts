@@ -97,6 +97,8 @@ export interface ChatMessageBody {
 	silent: boolean;
 	verification: string;
 	attachments: AttachmentRef[];
+	/** The id of the community sticker this message is. */
+	sticker: string | null;
 }
 
 /** `state` `ready` has `body`; `pending` may become readable (a `messageDecrypted` event);
@@ -305,6 +307,21 @@ export type ChatErrorName =
 	| 'SignInRefused'
 	| 'SignInExpired';
 
+export interface RawEmoji {
+	id: string;
+	community_id: string;
+	name: string;
+	animated: boolean;
+}
+
+export interface RawSticker {
+	id: string;
+	community_id: string;
+	name: string;
+	description: string | null;
+	animated: boolean;
+}
+
 export interface WasmChat {
 	readonly fid: string;
 	readonly sessionId: string;
@@ -322,7 +339,7 @@ export interface WasmChat {
 	acceptDmRequest(request: string): Promise<Channel>;
 	sendMessage(
 		channel: string,
-		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean } }
+		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }
 	): Promise<ChatMessage>;
 	editMessage(channel: string, message: string, text: string): Promise<void>;
 	deleteMessage(channel: string, message: string): Promise<void>;
@@ -366,6 +383,14 @@ export interface WasmChat {
 	getProfile(fid: string): Promise<Profile>;
 	downloadActorImage(fid: string, id: string): Promise<Uint8Array>;
 	downloadImage(scope: string, id: string): Promise<Uint8Array>;
+	listEmoji(community: string): Promise<RawEmoji[]>;
+	createEmoji(community: string, name: string, mime: string, data: Uint8Array): Promise<RawEmoji>;
+	renameEmoji(community: string, id: string, name: string): Promise<RawEmoji>;
+	deleteEmoji(community: string, id: string): Promise<void>;
+	listStickers(community: string): Promise<RawSticker[]>;
+	createSticker(community: string, name: string, description: string | null, mime: string, data: Uint8Array): Promise<RawSticker>;
+	updateSticker(community: string, id: string, name: string, description: string): Promise<RawSticker>;
+	deleteSticker(community: string, id: string): Promise<void>;
 	listMessages(channel: string, query: MessageQuery): Promise<MessagePage>;
 	approvalStatus(): Promise<'approved' | 'waiting' | 'noRoot'>;
 	devicesWaiting(): Promise<SignIn[]>;
@@ -398,6 +423,8 @@ export interface WasmDeviceSignIn {
 }
 
 export interface HarmonyWasm {
+	/** The core's Markdown parser (spec §2.9.6) as JSON: see `MdBlock`. */
+	parseMarkdown(text: string): string;
 	DeviceSignIn: {
 		start(serverUrl: string, clientHint?: string | null): Promise<WasmDeviceSignIn>;
 	};

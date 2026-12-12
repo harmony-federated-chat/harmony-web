@@ -7,10 +7,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { hasReacted, reactionCount } from '../logic/reactions';
 	import { isImage } from '../logic/files';
-	import { formatBytes, tokenize } from '../logic/text';
-	import { tokenizeMentions } from '../logic/mentions';
+	import { formatBytes } from '../logic/text';
+	import { emojiLabel, parseToken } from '../logic/expressions';
 	import Avatar from './Avatar.svelte';
+	import EmojiPicker from './EmojiPicker.svelte';
+	import ExprPicture from './ExprPicture.svelte';
 	import Icon from './Icon.svelte';
+	import Markdown from './Markdown.svelte';
 	import ImageViewer from './ImageViewer.svelte';
 
 	let {
@@ -27,9 +30,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	} = $props();
 
 	const app = useApp();
-	const QUICK = ['👍', '❤️', '😄', '🎉', '👀', '🚀'];
 	import { page } from '$app/state';
 	const mine = $derived(message.authorId === app.me?.id);
+	const community = $derived(app.communityOf(message.conversationId));
+	const quick = $derived(app.quickReactions(message.conversationId));
+	const sticker = $derived(message.sticker && community ? app.pickerStickers(message.conversationId).find((x) => x.id === message.sticker) : undefined);
 	const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 	const full = (ts: number) => new Date(ts).toLocaleString();
 
@@ -87,7 +92,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Icon name="reply" size={12} />
 			{#if replied}
 				<strong>{app.userName(replied.authorId)}</strong>
-				<span>{replied.content || 'Attachment'}</span>
+				<span>{replied.content || (replied.sticker ? '[sticker]' : 'Attachment')}</span>
 			{:else}
 				<span>Original message not loaded</span>
 			{/if}
@@ -122,21 +127,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->
 				<p class="text problem" title={message.problem}>{message.content}</p>
 			{:else if message.content}
-				<p class="text">
-					{#each tokenizeMentions(message.content) as m}
-						{#if m.kind === 'user'}<span class="mention">@{app.userName(m.id)}</span>
-						{:else if m.kind === 'role'}<span class="mention">@{app.roleName(m.id) ?? 'unknown role'}</span>
-						{:else if m.kind === 'everyone'}<span class="mention">@everyone</span>
-						{:else}
-							{#each tokenize(m.text) as t}
-								{#if t.kind === 'mention'}<span class="mention">{t.text}</span>
-								{:else if t.kind === 'channel'}<span class="chanref">{t.text}</span>
-								{:else}{t.text}{/if}
-							{/each}
-						{/if}
-					{/each}
+				<div class="text">
+					<Markdown blocks={app.markdown(message.content)} ctx={app.mdContext(message.conversationId)} />
 					{#if message.editedAt}<span class="edited" title={full(message.editedAt)}>(edited)</span>{/if}
-				</p>
+				</div>
+			{/if}
+
+			{#if message.sticker}
+				<div class="sticker">
+					{#if community}<ExprPicture {community} id={message.sticker} label={sticker?.name ?? 'sticker'} size={140} />{:else}[sticker]{/if}
+				</div>
 			{/if}
 
 			{#if message.attachments.length}
@@ -193,18 +193,23 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<ul class="reactions" aria-label="Reactions">
 					{#each message.reactions as r (r.emoji)}
 						{@const mineR = app.me ? hasReacted(r, app.me.id) : false}
+						{@const t = parseToken(r.emoji)}
 						<li>
 							<button
 								class="react"
 								class:mine={mineR}
 								aria-pressed={mineR}
-								aria-label="{r.emoji} {reactionCount(r)}, {mineR ? 'remove your reaction' : 'add your reaction'}"
+								aria-label="{emojiLabel(r.emoji)} {reactionCount(r)}, {mineR ? 'remove your reaction' : 'add your reaction'}"
 								title={app.reactorNames(message.id, r.emoji).join(', ') || undefined}
 								onmouseenter={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
 								onfocus={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
 								onclick={() => react(r.emoji)}
 							>
-								<span aria-hidden="true">{r.emoji}</span>
+								<span aria-hidden="true" class="face">
+									{#if t && community && app.customEmoji(message.conversationId, t.id)}
+										<ExprPicture {community} id={t.id} label=":{t.name}:" size={18} />
+									{:else if t}:{t.name}:{:else}{r.emoji}{/if}
+								</span>
 								{reactionCount(r)}
 							</button>
 						</li>
@@ -228,15 +233,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	{#if !pending && message.delivery !== 'failed' && message.delivery !== 'problem' && !editing}
 		<div class="toolbar" role="toolbar" aria-label="Message actions">
+			{#each quick as e}
+				{@const t = parseToken(e)}
+				<button class="icon-btn emoji" aria-label="React with {emojiLabel(e)}" onclick={() => react(e)}>
+					{#if t && community}<ExprPicture {community} id={t.id} label=":{t.name}:" size={18} />{:else}{e}{/if}
+				</button>
+			{/each}
 			<div class="pickwrap">
-				<button class="icon-btn" aria-label="Add reaction" aria-expanded={picker} onclick={() => (picker = !picker)}>
+				<button class="icon-btn" data-picker-toggle aria-label="Add reaction" aria-expanded={picker} onclick={() => (picker = !picker)}>
 					<Icon name="smile" size={16} />
 				</button>
 				{#if picker}
-					<div class="picker" role="menu" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && (picker = false)}>
-						{#each QUICK as e}
-							<button role="menuitem" class="icon-btn emoji" aria-label="React with {e}" onclick={() => react(e)}>{e}</button>
-						{/each}
+					<div class="picker">
+						<EmojiPicker communityId={community} label="Reaction" onpick={react} onclose={() => (picker = false)} />
 					</div>
 				{/if}
 			</div>
@@ -368,17 +377,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	.mention {
-		padding: 0 2px;
-		border-radius: 4px;
-		background: var(--mention-bg);
-		color: var(--warn);
-		font-weight: 600;
-	}
-	.chanref {
-		color: var(--accent);
-		font-weight: 500;
-	}
 	.edited {
 		font-size: 0.7rem;
 		color: var(--text-faint);
@@ -508,13 +506,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		position: absolute;
 		right: 0;
 		top: 2.3rem;
-		display: flex;
-		gap: 0.1rem;
-		padding: 0.25rem;
-		border: 1px solid var(--border);
-		border-radius: 8px;
-		background: var(--bg-raised);
-		box-shadow: var(--shadow);
+		z-index: 20;
+	}
+	.face {
+		display: inline-flex;
+		align-items: center;
+	}
+	.sticker {
+		margin-top: 0.25rem;
 	}
 	.emoji {
 		font-size: 1.1rem;

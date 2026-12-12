@@ -20,6 +20,10 @@ import type {
 	Message,
 	MessagePage,
 	BotCommand,
+	CustomEmoji,
+	Expressions,
+	MdBlock,
+	Sticker,
 	NewMessage,
 	PictureRef,
 	Pin,
@@ -48,6 +52,7 @@ import {
 	toEvents,
 	toMembers,
 	mayMentionEveryone,
+	mayManageExpressions,
 	toMessage,
 	toPin,
 	toReadStates,
@@ -55,8 +60,11 @@ import {
 	toStatus,
 	fromStatus,
 	toStructure,
+	toEmoji,
+	toSticker,
 	userOf
 } from './wasm-map';
+import { parseDoc } from '../logic/markdown';
 
 /** What the backend needs of the browser, so a test can stand in for it. */
 export interface BrowserEnv {
@@ -398,7 +406,7 @@ export class WasmBackend implements Backend {
 		return notAvailable('Creating channels');
 	}
 
-	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean }> {
+	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean }> {
 		const chat = this.client();
 		const view = this.views.get(communityId) ?? (await this.view(communityId));
 		const members: W.Member[] = [];
@@ -409,7 +417,42 @@ export class WasmBackend implements Backend {
 			if (typeof page.next !== 'string' || page.items.length === 0) break;
 			after = page.next;
 		}
-		return { ...toMembers(members, view.roles ?? []), mentionEveryone: mayMentionEveryone(view) };
+		return { ...toMembers(members, view.roles ?? []), mentionEveryone: mayMentionEveryone(view), manageExpressions: mayManageExpressions(view) };
+	}
+
+	parseMarkdown(text: string): MdBlock[] {
+		return parseDoc(this.mod.parseMarkdown(text), text);
+	}
+
+	async listExpressions(communityId: Id): Promise<Expressions> {
+		const chat = this.client();
+		const [emoji, stickers] = await Promise.all([chat.listEmoji(communityId), chat.listStickers(communityId)]);
+		return { emoji: emoji.map(toEmoji), stickers: stickers.map(toSticker) };
+	}
+
+	async createEmoji(communityId: Id, name: string, file: File): Promise<CustomEmoji> {
+		return toEmoji(await this.client().createEmoji(communityId, name, file.type, new Uint8Array(await file.arrayBuffer())));
+	}
+
+	async renameEmoji(communityId: Id, id: Id, name: string): Promise<void> {
+		await this.client().renameEmoji(communityId, id, name);
+	}
+
+	deleteEmoji(communityId: Id, id: Id): Promise<void> {
+		return this.client().deleteEmoji(communityId, id);
+	}
+
+	async createSticker(communityId: Id, name: string, description: string, file: File): Promise<Sticker> {
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		return toSticker(await this.client().createSticker(communityId, name, description || null, file.type, bytes));
+	}
+
+	async updateSticker(communityId: Id, id: Id, name: string, description: string): Promise<void> {
+		await this.client().updateSticker(communityId, id, name, description);
+	}
+
+	deleteSticker(communityId: Id, id: Id): Promise<void> {
+		return this.client().deleteSticker(communityId, id);
 	}
 
 	async listCommands(communityId: Id): Promise<BotCommand[]> {
@@ -494,6 +537,7 @@ export class WasmBackend implements Backend {
 		if (message.replyTo) draft.reply_to = message.replyTo;
 		if (message.mentions) draft.mentions = message.mentions;
 		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
+		if (message.sticker) draft.sticker = message.sticker;
 		return this.shown(await this.client().sendMessage(conversationId, draft));
 	}
 
@@ -547,6 +591,7 @@ export class WasmBackend implements Backend {
 					const id = ref.kind === 'banner' ? profile.banner : profile.avatar;
 					return id ? chat.downloadActorImage(ref.user, id) : null;
 				}
+				if ('expression' in ref) return chat.downloadImage(ref.community, ref.expression);
 				const view = this.views.get(ref.community) ?? (await this.view(ref.community));
 				const id = view.community[ref.kind];
 				return id ? chat.downloadImage(ref.community, id) : null;

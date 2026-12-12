@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { communityPath, dmPath } from '../logic/routes';
 	import Avatar from './Avatar.svelte';
 	import Dialog from './Dialog.svelte';
+	import Markdown from './Markdown.svelte';
 
 	/** A profile page (desktop `view_profile.rs`): banner, avatar, name, status, bio, roles, dates,
 	 * communities in common, and a Message button. */
@@ -86,7 +87,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if !view && !error}<p class="muted">Loading the full profile…</p>{/if}
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			{#if view}
-				{#if view.bio}<p class="bio">{view.bio}</p>{/if}
+				{#if view.bio}<div class="bio"><Markdown blocks={app.markdown(view.bio)} ctx={app.mdContext()} /></div>{/if}
 				<div class="muted">Server: {view.server}</div>
 				{#if view.joined}<div class="muted">Joined this community on {dateText(view.joined, offset())}</div>{/if}
 				{#if view.created}<div class="muted">Account made on {dateText(view.created, offset())}</div>{/if}

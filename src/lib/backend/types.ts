@@ -114,6 +114,8 @@ export interface Message {
 	nonce?: string;
 	/** Why the message cannot be shown, with `delivery: 'problem'`. */
 	problem?: string;
+	/** The id of the sticker of the community this message is. */
+	sticker?: Id;
 }
 
 export interface ReadState {
@@ -242,7 +244,49 @@ export interface Pin {
 }
 
 /** A picture: a person's avatar or a community's icon or banner. */
-export type PictureRef = { user: Id; kind?: 'avatar' | 'banner' } | { community: Id; kind: 'icon' | 'banner' };
+export type PictureRef =
+	| { user: Id; kind?: 'avatar' | 'banner' }
+	| { community: Id; kind: 'icon' | 'banner' }
+	/** The picture of a custom emoji or sticker of a community. */
+	| { community: Id; expression: Id };
+
+/** A custom emoji of a community (harmony-chat §2.16.1). It goes into text as `<:name:id>`. */
+export interface CustomEmoji {
+	id: Id;
+	name: string;
+	animated: boolean;
+}
+
+/** A sticker of a community (§2.16.2). */
+export interface Sticker {
+	id: Id;
+	name: string;
+	description: string;
+	animated: boolean;
+}
+
+/** The emoji and stickers of a community. */
+export interface Expressions {
+	emoji: CustomEmoji[];
+	stickers: Sticker[];
+}
+
+/** A node of a parsed message (`parseMarkdown`, spec §2.9.6); see `logic/markdown.ts`. */
+export type MdInline =
+	| { t: 'text' | 'code'; v: string }
+	| { t: 'br' | 'everyone' }
+	| { t: 'em' | 'strong' | 'underline' | 'strike' | 'spoiler'; c: MdInline[] }
+	| { t: 'link'; c: MdInline[]; url: string }
+	| { t: 'mention'; fid: string }
+	| { t: 'role' | 'channel'; id: string }
+	| { t: 'emoji'; name: string; id: string };
+
+export type MdBlock =
+	| { t: 'paragraph'; c: MdInline[] }
+	| { t: 'heading'; level: number; c: MdInline[] }
+	| { t: 'quote'; c: MdBlock[] }
+	| { t: 'code_block'; lang: string | null; text: string }
+	| { t: 'list'; ordered: boolean; start: number; items: { c: MdInline[]; sub: MdBlock[] }[] };
 
 /** A slash command of a bot (harmony-chat §2.20.3). */
 export interface BotCommand {
@@ -258,6 +302,8 @@ export interface NewMessage {
 	attachments?: Attachment[];
 	/** Who the text mentions (`<@fid>`, `<@&role>`, `@everyone` in it). */
 	mentions?: { users: Id[]; roles: Id[]; everyone: boolean };
+	/** A sticker of the community to send as the message (the text is empty). */
+	sticker?: Id;
 	nonce: string;
 }
 

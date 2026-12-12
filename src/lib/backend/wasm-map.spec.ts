@@ -11,6 +11,7 @@ import {
 	toEvents,
 	toMembers,
 	mayMentionEveryone,
+	mayManageExpressions,
 	toMessage,
 	toSignIn,
 	toStructure,
@@ -36,7 +37,8 @@ function wire(over: Partial<W.ChatMessage> = {}): W.ChatMessage {
 			reply_to: null,
 			silent: false,
 			verification: 'currentVerified',
-			attachments: []
+			attachments: [],
+			sticker: null
 		},
 		...over
 	};
@@ -151,6 +153,20 @@ describe('communities and channels', () => {
 		expect(mayMentionEveryone(view('bob@x.org', '2147483648'))).toBe(true);
 		expect(mayMentionEveryone(view('ada@x.org', '0'))).toBe(true);
 		expect(mayMentionEveryone({ community: { id: 'c1', name: 'x' }, channels: [] })).toBe(false);
+	});
+
+	// MANAGE_EXPRESSIONS is bit 24 (desktop `real/map.rs`).
+	it('the manage-expressions bit decides who may change the emoji and stickers', () => {
+		const view = (me: string, bits: string) => ({
+			community: { id: 'c1', name: 'Club', owner: 'ada@x.org' },
+			channels: [],
+			roles: [{ id: 'r1', name: 'Mod', position: 3, hoist: false, permissions: bits }],
+			me: { community_id: 'c1', fid: me, roles: ['r1'] }
+		});
+		expect(mayManageExpressions(view('bob@x.org', '64'))).toBe(false);
+		expect(mayManageExpressions(view('bob@x.org', String(1 << 24)))).toBe(true);
+		expect(mayManageExpressions(view('bob@x.org', '2147483648'))).toBe(true);
+		expect(mayManageExpressions(view('ada@x.org', '0'))).toBe(true);
 	});
 });
 

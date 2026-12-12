@@ -12,6 +12,10 @@ import type {
 	BackupWrapper,
 	BackendEvent,
 	Category,
+	CustomEmoji,
+	Expressions,
+	MdBlock,
+	Sticker,
 	Channel,
 	Community,
 	DirectConversation,
@@ -102,7 +106,18 @@ export interface Backend {
 	listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[] }>;
 	createChannel(communityId: Id, name: string, categoryId: Id | null): Promise<Channel>;
 	/** `mentionEveryone`: whether this account may mention `@everyone` and every role there. */
-	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean }>;
+	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean }>;
+	/** The core's Markdown parser for message text and bios (spec §2.9.6). Never HTML. */
+	parseMarkdown(text: string): MdBlock[];
+	/** The custom emoji and stickers of a community. Their pictures: `loadPicture({community, expression})`. */
+	listExpressions(communityId: Id): Promise<Expressions>;
+	/** Adds an emoji (needs MANAGE_EXPRESSIONS); the picture is public. */
+	createEmoji(communityId: Id, name: string, file: File): Promise<CustomEmoji>;
+	renameEmoji(communityId: Id, id: Id, name: string): Promise<void>;
+	deleteEmoji(communityId: Id, id: Id): Promise<void>;
+	createSticker(communityId: Id, name: string, description: string, file: File): Promise<Sticker>;
+	updateSticker(communityId: Id, id: Id, name: string, description: string): Promise<void>;
+	deleteSticker(communityId: Id, id: Id): Promise<void>;
 	/** The slash commands of the bots in a community. */
 	listCommands(communityId: Id): Promise<BotCommand[]>;
 	/** Looks at a community (or none): the server then sends who of its members is online. */

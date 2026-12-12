@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { useApp } from '../state/context';
 	import Icon from './Icon.svelte';
+	import Markdown from './Markdown.svelte';
 
 	/** The pinned messages beside the conversation (desktop `pins_panel`). */
 	let { conversationId, onjump }: { conversationId: string; onjump: (id: string) => void } = $props();
@@ -34,7 +35,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<time>{time(p.message.createdAt)}</time>
 					<span class="jump">Jump</span>
 				</button>
-				<p>{p.message.content || 'Attachment'}</p>
+				{#if p.message.content}<div class="pinned-text"><Markdown blocks={app.markdown(p.message.content)} ctx={app.mdContext(p.message.conversationId)} /></div>{:else if p.message.sticker}<p>[sticker]</p>{:else}<p>Attachment</p>{/if}
 				<div class="foot">
 					<small>Pinned by {app.userName(p.pinnedBy)}</small>
 					<button class="linklike" onclick={() => app.setPinned(conversationId, p.message.id, false)}>Unpin</button>

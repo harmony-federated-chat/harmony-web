@@ -10,16 +10,20 @@ import type {
 	Category,
 	Channel,
 	Community,
+	CustomEmoji,
 	DirectConversation,
 	DmRequest,
 	Id,
 	Member,
+	Expressions,
+	MdBlock,
 	Message,
 	PictureRef,
 	Pin,
 	Presence,
 	Role,
 	Session,
+	Sticker,
 	User
 } from '../backend/types';
 import { filterCommands, mentionsIn, resolve, toDisplay, type Mentionable } from '../logic/mentions';
@@ -30,6 +34,19 @@ import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logi
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
+import type { MdContext } from '../logic/markdown';
+import { EmojiUsage } from '../logic/emoji-usage';
+import {
+	DESCRIPTION_MAX,
+	EMOJI_BYTES,
+	MAX_ANIMATED_EMOJI,
+	MAX_STATIC_EMOJI,
+	MAX_STICKERS,
+	STICKER_BYTES,
+	checkName,
+	expandShortcodes,
+	parseToken
+} from '../logic/expressions';
 import { noStatus, statusLine, type UserStatus } from '../logic/status';
 import { applyIncoming, markReadState, sumUnread, type ReadStates } from '../logic/unread';
 
@@ -46,6 +63,9 @@ export interface Conversation {
 	/** Newer messages exist than those loaded (after a jump to an old message). */
 	hasNewer: boolean;
 }
+
+const FULL = 'This community has all the emoji or stickers it can have. Delete one first.';
+const USAGE_KEY = 'harmony.emoji-usage.';
 
 export type Theme = 'dark' | 'light' | 'system';
 
@@ -73,6 +93,12 @@ export class AppState {
 	communities = $state<Community[]>([]);
 	structure = $state<Record<Id, { categories: Category[]; channels: Channel[] }>>({});
 	roster = $state<Record<Id, { roles: Role[]; members: Member[]; mentionEveryone?: boolean }>>({});
+	/** The custom emoji and stickers of each community, and whether this account may manage them. */
+	expressions = $state<Record<Id, Expressions>>({});
+	manageExpressions = $state<Record<Id, boolean>>({});
+	/** Which emoji this user uses (this device only), for the quick reactions and "Frequently used". */
+	private usageTick = $state(0);
+	emojiUsage = new EmojiUsage();
 	/** The slash commands of the bots of each community. */
 	commands = $state<Record<Id, BotCommand[]>>({});
 	dms = $state<DirectConversation[]>([]);
@@ -89,6 +115,8 @@ export class AppState {
 	statuses = $state<Record<Id, UserStatus>>({});
 	/** The profile page that is open (who, and which community's roles it shows). */
 	profileOpen = $state<{ userId: Id; communityId?: Id } | null>(null);
+	/** The community whose "Emoji & stickers" dialog is open. */
+	expressionsOpen = $state<Id | null>(null);
 	/** The "Set status" dialog is open. */
 	statusOpen = $state(false);
 	collapsed = $state<Record<Id, boolean>>({});
@@ -169,6 +197,8 @@ export class AppState {
 	private async signedIn(user: User) {
 		this.users[user.id] = user;
 		this.meId = user.id;
+		this.emojiUsage = EmojiUsage.parse(readPref(USAGE_KEY + user.id));
+		this.usageTick++;
 		await this.loadAll();
 	}
 
@@ -195,11 +225,13 @@ export class AppState {
 	async loadCommunity(id: Id): Promise<void> {
 		const [chans, members, commands] = await Promise.all([
 			this.backend.listChannels(id),
-			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [], mentionEveryone: false })),
+			this.backend.listMembers(id).catch(() => ({ roles: [], members: [], users: [], mentionEveryone: false, manageExpressions: false })),
 			this.backend.listCommands(id).catch((): BotCommand[] => [])
 		]);
 		this.structure[id] = chans;
 		this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone };
+		this.manageExpressions[id] = !!members.manageExpressions;
+		await this.loadExpressions(id);
 		this.commands[id] = commands;
 		for (const u of members.users) this.users[u.id] = u;
 	}
@@ -363,7 +395,7 @@ export class AppState {
 
 	async send(conversationId: Id, content: string, files: File[] = []): Promise<void> {
 		const resolved = resolve(content.trim(), this.mentionables(conversationId));
-		const text = resolved.text;
+		const text = expandShortcodes(resolved.text, this.pickerEmoji(conversationId));
 		const mentions = { users: resolved.users, roles: resolved.roles, everyone: resolved.everyone };
 		if (!text && files.length === 0) return;
 		if (!this.me) return;
@@ -463,12 +495,181 @@ export class AppState {
 		// Optimistic toggle; the server's event confirms the count.
 		const before = m.reactions;
 		m.reactions = toggleReaction(m.reactions, emoji, this.me.id);
+		if (on) this.noteEmoji(emoji);
 		delete this.reactors[`${messageId} ${emoji}`];
 		try {
 			await this.backend.setReaction(conversationId, messageId, emoji, on);
 		} catch {
 			m.reactions = before;
 		}
+	}
+
+	// ---- custom emoji, stickers and the emoji picker (desktop `expressions.rs`) ----
+
+	async loadExpressions(communityId: Id) {
+		this.expressions[communityId] = await this.backend.listExpressions(communityId).catch((): Expressions => ({ emoji: [], stickers: [] }));
+	}
+
+	/** The custom emoji usable in a conversation: those of its community, none in a DM. */
+	pickerEmoji(conversationId: Id): CustomEmoji[] {
+		const c = this.communityOf(conversationId);
+		return c ? (this.expressions[c]?.emoji ?? []) : [];
+	}
+
+	pickerStickers(conversationId: Id): Sticker[] {
+		const c = this.communityOf(conversationId);
+		return c ? (this.expressions[c]?.stickers ?? []) : [];
+	}
+
+	customEmoji(conversationId: Id, id: Id): CustomEmoji | undefined {
+		return this.pickerEmoji(conversationId).find((e) => e.id === id);
+	}
+
+	/** Whether an emoji (a Unicode emoji or a `<:name:id>` token) can be used in the conversation. */
+	private usableIn(communityId: Id | undefined): (emoji: string) => boolean {
+		return (e) => {
+			const t = parseToken(e);
+			return !t || !!communityId && (this.expressions[communityId]?.emoji ?? []).some((x) => x.id === t.id);
+		};
+	}
+
+	/** `emoji` was used (a reaction added, or one picked into the composer). */
+	noteEmoji(emoji: string) {
+		this.emojiUsage.record(emoji, Date.now());
+		writePref(USAGE_KEY + (this.meId ?? ''), JSON.stringify(this.emojiUsage.toJSON()));
+		this.usageTick++;
+	}
+
+	/** The three quick reactions: the user's favourites, filled up with 👍 ❤️ 😂. */
+	quickReactions(conversationId: Id): string[] {
+		void this.usageTick;
+		return this.emojiUsage.quick(Date.now(), this.usableIn(this.communityOf(conversationId)));
+	}
+
+	/** The most used emoji, for the picker's "Frequently used". */
+	frequentEmoji(communityId: Id | undefined, n: number): string[] {
+		void this.usageTick;
+		return this.emojiUsage.top(n, Date.now(), this.usableIn(communityId));
+	}
+
+	/** Sends a sticker of the community as a message without text. */
+	async sendSticker(conversationId: Id, stickerId: Id): Promise<void> {
+		if (!this.me || !this.pickerStickers(conversationId).some((s) => s.id === stickerId)) return;
+		const nonce = `${Date.now().toString(36)}-${++this.nonceCounter}`;
+		const conv = this.ensure(conversationId);
+		conv.messages = insertMessage(conv.messages, createPending({ nonce, conversationId, authorId: this.me.id, content: '', now: Date.now(), sticker: stickerId }));
+		try {
+			const sent = await this.backend.sendMessage(conversationId, { content: '', sticker: stickerId, nonce });
+			conv.messages = reconcile(conv.messages, nonce, sent);
+		} catch {
+			conv.messages = markFailed(conv.messages, nonce);
+		}
+		this.markConversationRead(conversationId);
+	}
+
+	canManageExpressions(communityId: Id): boolean {
+		return !!this.manageExpressions[communityId];
+	}
+
+	/** Runs a change of the community's emoji or stickers: what to tell the user, then reloads. */
+	private async changeExpressions(communityId: Id, run: () => Promise<string>): Promise<string> {
+		try {
+			const note = await run();
+			await this.loadExpressions(communityId);
+			return note;
+		} catch (e) {
+			return e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	/** Why a picture is not fit for an emoji or sticker, or `null` (desktop `load_picture`). */
+	private async pictureProblem(file: File, limit: number): Promise<string | null> {
+		if (file.size > limit) return `${file.name} is larger than ${limit / 1024} KB, the most this picture can be.`;
+		const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+		const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+		const gif = b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46;
+		const webp = b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+		return png || gif || webp ? null : `${file.name} is not a PNG, GIF or WebP picture.`;
+	}
+
+	/** The count limits of a community (the host says no too; this saves the upload). */
+	private fullOf(communityId: Id, kind: 'emoji' | 'sticker'): boolean {
+		const e = this.expressions[communityId];
+		if (!e) return false;
+		if (kind === 'sticker') return e.stickers.length >= MAX_STICKERS;
+		return e.emoji.filter((x) => !x.animated).length >= MAX_STATIC_EMOJI && e.emoji.filter((x) => x.animated).length >= MAX_ANIMATED_EMOJI;
+	}
+
+	/** Adds an emoji; returns what to tell the user. */
+	async createEmoji(communityId: Id, name: string, file: File): Promise<string> {
+		const bad = checkName(name.trim()) ?? (await this.pictureProblem(file, EMOJI_BYTES));
+		if (bad) return bad;
+		if (this.fullOf(communityId, 'emoji')) return FULL;
+		return this.changeExpressions(communityId, async () => `Added :${(await this.backend.createEmoji(communityId, name.trim(), file)).name}:`);
+	}
+
+	async createSticker(communityId: Id, name: string, description: string, file: File): Promise<string> {
+		const bad =
+			checkName(name.trim()) ??
+			(description.length > DESCRIPTION_MAX ? `A description is at most ${DESCRIPTION_MAX} characters.` : null) ??
+			(await this.pictureProblem(file, STICKER_BYTES));
+		if (bad) return bad;
+		if (this.fullOf(communityId, 'sticker')) return FULL;
+		return this.changeExpressions(communityId, async () => `Added the sticker ${(await this.backend.createSticker(communityId, name.trim(), description.trim(), file)).name}`);
+	}
+
+	async renameEmoji(communityId: Id, id: Id, name: string): Promise<string> {
+		const bad = checkName(name.trim());
+		if (bad) return bad;
+		return this.changeExpressions(communityId, async () => {
+			await this.backend.renameEmoji(communityId, id, name.trim());
+			return `Renamed to :${name.trim()}:`;
+		});
+	}
+
+	async updateSticker(communityId: Id, id: Id, name: string, description: string): Promise<string> {
+		const bad = checkName(name.trim());
+		if (bad) return bad;
+		return this.changeExpressions(communityId, async () => {
+			await this.backend.updateSticker(communityId, id, name.trim(), description.trim());
+			return `Saved the sticker ${name.trim()}`;
+		});
+	}
+
+	async deleteExpression(communityId: Id, kind: 'emoji' | 'sticker', id: Id): Promise<string> {
+		return this.changeExpressions(communityId, async () => {
+			await (kind === 'emoji' ? this.backend.deleteEmoji(communityId, id) : this.backend.deleteSticker(communityId, id));
+			return 'Deleted.';
+		});
+	}
+
+	/** What the Markdown renderer needs in a conversation (or, with none, for a bio). */
+	mdContext(conversationId?: Id): MdContext {
+		const community = conversationId ? this.communityOf(conversationId) : undefined;
+		const role = (id: Id) => Object.values(this.roster).flatMap((r) => r.roles).find((x) => x.id === id);
+		return {
+			userName: (id) => this.userName(id),
+			isMe: (id) => id === this.meId,
+			roleName: (id) => role(id)?.name,
+			roleColor: (id) => role(id)?.color,
+			channelName: (id) => Object.values(this.structure).flatMap((s) => s.channels).find((c) => c.id === id)?.name,
+			emoji: (id) => {
+				if (!community || !(this.expressions[community]?.emoji ?? []).some((e) => e.id === id)) return undefined;
+				return { url: this.pictureUrl({ community, expression: id }) };
+			}
+		};
+	}
+
+	/** The parsed Markdown of a message or bio, kept while the same text is shown. */
+	private parsed = new Map<string, MdBlock[]>();
+	markdown(text: string): MdBlock[] {
+		let doc = this.parsed.get(text);
+		if (!doc) {
+			if (this.parsed.size > 500) this.parsed.clear();
+			doc = this.backend.parseMarkdown(text);
+			this.parsed.set(text, doc);
+		}
+		return doc;
 	}
 
 	/** Asks who reacted, once (desktop `ReactionHover`). */
@@ -490,7 +691,7 @@ export class AppState {
 	}
 
 	/** The community a channel belongs to. */
-	private communityOf(conversationId: Id): Id | undefined {
+	communityOf(conversationId: Id): Id | undefined {
 		return Object.keys(this.structure).find((c) => this.structure[c].channels.some((ch) => ch.id === conversationId));
 	}
 
