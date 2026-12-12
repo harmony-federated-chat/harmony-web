@@ -229,6 +229,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await b.page.getByRole('button', { name: /Message requests/ }).click();
 	const requests = b.page.getByRole('dialog', { name: 'Message requests' });
 	await expect(requests.getByText('hello dm')).toBeVisible();
+	await expect(requests.getByText('Unverified until you accept')).toBeVisible();
 	await requests.getByRole('button', { name: 'Accept' }).click();
 	await expect(b.page).toHaveURL(dmUrl);
 	await expect(timeline(b.page).getByText('hello dm')).toBeVisible();
@@ -798,6 +799,10 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.getByRole('button', { name: 'Who can message me' }).click();
 	await expect(a1.page.getByRole('dialog', { name: 'Who can message me' }).getByRole('radio', { name: /People who share a community/ })).toHaveAttribute('aria-checked', 'true');
 	await a1.page.keyboard.press('Escape');
+	// Strictest setting: a stranger gets one message into a request and no more until it is accepted.
+	await send(carol.page, 'second try from carol');
+	await expect(carol.page.getByText('Message not sent.')).toBeVisible({ timeout: 30_000 });
+	await expect(a1.page.getByText('second try from carol')).toHaveCount(0);
 
 	// A personal invite link: Dave uses it and has a chat with Alice at once (no request); Alice revokes it,
 	// and Carol, opening it afterwards, finds nothing.
