@@ -217,7 +217,9 @@ describe('events', () => {
 		const ready = { type: 'ready' as const, presences: [{ fid: BOB, status: 'online' }, { fid: ME, status: 'offline' }, { fid: 'eve@x', status: 'weird' }] };
 		expect(toEvents(ready, { fid: ME, sessionId: 's' })).toEqual([
 			{ type: 'presence', userId: BOB, presence: 'online' },
-			{ type: 'presence', userId: 'eve@x', presence: 'offline' }
+			{ type: 'status', userId: BOB, status: { custom: null, activity: null } },
+			{ type: 'presence', userId: 'eve@x', presence: 'offline' },
+			{ type: 'status', userId: 'eve@x', status: { custom: null, activity: null } }
 		]);
 	});
 
