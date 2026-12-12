@@ -10,6 +10,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { createBackend } from '../lib/backend';
 	import { AppState } from '../lib/state/app.svelte';
 	import { provideApp } from '../lib/state/context';
+	import ProfileDialog from '../lib/components/ProfileDialog.svelte';
+	import StatusDialog from '../lib/components/StatusDialog.svelte';
 	import { parseRoute } from '../lib/logic/routes';
 	import type { LayoutProps } from './$types';
 
@@ -49,6 +51,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 {#if app.ready || parseRoute(page.url.pathname).kind === 'callback'}
 	{@render children()}
+	{#if app.me}
+		<ProfileDialog />
+		<StatusDialog />
+	{/if}
 	{#if app.error}
 		<div class="toast" role="alert">
 			<span>{app.error}</span>

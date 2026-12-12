@@ -28,6 +28,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const QUICK = ['👍', '❤️', '😄', '🎉', '👀', '🚀'];
+	import { page } from '$app/state';
 	const mine = $derived(message.authorId === app.me?.id);
 	const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 	const full = (ts: number) => new Date(ts).toLocaleString();
@@ -105,7 +106,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if compact && pinned}<span class="pinmark" title="Pinned" aria-label="Pinned">📌</span>{/if}
 			{#if !compact}
 				<div class="head">
-					<strong class="author">{app.userName(message.authorId)}</strong>
+					<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)}>{app.userName(message.authorId)}</button>
 					<time datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
 						{time(message.createdAt)}
 					</time>
@@ -350,7 +351,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.5rem;
 	}
 	.author {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
 		font-weight: 650;
+		cursor: pointer;
 	}
 	time {
 		font-size: 0.72rem;

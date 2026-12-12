@@ -3,10 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
 	import { groupMembers } from '../logic/members';
-	import { dmPath } from '../logic/routes';
 	import Avatar from './Avatar.svelte';
 
 	let { communityId }: { communityId: string } = $props();
@@ -23,12 +21,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		return roles.sort((a, b) => a.position - b.position)[0]?.color;
 	};
 
-	async function message(userId: string) {
-		if (userId === app.me?.id) return;
-		const dm = await app.backend.openDirectConversation([userId]);
-		if (!app.dm(dm.id)) app.handleEvent({ type: 'conversation.created', conversation: dm });
-		void goto(dmPath(dm.id));
-	}
 </script>
 
 <aside class="members" aria-label="Members">
@@ -40,14 +32,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<li>
 						<button
 							class:offline={u.presence === 'offline'}
-							onclick={() => message(u.id)}
-							aria-label="{u.displayName}, {u.presence}{u.id === app.me?.id ? ', you' : ', send a message'}"
+							onclick={() => app.openProfile(u.id, communityId)}
+							aria-label="{u.displayName}, {u.presence}{u.id === app.me?.id ? ', you' : ', open profile'}"
 						>
 							<Avatar id={u.id} name={u.displayName} size={32} presence={u.presence} picture={{ user: u.id }} />
 							<span class="text">
 								<span class="name" style:color={roleColor(u.id)}>{u.displayName}</span>
-								{#if u.statusText && u.presence !== 'offline'}
-									<small>{u.statusText}</small>
+								{#if (app.statusLineOf(u.id) ?? u.statusText) && u.presence !== 'offline'}
+									<small>{app.statusLineOf(u.id) ?? u.statusText}</small>
 								{/if}
 							</span>
 						</button>

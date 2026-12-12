@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { formatBytes, tokenize } from './text';
+import { formatAgo, formatBytes, tokenize } from './text';
 
 describe('tokenize', () => {
 	it('splits mentions from text', () => {
@@ -26,5 +26,17 @@ describe('formatBytes', () => {
 		expect(formatBytes(512)).toBe('512 B');
 		expect(formatBytes(2048)).toBe('2.0 KB');
 		expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+	});
+});
+
+describe('formatAgo', () => {
+	it('reads like the desktop', () => {
+		const now = 1_000_000_000;
+		expect(formatAgo(now, now - 10_000)).toBe('just now');
+		expect(formatAgo(now, now - 60_000)).toBe('1 minute ago');
+		expect(formatAgo(now, now - 5 * 60_000)).toBe('5 minutes ago');
+		expect(formatAgo(now, now - 2 * 3_600_000)).toBe('2 hours ago');
+		expect(formatAgo(now, now - 86_400_000)).toBe('1 day ago');
+		expect(formatAgo(now, now + 5000)).toBe('just now');
 	});
 });

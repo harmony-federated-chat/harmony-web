@@ -22,7 +22,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<div class="panel">
 		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} picture={{ user: app.me.id }} />
 		<div class="who">
-			<strong>{app.me.displayName}</strong>
+			<button class="name" onclick={() => app.openProfile(app.me!.id)}>{app.me.displayName}</button>
+			{#if app.statusLineOf(app.me.id)}<small class="line">{app.statusLineOf(app.me.id)}</small>{/if}
 			<select
 				aria-label="Your status"
 				value={app.me.presence}
@@ -33,11 +34,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/each}
 			</select>
 		</div>
+		<button class="icon-btn" aria-label="Set status" title="Set status" onclick={() => (app.statusOpen = true)}><Icon name="smile" /></button>
 		<a class="icon-btn" href="/settings" aria-label="Settings"><Icon name="settings" /></a>
 	</div>
 {/if}
 
 <style>
+	.name {
+		padding: 0;
+		border: 0;
+		background: none;
+		font-weight: 700;
+		text-align: left;
+	}
+	.line {
+		overflow: hidden;
+		color: var(--text-faint);
+		font-size: 0.75rem;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.panel {
 		display: flex;
 		align-items: center;
@@ -52,7 +68,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex: 1;
 		line-height: 1.2;
 	}
-	strong {
+	.name {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

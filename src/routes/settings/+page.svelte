@@ -5,8 +5,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import Avatar from '../../lib/components/Avatar.svelte';
+	import Dialog from '../../lib/components/Dialog.svelte';
 	import Icon from '../../lib/components/Icon.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
+	import Qr from '../../lib/components/Qr.svelte';
+	import { AccountFlow, SHARE_WARNING, initialAccount } from '../../lib/logic/account';
+	import { bioText, checkImage } from '../../lib/logic/profile';
+	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
+	import { formatAgo } from '../../lib/logic/text';
+	import type { QrModules, SecurityInfo } from '../../lib/backend/types';
 	import { useApp } from '../../lib/state/context';
 	import type { Theme } from '../../lib/state/app.svelte';
 
@@ -16,19 +23,103 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{ id: 'light', label: 'Light' },
 		{ id: 'system', label: 'Match system' }
 	];
-	let section = $state<'account' | 'backup' | 'sessions' | 'appearance'>('account');
+	type Section = 'account' | 'backup' | 'sessions' | 'approve' | 'appearance';
+	let section = $state<Section>('account');
 	let revoking = $state<string | null>(null);
+	let note = $state<string | null>(null);
+
+	// --- account
+	const acct = $state(initialAccount());
+	const account = new AccountFlow(app.backend, acct, {
+		toast: (t) => (app.error = t),
+		save: (name, blob) => {
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = name;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 10_000);
+		},
+		open: (url) => void window.open(url, '_blank', 'noopener'),
+		signOut: async () => {
+			await app.logout();
+			await goto('/login');
+		}
+	});
+	const linkQr = $derived<QrModules | null>(acct.link ? app.backend.qrCode(acct.link.url) : null);
+	let bio = $state('');
+	let editingBio = $state(false);
+	let profileNote = $state<string | null>(null);
+
+	// --- security
+	let security = $state<SecurityInfo | null>(null);
+
+	// --- approve a sign-in
+	const appr = $state(initialApprove());
+	const approve = new ApproveFlow(app.backend, appr);
+
+	// --- sessions
+	let confirmOthers = $state(false);
+	let signingOut = $state(false);
 
 	$effect(() => {
 		void app.loadSessions();
+		void account.load();
+		void app.backend.securityInfo().then((i) => (security = i), () => (security = null));
+		void app.backend.myProfile().then((p) => (bio = p.bio ?? ''), () => {});
 	});
 
 	async function revoke(id: string) {
 		revoking = id;
 		try {
 			await app.revokeSession(id);
+		} catch (e) {
+			note = e instanceof Error ? e.message : String(e);
 		} finally {
 			revoking = null;
+		}
+	}
+
+	async function signOutOthers() {
+		signingOut = true;
+		try {
+			const n = await app.revokeOtherSessions();
+			note = `Signed out ${n} other device(s).`;
+			confirmOthers = false;
+		} catch (e) {
+			note = e instanceof Error ? e.message : String(e);
+		} finally {
+			signingOut = false;
+		}
+	}
+
+	async function pick(kind: 'avatar' | 'banner', input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		const why = checkImage(file);
+		if (why) {
+			profileNote = why;
+			return;
+		}
+		profileNote = kind === 'avatar' ? 'Saving the avatar…' : 'Saving the banner…';
+		try {
+			await (kind === 'avatar' ? app.backend.setAvatar(file) : app.backend.setBanner(file));
+			if (app.meId) app.forgetPictures(app.meId);
+			profileNote = kind === 'avatar' ? 'Avatar changed.' : 'Banner changed.';
+		} catch (e) {
+			profileNote = `Could not save the picture: ${e instanceof Error ? e.message : String(e)}`;
+		}
+	}
+
+	async function saveBio() {
+		try {
+			await app.backend.setBio(bioText(bio));
+			bio = bioText(bio);
+			editingBio = false;
+			profileNote = 'Bio saved.';
+		} catch (e) {
+			profileNote = `Could not save the bio: ${e instanceof Error ? e.message : String(e)}`;
 		}
 	}
 
@@ -45,11 +136,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="page">
 	<nav aria-label="Settings sections">
 		<a class="back" href="/channels/@me"><Icon name="chevron" size={14} /> Back to chat</a>
-		{#each [['account', 'My account'], ['backup', 'Key backup'], ['sessions', 'Sessions'], ['appearance', 'Appearance']] as [id, label]}
+		{#each [['account', 'My account'], ['backup', 'Key backup'], ['sessions', 'Sessions'], ['approve', 'Approve a sign-in'], ['appearance', 'Appearance']] as [id, label]}
 			<button
 				class:active={section === id}
 				aria-current={section === id ? 'page' : undefined}
-				onclick={() => (section = id as typeof section)}>{label}</button
+				onclick={() => (section = id as Section)}>{label}</button
 			>
 		{/each}
 		<button class="logout" onclick={logout}><Icon name="logout" size={16} /> Log out</button>
@@ -59,28 +150,165 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if section === 'account' && app.me}
 			<h1>My account</h1>
 			<div class="card account">
-				<Avatar id={app.me.id} name={app.me.displayName} size={72} />
-				<div>
+				<Avatar id={app.me.id} name={app.me.displayName} size={72} picture={{ user: app.me.id }} />
+				<div class="grow">
 					<strong>{app.me.displayName}</strong>
 					<div class="muted">{app.me.handle}</div>
+					{#if app.statusLineOf(app.me.id)}<div class="muted">{app.statusLineOf(app.me.id)}</div>{/if}
 				</div>
 			</div>
+			<div class="row">
+				<label class="btn file">Change avatar<input type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick('avatar', e.currentTarget)} /></label>
+				<label class="btn file">Change banner<input type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick('banner', e.currentTarget)} /></label>
+				<button class="btn" onclick={() => (editingBio = !editingBio)}>Edit bio</button>
+				<button class="btn" onclick={() => (app.statusOpen = true)}>Set status</button>
+				<button class="btn" onclick={() => app.openProfile(app.me!.id)}>My profile</button>
+			</div>
+			{#if editingBio}
+				<div class="card col">
+					<label for="bio"><strong>Your bio</strong></label>
+					<span class="muted">Shown on your profile. Enter starts a new line.</span>
+					<textarea id="bio" class="input" rows="4" placeholder="Tell people about yourself" bind:value={bio}></textarea>
+					<div class="row">
+						<button class="btn primary" onclick={saveBio}>Save</button>
+						<button class="btn" onclick={() => (editingBio = false)}>Cancel</button>
+					</div>
+				</div>
+			{/if}
+			{#if profileNote}<p class="muted" role="status">{profileNote}</p>{/if}
+
+			<h2>Sign-in</h2>
+			{#if !acct.info}
+				<p class="muted">Loading…</p>
+			{:else}
+				<form
+					class="card col"
+					onsubmit={(e) => {
+						e.preventDefault();
+						void account.saveProfile();
+					}}
+				>
+					<strong>Profile</strong>
+					<label class="field"><span>Display name</span><input class="input" bind:value={acct.name} /></label>
+					<label class="field"><span>Email</span><input class="input" type="email" bind:value={acct.email} /></label>
+					<span class="muted">Username: {acct.info.username} (it does not change)</span>
+					<div class="row"><button class="btn primary" type="submit" disabled={acct.busy}>{acct.busy ? 'Saving…' : 'Save'}</button></div>
+				</form>
+
+				<div class="card col">
+					<strong>Add another device</strong>
+					<span class="muted">1. On the new device, open Harmony and choose "Sign in with a code from another device".</span>
+					<span class="muted">2. Paste the link that is shown here (this device then approves the new one by itself), or enter the code and compare the code both devices show. It works once and expires in 15 minutes.</span>
+					<span class="muted">The QR code opens the same link on a phone's browser, where you can sign in to your account and add a passkey.</span>
+					{#if acct.confirmingDevice}
+						<p class="warning" role="alert">{SHARE_WARNING}</p>
+						<div class="row">
+							<button class="btn primary" disabled={acct.busy} onclick={() => account.confirmNewDevice()}>
+								{acct.busy ? 'Working…' : 'I understand, show the code'}
+							</button>
+							<button class="btn" onclick={() => account.cancelNewDevice()}>Cancel</button>
+						</div>
+					{:else if !acct.link}
+						<div class="row"><button class="btn" onclick={() => account.newDevice()}>Show code</button></div>
+					{/if}
+				</div>
+				{#if acct.link}
+					<div class="card col" aria-label="Code for the new device">
+						<strong>Code for the new device</strong>
+						<p class="warning">{SHARE_WARNING}</p>
+						{#if linkQr}<Qr qr={linkQr} label="QR code for the new device" />{/if}
+						<code class="url">{acct.link.url}</code>
+						{#if acct.link.code}
+							<span class="muted">Code</span>
+							<span class="code">{acct.link.code}</span>
+						{/if}
+						<div class="row">
+							<button
+								class="btn"
+								onclick={() => {
+									void navigator.clipboard?.writeText(acct.link!.url);
+									account.copyLink(acct.link!.url);
+								}}>Copy link</button
+							>
+							<button class="btn" onclick={() => account.hideLink()}>Cancel the code</button>
+						</div>
+					</div>
+				{/if}
+
+				<div class="card col">
+					<strong>Passkeys</strong>
+					{#each acct.info.passkeys as p (p.id)}
+						<div class="between">
+							<div>
+								{p.name}
+								<div class="muted">Added {p.created.slice(0, 10)}</div>
+							</div>
+							{#if acct.info.passkeys.length > 1}
+								{#if acct.armed === `pk:${p.id}`}
+									<button class="btn danger" onclick={() => account.removePasskey(p.id)}>Really remove?</button>
+								{:else}
+									<button class="btn danger" onclick={() => account.arm(`pk:${p.id}`)}>Remove</button>
+								{/if}
+							{:else}
+								<span class="muted">Your only passkey</span>
+							{/if}
+						</div>
+					{/each}
+					<span class="muted">Adding or renaming a passkey needs your browser: it opens your identity provider, signed in.</span>
+					<div class="row"><button class="btn" onclick={() => account.managePasskeys()}>Add or rename passkeys</button></div>
+				</div>
+
+				<div class="card col">
+					<strong>Your data</strong>
+					<span class="muted">Export a file with your messages, files and certificates, to keep or to move to another server. Deleting your account removes it from this server for good; export first.</span>
+					<div class="row">
+						<button class="btn" disabled={acct.busy} onclick={() => account.exportData()}>{acct.busy ? 'Working…' : 'Export my data'}</button>
+						{#if acct.armed === 'delete-account'}
+							<button class="btn danger" onclick={() => account.deleteAccount()}>Really delete my account?</button>
+						{:else}
+							<button class="btn danger" onclick={() => account.arm('delete-account')}>Delete my account</button>
+						{/if}
+					</div>
+				</div>
+				{#if acct.notice}<p class="muted" role="status">{acct.notice}</p>{/if}
+			{/if}
 			<p class="muted">
 				Your identity lives on your home server. Your handle works on every polyproto server, and you
 				sign in with a passkey.
 			</p>
 		{:else if section === 'backup'}
 			<KeyBackup />
+			<h2>Services</h2>
+			<p class="muted">Where your account is offered for each service. Others look this up to reach you.</p>
+			{#if !security}
+				<p class="muted">Loading…</p>
+			{:else if security.services.length === 0}
+				<p class="muted">None registered.</p>
+			{:else}
+				<ul class="list">
+					{#each security.services as s (s.service + s.url)}
+						<li class="card">
+							<div>
+								<strong>{s.service}</strong>
+								<div class="muted">{s.url}</div>
+							</div>
+							{#if s.primary}<span class="tag">Primary</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		{:else if section === 'sessions'}
 			<h1>Sessions</h1>
-			<p class="muted">Each device you are signed in on has its own session. Revoke any you do not recognise.</p>
-			<ul class="sessions">
+			<p class="muted">Devices that are signed in to your account. Revoke any you do not recognise.</p>
+			<div class="row"><button class="btn danger" onclick={() => (confirmOthers = true)}>Sign out all other devices</button></div>
+			{#if note}<p class="muted" role="status">{note}</p>{/if}
+			<ul class="list">
 				{#each app.sessions as s (s.id)}
 					<li class="card">
 						<div>
 							<strong>{s.device}</strong>
 							{#if s.current}<span class="tag">This device</span>{/if}
-							<div class="muted">{s.location} · last active {when(s.lastSeenAt)}</div>
+							<div class="muted">{s.location} · {s.current ? 'active now' : formatAgo(Date.now(), s.lastSeenAt)}</div>
 							<div class="muted">Signed in {when(s.createdAt)}</div>
 						</div>
 						{#if !s.current}
@@ -91,6 +319,46 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					</li>
 				{/each}
 			</ul>
+			<Dialog bind:open={confirmOthers} title="Sign out all other devices?">
+				<p>Every other device loses access to your account. To make sure it is you, your browser opens and asks you to sign in again.</p>
+				<div class="row end">
+					<button class="btn" onclick={() => (confirmOthers = false)}>Cancel</button>
+					<button class="btn danger" disabled={signingOut} onclick={signOutOthers}>{signingOut ? 'Working…' : 'Continue in browser'}</button>
+				</div>
+			</Dialog>
+		{:else if section === 'approve'}
+			<h1>Approve a sign-in</h1>
+			<p class="muted">Another device that is not signed in shows a code. Enter it here to sign that device in to your account.</p>
+			<p class="warning">{APPROVE_WARNING}</p>
+			<form
+				class="row"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void approve.lookup();
+				}}
+			>
+				<input
+					class="input"
+					placeholder="BCDF-GHJK"
+					aria-label="Sign-in code"
+					value={appr.code}
+					oninput={(e) => approve.input(e.currentTarget.value)}
+				/>
+				<button class="btn" type="submit" disabled={appr.busy || !appr.code.trim()}>{appr.busy && !appr.request ? 'Looking…' : 'Look at the code'}</button>
+			</form>
+			{#if appr.request}
+				<div class="card col">
+					<span class="muted">A device asks to sign in to your account</span>
+					<strong class="big">{appr.request.device}</strong>
+					<span class="muted">The code works for {Math.max(1, Math.round(appr.request.expiresIn / 60))} more minutes.</span>
+					<div class="row">
+						<button class="btn primary" disabled={appr.busy} onclick={() => approve.answer(true)}>{appr.busy ? 'Working…' : 'Approve'}</button>
+						<button class="btn" disabled={appr.busy} onclick={() => approve.answer(false)}>Refuse</button>
+					</div>
+					<span class="muted">You confirm with your passkey in the browser.</span>
+				</div>
+			{/if}
+			{#if appr.notice}<p class="muted" role="status">{appr.notice}</p>{/if}
 		{:else if section === 'appearance'}
 			<h1>Appearance</h1>
 			<fieldset>
@@ -180,12 +448,77 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		justify-content: flex-start;
 		margin-bottom: 1rem;
 	}
-	.sessions {
+	.list {
 		display: grid;
 		gap: 0.75rem;
 		margin: 1rem 0 0;
 		padding: 0;
 		list-style: none;
+	}
+	h2 {
+		margin: 1.5rem 0 0.5rem;
+		font-size: 1.1rem;
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 0.75rem 0;
+	}
+	.row.end {
+		justify-content: flex-end;
+	}
+	.row .input {
+		flex: 1;
+		min-width: 10rem;
+	}
+	.col {
+		flex-direction: column;
+		align-items: stretch;
+		margin-top: 0.75rem;
+	}
+	.col .row {
+		margin: 0;
+	}
+	.grow {
+		flex: 1;
+	}
+	.between {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.field {
+		display: grid;
+		gap: 0.25rem;
+	}
+	.file {
+		position: relative;
+		cursor: pointer;
+	}
+	.file input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.warning {
+		margin: 0;
+		color: var(--warn);
+		font-size: 0.9rem;
+	}
+	.url {
+		overflow-wrap: anywhere;
+		font-size: 0.8rem;
+	}
+	.code {
+		font-size: 1.4rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+	}
+	.big {
+		font-size: 1.2rem;
 	}
 	.tag {
 		margin-left: 0.5rem;

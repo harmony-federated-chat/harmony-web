@@ -6,7 +6,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { APP_NAME } from '../../lib/app';
+	import Qr from '../../lib/components/Qr.svelte';
 	import { inviteSignupPath } from '../../lib/logic/routes';
+	import { DeviceSignInFlow, initialDeviceSignIn } from '../../lib/logic/sign-in';
 	import { useApp } from '../../lib/state/context';
 
 	const app = useApp();
@@ -14,6 +16,32 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let failed = $state(false);
 	/** Someone who followed an invite link may have no account yet. */
 	const signup = $derived(inviteSignupPath(page.url.searchParams.get('next')));
+
+	const next = () => {
+		const n = page.url.searchParams.get('next');
+		return n?.startsWith('/') ? n : '/channels/@me';
+	};
+	// Sign in on this device with a code another, signed-in device approves.
+	const dev = $state(initialDeviceSignIn());
+	const device = new DeviceSignInFlow(app.backend, dev, async () => {
+		await app.completeSignIn();
+		await goto(next());
+	});
+	let pasting = $state(false);
+	let pasted = $state('');
+	let pasteError = $state<string | null>(null);
+
+	async function openCode(e: SubmitEvent) {
+		e.preventDefault();
+		pasteError = null;
+		try {
+			await app.backend.openSignInCode(pasted);
+			pasted = '';
+			pasting = false;
+		} catch (err) {
+			pasteError = err instanceof Error ? err.message : String(err);
+		}
+	}
 
 	async function login() {
 		busy = true;
@@ -35,6 +63,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <main>
 	<div class="card">
 		<div class="logo" aria-hidden="true">H</div>
+		{#if dev.open}
+			<h1>Sign in with a code from another device</h1>
+			<p>On a device where you are already signed in, open Settings, then Approve a sign-in, and enter this code.</p>
+			{#if dev.error}
+				<p class="error" role="alert">{dev.error}</p>
+				<button class="btn primary" onclick={() => device.start()}>Try again</button>
+			{:else if dev.code}
+				<div class="user-code" aria-label="Sign-in code">{dev.code.code}</div>
+				{#if dev.qr}<Qr qr={dev.qr} label="QR code of the sign-in link" size={180} />{/if}
+				<p>Waiting for approval. The code works for {Math.round(dev.code.expiresIn / 60)} minutes.</p>
+			{:else}
+				<p>Asking the server for a code…</p>
+			{/if}
+			<button class="btn" onclick={() => device.cancel()}>Back</button>
+		{:else}
 		<h1>Welcome to {APP_NAME}</h1>
 		<p>Chat with your communities and friends, on any server that speaks polyproto.</p>
 		<button class="btn primary" onclick={login} disabled={busy}>
@@ -44,10 +87,22 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<p class="error" role="alert">Sign-in failed. Please try again.</p>
 		{/if}
 		<small>You will be sent to your home server to sign in with your passkey.</small>
+		<button class="link" onclick={() => device.start()}>Sign in with a code from another device</button>
+		{#if pasting}
+			<form class="paste" onsubmit={openCode}>
+				<input class="input" placeholder="Paste a one-time link or code" aria-label="One-time link or code" bind:value={pasted} />
+				<button class="btn" type="submit" disabled={!pasted.trim()}>Open</button>
+			</form>
+			{#if pasteError}<p class="error" role="alert">{pasteError}</p>{/if}
+			<small>It opens in a new tab. Come back here when it says you can sign in, and press Sign in.</small>
+		{:else}
+			<button class="link" onclick={() => (pasting = true)}>Sign in with a one-time code or link</button>
+		{/if}
 		{#if signup}
 			<p class="signup">
 				No account yet? <a href={signup} data-sveltekit-reload>Create one with this invite</a>
 			</p>
+		{/if}
 		{/if}
 	</div>
 </main>
@@ -94,6 +149,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.btn {
 		width: 100%;
 		padding: 0.7rem 1rem;
+	}
+	.link {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font-size: 0.85rem;
+	}
+	.user-code {
+		font-size: 2.2rem;
+		font-weight: 800;
+		letter-spacing: 0.08em;
+	}
+	.paste {
+		display: flex;
+		gap: 0.5rem;
+		width: 100%;
+	}
+	.paste .input {
+		flex: 1;
 	}
 	small {
 		color: var(--text-faint);
