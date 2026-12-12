@@ -15,7 +15,7 @@ export const FRANK = process.env.FRANK_ID!;
 export const GRACE = process.env.GRACE_ID!;
 export const HEIDI = process.env.HEIDI_ID!;
 export const IVAN = process.env.IVAN_ID!;
-/** A server administrator (the address of `ADMIN_EMAIL`). */
+/** A server administrator (a Pocket ID administrator). */
 export const ADMIN = process.env.ADMIN_ID!;
 /** Bob's name as the app shows it: the local part of his address. */
 export const BOB_NAME = process.env.BOB_NAME ?? 'bob';
@@ -95,6 +95,18 @@ export async function idpPasskey(context: BrowserContext) {
 	return credentials;
 }
 
+/** The latest state of each passkey (credential ID to credential). The identity provider refuses a
+ * sign counter that does not grow, and every popup has an authenticator of its own, so the credential
+ * is put on it as it was left by the last popup. */
+const latest = new Map<string, Awaited<ReturnType<typeof idpPasskey>>[number]>();
+
+async function addPasskeys(key: Awaited<ReturnType<typeof authenticator>>, passkeys: Awaited<ReturnType<typeof idpPasskey>>) {
+	key.cdp.on('WebAuthn.credentialAsserted', (e) => latest.set(e.credential.credentialId, e.credential));
+	for (const credential of passkeys) {
+		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential: latest.get(credential.credentialId) ?? credential });
+	}
+}
+
 /** A sensitive action: `trigger` makes the app open the step-up popup, where Alice signs in
  * with her passkey (`passkeys`, from `idpPasskey`). */
 export async function stepUp(page: Page, passkeys: Awaited<ReturnType<typeof idpPasskey>>, trigger: () => Promise<void>) {
@@ -103,9 +115,7 @@ export async function stepUp(page: Page, passkeys: Awaited<ReturnType<typeof idp
 	const popup = await popupPromise;
 	await popup.waitForLoadState();
 	const key = await authenticator(popup);
-	for (const credential of passkeys) {
-		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential });
-	}
+	await addPasskeys(key, passkeys);
 	const closed = popup.waitForEvent('close', { timeout: 60_000 });
 	await popup.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await closed;
@@ -121,9 +131,7 @@ export async function maybeStepUp(page: Page, passkeys: Awaited<ReturnType<typeo
 	if (!first) return;
 	await first.waitForLoadState();
 	const key = await authenticator(first);
-	for (const credential of passkeys) {
-		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential });
-	}
+	await addPasskeys(key, passkeys);
 	const closed = first.waitForEvent('close', { timeout: 60_000 });
 	await first.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await closed;

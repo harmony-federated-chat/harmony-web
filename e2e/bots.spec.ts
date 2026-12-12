@@ -39,7 +39,7 @@ test('a bot with keys, signed in with its key, and a command used by a member', 
 	await page.getByRole('button', { name: 'I have saved it' }).click();
 	await expect(page.getByTestId('bot-secret')).toHaveCount(0);
 	const card = page.getByTestId('bot-robot');
-	await expect(card.getByText('Key 1')).toBeVisible();
+	await expect(card.getByText('default')).toBeVisible();
 
 	// --- A second key, then revoking it (asks twice).
 	await maybeStepUp(page, passkeys, () => card.getByRole('button', { name: 'Add a key' }).click(), () => expect(page.getByTestId('bot-secret')).toContainText('bsat_'));

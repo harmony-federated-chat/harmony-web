@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// Server administration on the real backend (F2h): a server administrator (the user of
-// `ADMIN_EMAIL`) makes and revokes a signup link, changes a server setting, and makes a login
+// Server administration on the real backend (F2h): a server administrator (a Pocket ID
+// administrator) makes and revokes a signup link, changes a server setting, and makes a login
 // link for another user, who then sees it under Settings, Sessions. Sensitive changes may open
 // the step-up popup, where the administrator confirms with a passkey.
 import { expect, test } from '@playwright/test';
@@ -56,5 +56,6 @@ test('an administrator: signup links, a server setting and a login link', async 
 	const record = i.page.getByTestId('admin-link-record').first();
 	await expect(record).toBeVisible();
 	await expect(record).toContainText('Made by');
-	await expect(record).toContainText('not used yet');
+	// Ivan signed in while the link was valid, which counts as used.
+	await expect(record).toContainText('someone signed in with it');
 });

@@ -110,9 +110,10 @@ echo "ok: the stack is up"
 
 # Pocket ID users, synced to Harmony as actors.
 provider=$(pid_api oidc/clients/harmony/scim-service-provider | json "d['id']")
-user() { # name -> Pocket ID user id
+user() { # name [admin] -> Pocket ID user id; with a second argument a Pocket ID administrator
+    local isadmin=false; [ -n "${2:-}" ] && isadmin=true
     local id wait
-    id=$(pid_post POST users "{\"username\":\"$1\",\"email\":\"$1@example.org\",\"emailVerified\":true,\"firstName\":\"$1\",\"lastName\":\"Test\",\"displayName\":\"$1 Test\",\"isAdmin\":false}" | json "d['id']")
+    id=$(pid_post POST users "{\"username\":\"$1\",\"email\":\"$1@example.org\",\"emailVerified\":true,\"firstName\":\"$1\",\"lastName\":\"Test\",\"displayName\":\"$1 Test\",\"isAdmin\":$isadmin}" | json "d['id']")
     curl -fsS --max-time 60 -X POST -H "X-API-KEY: $api_key" "http://localhost:$POCKET_ID_PORT/api/scim/service-provider/$provider/sync" >/dev/null
     wait=$((SECONDS + 60))
     until compose exec -T postgres psql -U harmony -d harmony -tA -c "SELECT count(*) FROM actors WHERE external_id = '$id' AND active" | grep -q '^1$'; do
@@ -129,8 +130,8 @@ frank=$(user frank)
 grace=$(user grace)
 heidi=$(user heidi)
 ivan=$(user ivan)
-# The address of ADMIN_EMAIL makes this user a server administrator.
-admin=$(user admin)
+# A Pocket ID administrator is a server administrator of Harmony.
+admin=$(user ops admin)
 echo "ok: the users exist"
 
 [ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob CAROL_ID=$carol DAVE_ID=$dave ERIN_ID=$erin FRANK_ID=$frank GRACE_ID=$grace HEIDI_ID=$heidi IVAN_ID=$ivan ADMIN_ID=$admin"; E2E_KEEP=1; exit 0; }
