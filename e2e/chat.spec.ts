@@ -6,7 +6,11 @@
 // with the same comparison code (step-up in a popup), live messages in a channel and a DM,
 // a reload that keeps the session, and new devices restored from the key backup with a
 // recovery code and a passkey (PRF) made in the settings; then the messaging features (unread
-// badge, edit, a reaction, an attachment round trip, a pin, delete, a jump).
+// badge, edit, a reaction, an attachment round trip, a pin, delete, a jump); then the profile
+// card, bio, avatar and status seen by the other user, sessions and revoking, a sign-in with
+// a code from another device, and the data export. Not covered headless: the sign-in with a
+// one-time link (it needs Pocket ID's own page to mint and open the link) and deleting the
+// account (it would destroy the test user).
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
@@ -75,6 +79,25 @@ async function idpPasskey(context: BrowserContext) {
 	await page.close();
 	return credentials;
 }
+
+/** A sensitive action: `trigger` makes the app open the step-up popup, where Alice signs in
+ * with her passkey (`passkeys`, from `idpPasskey`). */
+async function stepUp(page: Page, passkeys: Awaited<ReturnType<typeof idpPasskey>>, trigger: () => Promise<void>) {
+	const popupPromise = page.waitForEvent('popup');
+	await trigger();
+	const popup = await popupPromise;
+	await popup.waitForLoadState();
+	const key = await authenticator(popup);
+	for (const credential of passkeys) {
+		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential });
+	}
+	const closed = popup.waitForEvent('close', { timeout: 60_000 });
+	await popup.getByRole('button', { name: 'Sign in' }).click();
+	await closed;
+}
+
+/** A 1x1 PNG, for an avatar. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 
 const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
 const timeline = (page: Page) => page.getByRole('log');
@@ -187,7 +210,13 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(composer(a1.page)).toBeVisible();
 	const members = a1.page.getByRole('complementary', { name: 'Members' });
 	if (!(await members.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
-	await members.getByRole('button', { name: new RegExp(`^${BOB_NAME}, .*send a message`) }).click();
+	await members.getByRole('button', { name: new RegExp(`^${BOB_NAME}, .*open profile`) }).click();
+	// The profile card: Bob's name, what Alice and he share, and Message.
+	const profile = a1.page.getByRole('dialog', { name: 'Profile' });
+	await expect(profile.getByRole('heading', { name: BOB_NAME })).toBeVisible();
+	await expect(profile.getByText('Communities in common (1)')).toBeVisible();
+	await expect(profile.getByText('Account made on')).toBeVisible();
+	await profile.getByRole('button', { name: 'Message' }).click();
 	await expect(a1.page).toHaveURL(/\/channels\/@me\/.+/);
 	const dmUrl = a1.page.url();
 	await b.page.goto('/channels/@me');
@@ -320,6 +349,71 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.getByRole('button', { name: 'Pinned messages' }).click();
 	await a1.page.getByRole('complementary', { name: 'Pinned messages' }).getByRole('button', { name: /Jump|Alice|E2E/ }).first().click();
 	await expect(timeline(a1.page).getByText('to pin', { exact: true })).toBeVisible();
+
+	// --- account, devices, profile and status (F2c)
+	// Sessions: this device and the others; one other session is revoked.
+	await a1.page.goto('/settings');
+	await a1.page.getByRole('button', { name: 'Sessions' }).click();
+	await expect(a1.page.getByText('This device', { exact: true })).toBeVisible();
+	const revokes = a1.page.getByRole('button', { name: 'Revoke', exact: true });
+	await expect(revokes.first()).toBeVisible();
+	const others = await revokes.count();
+	expect(others).toBeGreaterThanOrEqual(2);
+	await revokes.first().click();
+	await expect(revokes).toHaveCount(others - 1);
+
+	// A bio and an avatar, seen by Bob on Alice's profile; and a status.
+	await a1.page.getByRole('button', { name: 'My account' }).click();
+	await a1.page.getByRole('button', { name: 'Edit bio' }).click();
+	await a1.page.getByLabel('Your bio').fill('Hello from the e2e test');
+	await a1.page.getByRole('button', { name: 'Save', exact: true }).first().click();
+	await expect(a1.page.getByText('Bio saved.')).toBeVisible();
+	await a1.page.locator('input[type=file]').first().setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+	await expect(a1.page.getByText('Avatar changed.')).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Set status' }).first().click();
+	const statusDialog = a1.page.getByRole('dialog', { name: 'Set status' });
+	await statusDialog.getByLabel('Status text').fill('Writing e2e');
+	await statusDialog.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(statusDialog).toHaveCount(0);
+	await expect(a1.page.getByText('Writing e2e').first()).toBeVisible();
+
+	await b.page.goto(channelUrl);
+	await expect(composer(b.page)).toBeVisible();
+	const bobMembers = b.page.getByRole('complementary', { name: 'Members' });
+	if (!(await bobMembers.isVisible())) await b.page.getByRole('button', { name: 'Toggle member list' }).click();
+	await expect(bobMembers.getByText('Writing e2e')).toBeVisible();
+	await bobMembers.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, .*open profile`) }).click();
+	const aliceCard = b.page.getByRole('dialog', { name: 'Profile' });
+	await expect(aliceCard.getByText('Hello from the e2e test')).toBeVisible();
+	await expect(aliceCard.getByText('Writing e2e')).toBeVisible();
+	await expect(aliceCard.locator('img')).toBeVisible();
+	await b.page.keyboard.press('Escape');
+
+	// Sign in with a code from another device: a new browser shows a code, Alice approves it.
+	const a4context = await browser.newContext();
+	const a4 = await a4context.newPage();
+	await a4.goto('/login');
+	await a4.getByRole('button', { name: 'Sign in with a code from another device' }).click();
+	const userCode = (await a4.getByLabel('Sign-in code').innerText()).trim();
+	expect(userCode).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+	await a1.page.goto('/settings');
+	await a1.page.getByRole('button', { name: 'Approve a sign-in' }).click();
+	await a1.page.getByLabel('Sign-in code').fill(userCode);
+	await a1.page.getByRole('button', { name: 'Look at the code' }).click();
+	await expect(a1.page.getByText('A device asks to sign in to your account')).toBeVisible();
+	await stepUp(a1.page, passkeys, () => a1.page.getByRole('button', { name: 'Approve', exact: true }).click());
+	await expect(a1.page.getByText('Approved. The other device is signing in.')).toBeVisible();
+	await expect(a4).toHaveURL(/\/channels\//, { timeout: 60_000 });
+	await a4context.close();
+
+	// Export my data (a sensitive action): the archive is downloaded.
+	await a1.page.getByRole('button', { name: 'My account' }).click();
+	const download = a1.page.waitForEvent('download', { timeout: 60_000 });
+	await stepUp(a1.page, passkeys, () => a1.page.getByRole('button', { name: 'Export my data' }).click());
+	expect((await download).suggestedFilename()).toMatch(/export/i);
+	// Deleting the account would end this test's user, so it is only armed (the second click asks again).
+	await a1.page.getByRole('button', { name: 'Delete my account' }).click();
+	await expect(a1.page.getByRole('button', { name: 'Really delete my account?' })).toBeVisible();
 });
 
 // On a failure, what every device showed.

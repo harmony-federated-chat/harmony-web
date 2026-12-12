@@ -46,7 +46,9 @@ and the app with it. In CI, the `wasm` job checks out harmony (private: needs th
 against a local stack from the harmony checkout (`HARMONY_CORE_DIR`, default `../harmony`): the server,
 which serves this build, PostgreSQL and Pocket ID. It covers sign-in, device approval with step-up,
 channel and DM messages, a reload, and restoring from the key backup with a recovery code and with a
-passkey (PRF, on a virtual authenticator). Everything runs in podman; `E2E_KEEP=1` leaves the stack up.
+passkey (PRF, on a virtual authenticator), then the messaging features, sessions and revoking, the profile
+card with Message, a bio, avatar and status seen by another user, a sign-in with a code from another device,
+and the data export. Everything runs in podman; `E2E_KEEP=1` leaves the stack up.
 
 ## Feature parity with the desktop client
 

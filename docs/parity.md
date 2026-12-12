@@ -25,13 +25,13 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Sign in | `start_login`, `app/login.rs` | done | Redirect to `/.p2/core/v1/auth/authorize` and back to `/auth/callback`, not the loopback login (exempt: a page cannot listen on a port). |
 | Enrolment (key and ID-Cert) | `start_login` | done | `SignedIn.enroll()` on the way back. |
 | Sign out | `logout` | done | Revokes the session on the server (`ChatClient.logout`), then forgets it here; offline, it only forgets it. |
-| Sessions list, revoke | `list_sessions`, `revoke_session`, `view/settings.rs` | todo | Not in harmony-wasm yet. |
-| Sign out other devices | `revoke_other_sessions` | todo | Sensitive action (step-up popup is ready). |
-| Security info | `security_info` | todo | |
-| Sign in with a code from another device | `open_signin_code` | todo | |
-| Sign in with another device (device flow) | `start_device_sign_in`, `finish_device_sign_in`, `cancel_device_sign_in` | todo | The device flow is not built for wasm32 in harmony-client. |
-| Approve another device's code | `preview_sign_in`, `approve_sign_in`, `deny_sign_in` | todo | |
-| New-device link (QR) | `new_device_link`, `cancel_new_device_link` | todo | |
+| Sessions list, revoke | `list_sessions`, `revoke_session`, `view/settings.rs` | done | Settings, Sessions (`logic` in `AppState`): "This device", "active now" / "N minutes ago". e2e: list and revoke another session. |
+| Sign out other devices | `revoke_other_sessions` | done | Confirmation dialog with the desktop's wording, then the step-up popup (`revokeOtherSessions`). |
+| Security info | `security_info` | done | Settings, Key backup: the backup, then the services list (`securityInfo`). Personas are not offered (see below). |
+| Sign in with a code from another device | `open_signin_code` | done | The desktop pastes a one-time link into its login screen; on the web the login page has "Sign in with a one-time code or link", which opens the link in a new tab (`openSignInCode`), and the pairing secret in its fragment is proven after the sign-in. Not run in e2e: the link must be minted and opened on Pocket ID's own page, which has no headless route. Unit-tested in `wasm.spec.ts`. |
+| Sign in with another device (device flow) | `start_device_sign_in`, `finish_device_sign_in`, `cancel_device_sign_in` | done | Login page: code and QR, waiting, Try again, Back (`logic/sign-in.ts`, tests ported from `automation.rs`). Refused and expired are told apart by the error names `SignInRefused` / `SignInExpired`. e2e: approved from Settings. |
+| Approve another device's code | `preview_sign_in`, `approve_sign_in`, `deny_sign_in` | done | Settings, Approve a sign-in: look, Approve (step-up popup) or Refuse, with the desktop's warning. e2e. |
+| New-device link (QR) | `new_device_link`, `cancel_new_device_link` | done | Settings, My account, Add another device: warning first, code, QR (SVG from core's `qrCode`), Copy link (warns), Cancel the code. `logic/account.ts`, tests ported from `account.rs`. The link carries the pairing secret in its fragment. |
 | Administrators' login links | `admin_login_links` | todo | |
 
 ## Device approval and key backup (harmony-chat §4.2.7, §4.9)
@@ -57,9 +57,9 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 
 | Feature | Desktop reference | Web | Note |
 |---|---|---|---|
-| Account info, name and email | `account_info`, `update_profile`, `view/dialog/account.rs` | todo | Account administration is not built for wasm32 in harmony-client. |
-| Passkeys | `remove_my_passkey`, `manage_passkeys` | todo | `manage_passkeys` becomes a link to the identity provider. |
-| Data export, delete account | `export_my_data`, `delete_my_account` | todo | |
+| Account info, name and email | `account_info`, `update_profile`, `view/dialog/account.rs` | done | Settings, My account: name and email form ("Saved." / "Not saved: ..."), username. |
+| Passkeys | `remove_my_passkey`, `manage_passkeys` | done | Listed, Remove (asks twice; the step-up popup); "Add or rename passkeys" opens the identity provider (`loginLink`) in a new tab, as the row said it would. |
+| Data export, delete account | `export_my_data`, `delete_my_account` | done | Export downloads the archive after the step-up popup; Delete asks twice, then signs out. e2e: export, and delete only up to its second prompt (it would end the test user). |
 | Move account | `start_account_move`, `finish_account_move` | todo | |
 | Server administration (users, links, settings) | `admin_*` | todo | |
 | Bots and keys | `bots`, `create_bot`, `delete_bot`, `add_bot_key`, `delete_bot_key`, `view_automation.rs` | todo | |
@@ -69,10 +69,10 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 
 | Feature | Desktop reference | Web | Note |
 |---|---|---|---|
-| Profile page | `profile_of`, `view_profile.rs` | todo | People are named by their address until then. |
-| Own profile, bio, avatar, banner | `my_profile`, `set_bio`, `set_avatar`, `set_banner` | todo | |
+| Profile page | `profile_of`, `view_profile.rs` | done | `ProfileDialog.svelte`: banner, avatar, name, status line, bio, server, joined/created, roles, communities in common (link), Message. Opened from the member list, author names and "My profile". The bio is shown as plain text, not Markdown. e2e. |
+| Own profile, bio, avatar, banner | `my_profile`, `set_bio`, `set_avatar`, `set_banner` | done | Settings, My account: Change avatar, Change banner (PNG/JPEG/WebP up to 2 MB, `logic/profile.ts`), Edit bio. e2e: bio and avatar seen by the other user. |
 | Personas | `personas`, `create_persona`, `delete_persona`, `edit_persona`, `set_persona_picture`, `set_community_persona`, `set_dm_persona`, `join_invite_as`, `create_community_as`, `open_dm_as`, `view/dialog/persona.rs` | todo | |
-| Status and activity | `load_status`, `set_status`, `view_status.rs` | todo | |
+| Status and activity | `load_status`, `set_status`, `view_status.rs` | done | `StatusDialog.svelte` (`logic/status.ts`, `status-dialog.ts`; tests ported from `status.rs`, `app/status.rs`): shown under names in the member list and user panel, live. Emoji: a small built-in picker instead of the community's custom emoji (note: custom emoji tokens are shown but not picked). e2e. |
 | Presence | `set_presence`, `focus`, `apply_ready` | done | Setting it and live `presence` events work. At start the `ready` dispatch's presences are applied and the community in view is focused (`focus`, again after a reconnect), so the server sends who of its members is online, like the desktop. |
 | Pictures | `load_image` | done | Avatars (member list, messages, DMs, own panel), community icons on the rail and the banner above the channel list; letters until loaded or when there is none (`logic/pictures.ts`). |
 
