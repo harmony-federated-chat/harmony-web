@@ -335,7 +335,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expr.locator('input[type=file]').setInputFiles({ name: 'hello.png', mimeType: 'image/png', buffer: PNG });
 	await expr.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(expr.getByText('Added the sticker hello')).toBeVisible();
-	await a1.page.keyboard.press('Escape');
+	await expr.getByRole('button', { name: 'Close' }).click();
 	await slow(a1.page, 'look :blob: here');
 	await expect(msg(b.page, 'look').locator('img[alt=":blob:"]')).toBeVisible();
 	await a1.page.getByRole('button', { name: 'Emoji and stickers', exact: true }).last().click();
