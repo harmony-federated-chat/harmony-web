@@ -276,7 +276,9 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		case 'communityRemoved':
 			return [{ type: 'community.removed', communityId: e.community_id }];
 		case 'channelCreated':
-			if (!e.channel.community_id || !isText(e.channel.type)) return [];
+			if (!e.channel.community_id) return [];
+			// A category (or another kind) is not in the list: the community's structure loads again.
+			if (!isText(e.channel.type)) return [{ type: 'community.changed', communityId: e.channel.community_id }];
 			// The category is checked when the community is loaded again; keep it as sent.
 			return [
 				{
@@ -284,12 +286,18 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 					channel: toChannel(e.channel, e.channel.community_id, new Set(e.channel.parent_id ? [e.channel.parent_id] : []))
 				}
 			];
+		case 'communityChanged':
+			return [{ type: 'community.changed', communityId: e.community_id }];
 		case 'communityUpdated':
 			return [{ type: 'community.changed', communityId: e.community.id }];
 		case 'channelUpdated':
 			return e.channel.community_id ? [{ type: 'community.changed', communityId: e.channel.community_id }] : [];
 		case 'channelDeleted':
-			return [{ type: 'channel.deleted', communityId: e.community_id, channelId: e.id }];
+			// A deleted category frees its channels, which only the reload shows.
+			return [
+				{ type: 'channel.deleted', communityId: e.community_id, channelId: e.id },
+				{ type: 'community.changed', communityId: e.community_id }
+			];
 		case 'dmCreated':
 			return [{ type: 'conversation.created', conversation: toDm(e.channel) }];
 		case 'dmRequest':

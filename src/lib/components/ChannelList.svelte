@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { useApp } from '../state/context';
 	import { channelPath } from '../logic/routes';
@@ -23,6 +24,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const groups = $derived(manage.groups(communityId));
 	const loose = $derived(groups.find((g) => g.id === NO_CATEGORY)?.channels ?? []);
 	const categories = $derived(groups.filter((g) => g.id !== NO_CATEGORY));
+
+	// The open channel was deleted (here or by someone else): go to the first one that is left.
+	$effect(() => {
+		const open = page.params.channel;
+		if (!open || page.params.community !== communityId || !struct?.channels.length) return;
+		if (struct.channels.some((c) => c.id === open)) return;
+		const first = groups.flatMap((g) => g.channels)[0];
+		if (first) void goto(channelPath(communityId, first.id), { replaceState: true });
+	});
 
 	let inviteOpen = $state(false);
 	let inviteLink = $state('');
@@ -129,7 +139,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			href={channelPath(communityId, ch.id)}
 			aria-current={active ? 'page' : undefined}
 			aria-label="{ch.name}{u.unread ? `, ${u.unread} unread${u.mentions ? `, ${u.mentions} mentions` : ''}` : ''}"
-			draggable="false"
 			onclick={() => onnavigate?.()}
 		>
 			<Icon name="hash" size={16} />

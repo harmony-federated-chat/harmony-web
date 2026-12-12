@@ -250,6 +250,7 @@ export type ChatEvent =
 	| { type: 'dmRemoved'; id: string; reason: string }
 	| { type: 'memberJoined'; member: Member }
 	| { type: 'memberRemoved'; community_id: string; fid: string }
+	| { type: 'communityChanged'; community_id: string }
 	| { type: 'reactionAdded'; channel_id: string; message_id: string; tag: string; emoji: string | null; fid: string; count: number }
 	| { type: 'reactionRemoved'; channel_id: string; message_id: string; tag: string; fid: string; count: number }
 	| { type: 'typing'; channel_id: string; fid: string; until: number }

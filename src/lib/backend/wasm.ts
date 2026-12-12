@@ -418,10 +418,20 @@ export class WasmBackend implements Backend {
 		return toCommunity(view.community);
 	}
 
+	/** Community views being fetched now: a call that needs the view in the same moment (the member
+	 * list next to the channel list) takes that one, not the cache's older copy. */
+	private fetching = new Map<Id, Promise<W.CommunityView>>();
+
 	private async view(id: Id): Promise<W.CommunityView> {
-		const view = await this.client().getCommunity(id);
-		this.views.set(id, view);
-		return view;
+		const fetching = this.client().getCommunity(id);
+		this.fetching.set(id, fetching);
+		try {
+			const view = await fetching;
+			this.views.set(id, view);
+			return view;
+		} finally {
+			if (this.fetching.get(id) === fetching) this.fetching.delete(id);
+		}
 	}
 
 	async listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[] }> {
@@ -653,7 +663,7 @@ export class WasmBackend implements Backend {
 
 	async listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean; perms?: ModPerms }> {
 		const chat = this.client();
-		const view = this.views.get(communityId) ?? (await this.view(communityId));
+		const view = await (this.fetching.get(communityId) ?? this.views.get(communityId) ?? this.view(communityId));
 		const members: W.Member[] = [];
 		let after: string | undefined;
 		for (let i = 0; i < MEMBER_PAGES; i++) {

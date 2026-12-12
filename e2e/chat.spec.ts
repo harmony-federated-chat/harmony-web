@@ -438,6 +438,138 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(aliceCard.locator('img')).toBeVisible();
 	await b.page.keyboard.press('Escape');
 
+	// Community management (F2e). Alice owns the community; Bob is a plain member.
+	await a1.page.goto(channelUrl);
+	await b.page.goto(channelUrl);
+	await expect(composer(a1.page)).toBeVisible();
+	await expect(composer(b.page)).toBeVisible();
+	const list = (page: Page) => page.getByRole('group', { name: 'Channels' });
+	// A plain member sees none of the management buttons.
+	await expect(b.page.getByRole('button', { name: 'Create a channel', exact: true })).toHaveCount(0);
+	await expect(b.page.getByRole('button', { name: 'Moderate' })).toHaveCount(0);
+
+	// A category and channels in it.
+	await list(a1.page).getByRole('button', { name: '+ New category' }).click();
+	await a1.page.getByLabel('Category name').fill('Projects');
+	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(list(a1.page).getByRole('button', { name: 'Projects', exact: true })).toBeVisible();
+	await expect(list(b.page).getByRole('button', { name: 'Projects', exact: true })).toBeVisible();
+	for (const name of ['alpha', 'beta']) {
+		await a1.page.getByRole('button', { name: 'Create a channel in Projects' }).click();
+		await a1.page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+		await a1.page.getByRole('dialog', { name: 'New channel' }).getByRole('button', { name: 'Create', exact: true }).click();
+		await expect(list(a1.page).getByRole('link', { name })).toBeVisible();
+		await expect(list(b.page).getByRole('link', { name })).toBeVisible();
+	}
+	const names = (page: Page) => list(page).getByRole('link').evaluateAll((els) => els.map((e) => e.textContent?.trim() ?? ''));
+	const under = async (page: Page) => (await names(page)).filter((n) => n === 'alpha' || n === 'beta');
+	expect(await under(a1.page)).toEqual(['alpha', 'beta']);
+
+	// Reordering: Move up from the channel's menu, then drag it back below with the mouse.
+	await a1.page.getByRole('button', { name: 'Menu of beta' }).click();
+	await a1.page.getByRole('menuitem', { name: 'Move up' }).click();
+	await expect.poll(() => under(a1.page)).toEqual(['beta', 'alpha']);
+	await expect.poll(() => under(b.page)).toEqual(['beta', 'alpha']);
+	const alpha = list(a1.page).getByRole('link', { name: 'alpha' });
+	const box = (await alpha.boundingBox())!;
+	await list(a1.page).getByRole('link', { name: 'beta' }).dragTo(alpha, { targetPosition: { x: 40, y: box.height - 3 } });
+	await expect.poll(() => under(a1.page)).toEqual(['alpha', 'beta']);
+	await expect.poll(() => under(b.page)).toEqual(['alpha', 'beta']);
+
+	// Rename a channel; delete one with the confirmation.
+	await a1.page.getByRole('button', { name: 'Menu of beta' }).click();
+	await a1.page.getByRole('menuitem', { name: 'Rename...' }).click();
+	await a1.page.getByRole('textbox', { name: 'Name', exact: true }).fill('gamma');
+	await a1.page.getByRole('dialog', { name: 'Rename' }).getByRole('button', { name: 'Save' }).click();
+	await expect(list(b.page).getByRole('link', { name: 'gamma' })).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Menu of gamma' }).click();
+	await a1.page.getByRole('menuitem', { name: 'Delete channel...' }).click();
+	await expect(a1.page.getByText('The channel and all its messages are deleted for everyone.')).toBeVisible();
+	await a1.page.getByRole('dialog', { name: 'Delete #gamma?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(list(b.page).getByRole('link', { name: 'gamma' })).toHaveCount(0);
+
+	// A role with a permission that changes what Bob can do: with "Manage channels" he gets the buttons.
+	await a1.page.getByRole('button', { name: 'Moderate' }).click();
+	const mod = a1.page.getByRole('dialog', { name: 'Moderation' });
+	await mod.getByRole('button', { name: 'Roles', exact: true }).click();
+	await mod.getByLabel('New role name').fill('Helpers');
+	await mod.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(mod.getByText('Role made. Choose what it allows, then save.')).toBeVisible();
+	await mod.getByRole('checkbox', { name: /^Manage channels/ }).check();
+	await mod.getByLabel('Colour', { exact: true }).fill('#5a8dee');
+	await mod.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(mod.getByText('Saved.')).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+	// Assign it to Bob on his profile.
+	const aliceList = a1.page.getByRole('complementary', { name: 'Members' });
+	if (!(await aliceList.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
+	await aliceList.getByRole('button', { name: new RegExp(`^${BOB_NAME}, .*open profile`) }).click();
+	await a1.page.getByRole('button', { name: 'Manage roles' }).click();
+	await a1.page.getByRole('checkbox', { name: 'Helpers' }).check();
+	await a1.page.getByRole('button', { name: 'Save roles' }).click();
+	await expect(a1.page.getByRole('button', { name: 'Manage roles' })).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+	await expect(b.page.getByRole('button', { name: 'Create a channel', exact: true })).toBeVisible();
+	await expect(b.page.getByRole('button', { name: 'Moderate' })).toHaveCount(0);
+
+	// A channel permission override: a private channel nobody sees until a role is let in.
+	await a1.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await a1.page.getByRole('textbox', { name: 'Name', exact: true }).fill('secret');
+	await a1.page.getByRole('dialog', { name: 'New channel' }).getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(list(b.page).getByRole('link', { name: 'secret' })).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Menu of secret' }).click();
+	await a1.page.getByRole('menuitem', { name: 'Permissions...' }).click();
+	const perms = a1.page.getByRole('dialog', { name: 'Permissions of #secret' });
+	await perms.getByRole('checkbox', { name: 'Private channel' }).check();
+	await expect(perms.getByText('Who can see it')).toBeVisible();
+	await perms.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(perms).toBeHidden();
+	await expect(list(b.page).getByRole('link', { name: 'secret' })).toHaveCount(0);
+	await a1.page.getByRole('button', { name: 'Menu of secret' }).click();
+	await a1.page.getByRole('menuitem', { name: 'Permissions...' }).click();
+	await perms.getByRole('checkbox', { name: 'Helpers' }).check();
+	await perms.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(perms).toBeHidden();
+	await expect(list(b.page).getByRole('link', { name: 'secret' })).toBeVisible();
+
+	// Community settings: name, description, icon and banner.
+	await a1.page.getByRole('button', { name: 'Community settings' }).click();
+	const settings = a1.page.getByRole('dialog', { name: 'Community settings' });
+	await settings.getByLabel('Description').fill('Where the tests live');
+	await settings.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(settings.getByText('Saved.')).toBeVisible();
+	await settings.getByLabel('Icon').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: PNG });
+	await expect(settings.getByText('Icon set.')).toBeVisible();
+	await settings.getByLabel('Banner').setInputFiles({ name: 'banner.png', mimeType: 'image/png', buffer: PNG });
+	await expect(settings.getByText('Banner set.')).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+	await expect(a1.page.locator('img.banner')).toBeVisible();
+	// Bob only reads the settings; deleting is the owner's alone.
+	await b.page.getByRole('button', { name: 'Community settings' }).click();
+	await expect(b.page.getByText('Only people who manage the community can change its icon and banner.')).toBeVisible();
+	await expect(b.page.getByRole('button', { name: 'Delete community...' })).toHaveCount(0);
+	await b.page.keyboard.press('Escape');
+
+	// Create another community and delete it, typing its name; the "Another server" check.
+	await a1.page.getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByRole('button', { name: 'Another server' }).click();
+	await expect(a1.page.getByText('Only create communities on a server you trust.')).toBeVisible();
+	await a1.page.getByRole('button', { name: 'On my server' }).click();
+	await expect(a1.page.getByText(/^Your server, .*, will host this community\./)).toBeVisible();
+	await a1.page.getByLabel('Community name').fill('Scratch');
+	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(a1.page.getByRole('heading', { name: 'Scratch' })).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Community settings' }).click();
+	await a1.page.getByRole('button', { name: 'Delete community...' }).click();
+	const del = a1.page.getByRole('dialog', { name: 'Delete Scratch?' });
+	await expect(del.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
+	await del.getByLabel('Community name').fill('Scratch');
+	await del.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(a1.page).toHaveURL(/\/channels\/@me$/);
+	await expect(a1.page.getByTitle('Scratch')).toHaveCount(0);
+	await a1.page.goto(dmUrl);
+	await b.page.goto(bDm);
+
 	// Sign in with a code from another device: a new browser shows a code, Alice approves it.
 	const a4context = await browser.newContext();
 	const a4 = await a4context.newPage();

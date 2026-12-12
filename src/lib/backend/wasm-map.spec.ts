@@ -277,10 +277,12 @@ describe('events', () => {
 		expect(ch).toMatchObject({ type: 'channel.created', channel: { id: 'c2', communityId: 'g1' } });
 		expect(
 			toEvents({ type: 'channelCreated', channel: { id: 'k', type: 'category', community_id: 'g1' } }, me)
-		).toEqual([]);
+		).toEqual([{ type: 'community.changed', communityId: 'g1' }]);
 		expect(toEvents({ type: 'channelDeleted', id: 'c2', community_id: 'g1' }, me)).toEqual([
-			{ type: 'channel.deleted', communityId: 'g1', channelId: 'c2' }
+			{ type: 'channel.deleted', communityId: 'g1', channelId: 'c2' },
+			{ type: 'community.changed', communityId: 'g1' }
 		]);
+		expect(toEvents({ type: 'communityChanged', community_id: 'g1' }, me)).toEqual([{ type: 'community.changed', communityId: 'g1' }]);
 		const [dm] = toEvents({ type: 'dmCreated', channel: { id: 'd1', type: 'dm', recipients: [ME, BOB] } }, me);
 		expect(dm).toMatchObject({ type: 'conversation.created', conversation: { id: 'd1' } });
 	});
