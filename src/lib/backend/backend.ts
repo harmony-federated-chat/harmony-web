@@ -6,6 +6,7 @@ import type {
 	Attachment,
 	AuthStatus,
 	BackupStatus,
+	BackupWrapper,
 	BackendEvent,
 	Category,
 	Channel,
@@ -64,6 +65,22 @@ export interface Backend {
 	approveWithRecoveryCode(code: string): Promise<void>;
 	/** Makes this device the account's new first device (a sensitive action). */
 	startFresh(): Promise<void>;
+
+	// Key backup (harmony-chat §4.9; desktop Settings, Security)
+	/** The ways to open the key backup. */
+	backupWrappers(): Promise<BackupWrapper[]>;
+	/** Registers a passkey and adds it to the key backup (making the backup on the first
+	 * device), then backs up this device's keys. */
+	addBackupPasskey(): Promise<BackupWrapper>;
+	/** Makes a recovery code (shown once, not kept), then backs up this device's keys. */
+	createRecoveryCode(): Promise<string>;
+	/** That passkey or recovery code no longer opens the backup. */
+	removeBackupWrapper(id: Id): Promise<void>;
+	/** Uploads the keys the backup does not have yet; returns how many. */
+	backUpKeys(): Promise<number>;
+	/** On an approved device without the backup's key: restores the backup's keys. */
+	restoreWithPasskey(): Promise<number>;
+	restoreWithRecoveryCode(code: string): Promise<number>;
 
 	// Communities
 	listCommunities(): Promise<Community[]>;

@@ -6,6 +6,7 @@ import { toggleReaction } from '../logic/reactions';
 import type {
 	Approval,
 	BackupStatus,
+	BackupWrapper,
 	DmRequest,
 	SignInNotice,
 	Attachment,
@@ -110,6 +111,9 @@ export class MockBackend implements Backend {
 	private interval?: ReturnType<typeof setInterval>;
 	private rand = mulberry32(42);
 	private loggedIn = true;
+	/** The key backup: its wrappers, and the recovery codes by wrapper. */
+	private backup: BackupWrapper[] = [];
+	private recoveryCodes = new Map<Id, string>();
 
 	constructor(opts: MockOptions = {}) {
 		this.latency = opts.latencyMs ?? 120;
@@ -418,7 +422,53 @@ export class MockBackend implements Backend {
 	}
 
 	backupStatus(): Promise<BackupStatus> {
-		return this.delay({ exists: false, hasPasskey: false, hasRecoveryCode: false });
+		const exists = this.backup.length > 0;
+		return this.delay({
+			exists,
+			hasPasskey: this.backup.some((w) => w.kind === 'passkey'),
+			hasRecoveryCode: this.backup.some((w) => w.kind === 'recoveryCode'),
+			holdsKey: true,
+			records: exists ? this.messages.size : 0
+		});
+	}
+
+	backupWrappers(): Promise<BackupWrapper[]> {
+		return this.delay([...this.backup]);
+	}
+
+	addBackupPasskey(): Promise<BackupWrapper> {
+		const w: BackupWrapper = { id: this.nextId('wrap'), kind: 'passkey', rpId: 'localhost', createdAt: Date.now() };
+		this.backup.push(w);
+		return this.delay(w);
+	}
+
+	createRecoveryCode(): Promise<string> {
+		const w: BackupWrapper = { id: this.nextId('wrap'), kind: 'recoveryCode', createdAt: Date.now() };
+		const code = Array.from({ length: 4 }, () => Math.floor(this.rand() * 0x10000).toString(16).padStart(4, '0').toUpperCase()).join('-');
+		this.backup = this.backup.filter((x) => x.kind !== 'recoveryCode');
+		this.backup.push(w);
+		this.recoveryCodes = new Map([[w.id, code]]);
+		return this.delay(code);
+	}
+
+	async removeBackupWrapper(id: Id): Promise<void> {
+		this.backup = this.backup.filter((w) => w.id !== id);
+		this.recoveryCodes.delete(id);
+		await this.delay(null);
+	}
+
+	backUpKeys(): Promise<number> {
+		return this.delay(0);
+	}
+
+	async restoreWithPasskey(): Promise<number> {
+		if (!this.backup.some((w) => w.kind === 'passkey')) throw new Error('The key backup has no passkey of this site.');
+		return this.delay(0);
+	}
+
+	async restoreWithRecoveryCode(code: string): Promise<number> {
+		if (![...this.recoveryCodes.values()].includes(code)) throw new Error('That recovery code is not right.');
+		return this.delay(0);
 	}
 
 	async approveWithPasskey(): Promise<void> {

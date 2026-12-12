@@ -81,6 +81,20 @@ describe('MockBackend', () => {
 		await expect(b.revokeSession(sessions.find((s) => s.current)!.id)).rejects.toThrow();
 	});
 
+	it('keeps a key backup: passkeys and recovery codes added and removed', async () => {
+		const b = make();
+		expect((await b.backupStatus()).exists).toBe(false);
+		const passkey = await b.addBackupPasskey();
+		const code = await b.createRecoveryCode();
+		expect(code).toMatch(/\w{4}-\w{4}/);
+		expect(await b.backupStatus()).toMatchObject({ exists: true, hasPasskey: true, hasRecoveryCode: true, holdsKey: true });
+		expect((await b.backupWrappers()).map((w) => w.kind)).toEqual(['passkey', 'recoveryCode']);
+		await b.removeBackupWrapper(passkey.id);
+		expect((await b.backupStatus()).hasPasskey).toBe(false);
+		expect(await b.restoreWithRecoveryCode(code)).toBeGreaterThanOrEqual(0);
+		await expect(b.restoreWithRecoveryCode('WRONG')).rejects.toThrow();
+	});
+
 	it('tracks read state', async () => {
 		const b = make();
 		const states = await b.getReadStates();

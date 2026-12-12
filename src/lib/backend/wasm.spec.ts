@@ -28,7 +28,7 @@ function named(name: string, extra: Record<string, unknown> = {}) {
 }
 
 /** A fake harmony-wasm module that records what the backend asks of it. */
-function fake(opts: { saved?: boolean } = {}) {
+function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 	const log: string[] = [];
 	const saved = new Map<string, W.WasmSession>(opts.saved ? [['default', session]] : []);
 	let onEvent: (e: W.ChatEvent) => void = () => {};
@@ -37,6 +37,10 @@ function fake(opts: { saved?: boolean } = {}) {
 		fid: ME,
 		sessionId: 'sess-1',
 		close: () => void log.push('close'),
+		logout: async () => {
+			if (opts.offline) throw new Error('offline');
+			log.push('logout');
+		},
 		listCommunities: async () => [{ id: 'g1', name: 'Friends', owner: ME }],
 		getCommunity: async (id) => {
 			log.push(`getCommunity ${id}`);
@@ -77,6 +81,38 @@ function fake(opts: { saved?: boolean } = {}) {
 		},
 		approveWithRecoveryCode: async () => {
 			throw named('VaultKeyWrong');
+		},
+		vaultStatus: async () => ({
+			exists: true,
+			this_device_holds_key: true,
+			has_recovery_code: false,
+			has_passkey: true,
+			record_count: 4
+		}),
+		vaultWrappers: async () => [
+			{ id: 'w1', kind: 'prf', credential_id: 'cred', rp_id: 'chat.example', created_at: 7 },
+			{ id: 'w2', kind: 'recovery', created_at: 8 }
+		],
+		addPasskey: async (provider) => {
+			log.push(`addPasskey ${provider.rpId ?? 'site'}`);
+			return { id: 'w3', kind: 'prf', rp_id: 'chat.example', created_at: 9 };
+		},
+		createRecoveryCode: async () => {
+			log.push('createRecoveryCode');
+			return 'ABCD-EFGH';
+		},
+		removeVaultWrapper: async (id) => void log.push(`removeVaultWrapper ${id}`),
+		backUpKeys: async () => {
+			log.push('backUpKeys');
+			return 2;
+		},
+		restoreWithPasskey: async () => {
+			log.push('restoreWithPasskey');
+			return 5;
+		},
+		restoreWithRecoveryCode: async (code) => {
+			log.push(`restoreWithRecoveryCode ${code}`);
+			return 6;
 		}
 	};
 	const mod: W.HarmonyWasm = {
@@ -201,14 +237,22 @@ describe('WasmBackend: sign-in', () => {
 		await expect(b.completeLogin(`${ORIGIN}/auth/callback?code=c`)).rejects.toThrow(/sign-in/);
 	});
 
-	it('signs out: closes the client and forgets the session', async () => {
+	it('signs out: ends the session on the server, closes the client and forgets the session', async () => {
 		const f = fake({ saved: true });
 		const b = new WasmBackend(f.mod, env().env);
 		await b.getAuthStatus();
 		await b.logout();
-		expect(f.log).toContain('close');
+		expect(f.log.filter((l) => l === 'logout' || l === 'close')).toEqual(['logout', 'close']);
 		expect(f.saved.has('default')).toBe(false);
 		expect(await b.getAuthStatus()).toEqual({ authenticated: false });
+	});
+
+	it('signs out on this device even when the server cannot be reached', async () => {
+		const f = fake({ saved: true, offline: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		await b.logout();
+		expect(f.saved.has('default')).toBe(false);
 	});
 });
 
@@ -289,6 +333,53 @@ describe('WasmBackend: approval', () => {
 		const b = new WasmBackend(f.mod, env().env);
 		await b.getAuthStatus();
 		await expect(b.approveWithRecoveryCode('AAAAA')).rejects.toThrow('That recovery code is not right.');
+	});
+});
+
+describe('WasmBackend: key backup', () => {
+	async function signedIn() {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		return { f, b };
+	}
+
+	it('tells the status and lists the ways to open the backup', async () => {
+		const { b } = await signedIn();
+		expect(await b.backupStatus()).toEqual({
+			exists: true,
+			hasPasskey: true,
+			hasRecoveryCode: false,
+			holdsKey: true,
+			records: 4
+		});
+		expect(await b.backupWrappers()).toEqual([
+			{ id: 'w1', kind: 'passkey', rpId: 'chat.example', createdAt: 7 },
+			{ id: 'w2', kind: 'recoveryCode', createdAt: 8 }
+		]);
+	});
+
+	it('backs up the keys after adding a passkey or making a recovery code', async () => {
+		const { f, b } = await signedIn();
+		expect(await b.addBackupPasskey()).toEqual({ id: 'w3', kind: 'passkey', rpId: 'chat.example', createdAt: 9 });
+		expect(await b.createRecoveryCode()).toBe('ABCD-EFGH');
+		expect(f.log.filter((l) => /^(addPasskey|createRecoveryCode|backUpKeys)/.test(l))).toEqual([
+			'addPasskey site',
+			'backUpKeys',
+			'createRecoveryCode',
+			'backUpKeys'
+		]);
+	});
+
+	it('removes a wrapper, backs up and restores', async () => {
+		const { f, b } = await signedIn();
+		await b.removeBackupWrapper('w2');
+		expect(await b.backUpKeys()).toBe(2);
+		expect(await b.restoreWithPasskey()).toBe(5);
+		expect(await b.restoreWithRecoveryCode('CODE')).toBe(6);
+		expect(f.log).toEqual(
+			expect.arrayContaining(['removeVaultWrapper w2', 'restoreWithPasskey', 'restoreWithRecoveryCode CODE'])
+		);
 	});
 });
 

@@ -124,6 +124,14 @@ export interface VaultStatus {
 	record_count: number;
 }
 
+export interface VaultWrapper {
+	id: string;
+	kind: 'prf' | 'recovery';
+	credential_id?: string;
+	rp_id?: string;
+	created_at: number;
+}
+
 export type ChatEvent =
 	| { type: 'connected'; resumed: boolean }
 	| { type: 'disconnected'; reason: string }
@@ -194,6 +202,7 @@ export interface WasmChat {
 	readonly fid: string;
 	readonly sessionId: string;
 	close(): void;
+	logout(): Promise<void>;
 	listCommunities(): Promise<Community[]>;
 	getCommunity(id: string): Promise<CommunityView>;
 	createCommunity(name: string): Promise<CommunityView>;
@@ -215,6 +224,13 @@ export interface WasmChat {
 	vaultStatus(): Promise<VaultStatus>;
 	approveWithPasskey(provider: PrfProvider): Promise<void>;
 	approveWithRecoveryCode(code: string): Promise<void>;
+	vaultWrappers(): Promise<VaultWrapper[]>;
+	addPasskey(provider: PrfProvider): Promise<VaultWrapper>;
+	createRecoveryCode(): Promise<string>;
+	removeVaultWrapper(id: string): Promise<void>;
+	backUpKeys(): Promise<number>;
+	restoreWithPasskey(provider: PrfProvider): Promise<number>;
+	restoreWithRecoveryCode(code: string): Promise<number>;
 }
 
 /** The module: the classes' static functions and the free functions the app calls. */

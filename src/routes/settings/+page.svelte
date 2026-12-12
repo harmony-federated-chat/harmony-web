@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { goto } from '$app/navigation';
 	import Avatar from '../../lib/components/Avatar.svelte';
 	import Icon from '../../lib/components/Icon.svelte';
+	import KeyBackup from '../../lib/components/KeyBackup.svelte';
 	import { useApp } from '../../lib/state/context';
 	import type { Theme } from '../../lib/state/app.svelte';
 
@@ -15,7 +16,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{ id: 'light', label: 'Light' },
 		{ id: 'system', label: 'Match system' }
 	];
-	let section = $state<'account' | 'sessions' | 'appearance'>('account');
+	let section = $state<'account' | 'backup' | 'sessions' | 'appearance'>('account');
 	let revoking = $state<string | null>(null);
 
 	$effect(() => {
@@ -44,7 +45,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="page">
 	<nav aria-label="Settings sections">
 		<a class="back" href="/channels/@me"><Icon name="chevron" size={14} /> Back to chat</a>
-		{#each [['account', 'My account'], ['sessions', 'Sessions'], ['appearance', 'Appearance']] as [id, label]}
+		{#each [['account', 'My account'], ['backup', 'Key backup'], ['sessions', 'Sessions'], ['appearance', 'Appearance']] as [id, label]}
 			<button
 				class:active={section === id}
 				aria-current={section === id ? 'page' : undefined}
@@ -68,6 +69,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				Your identity lives on your home server. Your handle works on every polyproto server, and you
 				sign in with a passkey.
 			</p>
+		{:else if section === 'backup'}
+			<KeyBackup />
 		{:else if section === 'sessions'}
 			<h1>Sessions</h1>
 			<p class="muted">Each device you are signed in on has its own session. Revoke any you do not recognise.</p>

@@ -8,6 +8,7 @@ import type {
 	AuthStatus,
 	BackendEvent,
 	BackupStatus,
+	BackupWrapper,
 	Category,
 	Channel,
 	Community,
@@ -78,6 +79,13 @@ function friendly(e: unknown): Error {
 	}
 	return new Error(String(e));
 }
+
+const toWrapper = (w: W.VaultWrapper): BackupWrapper => ({
+	id: w.id,
+	kind: w.kind === 'prf' ? 'passkey' : 'recoveryCode',
+	...(w.rp_id ? { rpId: w.rp_id } : {}),
+	createdAt: w.created_at
+});
 
 const notAvailable = (what: string) => Promise.reject(new Error(`${what} is not available in the web app yet.`));
 
@@ -197,6 +205,8 @@ export class WasmBackend implements Backend {
 	}
 
 	async logout(): Promise<void> {
+		// Ends the session on the server; offline, this device signs out all the same.
+		await this.chat?.logout().catch(() => {});
 		this.chat?.close();
 		this.chat = undefined;
 		this.session = undefined;
@@ -243,13 +253,23 @@ export class WasmBackend implements Backend {
 
 	async backupStatus(): Promise<BackupStatus> {
 		const s = await this.client().vaultStatus();
-		return { exists: s.exists, hasPasskey: s.has_passkey, hasRecoveryCode: s.has_recovery_code };
+		return {
+			exists: s.exists,
+			hasPasskey: s.has_passkey,
+			hasRecoveryCode: s.has_recovery_code,
+			holdsKey: s.this_device_holds_key,
+			records: s.record_count
+		};
+	}
+
+	/** The passkeys of the key backup belong to this site; they are named by the account. */
+	private passkeys(): W.PrfProvider {
+		const fid = this.client().fid;
+		return this.mod.webAuthnPrfProvider({ userName: fid, userDisplayName: fid });
 	}
 
 	async approveWithPasskey(): Promise<void> {
-		const fid = this.client().fid;
-		const provider = this.mod.webAuthnPrfProvider({ userName: fid, userDisplayName: fid });
-		await this.client().approveWithPasskey(provider).catch((e) => {
+		await this.client().approveWithPasskey(this.passkeys()).catch((e) => {
 			throw e instanceof Error && e.name === 'VaultKeyWrong'
 				? new Error('That passkey does not open the key backup.')
 				: friendly(e);
@@ -263,6 +283,44 @@ export class WasmBackend implements Backend {
 	startFresh(): Promise<void> {
 		const chat = this.client();
 		return this.sensitive((proof) => (proof ? chat.startFresh(proof) : chat.startFresh()));
+	}
+
+	// --- key backup --------------------------------------------------------
+
+	async backupWrappers(): Promise<BackupWrapper[]> {
+		return (await this.client().vaultWrappers()).map(toWrapper);
+	}
+
+	async addBackupPasskey(): Promise<BackupWrapper> {
+		const chat = this.client();
+		const added = await chat.addPasskey(this.passkeys()).catch((e) => Promise.reject(friendly(e)));
+		await chat.backUpKeys().catch((e) => Promise.reject(friendly(e)));
+		return toWrapper(added);
+	}
+
+	async createRecoveryCode(): Promise<string> {
+		const chat = this.client();
+		const code = await chat.createRecoveryCode().catch((e) => Promise.reject(friendly(e)));
+		await chat.backUpKeys().catch((e) => Promise.reject(friendly(e)));
+		return code;
+	}
+
+	removeBackupWrapper(id: Id): Promise<void> {
+		return this.client().removeVaultWrapper(id).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	backUpKeys(): Promise<number> {
+		return this.client().backUpKeys().catch((e) => Promise.reject(friendly(e)));
+	}
+
+	restoreWithPasskey(): Promise<number> {
+		return this.client()
+			.restoreWithPasskey(this.passkeys())
+			.catch((e) => Promise.reject(friendly(e)));
+	}
+
+	restoreWithRecoveryCode(code: string): Promise<number> {
+		return this.client().restoreWithRecoveryCode(code).catch((e) => Promise.reject(friendly(e)));
 	}
 
 	// --- communities -------------------------------------------------------

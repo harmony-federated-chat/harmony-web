@@ -156,11 +156,24 @@ export interface SignInNotice {
 	approved: boolean;
 }
 
-/** The account's key backup, as a waiting device sees it. */
+/** The account's key backup (harmony-chat §4.9). */
 export interface BackupStatus {
 	exists: boolean;
 	hasPasskey: boolean;
 	hasRecoveryCode: boolean;
+	/** This device holds the backup's key: it can add to the backup. Without it, it restores first. */
+	holdsKey: boolean;
+	/** How many key records the backup holds. */
+	records: number;
+}
+
+/** One way to open the key backup: a passkey or a recovery code. */
+export interface BackupWrapper {
+	id: Id;
+	kind: 'passkey' | 'recoveryCode';
+	/** The site the passkey belongs to. */
+	rpId?: string;
+	createdAt: number;
 }
 
 /** A message request (harmony-chat §3.3.1): a DM from someone new, joined once accepted. */
