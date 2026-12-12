@@ -73,8 +73,8 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Own profile, bio, avatar, banner | `my_profile`, `set_bio`, `set_avatar`, `set_banner` | todo | |
 | Personas | `personas`, `create_persona`, `delete_persona`, `edit_persona`, `set_persona_picture`, `set_community_persona`, `set_dm_persona`, `join_invite_as`, `create_community_as`, `open_dm_as`, `view/dialog/persona.rs` | todo | |
 | Status and activity | `load_status`, `set_status`, `view_status.rs` | todo | |
-| Presence | `set_presence` | todo | |
-| Pictures | `load_image` | todo | |
+| Presence | `set_presence` | partial | Setting it and live `presence` events work; the server sends no one's presence at start, so people show as offline until they change. |
+| Pictures | `load_image` | done | Avatars (member list, messages, DMs, own panel), community icons on the rail and the banner above the channel list; letters until loaded or when there is none (`logic/pictures.ts`). |
 
 ## Communities and channels
 
@@ -114,15 +114,15 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Feature | Desktop reference | Web | Note |
 |---|---|---|---|
 | Timeline with history | `load_messages`, `view/timeline.rs` | done | Pages back; unreadable messages say so (`map::content`). |
-| Jump to a message | `messages_around` | todo | |
+| Jump to a message | `messages_around` | done | `app.jumpTo`: a message not loaded is loaded with the page around it (pins panel, reply references); "Jump to the latest messages" returns. |
 | Send text | `send_message`, `view/composer.rs` | done | Replies, mentions and commands are todo. |
 | Live events: new, edited, deleted, decrypted | `events`, `real/live.rs` | done | |
-| Edit, delete | `edit_message`, `delete_message` | todo | Not in harmony-wasm yet (incoming edits and deletions show). |
-| Reactions | `set_reaction`, `reaction_users` | todo | |
-| Attachments | `upload_attachment`, `download_attachment`, `view/attachments.rs`, `view/dialog/viewer.rs` | todo | |
-| Pins | `pins`, `set_pinned`, `pins.rs` | todo | |
-| Typing | `send_typing`, `focus` | todo | |
-| Read state, unread badges | `mark_read`, `receipts.rs` | todo | |
+| Edit, delete | `edit_message`, `delete_message` | done | "Delete message?" confirmation; Shift+click on Delete skips it (tip in the dialog). |
+| Reactions | `set_reaction`, `reaction_users` | done | Counts and own reaction from the server; who reacted on hover (title), asked once. |
+| Attachments | `upload_attachment`, `download_attachment`, `view/attachments.rs`, `view/dialog/viewer.rs` | done | Limits (10 files, 25 MB), previews of images up to 8 MB (4 at a time; "Show" for larger), viewer, Save through the browser's download. |
+| Pins | `pins`, `set_pinned`, `pins.rs` | done | Pin/Unpin in the message menu, pin mark, "Pinned messages" panel with Jump and Unpin. Pinned channels (`pins.rs`) are the Pinned channels row. |
+| Typing | `send_typing`, `focus` | done | Sent (throttled) while typing; shown from `typing` events. `focus` is not sent. |
+| Read state, unread badges | `mark_read`, `receipts.rs` | done | A channel with a newer message than the last read counts as one unread (`map::counts`); mentions from the server; another device's reading clears it live. |
 | Read receipts | `load_read_receipts`, `receipt_settings`, `set_receipts`, `set_dm_receipts`, `view_receipts.rs` | todo | |
 | Threads, forums, announcements | `threads`, `start_thread`, `create_forum_post`, `thread_messages`, `send_thread_message`, `update_thread`, `delete_thread`, `thread_read_positions`, `mark_thread_read`, `view_threads.rs` | todo | |
 | Conversation lanes | `lanes.rs`, `view_lanes.rs` | todo | Where the screen is wide enough. |
@@ -133,4 +133,4 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 |---|---|---|---|
 | Settings screen | `view/settings.rs` | partial | Appearance only; the rest follows the rows above. |
 | Theme | `theme.rs` | done | |
-| Keyboard shortcuts in the composer | `compose_keys.rs` | todo | |
+| Keyboard shortcuts in the composer | `compose_keys.rs` | done | Enter / Shift+Enter, Ctrl/Cmd+B/I/E (`logic/compose-keys.ts`, tests ported), Escape, `@name` suggestions with Enter/Tab/arrows. Ctrl+Backspace/Delete (word, or just the selection) is the browser's own. Roles, `@everyone` and `/commands` in the suggestions, and encoding mentions in the message, are todo. |

@@ -5,7 +5,9 @@
 // sign-in through Pocket ID, first-device enrolment, a second device approved from the first
 // with the same comparison code (step-up in a popup), live messages in a channel and a DM,
 // a reload that keeps the session, and new devices restored from the key backup with a
-// recovery code and a passkey (PRF) made in the settings.
+// recovery code and a passkey (PRF) made in the settings; then the messaging features (unread
+// badge, edit, a reaction, an attachment round trip, a pin, delete, a jump).
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const pocketId = process.env.POCKET_ID_URL!;
@@ -214,6 +216,77 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await a1.page.goto(channelUrl);
 	await expect(timeline(a1.page).getByText('hi from bob')).toBeVisible();
+
+	// Messaging, in the DM: unread badge, edit, a reaction, an attachment round trip, a pin,
+	// delete (asked, and Shift skips), and a jump to a message beyond the loaded page.
+	const msg = (page: Page, text: string) => timeline(page).getByRole('article').filter({ hasText: text });
+	const tool = async (page: Page, text: string, name: string | RegExp) => {
+		await msg(page, text).hover();
+		await msg(page, text).getByRole('button', { name }).click();
+	};
+	// Bob is on the channel page; Alice writes in the DM: it shows as unread there.
+	await b.page.goto(channelUrl);
+	await expect(composer(b.page)).toBeVisible();
+	await a1.page.goto(dmUrl);
+	await expect(composer(a1.page)).toBeVisible();
+	await send(a1.page, 'unread ping');
+	await expect(b.page.getByRole('link', { name: /Direct messages/ }).locator('.badge')).toBeVisible();
+	await b.page.getByRole('link', { name: /Direct messages/ }).click();
+	await b.page.getByRole('button', { name: /unread/ }).click();
+	await expect(timeline(b.page).getByText('unread ping')).toBeVisible();
+	await expect(b.page.getByRole('link', { name: /Direct messages/ }).locator('.badge')).toHaveCount(0);
+
+	// Edit.
+	await send(a1.page, 'to edit');
+	await tool(a1.page, 'to edit', 'Edit message');
+	await a1.page.getByRole('textbox', { name: 'Edit message' }).fill('was edited');
+	await a1.page.getByRole('textbox', { name: 'Edit message' }).press('Enter');
+	await expect(timeline(b.page).getByText('was edited')).toBeVisible();
+	await expect(msg(b.page, 'was edited').getByText('(edited)')).toBeVisible();
+
+	// A reaction, and who reacted.
+	await tool(b.page, 'was edited', 'Add reaction');
+	await b.page.getByRole('menuitem', { name: 'React with 🎉' }).click();
+	await expect(msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ })).toBeVisible();
+	await msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ }).hover();
+	await expect(msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ })).toHaveAttribute('title', new RegExp(BOB_NAME.split(' ')[0], 'i'));
+
+	// An attachment round trip: Alice sends a file, Bob downloads it.
+	await a1.page.locator('input[type=file]').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('round trip bytes') });
+	await send(a1.page, 'a file');
+	await expect(msg(b.page, 'a file').getByText('note.txt')).toBeVisible();
+	const download = b.page.waitForEvent('download');
+	await msg(b.page, 'a file').getByRole('button', { name: 'Save' }).click();
+	const saved = await download;
+	expect(saved.suggestedFilename()).toBe('note.txt');
+	expect((await readFile(await saved.path())).toString()).toBe('round trip bytes');
+
+	// A pin, seen on both sides, and in the panel.
+	await send(a1.page, 'to pin');
+	await tool(a1.page, 'to pin', 'Pin message');
+	await expect(msg(b.page, 'to pin').getByLabel('Pinned')).toBeVisible();
+
+	// Delete: asked first; Shift skips the question.
+	await send(a1.page, 'to delete');
+	await tool(a1.page, 'to delete', 'Delete message');
+	await a1.page.getByRole('dialog', { name: 'Delete message?' }).getByRole('button', { name: 'Delete' }).click();
+	await expect(msg(b.page, 'to delete')).toHaveCount(0);
+	await send(a1.page, 'to delete fast');
+	await msg(a1.page, 'to delete fast').hover();
+	await msg(a1.page, 'to delete fast').getByRole('button', { name: 'Delete message' }).click({ modifiers: ['Shift'] });
+	await expect(msg(a1.page, 'to delete fast')).toHaveCount(0);
+	await expect(a1.page.getByRole('dialog', { name: 'Delete message?' })).toHaveCount(0);
+
+	// Jump: the pinned message is older than the loaded page after a flood; the pins panel loads
+	// the page around it.
+	for (let i = 0; i < 45; i++) await send(a1.page, `flood ${i}`);
+	await expect(timeline(a1.page).getByText('flood 44')).toBeVisible();
+	await a1.page.reload();
+	await expect(timeline(a1.page).getByText('flood 44')).toBeVisible();
+	await expect(timeline(a1.page).getByText('to pin', { exact: true })).toHaveCount(0);
+	await a1.page.getByRole('button', { name: 'Pinned messages' }).click();
+	await a1.page.getByRole('complementary', { name: 'Pinned messages' }).getByRole('button', { name: /Jump|Alice|E2E/ }).first().click();
+	await expect(timeline(a1.page).getByText('to pin', { exact: true })).toBeVisible();
 });
 
 // On a failure, what every device showed.

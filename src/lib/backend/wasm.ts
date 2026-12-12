@@ -184,7 +184,7 @@ export class WasmBackend implements Backend {
 	}
 
 	private me(): User {
-		return userOf(this.client().fid);
+		return { ...userOf(this.client().fid), presence: 'online' };
 	}
 
 	// --- auth --------------------------------------------------------------
