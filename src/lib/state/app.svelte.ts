@@ -206,6 +206,11 @@ export class AppState {
 
 	async login(returnTo?: string) {
 		await this.backend.startLogin(returnTo);
+		await this.completeSignIn();
+	}
+
+	/** Takes over a session that was just made (the redirect's, or an approved device's). */
+	async completeSignIn() {
 		const auth = await this.backend.getAuthStatus();
 		if (auth.user) {
 			this.users[auth.user.id] = auth.user;
