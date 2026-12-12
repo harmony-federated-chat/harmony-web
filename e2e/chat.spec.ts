@@ -305,10 +305,47 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 
 	// A reaction, and who reacted.
 	await tool(b.page, 'was edited', 'Add reaction');
-	await b.page.getByRole('menuitem', { name: 'React with 🎉' }).dispatchEvent('click');
+	await b.page.getByRole('searchbox', { name: 'Search emoji' }).fill('tada');
+	await b.page.getByRole('dialog', { name: 'Reaction picker' }).getByRole('button', { name: 'party', exact: true }).click();
 	await expect(msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ })).toBeVisible();
 	await msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ }).hover();
 	await expect(msg(a1.page, 'was edited').getByRole('button', { name: /🎉 1/ })).toHaveAttribute('title', new RegExp(BOB_NAME.split(' ')[0], 'i'));
+
+	// Markdown, a reaction picked by search, a custom emoji and a sticker, in the channel.
+	const bDm = b.page.url();
+	await a1.page.goto(channelUrl);
+	await b.page.goto(channelUrl);
+	await expect(composer(a1.page)).toBeVisible();
+	await expect(composer(b.page)).toBeVisible();
+	await slow(a1.page, '**bold words** and `some code`');
+	await expect(msg(b.page, 'bold words').locator('strong')).toHaveText('bold words');
+	await expect(msg(b.page, 'bold words').locator('code.inline')).toHaveText('some code');
+	await tool(b.page, 'bold words', 'Add reaction');
+	await b.page.getByRole('searchbox', { name: 'Search emoji' }).fill('rocket');
+	await b.page.getByRole('dialog', { name: 'Reaction picker' }).getByRole('button', { name: 'rocket', exact: true }).click();
+	await expect(msg(a1.page, 'bold words').getByRole('button', { name: /🚀 1/ })).toBeVisible();
+	// Alice uploads a custom emoji and a sticker, then uses them; Bob sees pictures.
+	await a1.page.getByRole('button', { name: 'Emoji and stickers', exact: true }).first().click();
+	const expr = a1.page.getByRole('dialog', { name: 'Emoji & stickers' });
+	await expr.locator('input[type=file]').setInputFiles({ name: 'blob.png', mimeType: 'image/png', buffer: PNG });
+	await expect(expr.getByLabel('Name', { exact: true })).toHaveValue('blob');
+	await expr.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(expr.getByText('Added :blob:')).toBeVisible();
+	await expr.getByRole('button', { name: 'Stickers (0)' }).click();
+	await expr.locator('input[type=file]').setInputFiles({ name: 'hello.png', mimeType: 'image/png', buffer: PNG });
+	await expr.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(expr.getByText('Added the sticker hello')).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+	await slow(a1.page, 'look :blob: here');
+	await expect(msg(b.page, 'look').locator('img[alt=":blob:"]')).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Emoji and stickers', exact: true }).last().click();
+	await a1.page.getByRole('button', { name: 'Stickers', exact: true }).click();
+	await a1.page.getByRole('button', { name: /hello/ }).click();
+	await expect(timeline(b.page).locator('.sticker img[alt="hello"]')).toBeVisible();
+	await a1.page.goto(dmUrl);
+	await b.page.goto(bDm);
+	await expect(composer(a1.page)).toBeVisible();
+	await expect(composer(b.page)).toBeVisible();
 
 	// An attachment round trip: Alice sends a file, Bob downloads it.
 	await a1.page.locator('input[type=file]').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('round trip bytes') });
