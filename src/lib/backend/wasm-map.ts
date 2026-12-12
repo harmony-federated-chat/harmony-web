@@ -327,6 +327,11 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			];
 		case 'communityChanged':
 			return [{ type: 'community.changed', communityId: e.community_id }];
+		// Someone joined or left: the member list loads again.
+		case 'memberJoined':
+			return [{ type: 'community.changed', communityId: e.member.community_id }];
+		case 'memberRemoved':
+			return [{ type: 'community.changed', communityId: e.community_id }];
 		case 'communityUpdated':
 			return [{ type: 'community.changed', communityId: e.community.id }];
 		case 'channelUpdated':

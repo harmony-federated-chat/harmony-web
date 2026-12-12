@@ -58,9 +58,8 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Erin' })).toBeVisible();
 
 	// --- A DM as the persona: Message in Grace's profile asks which identity.
-	// The new member shows after a reload.
-	await page.goto(channelUrl);
-	await expect(composer(page)).toBeVisible();
+	// The new member shows live, without a reload.
+	await expect(members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Erin' })).toHaveCount(1);
 	if (!(await members.isVisible())) await page.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Erin' }).first().click();
 	await page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();

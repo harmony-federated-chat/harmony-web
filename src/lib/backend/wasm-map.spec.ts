@@ -291,6 +291,10 @@ describe('events', () => {
 			{ type: 'community.changed', communityId: 'g1' }
 		]);
 		expect(toEvents({ type: 'communityChanged', community_id: 'g1' }, me)).toEqual([{ type: 'community.changed', communityId: 'g1' }]);
+		// Someone joins or leaves: the member list loads again (desktop `real/live.rs`).
+		const member = { community_id: 'g1', fid: BOB, roles: [], nick: null } as never;
+		expect(toEvents({ type: 'memberJoined', member }, me)).toEqual([{ type: 'community.changed', communityId: 'g1' }]);
+		expect(toEvents({ type: 'memberRemoved', community_id: 'g1', fid: BOB }, me)).toEqual([{ type: 'community.changed', communityId: 'g1' }]);
 		const [dm] = toEvents({ type: 'dmCreated', channel: { id: 'd1', type: 'dm', recipients: [ME, BOB] } }, me);
 		expect(dm).toMatchObject({ type: 'conversation.created', conversation: { id: 'd1' } });
 	});
