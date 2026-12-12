@@ -83,6 +83,12 @@ async function send(page: Page, text: string) {
 	await composer(page).press('Enter');
 }
 
+/** The server allows five messages per channel in five seconds: leave a gap. */
+async function slow(page: Page, text: string) {
+	await send(page, text);
+	await page.waitForTimeout(1100);
+}
+
 test('sign-in, a second device, and live messages in a channel and a DM', async ({ browser }) => {
 	// Alice's first device enrols and is approved by itself.
 	const a1 = await device(browser, ALICE);
@@ -229,7 +235,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(composer(b.page)).toBeVisible();
 	await a1.page.goto(dmUrl);
 	await expect(composer(a1.page)).toBeVisible();
-	await send(a1.page, 'unread ping');
+	await slow(a1.page, 'unread ping');
 	await expect(b.page.getByRole('link', { name: /Direct messages/ }).locator('.badge')).toBeVisible();
 	await b.page.getByRole('link', { name: /Direct messages/ }).click();
 	await b.page.getByRole('link', { name: /, 1 unread/ }).click();
@@ -237,7 +243,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(b.page.getByRole('link', { name: /Direct messages/ }).locator('.badge')).toHaveCount(0);
 
 	// Edit.
-	await send(a1.page, 'to edit');
+	await slow(a1.page, 'to edit');
 	await tool(a1.page, 'to edit', 'Edit message');
 	await a1.page.getByRole('textbox', { name: 'Edit message' }).fill('was edited');
 	await a1.page.getByRole('textbox', { name: 'Edit message' }).press('Enter');
@@ -253,7 +259,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 
 	// An attachment round trip: Alice sends a file, Bob downloads it.
 	await a1.page.locator('input[type=file]').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('round trip bytes') });
-	await send(a1.page, 'a file');
+	await slow(a1.page, 'a file');
 	await expect(msg(b.page, 'a file').getByText('note.txt')).toBeVisible();
 	const download = b.page.waitForEvent('download');
 	await msg(b.page, 'a file').getByRole('button', { name: 'Save' }).click();
@@ -262,7 +268,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	expect((await readFile(await saved.path())).toString()).toBe('round trip bytes');
 
 	// A pin, seen on both sides, and in the panel.
-	await send(a1.page, 'to pin');
+	await slow(a1.page, 'to pin');
 	await tool(a1.page, 'to pin', 'Pin message');
 	await expect(msg(a1.page, 'to pin').getByLabel('Pinned')).toBeVisible();
 	// Bob has no live event for it: the panel lists the pins when it opens.
@@ -271,18 +277,18 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await b.page.getByRole('button', { name: 'Close pinned messages' }).click();
 
 	// Delete: asked first; Shift skips the question.
-	await send(a1.page, 'to delete');
+	await slow(a1.page, 'to delete');
 	await tool(a1.page, 'to delete', 'Delete message');
 	await a1.page.getByRole('dialog', { name: 'Delete message?' }).getByRole('button', { name: 'Delete' }).click();
 	await expect(msg(b.page, 'to delete')).toHaveCount(0);
-	await send(a1.page, 'to delete fast');
+	await slow(a1.page, 'to delete fast');
 	await msg(a1.page, 'to delete fast').getByRole('button', { name: 'Delete message' }).dispatchEvent('click', { shiftKey: true });
 	await expect(msg(a1.page, 'to delete fast')).toHaveCount(0);
 	await expect(a1.page.getByRole('dialog', { name: 'Delete message?' })).toHaveCount(0);
 
 	// Jump: the pinned message is older than the loaded page after a flood; the pins panel loads
 	// the page around it.
-	for (let i = 0; i < 45; i++) await send(a1.page, `flood ${i}`);
+	for (let i = 0; i < 45; i++) await slow(a1.page, `flood ${i}`);
 	await expect(timeline(a1.page).getByText('flood 44')).toBeVisible();
 	await a1.page.reload();
 	await expect(timeline(a1.page).getByText('flood 44')).toBeVisible();
