@@ -11,6 +11,11 @@ export interface RuleMatcher {
 	flaggingRule(rulesJson: string, text: string): string | undefined;
 }
 
+/** The error of a message a rule refuses; the app shows its text (the message is not sent). */
+export class BlockedByRule extends Error {
+	override name = 'BlockedByRule';
+}
+
 export const blockedMessage = (rule: string) => `Blocked by the community rule "${rule}". Change the message and send it again.`;
 
 export class ContentGuard {

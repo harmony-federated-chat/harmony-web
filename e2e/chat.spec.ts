@@ -238,7 +238,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	// Key backup: Alice adds a passkey (PRF, on a virtual authenticator) and a recovery code in
 	// the settings.
 	await a1.page.goto('/settings');
-	await a1.page.getByRole('button', { name: 'Key backup' }).click();
+	await a1.page.getByRole('button', { name: 'Security', exact: true }).click();
 	await authenticator(a1.page);
 	await a1.page.getByRole('button', { name: 'Add a passkey' }).click();
 	await expect(a1.page.getByText('Passkey added.')).toBeVisible();
@@ -325,8 +325,9 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await b.page.getByRole('dialog', { name: 'Reaction picker' }).getByRole('button', { name: 'rocket', exact: true }).click();
 	await expect(msg(a1.page, 'bold words').getByRole('button', { name: /🚀 1/ })).toBeVisible();
 	// Alice uploads a custom emoji and a sticker, then uses them; Bob sees pictures.
-	await a1.page.getByRole('button', { name: 'Emoji and stickers', exact: true }).first().click();
-	const expr = a1.page.getByRole('dialog', { name: 'Emoji & stickers' });
+	await a1.page.getByRole('button', { name: 'Moderate', exact: true }).click();
+	const expr = a1.page.getByRole('dialog', { name: 'Moderation' });
+	await expr.getByRole('button', { name: 'Emoji & stickers', exact: true }).click();
 	await expr.locator('input[type=file]').setInputFiles({ name: 'blob.png', mimeType: 'image/png', buffer: PNG });
 	await expect(expr.getByLabel('Name', { exact: true })).toHaveValue('blob');
 	await expr.getByRole('button', { name: 'Add', exact: true }).click();
@@ -412,7 +413,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(revokes).toHaveCount(others - 1);
 
 	// A bio and an avatar, seen by Bob on Alice's profile; and a status.
-	await a1.page.getByRole('button', { name: 'My account' }).click();
+	await a1.page.getByRole('button', { name: 'Account', exact: true }).click();
 	await a1.page.getByRole('button', { name: 'Edit bio' }).click();
 	await a1.page.getByLabel('Your bio').fill('Hello from the e2e test');
 	await a1.page.getByRole('button', { name: 'Save', exact: true }).first().click();
@@ -539,8 +540,11 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(settings.getByText('Saved.')).toBeVisible();
 	await settings.getByLabel('Icon').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: PNG });
 	await expect(settings.getByText('Icon set.')).toBeVisible();
-	await settings.getByLabel('Banner').setInputFiles({ name: 'banner.png', mimeType: 'image/png', buffer: PNG });
-	await expect(settings.getByText('Banner set.')).toBeVisible();
+	await settings.getByRole('button', { name: 'Change the banner...' }).click();
+	const bannerDialog = a1.page.getByRole('dialog', { name: 'Community banner' });
+	await bannerDialog.getByLabel('Banner picture').setInputFiles({ name: 'banner.png', mimeType: 'image/png', buffer: PNG });
+	await expect(bannerDialog.getByText('Banner set.')).toBeVisible();
+	await a1.page.keyboard.press('Escape');
 	await a1.page.keyboard.press('Escape');
 	await expect(a1.page.locator('img.banner')).toBeVisible();
 	// Bob only reads the settings; deleting is the owner's alone.
@@ -566,6 +570,96 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await del.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(a1.page).toHaveURL(/\/channels\/@me$/);
 	await expect(a1.page.getByTitle('Scratch')).toHaveCount(0);
+
+	// Moderation (F2e): auto-moderation, slow mode, a webhook, a report acted on, a timeout from the user menu.
+	await a1.page.goto(channelUrl);
+	await b.page.goto(channelUrl);
+	await expect(composer(b.page)).toBeVisible();
+	const here = (await list(a1.page).getByRole('link', { current: 'page' }).innerText()).trim();
+	await a1.page.getByRole('button', { name: 'Moderate', exact: true }).click();
+	const mod = a1.page.getByRole('dialog', { name: 'Moderation' });
+	// A blocking rule: Bob's app refuses the message and says which rule.
+	await mod.getByRole('button', { name: 'Auto-moderation' }).click();
+	await mod.getByLabel('Rule name').fill('No ads');
+	await mod.getByLabel('Patterns').fill('buy cheap');
+	await mod.getByRole('button', { name: 'Add rule' }).click();
+	await mod.getByRole('button', { name: 'Save rules' }).click();
+	await expect(mod.getByText("Rules saved. Members' apps pick them up now.")).toBeVisible();
+	await slow(b.page, 'please buy cheap things');
+	await expect(b.page.getByRole('alert').filter({ hasText: 'Blocked by the community rule "No ads"' })).toBeVisible();
+	await expect(msg(b.page, 'buy cheap').getByText('Message not sent.')).toBeVisible();
+	await msg(b.page, 'buy cheap').getByRole('button', { name: 'Discard' }).click();
+	// Slow mode of the channel, enforced on Bob.
+	await mod.getByRole('button', { name: 'Slow mode' }).click();
+	await mod.getByLabel(`Slow mode seconds for ${here}`).fill('300');
+	await mod.getByRole('button', { name: `Set slow mode of ${here}` }).click();
+	await expect(mod.getByText('Slow mode is 300 seconds.')).toBeVisible();
+	await slow(b.page, 'first after slow mode');
+	await expect(msg(b.page, 'first after slow mode')).toBeVisible();
+	await slow(b.page, 'second too soon');
+	await expect(msg(b.page, 'second too soon').getByText('Message not sent.')).toBeVisible();
+	await msg(b.page, 'second too soon').getByRole('button', { name: 'Discard' }).click();
+	await mod.getByLabel(`Slow mode seconds for ${here}`).fill('0');
+	await mod.getByRole('button', { name: `Set slow mode of ${here}` }).click();
+	await expect(mod.getByText('Slow mode is off.')).toBeVisible();
+	// A webhook: created, its link shown once, and a program posts through it.
+	await mod.getByRole('button', { name: 'Webhooks' }).click();
+	await mod.getByLabel('Webhook name').fill('Deploys');
+	await mod.getByRole('button', { name: 'Create webhook' }).click();
+	await expect(mod.getByText('Webhook "Deploys" is ready')).toBeVisible();
+	const hookUrl = await mod.getByLabel('Webhook link').inputValue();
+	expect(hookUrl).toMatch(/^https?:\/\//);
+	const posted = await a1.page.request.post(hookUrl, { data: { content: 'build passed' } });
+	expect(posted.ok()).toBe(true);
+	await expect(msg(a1.page, 'build passed')).toBeVisible();
+	await expect(msg(b.page, 'build passed')).toBeVisible();
+	await mod.getByRole('button', { name: 'Done' }).click();
+	await expect(mod.getByRole('list', { name: 'Webhooks' }).getByText('Deploys')).toBeVisible();
+	await mod.getByRole('button', { name: 'Rename Deploys' }).click();
+	await mod.getByLabel('New name').fill('Builds');
+	await mod.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(mod.getByRole('list', { name: 'Webhooks' }).getByText('Builds')).toBeVisible();
+	await mod.getByRole('button', { name: 'Delete Builds' }).click();
+	await mod.getByRole('button', { name: 'Confirm delete Builds' }).click();
+	await expect(mod.getByText('No webhooks yet.')).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+	// Bob reports a message of Alice; Alice acts on the report and the message goes.
+	await slow(a1.page, 'rude words from Alice');
+	await expect(msg(b.page, 'rude words')).toBeVisible();
+	await tool(b.page, 'rude words', 'Report message');
+	const report = b.page.getByRole('dialog', { name: 'Report this message' });
+	await report.getByLabel('Harassment').check();
+	await report.getByLabel('Comment').fill('please look');
+	await report.getByRole('button', { name: 'Report', exact: true }).click();
+	await expect(b.page.getByText('Reported. The moderators will look at it.')).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Moderate', exact: true }).click();
+	await mod.getByRole('button', { name: 'Reports' }).click();
+	await expect(mod.getByText('Comment: please look')).toBeVisible();
+	await mod.getByRole('button', { name: 'Delete message' }).click();
+	await expect(mod.getByText('Done. The audit log has it.')).toBeVisible();
+	await expect(msg(a1.page, 'rude words')).toHaveCount(0);
+	await expect(msg(b.page, 'rude words')).toHaveCount(0);
+	await mod.getByRole('button', { name: 'Audit log' }).click();
+	await expect(mod.getByRole('list', { name: 'Audit log' }).getByText(/message/i).first()).toBeVisible();
+	await a1.page.keyboard.press('Escape');
+	// Alice times Bob out from the user menu (confirmed first); Bob cannot write after.
+	await expect(b.page.getByRole('button', { name: 'Moderate' })).toBeVisible();
+	await a1.page.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: /^Bob/ }).click({ button: 'right' });
+	const menu = a1.page.getByRole('menu');
+	await expect(menu.getByRole('menuitem', { name: 'Kick' })).toBeVisible();
+	await menu.getByRole('menuitem', { name: 'Time out 10 min' }).click();
+	const confirm = a1.page.getByRole('dialog', { name: /^Time .* out for 10 min\?$/ });
+	await confirm.getByLabel('Reason').fill('cool off');
+	await confirm.getByRole('button', { name: 'Time out' }).click();
+	await expect(a1.page.getByText(/is timed out for 10 min\./)).toBeVisible();
+	await slow(b.page, 'can I talk');
+	await expect(msg(b.page, 'can I talk').getByText('Message not sent.')).toBeVisible();
+	await msg(b.page, 'can I talk').getByRole('button', { name: 'Discard' }).click();
+	// Bob (not a moderator of Alice) gets no mod lines on Alice.
+	await b.page.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: /^Alice/ }).click({ button: 'right' });
+	await expect(b.page.getByRole('menuitem', { name: 'Profile' })).toBeVisible();
+	await expect(b.page.getByRole('menuitem', { name: 'Kick' })).toHaveCount(0);
+	await b.page.keyboard.press('Escape');
 	await a1.page.goto(dmUrl);
 	await b.page.goto(bDm);
 
@@ -587,7 +681,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a4context.close();
 
 	// Export my data (a sensitive action): the archive is downloaded.
-	await a1.page.getByRole('button', { name: 'My account' }).click();
+	await a1.page.getByRole('button', { name: 'Account', exact: true }).click();
 	const exported = a1.page.waitForEvent('download', { timeout: 60_000 });
 	await stepUp(a1.page, passkeys, () => a1.page.getByRole('button', { name: 'Export my data' }).click());
 	expect((await exported).suggestedFilename()).toMatch(/export/i);

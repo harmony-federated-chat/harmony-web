@@ -156,3 +156,57 @@ describe('the Moderate screen', () => {
 		expect(t.selected).toBe(t.set.roles.find((r) => r.name === 'Helpers')!.id);
 	});
 });
+
+describe('the Moderate screen and mod actions', () => {
+	it('opens on the first tab the user may use and loads each tab', async () => {
+		const { app, c } = await start();
+		app.perms[c] = { ...NO_PERMS, reports: true, auditLog: true, manageCommunity: true, manageChannels: true, manageWebhooks: true };
+		await app.manage.openModerate(c);
+		const m = app.manage.moderate!;
+		expect(m.tab).toBe('reports');
+		expect(m.reports?.reports).not.toBeNull();
+		await app.manage.showTab('audit');
+		expect(m.audit?.page).not.toBeNull();
+		await app.manage.showTab('rules');
+		expect(m.rules).not.toBeNull();
+		await app.manage.showTab('channels');
+		expect(m.slow).not.toBeNull();
+		await app.manage.showTab('webhooks');
+		expect(m.hooks).not.toBeNull();
+	});
+
+	it('reports a message with the chosen reason', async () => {
+		const { app, backend } = await start();
+		const sent: unknown[][] = [];
+		backend.reportMessage = async (...a) => void sent.push(a);
+		app.manage.openReport('c1', 'm1');
+		app.manage.reporting!.reason = 1;
+		app.manage.reporting!.comment = ' rude ';
+		await app.manage.submitReport();
+		expect(sent).toEqual([['c1', 'm1', 'harassment', 'rude']]);
+		expect(app.manage.reporting).toBeNull();
+		expect(app.manage.modNote).toBe('Reported. The moderators will look at it.');
+	});
+
+	it('asks before a mod action, sends it with the reason and tells what happened', async () => {
+		const { app, backend, c } = await start();
+		const sent: unknown[][] = [];
+		backend.moderateMember = async (...a) => void sent.push(a);
+		app.manage.openUserMenu('u2', c, 10, 10);
+		app.manage.askMod(c, 'u2', { kind: 'timeout', name: 'Ada', seconds: 3600 });
+		expect(app.manage.userMenu).toBeNull();
+		app.manage.modConfirm!.reason = ' cool off ';
+		await app.manage.confirmMod();
+		expect(sent).toEqual([[c, 'u2', { timeout: 3600 }, 'cool off']]);
+		expect(app.manage.modConfirm).toBeNull();
+		expect(app.manage.modNote).toBe('Ada is timed out for 1 hour.');
+	});
+
+	it('keeps the confirmation open with the refusal', async () => {
+		const { app, backend, c } = await start();
+		backend.moderateMember = async () => Promise.reject(new Error('Not allowed.'));
+		app.manage.askMod(c, 'u2', { kind: 'ban', name: 'Ada' });
+		await app.manage.confirmMod();
+		expect(app.manage.modConfirm?.error).toBe('Not allowed.');
+	});
+});

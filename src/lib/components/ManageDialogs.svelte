@@ -39,7 +39,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const input = e.currentTarget as HTMLInputElement;
 		const file = input.files?.[0];
 		input.value = '';
-		const s = m.settings;
+		const s = kind === 'icon' ? m.settings : m.banner;
 		if (!file || !s) return;
 		const bad = checkImage(file);
 		if (bad) {
@@ -111,9 +111,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<input id="cs-icon" type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick(e, 'icon')} />
 			</div>
 			<div class="field">
-				<label for="cs-banner">Banner</label>
-				<p class="muted">A wide PNG, JPEG or WebP picture, up to 2 MB.</p>
-				<input id="cs-banner" type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick(e, 'banner')} />
+				<button class="btn" onclick={() => m.openBanner(settings.community)}>Change the banner...</button>
 			</div>
 		{:else}
 			<p class="muted">{communityName(settings.community)}. Only people who manage the community can change its icon and banner.</p>
@@ -215,6 +213,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<button class="btn primary" disabled={f.busy}>{f.busy ? 'Working...' : 'Save'}</button>
 			</div>
 		</form>
+	{/if}
+</Dialog>
+
+<Dialog bind:open={() => !!m.banner, (v) => { if (!v) m.banner = null; }} title="Community banner">
+	{#if m.banner}
+		<p class="muted">A wide PNG, JPEG or WebP picture, up to 2 MB.</p>
+		<input id="cs-banner" type="file" aria-label="Banner picture" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick(e, 'banner')} />
+		{#if m.banner.busy}<p class="note">Working...</p>{/if}
+		{#if m.banner.error}<p class="error" role="alert">{m.banner.error}</p>{/if}
+		{#if m.banner.note}<p class="note" role="status">{m.banner.note}</p>{/if}
 	{/if}
 </Dialog>
 

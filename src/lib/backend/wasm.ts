@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { Backend, Unsubscribe } from './backend';
-import { ContentGuard, blockedMessage } from './wasm-rules';
+import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
 import type {
 	Approval,
 	Attachment,
@@ -228,7 +228,7 @@ export class WasmBackend implements Backend {
 		const view = this.viewOfChannel(channel);
 		if (!view || !text) return;
 		const rule = await this.guard.blocking(channel, text, view.me?.roles ?? []);
-		if (rule) throw new Error(blockedMessage(rule));
+		if (rule) throw new BlockedByRule(blockedMessage(rule));
 	}
 
 	/** A moderator's app reports the messages a flagging rule matches (desktop `flag_incoming`). */

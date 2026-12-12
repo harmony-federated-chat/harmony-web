@@ -136,7 +136,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="page">
 	<nav aria-label="Settings sections">
 		<a class="back" href="/channels/@me"><Icon name="chevron" size={14} /> Back to chat</a>
-		{#each [['account', 'My account'], ['backup', 'Key backup'], ['sessions', 'Sessions'], ['approve', 'Approve a sign-in'], ['appearance', 'Appearance']] as [id, label]}
+		{#each [['account', 'Account'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in']] as [id, label]}
 			<button
 				class:active={section === id}
 				aria-current={section === id ? 'page' : undefined}

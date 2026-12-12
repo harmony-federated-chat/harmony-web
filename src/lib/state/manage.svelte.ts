@@ -75,6 +75,8 @@ export class ManageState {
 		| null
 	>(null);
 	newCategory = $state<(Form & { community: Id; name: string }) | null>(null);
+	/** The community banner dialog (the desktop's `Dialog::CommunityBanner`), opened from the settings. */
+	banner = $state<(Form & { community: Id; note: string | null }) | null>(null);
 	renaming = $state<(Form & { community: Id; id: Id; name: string; category: boolean }) | null>(null);
 	deletingChannel = $state<(Form & { community: Id; id: Id; title: string; body: string }) | null>(null);
 	/** The channel or category whose menu is open. */
@@ -170,6 +172,10 @@ export class ManageState {
 	async setIcon(community: Id, file: File) {
 		await this.backend.setCommunityIcon(community, file);
 		this.app.forgetCommunityPictures(community);
+	}
+
+	openBanner(community: Id) {
+		this.banner = { community, note: null, busy: false, error: null };
 	}
 
 	async setBanner(community: Id, file: File) {

@@ -436,8 +436,10 @@ export class AppState {
 			attachments = await Promise.all(files.map((f) => this.backend.uploadAttachment(conversationId, f)));
 			const sent = await this.backend.sendMessage(conversationId, { content: text, replyTo, attachments, mentions, nonce });
 			conv.messages = reconcile(conv.messages, nonce, sent);
-		} catch {
+		} catch (e) {
 			conv.messages = markFailed(conv.messages, nonce);
+			// A content rule of the community refused it: say which (the message stays to be changed).
+			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
 		}
 		this.markConversationRead(conversationId);
 	}
