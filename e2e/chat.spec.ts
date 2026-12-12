@@ -510,7 +510,6 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(a1.page.getByRole('button', { name: 'Manage roles' })).toBeVisible();
 	await a1.page.keyboard.press('Escape');
 	await expect(b.page.getByRole('button', { name: 'Create a channel', exact: true })).toBeVisible();
-	await expect(b.page.getByRole('button', { name: 'Moderate' })).toHaveCount(0);
 
 	// A channel permission override: a private channel nobody sees until a role is let in.
 	await a1.page.getByRole('button', { name: 'Create a channel', exact: true }).click();

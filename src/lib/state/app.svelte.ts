@@ -149,6 +149,8 @@ export class AppState {
 	private filesTick = $state(0);
 	private pictureCache = new PictureCache();
 	private pictureUrls = $state<Record<string, string>>({});
+	/** Bumped when pictures are forgotten, so a picture that had none asks again. */
+	private pictureEpoch = $state(0);
 
 	private typing = new TypingTracker(TYPING_TIMEOUT);
 	private throttle = new TypingThrottle(TYPING_SEND_INTERVAL);
@@ -905,6 +907,7 @@ export class AppState {
 
 	/** The URL of a picture once loaded; the first ask fetches it. Letters show until then. */
 	pictureUrl(ref: PictureRef): string | undefined {
+		void this.pictureEpoch;
 		const key = JSON.stringify(ref);
 		if (this.pictureCache.request(key)) {
 			void this.backend
@@ -1159,6 +1162,7 @@ export class AppState {
 		for (const key of this.pictureCache.forget((k) => k.includes(`"community":${JSON.stringify(communityId)}`) && !k.includes('expression'))) {
 			delete this.pictureUrls[key];
 		}
+		this.pictureEpoch++;
 	}
 
 	/** A new avatar or banner of the user: pictures of theirs are fetched again. */
