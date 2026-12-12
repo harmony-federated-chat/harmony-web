@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { channelPath } from '../logic/routes';
 	import { useApp } from '../state/context';
+	import { mayAttach } from '../logic/files';
 	import Dialog from './Dialog.svelte';
 
 	/** The dialogs of threads (desktop `view/dialog/thread.rs`, `Confirm::DeleteThread`): name a
@@ -29,6 +30,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		e.preventDefault();
 		const made = await t.start();
 		if (made) app.openThread(made);
+	}
+
+	/** Adds the picked files to the post, as the composer does. */
+	function pick(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const p = t.posting;
+		if (!p) return;
+		for (const f of Array.from(input.files ?? [])) {
+			const why = mayAttach(p.files.length, 0, f.size);
+			if (why) p.error = why;
+			else p.files.push(f);
+		}
+		input.value = '';
 	}
 
 	async function post(e: SubmitEvent) {
@@ -63,6 +77,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<form onsubmit={post}>
 			<input class="input" bind:value={t.posting.title} placeholder="Title" aria-label="Title" maxlength="100" />
 			<textarea class="input" bind:value={t.posting.body} placeholder="First message" aria-label="First message" rows="5"></textarea>
+			<input type="file" multiple aria-label="Attach files" onchange={pick} />
+			{#each t.posting.files as f, i}
+				<div class="file">
+					{f.name}
+					<button type="button" class="linklike" aria-label="Remove {f.name}" onclick={() => t.posting?.files.splice(i, 1)}>Remove</button>
+				</div>
+			{/each}
 			{#if t.posting.error}<p class="error" role="alert">{t.posting.error}</p>{/if}
 			<div class="actions">
 				<button type="button" class="btn" onclick={() => (posting = false)}>Cancel</button>

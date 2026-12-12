@@ -112,6 +112,18 @@ describe('threads', () => {
 		expect(app.threads.posting?.error).toBe('A post needs a title and a first message.');
 	});
 
+	it('a forum post takes attachments for its first message', async () => {
+		const { app, channel } = await start();
+		app.threads.askPost(channel);
+		app.threads.posting!.title = 'Photo';
+		app.threads.posting!.body = 'Look';
+		app.threads.posting!.files = [new File(['x'], 'a.txt')];
+		const t = (await app.threads.post())!;
+		await flush();
+		await app.open(t.id, true);
+		expect(app.conversation(t.id).messages[0].attachments.map((x) => x.name)).toEqual(['a.txt']);
+	});
+
 	it('renames, archives and locks through the host', async () => {
 		const { app, channel, origin } = await start();
 		app.threads.askStart(channel, origin.id);
