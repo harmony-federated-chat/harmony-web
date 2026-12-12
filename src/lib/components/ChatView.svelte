@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import type { Ctx, Lane } from '../logic/lanes';
 	import Avatar from './Avatar.svelte';
@@ -62,8 +63,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// An open thread (the URL) shows in the thread lane; a forum has the lane only for a post.
 	$effect(() => {
 		const open = !!lanes.thread;
-		if (open) lanes.open('threads');
-		lanes.settle(kind === 'forum', open);
+		const forum = kind === 'forum';
+		// The lanes are written here, so they must not be read as a dependency (a loop otherwise).
+		untrack(() => {
+			if (open) lanes.open('threads');
+			lanes.settle(forum, open);
+		});
 	});
 
 	const announceNote = $derived(
