@@ -12,43 +12,8 @@
 // one-time link (it needs Pocket ID's own page to mint and open the link) and deleting the
 // account (it would destroy the test user).
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-
-const pocketId = process.env.POCKET_ID_URL!;
-const apiKey = process.env.POCKET_ID_API_KEY!;
-const ALICE = process.env.ALICE_ID!;
-const BOB = process.env.BOB_ID!;
-const CAROL = process.env.CAROL_ID!;
-const DAVE = process.env.DAVE_ID!;
-const ERIN = process.env.ERIN_ID!;
-/** Bob's name as the app shows it: the local part of his address. */
-const BOB_NAME = process.env.BOB_NAME ?? 'bob';
-const ALICE_NAME = process.env.ALICE_NAME ?? 'alice';
-
-/** Signs the browser context in at Pocket ID the way a script can: a one-time access token
- * instead of a passkey. */
-async function idpSignIn(context: BrowserContext, user: string) {
-	const res = await fetch(`${pocketId}/api/users/${user}/one-time-access-token`, {
-		method: 'POST',
-		headers: { 'X-API-KEY': apiKey, 'content-type': 'application/json' },
-		body: '{"ttl":"5m"}'
-	});
-	expect(res.ok, `one-time access token: ${res.status}`).toBe(true);
-	const { token } = (await res.json()) as { token: string };
-	const redeemed = await context.request.post(`${pocketId}/api/one-time-access-token/${token}`);
-	expect(redeemed.ok()).toBe(true);
-}
-
-/** A new browser (its own storage: a new device) signed in to the app. */
-async function device(browser: Browser, user: string): Promise<{ context: BrowserContext; page: Page }> {
-	const context = await browser.newContext();
-	await idpSignIn(context, user);
-	const page = await context.newPage();
-	page.on('pageerror', (e) => console.log(`[page error] ${e.message}`));
-	await page.goto('/');
-	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-	return { context, page };
-}
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { ALICE, ALICE_NAME, BOB, BOB_NAME, CAROL, DAVE, ERIN, apiKey, composer, device, pocketId, send, slow, timeline } from './helpers';
 
 /** A virtual authenticator (Chromium's WebAuthn testing API) on `page`, with PRF support. */
 async function authenticator(page: Page) {
@@ -102,18 +67,18 @@ async function stepUp(page: Page, passkeys: Awaited<ReturnType<typeof idpPasskey
 /** An 8x8 PNG, for an avatar. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
 
-const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
-const timeline = (page: Page) => page.getByRole('log');
+/** The extra chat lane (another conversation beside the main chat). */
+const extraLane = (page: Page) => page.locator('[data-extra]').first();
 
-async function send(page: Page, text: string) {
-	await composer(page).fill(text);
-	await composer(page).press('Enter');
-}
-
-/** The server allows five messages (edits and uploads too) per channel in five seconds: leave a gap. */
-async function slow(page: Page, text: string) {
-	await send(page, text);
-	await page.waitForTimeout(1500);
+/** "Make main" on the lane swaps it with the main chat; the lane that now shows the old one is closed.
+ * Returns the address of the new main chat. */
+async function makeMainAndClose(page: Page): Promise<string> {
+	await page.getByRole('button', { name: 'Make main' }).click();
+	await expect(page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
+	const url = page.url();
+	await page.locator('section.lane:has([data-extra])').getByRole('button', { name: /^Hide / }).click();
+	await expect(page.locator('[data-extra]')).toHaveCount(0);
+	return url;
 }
 
 test('sign-in, a second device, and live messages in a channel and a DM', async ({ browser }) => {
@@ -220,11 +185,13 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(profile.getByText('Communities in common (1)')).toBeVisible();
 	await expect(profile.getByText('Account made on')).toBeVisible();
 	await profile.getByRole('button', { name: 'Message' }).click();
-	// Someone new: a draft until the first message, which starts it as a message request.
-	await expect(a1.page).toHaveURL(/\/channels\/@me\/draft/);
-	await send(a1.page, 'hello dm');
-	await expect(a1.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
-	const dmUrl = a1.page.url();
+	// Someone new: a draft until the first message, which starts it as a message request. Opened from
+	// a channel, it opens beside it, in a lane (the channel stays the main chat).
+	await expect(extraLane(a1.page)).toBeVisible();
+	await expect(a1.page).toHaveURL(channelUrl);
+	await send(extraLane(a1.page), 'hello dm');
+	await expect(extraLane(a1.page).getByText('hello dm')).toBeVisible();
+	const dmUrl = await makeMainAndClose(a1.page);
 	await b.page.goto('/channels/@me');
 	await b.page.getByRole('button', { name: /Message requests/ }).click();
 	const requests = b.page.getByRole('dialog', { name: 'Message requests' });
@@ -385,7 +352,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	// Bob has no live event for it: the panel lists the pins when it opens.
 	await b.page.getByRole('button', { name: 'Pinned messages' }).click();
 	await expect(b.page.getByRole('complementary', { name: 'Pinned messages' }).getByText('to pin')).toBeVisible();
-	await b.page.getByRole('button', { name: 'Close pinned messages' }).click();
+	await b.page.getByRole('button', { name: 'Hide Pinned messages' }).click();
 
 	// Delete: asked first; Shift skips the question.
 	await slow(a1.page, 'to delete');
@@ -765,9 +732,9 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 		if (!(await list.isVisible())) await d.page.getByRole('button', { name: 'Toggle member list' }).click();
 		await list.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, .*open profile`) }).click();
 		await d.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
-		await expect(d.page).toHaveURL(/\/channels\/@me\/draft/);
-		await send(d.page, text);
-		await expect(d.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
+		await send(extraLane(d.page), text);
+		await expect(extraLane(d.page).getByText(text)).toBeVisible();
+		await makeMainAndClose(d.page);
 		return d;
 	}
 	const carol = await joinAndMessageAlice(CAROL, 'hi from carol');

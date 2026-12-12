@@ -40,6 +40,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		min-width: 0;
 	}
 	/* The panels have their own header and width; here they fill the lane. */
+	.content :global(.pins > header) {
+		display: none;
+	}
 	.content :global(.pins),
 	.content :global(.members) {
 		width: 100%;

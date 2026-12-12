@@ -88,7 +88,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{#if p.lane === 'threads' && unreadThreads > 0}<span class="dot"></span>{/if}
 				</button>
 				{#if id !== undefined}
-					<button class="icon-btn x" aria-label="Close {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={14} /></button>
+					<button class="icon-btn x" aria-label="Hide {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={14} /></button>
 				{/if}
 			{:else}
 				{#if id !== undefined}
@@ -107,13 +107,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						</div>
 						<button class="btn small" onclick={() => lanes.makeMain(id)} title="Swap with the main chat">Make main</button>
 						<button class="icon-btn" aria-label="Fold {labelOf(p.lane)}" onclick={() => lanes.collapse(p.lane)}><Icon name="right" size={16} /></button>
-						<button class="icon-btn" aria-label="Close {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={16} /></button>
+						<button class="icon-btn" aria-label="Hide {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={16} /></button>
 					</header>
 				{:else}
 					<header>
 						<h2>{labelOf(p.lane)}</h2>
 						<button class="icon-btn" aria-label="Fold {labelOf(p.lane)}" onclick={() => lanes.collapse(p.lane)}><Icon name="right" size={16} /></button>
-						<button class="icon-btn" aria-label="Close {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={16} /></button>
+						<button class="icon-btn" aria-label="Hide {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={16} /></button>
 					</header>
 				{/if}
 				<LaneContent lane={p.lane} {conversationId} {communityId} {onjump} />
