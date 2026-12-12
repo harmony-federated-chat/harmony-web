@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ModDialogs from '../lib/components/ModDialogs.svelte';
 	import PersonaDialogs from '../lib/components/PersonaDialogs.svelte';
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
+	import PwaBanner from '../lib/components/PwaBanner.svelte';
 	import QuickSearch from '../lib/components/QuickSearch.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
 	import { placeOf } from '../lib/logic/recent';
@@ -31,6 +32,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	onMount(() => {
 		app.applyTheme();
+		const stopPwa = app.pwa.start();
 		const mq = matchMedia('(prefers-color-scheme: dark)');
 		const onChange = () => app.theme === 'system' && app.applyTheme();
 		mq.addEventListener('change', onChange);
@@ -45,6 +47,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		// popup it must not start a second chat client on the same keys.
 		if (parseRoute(location.pathname).kind !== 'callback') void app.init();
 		return () => {
+			stopPwa();
 			mq.removeEventListener('change', onChange);
 			window.removeEventListener('harmony:open', onOpen);
 		};
@@ -92,6 +95,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <svelte:window {onkeydown} />
 <svelte:head><title>Harmony</title></svelte:head>
 
+<PwaBanner />
 {#if app.ready || parseRoute(page.url.pathname).kind === 'callback'}
 	{@render children()}
 	{#if app.me}

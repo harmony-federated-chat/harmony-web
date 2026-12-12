@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import { describe, expect, it } from 'vitest';
+import { servedFromCache } from './pwa';
+
+const assets = new Set(['/_app/immutable/a.js', '/manifest.webmanifest']);
+const req = (url: string, method = 'GET') => ({ url: 'https://h.example' + url, method });
+
+describe('servedFromCache', () => {
+	it('serves listed static assets of this origin', () => {
+		expect(servedFromCache(req('/_app/immutable/a.js'), 'https://h.example', assets)).toBe(true);
+	});
+	it('never serves the API, other paths, other origins or non-GET', () => {
+		expect(servedFromCache(req('/api/v1/messages'), 'https://h.example', assets)).toBe(false);
+		expect(servedFromCache(req('/media/x.png'), 'https://h.example', assets)).toBe(false);
+		expect(servedFromCache({ url: 'https://evil.example/_app/immutable/a.js', method: 'GET' }, 'https://h.example', assets)).toBe(false);
+		expect(servedFromCache(req('/_app/immutable/a.js', 'POST'), 'https://h.example', assets)).toBe(false);
+	});
+});

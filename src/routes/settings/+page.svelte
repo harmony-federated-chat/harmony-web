@@ -479,6 +479,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					</label>
 				{/each}
 			</fieldset>
+			{#if app.pwa.canInstall}
+				<fieldset>
+					<legend>App</legend>
+					<button onclick={() => void app.pwa.install()}>Install app</button>
+				</fieldset>
+			{/if}
 		{/if}
 	</main>
 </div>

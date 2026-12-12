@@ -12,3 +12,4 @@ src/lib/wasm-highlight/
 test-results/
 playwright-report/
 test-results-mobile/
+test-results-pwa/

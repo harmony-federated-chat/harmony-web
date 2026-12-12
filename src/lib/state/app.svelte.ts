@@ -51,6 +51,7 @@ import { PrefsState } from './prefs.svelte';
 import { ThreadState } from './threads.svelte';
 import { LaneState } from './lanes.svelte';
 import { NavState } from './nav.svelte';
+import { Pwa } from './pwa.svelte';
 import {
 	DESCRIPTION_MAX,
 	EMOJI_BYTES,
@@ -125,6 +126,8 @@ export class AppState {
 	lanes = new LaneState(this);
 	/** Back and forward, the places opened last, quick search. */
 	nav = new NavState(this);
+	/** The installable app: the network, the install prompt, a new version waiting. */
+	pwa = new Pwa();
 	/** Which emoji this user uses (this device only), for the quick reactions and "Frequently used". */
 	private usageTick = $state(0);
 	emojiUsage = new EmojiUsage();

@@ -11,12 +11,13 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p src/service-worker --noEmit",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
 		"test:e2e": "scripts/e2e.sh",
-		"test:e2e-mobile": "scripts/e2e-mobile.sh"
+		"test:e2e-mobile": "scripts/e2e-mobile.sh",
+		"test:e2e-pwa": "scripts/e2e-pwa.sh"
 	},
 	"devDependencies": {
 		"@playwright/test": "1.66.0",

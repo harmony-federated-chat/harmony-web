@@ -5,5 +5,5 @@
 	},
 	"include": ["src", "vite.config.ts"],
 	// The generated WebAssembly package (scripts/build-wasm.sh) is not ours to type-check.
-	"exclude": ["src/lib/wasm", "src/lib/wasm-highlight"]
+	"exclude": ["src/lib/wasm", "src/lib/wasm-highlight", "src/service-worker"]
 }
