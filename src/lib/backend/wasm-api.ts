@@ -506,6 +506,8 @@ export interface WasmChat {
 	createDm(recipients: string[]): Promise<Channel>;
 	findDm(peer: string): Promise<Channel | null>;
 	startDm(peer: string, first: string): Promise<Channel>;
+	/** As `startDm`, presenting persona `pid` from the first message. */
+	startDmAs(peer: string, first: string, pid: string): Promise<Channel>;
 	listDmRequests(): Promise<DmRequest[]>;
 	acceptDmRequest(request: string): Promise<Channel>;
 	listSpaces(): Promise<Space[]>;

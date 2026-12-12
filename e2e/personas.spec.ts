@@ -5,7 +5,7 @@
 // picture, delete it while it is in use (the account shows again). Erin owns the persona; Grace
 // joins her community and sees it there.
 import { expect, test } from '@playwright/test';
-import { ERIN, GRACE, composer, device, send } from './helpers';
+import { ERIN, GRACE, device, send } from './helpers';
 
 /** An 8x8 PNG, for a picture. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');

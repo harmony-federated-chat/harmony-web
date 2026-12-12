@@ -123,3 +123,28 @@ describe('the persona list', () => {
 		expect(backend.renewed).toBeGreaterThanOrEqual(3);
 	});
 });
+
+describe('a draft DM started as a persona', () => {
+	it('the first message carries the persona itself: no second call that could be lost or late', async () => {
+		const { app, backend } = await start();
+		await backend.createPersona('work', 'Work Mira');
+		const sent: unknown[][] = [];
+		const set: unknown[][] = [];
+		const first = backend.sendFirstMessage.bind(backend);
+		backend.sendFirstMessage = async (...a: Parameters<typeof first>) => (sent.push(a), first(...a));
+		const setPersona = backend.setDmPersona.bind(backend);
+		backend.setDmPersona = async (...a) => (set.push(a), setPersona(...a));
+		const asking = app.messageChoosing('u-new');
+		await tick();
+		app.personas.pick('work');
+		app.personas.confirm();
+		const dm = await asking;
+		expect(dm?.draft).toBe(true);
+		await app.send(dm!.id, 'hello as work');
+		expect(sent).toEqual([['u-new', 'hello as work', 'work']]);
+		expect(set).toEqual([]);
+		const started = app.dms.find((d) => d.memberIds.includes('u-new'));
+		expect(started?.myPersona).toBe('work');
+		expect(app.shownIn(started!.id, app.meId!).name).toBe('Work Mira');
+	});
+});

@@ -203,7 +203,8 @@ export interface Backend {
 	/** The DM with these people; with one person nobody has a DM with yet, a draft (`draft: true`). */
 	openDirectConversation(userIds: Id[]): Promise<DirectConversation>;
 	/** Sends the first message of a draft: the DM starts, as a message request if they do not know the user. */
-	sendFirstMessage(to: Id, content: string): Promise<DirectConversation>;
+	/** `persona`: the persona the DM is started as; it is carried from the first moment, not set afterwards. */
+	sendFirstMessage(to: Id, content: string, persona?: string | null): Promise<DirectConversation>;
 	/** The message requests (harmony-chat §3.3.1). */
 	listDmRequests(): Promise<DmRequest[]>;
 	/** Accepts a request: the conversation opens. */

@@ -596,12 +596,13 @@ export class AppState {
 		const peer = draftPeer(draftId);
 		if (!text || !peer) return;
 		try {
-			const dm = await this.backend.sendFirstMessage(peer, text);
-			// The persona chosen for the draft goes on to the conversation it started.
-			const persona = this.drafts[draftId]?.myPersona;
+			// The persona chosen for the draft starts the conversation with it, in the request itself.
+			const persona = this.drafts[draftId]?.myPersona ?? null;
+			const dm = await this.backend.sendFirstMessage(peer, text, persona);
 			delete this.drafts[draftId];
 			if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
-			if (persona) await this.setDmPersona(dm.id, persona).catch(() => {});
+			// The event of the new DM may have come first, without the persona.
+			else if (persona) this.dms = this.dms.map((d) => (d.id === dm.id ? dm : d));
 			this.draftStarted[draftId] = dm.id;
 			this.lanes.draftStarted(draftId, dm.id);
 		} catch (e) {

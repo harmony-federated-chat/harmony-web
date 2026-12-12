@@ -1083,13 +1083,14 @@ export class MockBackend implements Backend {
 		throw new Error('No such invite.');
 	}
 
-	async sendFirstMessage(to: Id, content: string): Promise<DirectConversation> {
+	async sendFirstMessage(to: Id, content: string, persona: string | null = null): Promise<DirectConversation> {
 		const dm: DirectConversation = { id: this.nextId('dm-'), kind: 'dm', memberIds: [ME, to], lastMessageAt: Date.now() };
+		if (persona) this.dmPersonas.set(dm.id, persona);
 		this.dms.push(dm);
 		this.messages.set(dm.id, []);
 		this.emit({ type: 'conversation.created', conversation: dm });
 		await this.sendMessage(dm.id, { content, nonce: 'first' });
-		return this.delay(dm);
+		return this.delay((await this.listDirectConversations()).conversations.find((d) => d.id === dm.id) ?? dm);
 	}
 
 	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {

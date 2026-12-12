@@ -856,8 +856,14 @@ export class WasmBackend implements Backend {
 		return toDm(await this.client().createDm(others));
 	}
 
-	async sendFirstMessage(to: Id, content: string): Promise<DirectConversation> {
-		return toDm(await this.client().startDm(to, content));
+	async sendFirstMessage(to: Id, content: string, persona: string | null = null): Promise<DirectConversation> {
+		if (!persona) return toDm(await this.client().startDm(to, content));
+		// The persona goes into the request itself (desktop `send_first_message`).
+		const raw = await this.client().startDmAs(to, content, persona).catch((e) => Promise.reject(friendly(e)));
+		const dm = await this.withPersonas(toDm(raw), raw);
+		// A DM that existed already comes back as it was: present the persona there.
+		if (dm.myPersona !== persona) await this.setDmPersona(dm.id, persona);
+		return { ...dm, myPersona: persona };
 	}
 
 	async listDmRequests(): Promise<DmRequest[]> {

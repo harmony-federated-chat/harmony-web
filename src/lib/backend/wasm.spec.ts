@@ -1069,6 +1069,28 @@ describe('WasmBackend: DMs, privacy, receipts and the rail', () => {
 		expect((await b.openDirectConversation([BOB])).draft).toBeUndefined();
 	});
 
+	it('a DM started as a persona carries it in the request; one that existed gets it set', async () => {
+		const { b, chat } = await signedIn();
+		const dm = { id: 'd1', type: 'dm', recipients: [ME, BOB], created_at: 1 };
+		const calls: string[] = [];
+		chat.startDm = async () => (calls.push('startDm'), dm);
+		chat.startDmAs = async (peer, first, pid) => (calls.push(`startDmAs ${String(peer)} ${String(first)} ${String(pid)}`), { ...dm, personas: { [ME]: 'cert' } });
+		chat.verifyPersona = async () => ({ pid: 'work', display_name: 'Work' });
+		chat.setDmPersona = async (id, pid) => void calls.push(`setDmPersona ${String(id)} ${String(pid)}`);
+		const made = await b.sendFirstMessage(BOB, 'hi', 'work');
+		expect(calls).toEqual([`startDmAs ${BOB} hi work`]);
+		expect(made).toMatchObject({ id: 'd1', myPersona: 'work' });
+		// Without a persona the plain call is used.
+		calls.length = 0;
+		await b.sendFirstMessage(BOB, 'hi');
+		expect(calls).toEqual(['startDm']);
+		// A DM that existed comes back without the persona: it is presented there.
+		calls.length = 0;
+		chat.startDmAs = async () => (calls.push('startDmAs'), dm);
+		expect(await b.sendFirstMessage(BOB, 'hi', 'work')).toMatchObject({ myPersona: 'work' });
+		expect(calls).toEqual(['startDmAs', 'setDmPersona d1 work']);
+	});
+
 	it('the privacy settings and personal invites are mapped, the link is on the server', async () => {
 		const { b, chat } = await signedIn();
 		chat.dmSettings = async () => ({ dm_from: 'community', communities: { g1: false } });
