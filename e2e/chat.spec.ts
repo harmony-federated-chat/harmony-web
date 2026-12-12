@@ -83,10 +83,10 @@ async function send(page: Page, text: string) {
 	await composer(page).press('Enter');
 }
 
-/** The server allows five messages per channel in five seconds: leave a gap. */
+/** The server allows five messages (edits and uploads too) per channel in five seconds: leave a gap. */
 async function slow(page: Page, text: string) {
 	await send(page, text);
-	await page.waitForTimeout(1100);
+	await page.waitForTimeout(1500);
 }
 
 test('sign-in, a second device, and live messages in a channel and a DM', async ({ browser }) => {

@@ -31,7 +31,9 @@ import { ApprovalFlow, initialApproval } from '../logic/approval';
 import { applyIncoming, markReadState, sumUnread, type ReadStates } from '../logic/unread';
 
 export const PAGE_SIZE = 40;
-const TYPING_TIMEOUT = 6000;
+const TYPING_TIMEOUT = 8000;
+/** The server allows one typing signal per five seconds (the desktop sends every 5.5 s). */
+const TYPING_SEND_INTERVAL = 5500;
 
 export interface Conversation {
 	messages: Message[];
@@ -102,7 +104,7 @@ export class AppState {
 	private pictureUrls = $state<Record<string, string>>({});
 
 	private typing = new TypingTracker(TYPING_TIMEOUT);
-	private throttle = new TypingThrottle(3000);
+	private throttle = new TypingThrottle(TYPING_SEND_INTERVAL);
 	private unsubscribe?: () => void;
 	private nonceCounter = 0;
 
@@ -622,7 +624,7 @@ export class AppState {
 	}
 
 	notifyTyping(conversationId: Id) {
-		if (this.throttle.shouldSend(conversationId, Date.now())) void this.backend.sendTyping(conversationId);
+		if (this.throttle.shouldSend(conversationId, Date.now())) void this.backend.sendTyping(conversationId).catch(() => {});
 	}
 
 	// --- events ----------------------------------------------------------
