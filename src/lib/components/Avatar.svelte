@@ -3,7 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import type { Presence } from '../backend/types';
+	import type { PictureRef, Presence } from '../backend/types';
+	import { useApp } from '../state/context';
 	import { hueFor, initials } from '../logic/members';
 
 	let {
@@ -11,8 +12,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		name,
 		size = 40,
 		presence,
-		square = false
-	}: { id: string; name: string; size?: number; presence?: Presence; square?: boolean } = $props();
+		square = false,
+		picture
+	}: { id: string; name: string; size?: number; presence?: Presence; square?: boolean; picture?: PictureRef } = $props();
+	const app = useApp();
+	// The picture once loaded; letters until then, and when there is none.
+	const url = $derived(picture ? app.pictureUrl(picture) : undefined);
 </script>
 
 <span
@@ -23,7 +28,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	role="img"
 	aria-label={name}
 >
-	<span aria-hidden="true">{initials(name)}</span>
+	{#if url}
+		<img src={url} alt="" />
+	{:else}
+		<span aria-hidden="true">{initials(name)}</span>
+	{/if}
 	{#if presence}
 		<span class="dot {presence}" title={presence}></span>
 	{/if}
@@ -43,6 +52,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font-weight: 700;
 		font-size: calc(var(--size) * 0.38);
 		user-select: none;
+	}
+	img {
+		width: 100%;
+		height: 100%;
+		border-radius: inherit;
+		object-fit: cover;
 	}
 	.avatar.square {
 		border-radius: calc(var(--size) * 0.3);

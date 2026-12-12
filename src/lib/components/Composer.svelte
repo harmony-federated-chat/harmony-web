@@ -3,8 +3,11 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
 	import { formatBytes } from '../logic/text';
+	import { applyFormat, completeMention, formatOfKey, mentionQuery, suggestions } from '../logic/compose-keys';
+	import { mayAttach } from '../logic/files';
 	import Icon from './Icon.svelte';
 
 	let { conversationId, placeholder }: { conversationId: string; placeholder: string } = $props();
@@ -57,8 +60,66 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		area?.focus();
 	}
 
+	// The `@name` suggestions for the word before the cursor.
+	let cursor = $state(0);
+	let selected = $state(0);
+	let dismissed = $state(false);
+	const popup = $derived.by(() => {
+		if (dismissed) return [];
+		const line = text.slice(0, cursor).split('\n').pop() ?? '';
+		const q = mentionQuery(line);
+		return q ? suggestions(q.query, app.mentionNames(conversationId)) : [];
+	});
+
+	function pickMention(i: number) {
+		const name = popup[i];
+		if (!name || !area) return;
+		const r = completeMention(text, area.selectionStart, name);
+		text = r.value;
+		void tick().then(() => {
+			area?.setSelectionRange(r.cursor, r.cursor);
+			cursor = r.cursor;
+		});
+	}
+
+	function format(f: NonNullable<ReturnType<typeof formatOfKey>>) {
+		if (!area) return;
+		const r = applyFormat(text, area.selectionStart, area.selectionEnd, f);
+		text = r.value;
+		void tick().then(() => area?.setSelectionRange(r.start, r.end));
+	}
+
+	/** Enter sends, Shift+Enter breaks the line, Ctrl+B/I/E format, Escape cancels; with
+	 * suggestions open Enter and Tab pick one (desktop `compose_keys::binding`). Ctrl+Backspace and
+	 * Ctrl+Delete remove a word, or just the selection, as the text field does by itself. */
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+		if (e.isComposing) return;
+		if (popup.length) {
+			if (e.key === 'Enter' || e.key === 'Tab') {
+				e.preventDefault();
+				pickMention(selected);
+				return;
+			}
+			if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+				e.preventDefault();
+				selected = (selected + (e.key === 'ArrowDown' ? 1 : popup.length - 1)) % popup.length;
+				return;
+			}
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				dismissed = true;
+				return;
+			}
+		}
+		if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+			const f = formatOfKey(e.key);
+			if (f) {
+				e.preventDefault();
+				format(f);
+				return;
+			}
+		}
+		if (e.key === 'Enter' && !e.shiftKey) {
 			e.preventDefault();
 			submit();
 		} else if (e.key === 'Escape' && replyId) {
@@ -66,13 +127,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 	}
 
+	function track() {
+		cursor = area?.selectionStart ?? 0;
+		dismissed = false;
+		selected = 0;
+	}
+
 	function oninput() {
+		track();
 		if (text.trim()) app.notifyTyping(conversationId);
 	}
 
 	function pick(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
-		files = [...files, ...Array.from(input.files ?? [])];
+		const next = [...files];
+		for (const f of Array.from(input.files ?? [])) {
+			const why = mayAttach(next.length, 0, f.size);
+			if (why) app.error = why;
+			else next.push(f);
+		}
+		files = next;
 		input.value = '';
 	}
 </script>
@@ -104,6 +178,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/each}
 		</ul>
 	{/if}
+	{#if popup.length}
+		<ul class="mentions" role="listbox" aria-label="Mention suggestions">
+			{#each popup as name, i}
+				<li role="option" aria-selected={i === selected}>
+					<button class:sel={i === selected} onmousedown={(e) => { e.preventDefault(); pickMention(i); }}>@{name}</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	<div class="row">
 		<input bind:this={fileInput} type="file" multiple hidden onchange={pick} />
 		<button class="icon-btn" aria-label="Attach a file" onclick={() => fileInput?.click()}>
@@ -114,6 +197,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			bind:value={text}
 			{onkeydown}
 			{oninput}
+			onkeyup={track}
+			onclick={track}
 			rows="1"
 			{placeholder}
 			aria-label={placeholder}
@@ -124,9 +209,36 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</button>
 	</div>
 	<div class="typing" aria-live="polite">{typing}&nbsp;</div>
+	<p class="hint">Enter to send, Shift+Enter for a new line. Ctrl+B bold, Ctrl+I italic, Ctrl+E code. Attach files with the paperclip.</p>
 </div>
 
 <style>
+	.mentions {
+		list-style: none;
+		margin: 0 0 0.25rem;
+		padding: 0.25rem;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--bg-raised);
+	}
+	.mentions button {
+		width: 100%;
+		text-align: left;
+		border: 0;
+		background: none;
+		color: inherit;
+		padding: 0.25rem 0.5rem;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+	.mentions button.sel {
+		background: var(--bg-hover);
+	}
+	.hint {
+		margin: 0.25rem 0 0;
+		font-size: 0.7rem;
+		color: var(--text-muted);
+	}
 	.composer {
 		flex: none;
 		padding: 0 1rem 0.25rem;

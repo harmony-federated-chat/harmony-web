@@ -43,7 +43,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							onclick={() => message(u.id)}
 							aria-label="{u.displayName}, {u.presence}{u.id === app.me?.id ? ', you' : ', send a message'}"
 						>
-							<Avatar id={u.id} name={u.displayName} size={32} presence={u.presence} />
+							<Avatar id={u.id} name={u.displayName} size={32} presence={u.presence} picture={{ user: u.id }} />
 							<span class="text">
 								<span class="name" style:color={roleColor(u.id)}>{u.displayName}</span>
 								{#if u.statusText && u.presence !== 'offline'}

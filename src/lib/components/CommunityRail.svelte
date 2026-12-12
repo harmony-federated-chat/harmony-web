@@ -98,7 +98,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			title={c.name}
 			onclick={() => go(c.id)}
 		>
-			{initials(c.name)}
+			{#if app.pictureUrl({ community: c.id, kind: 'icon' })}
+				<img class="icon" src={app.pictureUrl({ community: c.id, kind: 'icon' })} alt="" />
+			{:else}
+				{initials(c.name)}
+			{/if}
 			{#if u.mentions > 0}
 				<span class="badge">{u.mentions}</span>
 			{:else if u.unread > 0}
@@ -138,6 +142,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
+	.icon {
+		width: 100%;
+		height: 100%;
+		border-radius: inherit;
+		object-fit: cover;
+	}
 	.rail {
 		display: flex;
 		flex-direction: column;

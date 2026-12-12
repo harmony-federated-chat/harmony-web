@@ -71,13 +71,22 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		});
 	});
 
-	function jump(id: string) {
+	/** Scrolls to a message and flashes it; one that is not loaded is loaded with the page around it. */
+	export async function jump(id: string) {
+		if (!(await app.jumpTo(conversationId, id))) return;
+		await tick();
 		const el = document.getElementById('msg-' + id);
 		if (!el) return;
 		el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		el.classList.remove('flash');
 		void el.offsetWidth;
 		el.classList.add('flash');
+	}
+
+	async function toLatest() {
+		await app.loadLatest(conversationId);
+		await tick();
+		toBottom();
 	}
 </script>
 
@@ -112,6 +121,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</div>
 			{/if}
 		{/each}
+
+		{#if conv.hasNewer}
+			<div class="older">
+				<button class="btn" onclick={toLatest}>Jump to the latest messages</button>
+			</div>
+		{/if}
 
 		{#if !conv.loaded && conv.loading}
 			<p class="loading">Loading messages…</p>

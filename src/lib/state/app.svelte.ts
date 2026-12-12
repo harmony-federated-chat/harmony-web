@@ -13,6 +13,8 @@ import type {
 	Id,
 	Member,
 	Message,
+	PictureRef,
+	Pin,
 	Presence,
 	Role,
 	Session,
@@ -20,7 +22,9 @@ import type {
 } from '../backend/types';
 import { insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
-import { toggleReaction } from '../logic/reactions';
+import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
+import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
+import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
 import { applyIncoming, markReadState, sumUnread, type ReadStates } from '../logic/unread';
@@ -33,11 +37,13 @@ export interface Conversation {
 	hasMore: boolean;
 	loading: boolean;
 	loaded: boolean;
+	/** Newer messages exist than those loaded (after a jump to an old message). */
+	hasNewer: boolean;
 }
 
 export type Theme = 'dark' | 'light' | 'system';
 
-const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false });
+const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false, hasNewer: false });
 
 function readPref(key: string): string | null {
 	try {
@@ -80,6 +86,19 @@ export class AppState {
 	membersOpen = $state(false);
 	error = $state<string | null>(null);
 	private tick = $state(0);
+	/** The message the user is asked to confirm deleting. */
+	deleting = $state<{ conversationId: Id; messageId: Id } | null>(null);
+	/** Pinned messages by conversation, newest pin first (loaded when it opens). */
+	pins = $state<Record<Id, Pin[]>>({});
+	pinsOpen = $state(false);
+	/** Who reacted, by `message emoji`, once asked. */
+	private reactors = $state<Record<string, Id[]>>({});
+	private asking = new Set<string>();
+	/** Attachment previews and saves; `filesTick` makes the views follow. */
+	private files = new Files();
+	private filesTick = $state(0);
+	private pictureCache = new PictureCache();
+	private pictureUrls = $state<Record<string, string>>({});
 
 	private typing = new TypingTracker(TYPING_TIMEOUT);
 	private throttle = new TypingThrottle(3000);
@@ -269,6 +288,7 @@ export class AppState {
 				// Events may have arrived while loading; merge instead of replace.
 				conv.messages = mergeOlder(conv.messages, page.messages);
 				conv.hasMore = page.hasMore;
+				conv.hasNewer = false;
 				conv.loaded = true;
 			} catch (e) {
 				this.error = String(e);
@@ -277,6 +297,8 @@ export class AppState {
 			}
 		}
 		this.markConversationRead(conversationId);
+		void this.loadPins(conversationId);
+		this.startPreviews(conversationId);
 	}
 
 	async loadOlder(conversationId: Id): Promise<void> {
@@ -311,6 +333,13 @@ export class AppState {
 		const text = content.trim();
 		if (!text && files.length === 0) return;
 		if (!this.me) return;
+		for (const [i, f] of files.entries()) {
+			const why = mayAttach(i, 0, f.size);
+			if (why) {
+				this.error = why;
+				return;
+			}
+		}
 		const nonce = `${Date.now().toString(36)}-${++this.nonceCounter}`;
 		const replyTo = this.replyTo[conversationId];
 		this.replyTo[conversationId] = undefined;
@@ -327,7 +356,7 @@ export class AppState {
 		});
 		conv.messages = insertMessage(conv.messages, pending);
 		try {
-			attachments = await Promise.all(files.map((f) => this.backend.uploadAttachment(f)));
+			attachments = await Promise.all(files.map((f) => this.backend.uploadAttachment(conversationId, f)));
 			const sent = await this.backend.sendMessage(conversationId, { content: text, replyTo, attachments, nonce });
 			conv.messages = reconcile(conv.messages, nonce, sent);
 		} catch {
@@ -360,13 +389,33 @@ export class AppState {
 	}
 
 	async edit(conversationId: Id, messageId: Id, content: string) {
-		const updated = await this.backend.editMessage(conversationId, messageId, content);
-		this.applyUpdate(updated);
+		await this.backend.editMessage(conversationId, messageId, content);
+		this.applyEdit(conversationId, messageId, content);
+	}
+
+	/** Deleting asks first ("Delete message?"); with Shift held it goes at once. */
+	askDelete(conversationId: Id, messageId: Id, skipAsking: boolean) {
+		if (skipAsking) void this.remove(conversationId, messageId);
+		else this.deleting = { conversationId, messageId };
+	}
+
+	cancelDelete() {
+		this.deleting = null;
+	}
+
+	async confirmDelete() {
+		const d = this.deleting;
+		this.deleting = null;
+		if (d) await this.remove(d.conversationId, d.messageId);
 	}
 
 	async remove(conversationId: Id, messageId: Id) {
-		await this.backend.deleteMessage(conversationId, messageId);
-		this.applyDelete(conversationId, messageId);
+		try {
+			await this.backend.deleteMessage(conversationId, messageId);
+			this.applyDelete(conversationId, messageId);
+		} catch (e) {
+			this.error = `Could not delete the message: ${e instanceof Error ? e.message : String(e)}`;
+		}
 	}
 
 	async react(conversationId: Id, messageId: Id, emoji: string) {
@@ -374,13 +423,177 @@ export class AppState {
 		const conv = this.conversations[conversationId];
 		const m = conv?.messages.find((x) => x.id === messageId);
 		if (!m) return;
-		// Optimistic toggle; the server's answer replaces it.
+		const on = !m.reactions.some((r) => r.emoji === emoji && hasReacted(r, this.me!.id));
+		// Optimistic toggle; the server's event confirms the count.
+		const before = m.reactions;
 		m.reactions = toggleReaction(m.reactions, emoji, this.me.id);
+		delete this.reactors[`${messageId} ${emoji}`];
 		try {
-			this.applyUpdate(await this.backend.toggleReaction(conversationId, messageId, emoji));
+			await this.backend.setReaction(conversationId, messageId, emoji, on);
 		} catch {
-			m.reactions = toggleReaction(m.reactions, emoji, this.me.id);
+			m.reactions = before;
 		}
+	}
+
+	/** Asks who reacted, once (desktop `ReactionHover`). */
+	async loadReactors(conversationId: Id, messageId: Id, emoji: string) {
+		const key = `${messageId} ${emoji}`;
+		if (this.reactors[key] || this.asking.has(key)) return;
+		this.asking.add(key);
+		try {
+			this.reactors[key] = await this.backend.reactionUsers(conversationId, messageId, emoji);
+		} catch {
+			/* the hover then shows the count only */
+		} finally {
+			this.asking.delete(key);
+		}
+	}
+
+	reactorNames(messageId: Id, emoji: string): string[] {
+		return (this.reactors[`${messageId} ${emoji}`] ?? []).map((u) => this.userName(u));
+	}
+
+	/** The names the `@` suggestions offer in a conversation: the members of its community, or the
+	 * people of the DM (not this account). */
+	mentionNames(conversationId: Id): string[] {
+		const dm = this.dms.find((d) => d.id === conversationId);
+		let ids: Id[] = [];
+		if (dm) ids = dm.memberIds;
+		else {
+			const community = Object.keys(this.structure).find((c) => this.structure[c].channels.some((ch) => ch.id === conversationId));
+			ids = community ? (this.roster[community]?.members ?? []).map((m) => m.userId) : [];
+		}
+		return [...new Set(ids.filter((u) => u !== this.meId).map((u) => this.userName(u)))];
+	}
+
+	// --- pins ------------------------------------------------------------
+
+	async loadPins(conversationId: Id) {
+		try {
+			this.pins[conversationId] = await this.backend.listPins(conversationId);
+		} catch {
+			/* no pins shown */
+		}
+	}
+
+	pinsOf(conversationId: Id): Pin[] {
+		return this.pins[conversationId] ?? [];
+	}
+
+	isPinned(conversationId: Id, messageId: Id): boolean {
+		return this.pinsOf(conversationId).some((p) => p.message.id === messageId);
+	}
+
+	async setPinned(conversationId: Id, messageId: Id, pinned: boolean) {
+		try {
+			await this.backend.setPinned(conversationId, messageId, pinned);
+			await this.loadPins(conversationId);
+		} catch (e) {
+			this.error = `Could not ${pinned ? 'pin' : 'unpin'} the message: ${e instanceof Error ? e.message : String(e)}`;
+		}
+	}
+
+	// --- jump to a message -----------------------------------------------
+
+	/** Makes `messageId` available in the conversation: it is, or the page around it replaces what
+	 * is loaded. False if it cannot be found. */
+	async jumpTo(conversationId: Id, messageId: Id): Promise<boolean> {
+		const conv = this.ensure(conversationId);
+		if (conv.messages.some((m) => m.id === messageId)) return true;
+		try {
+			const page = await this.backend.getMessages(conversationId, { around: messageId, limit: PAGE_SIZE });
+			if (!page.messages.some((m) => m.id === messageId)) return false;
+			conv.messages = page.messages;
+			conv.hasMore = page.hasMore;
+			conv.hasNewer = page.hasMoreAfter ?? false;
+			conv.loaded = true;
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	/** Back to the newest messages after a jump. */
+	async loadLatest(conversationId: Id) {
+		const conv = this.ensure(conversationId);
+		const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE });
+		conv.messages = page.messages;
+		conv.hasMore = page.hasMore;
+		conv.hasNewer = false;
+		this.markConversationRead(conversationId);
+	}
+
+	// --- attachments and pictures ----------------------------------------
+
+	preview(id: Id): Preview | undefined {
+		void this.filesTick;
+		return this.files.preview(id);
+	}
+
+	saveState(id: Id): Save | undefined {
+		void this.filesTick;
+		return this.files.save(id);
+	}
+
+	private async fetchPreview(conversationId: Id, a: Attachment) {
+		try {
+			const blob = await this.backend.downloadAttachment(a);
+			this.files.previewDone(a.id, { url: URL.createObjectURL(blob) });
+		} catch (e) {
+			this.files.previewDone(a.id, { error: e instanceof Error ? e.message : String(e) });
+		}
+		this.filesTick++;
+		void conversationId;
+	}
+
+	/** Fetches the previews of the images in view that are small enough. */
+	startPreviews(conversationId: Id) {
+		const list = this.conversations[conversationId]?.messages ?? [];
+		for (const a of this.files.startPreviews(list)) void this.fetchPreview(conversationId, a).then(() => this.startPreviews(conversationId));
+		this.filesTick++;
+	}
+
+	/** "Show" on an image that was not fetched, or "Try again". */
+	showImage(conversationId: Id, a: Attachment) {
+		if (this.files.startOne(a)) {
+			this.filesTick++;
+			void this.fetchPreview(conversationId, a);
+		}
+	}
+
+	/** Downloads the file through the browser. */
+	async saveFile(a: Attachment) {
+		if (!this.files.beginSave(a.id)) return;
+		this.filesTick++;
+		try {
+			const blob = await this.backend.downloadAttachment(a);
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = safeFileName(a.name);
+			link.click();
+			setTimeout(() => URL.revokeObjectURL(url), 10_000);
+			this.files.saveDone(a.id, {});
+		} catch (e) {
+			this.files.saveDone(a.id, { error: e instanceof Error ? e.message : String(e) });
+		}
+		this.filesTick++;
+	}
+
+	/** The URL of a picture once loaded; the first ask fetches it. Letters show until then. */
+	pictureUrl(ref: PictureRef): string | undefined {
+		const key = JSON.stringify(ref);
+		if (this.pictureCache.request(key)) {
+			void this.backend
+				.loadPicture(ref)
+				.then((blob) => this.pictureCache.loaded(key, blob ? URL.createObjectURL(blob) : null))
+				.catch(() => this.pictureCache.loaded(key, null))
+				.then(() => {
+					const url = this.pictureCache.get(key);
+					if (url) this.pictureUrls[key] = url;
+				});
+		}
+		return this.pictureUrls[key];
 	}
 
 	setReply(conversationId: Id, messageId: Id | undefined) {
@@ -418,7 +631,9 @@ export class AppState {
 				const m = e.message;
 				this.typing.clear(m.conversationId, m.authorId);
 				const conv = this.conversations[m.conversationId];
-				if (conv) conv.messages = insertMessage(conv.messages, m);
+				// After a jump the loaded page is not at the end: a newer message would leave a gap.
+				if (conv && !conv.hasNewer) conv.messages = insertMessage(conv.messages, m);
+				if (conv && m.conversationId === this.activeId) this.startPreviews(m.conversationId);
 				const dm = this.dms.find((d) => d.id === m.conversationId);
 				if (dm) {
 					dm.lastMessageAt = m.createdAt;
@@ -433,6 +648,20 @@ export class AppState {
 					});
 				}
 				if (m.conversationId === this.activeId) this.markConversationRead(m.conversationId);
+				break;
+			}
+			case 'reaction.changed': {
+				const m = this.conversations[e.conversationId]?.messages.find((x) => x.id === e.messageId);
+				if (m && this.meId) m.reactions = applyReactionEvent(m.reactions, e, this.meId);
+				if (m?.reactions) for (const r of m.reactions) delete this.reactors[`${m.id} ${r.emoji}`];
+				break;
+			}
+			case 'read.updated': {
+				const list = this.conversations[e.conversationId]?.messages;
+				const last = list?.findLast((m) => !m.id.startsWith('pending:'));
+				if (last && e.lastReadId && e.lastReadId >= last.id) {
+					this.readStates = { ...markReadState(this.readStates, e.conversationId, e.lastReadId), [e.conversationId]: { conversationId: e.conversationId, lastReadId: e.lastReadId, unread: 0, mentions: e.mentions } };
+				}
 				break;
 			}
 			case 'message.updated':

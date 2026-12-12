@@ -8,6 +8,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Composer from './Composer.svelte';
 	import Icon from './Icon.svelte';
 	import MemberList from './MemberList.svelte';
+	import PinsPanel from './PinsPanel.svelte';
+	import DeleteMessageDialog from './DeleteMessageDialog.svelte';
 	import Timeline from './Timeline.svelte';
 
 	/** A channel in a community, or a direct conversation. */
@@ -34,6 +36,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		};
 	});
 
+	let timeline: Timeline | undefined = $state();
+	const pinCount = $derived(app.pinsOf(conversationId).length);
+
 	const peer = $derived(peerId ? app.users[peerId] : undefined);
 	const isChannel = $derived(!!communityId);
 </script>
@@ -49,11 +54,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if isChannel}
 				<span class="hash"><Icon name="hash" size={20} /></span>
 			{:else if peer}
-				<Avatar id={peer.id} name={peer.displayName} size={28} presence={peer.presence} />
+				<Avatar id={peer.id} name={peer.displayName} size={28} presence={peer.presence} picture={{ user: peer.id }} />
 			{/if}
 			<h1>{title}</h1>
 			{#if topic}<span class="topic" title={topic}>{topic}</span>{/if}
 			<span class="spacer"></span>
+			<button
+				class="icon-btn"
+				aria-label="Pinned messages"
+				title="Pinned messages{pinCount ? ` (${pinCount})` : ''}"
+				aria-pressed={app.pinsOpen}
+				onclick={() => (app.pinsOpen = !app.pinsOpen)}
+			>
+				<Icon name="pin" />
+			</button>
 			{#if isChannel}
 				<button
 					class="icon-btn"
@@ -65,9 +79,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</button>
 			{/if}
 		</header>
-		<Timeline {conversationId} {title} />
+		<Timeline bind:this={timeline} {conversationId} {title} />
 		<Composer {conversationId} placeholder={isChannel ? `Message #${title}` : `Message ${title}`} />
 	</div>
+
+	{#if app.pinsOpen}
+		<PinsPanel {conversationId} onjump={(id) => timeline?.jump(id)} />
+	{/if}
 
 	{#if communityId}
 		{#if app.membersOpen}
@@ -78,6 +96,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</div>
 	{/if}
 </div>
+
+<DeleteMessageDialog />
 
 <style>
 	.chat {

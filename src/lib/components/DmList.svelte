@@ -51,7 +51,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				onclick={() => onnavigate?.()}
 			>
 				{#if peer}
-					<Avatar id={peer.id} name={peer.displayName} size={32} presence={peer.presence} />
+					<Avatar id={peer.id} name={peer.displayName} size={32} presence={peer.presence} picture={{ user: peer.id }} />
 				{:else}
 					<Avatar id={dm.id} name={title} size={32} />
 				{/if}
@@ -74,7 +74,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<div class="requests-list">
 		{#each app.dmRequests as r (r.id)}
 			<div class="request">
-				<Avatar id={r.from} name={r.name} size={32} />
+				<Avatar id={r.from} name={r.name} size={32} picture={{ user: r.from }} />
 				<div class="what">
 					<strong>{r.name}</strong>
 					<small>{r.from}</small>

@@ -3,12 +3,14 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import type { Message } from '../backend/types';
+	import type { Attachment, Message } from '../backend/types';
 	import { useApp } from '../state/context';
-	import { hasReacted } from '../logic/reactions';
+	import { hasReacted, reactionCount } from '../logic/reactions';
+	import { isImage } from '../logic/files';
 	import { formatBytes, tokenize } from '../logic/text';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import ImageViewer from './ImageViewer.svelte';
 
 	let {
 		message,
@@ -33,6 +35,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let tools = $state(false);
 	let editing = $state(false);
 	let draft = $state('');
+	/** The picture shown full size (the viewer). */
+	let viewing = $state<Attachment | null>(null);
+	const pinned = $derived(app.isPinned(message.conversationId, message.id));
+	const canPin = $derived(message.delivery === 'sent');
 
 	function startEdit() {
 		draft = message.content;
@@ -88,7 +94,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	<div class="body">
 		{#if !compact}
-			<Avatar id={message.authorId} name={app.userName(message.authorId)} size={40} />
+			<Avatar id={message.authorId} name={app.userName(message.authorId)} size={40} picture={{ user: message.authorId }} />
 		{:else}
 			<time class="gutter-time" datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
 				{time(message.createdAt)}
@@ -101,6 +107,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<time datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
 						{time(message.createdAt)}
 					</time>
+					{#if pinned}<span class="pinmark" title="Pinned" aria-label="Pinned">📌</span>{/if}
 				</div>
 			{/if}
 
@@ -123,12 +130,50 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 
 			{#if message.attachments.length}
-				<ul class="attachments">
+				<ul class="attachments" aria-label="Attachments">
 					{#each message.attachments as a (a.id)}
-						<li class="chip">
-							<Icon name="file" size={16} />
-							<span class="fname">{a.name}</span>
-							<small>{formatBytes(a.size)}</small>
+						<li>
+							{#if isImage(a.mime) && a.id && !a.id.startsWith('tmp:')}
+								{@const p = app.preview(a.id)}
+								{#if p?.kind === 'ready'}
+									<button class="thumb" aria-label="View {a.name}" onclick={() => (viewing = a)}>
+										<img src={p.url} alt={a.name} />
+									</button>
+								{:else if p?.kind === 'failed'}
+									<span class="chip">
+										<span class="fname">{a.name}</span>
+										<span class="err">Could not load the picture: {p.error}</span>
+										<button class="btn small" onclick={() => app.showImage(message.conversationId, a)}>Try again</button>
+									</span>
+								{:else}
+									<span class="chip">
+										<span class="fname">{a.name}</span>
+										<small>{formatBytes(a.size)}</small>
+										{#if p?.kind === 'loading'}
+											<small>Loading...</small>
+										{:else}
+											<button class="btn small" onclick={() => app.showImage(message.conversationId, a)}>Show</button>
+										{/if}
+									</span>
+								{/if}
+							{:else}
+								{@const sv = app.saveState(a.id)}
+								<span class="chip">
+									<Icon name="file" size={16} />
+									<span class="fname">{a.name}</span>
+									<small>{formatBytes(a.size)}</small>
+									{#if a.id && !a.id.startsWith('tmp:')}
+										{#if sv?.kind === 'saving'}
+											<small>Downloading...</small>
+										{:else if sv?.kind === 'saved'}
+											<small>Saved</small>
+										{:else}
+											{#if sv?.kind === 'failed'}<span class="err">Failed: {sv.error}</span>{/if}
+											<button class="btn small" onclick={() => app.saveFile(a)}>{sv?.kind === 'failed' ? 'Try again' : 'Save'}</button>
+										{/if}
+									{/if}
+								</span>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -143,11 +188,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 								class="react"
 								class:mine={mineR}
 								aria-pressed={mineR}
-								aria-label="{r.emoji} {r.userIds.length}, {mineR ? 'remove your reaction' : 'add your reaction'}"
+								aria-label="{r.emoji} {reactionCount(r)}, {mineR ? 'remove your reaction' : 'add your reaction'}"
+								title={app.reactorNames(message.id, r.emoji).join(', ') || undefined}
+								onmouseenter={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
+								onfocus={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
 								onclick={() => react(r.emoji)}
 							>
 								<span aria-hidden="true">{r.emoji}</span>
-								{r.userIds.length}
+								{reactionCount(r)}
 							</button>
 						</li>
 					{/each}
@@ -185,9 +233,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="icon-btn" aria-label="Reply" onclick={() => app.setReply(message.conversationId, message.id)}>
 				<Icon name="reply" size={16} />
 			</button>
+			{#if canPin}
+				<button class="icon-btn" aria-label={pinned ? 'Unpin message' : 'Pin message'} aria-pressed={pinned} onclick={() => app.setPinned(message.conversationId, message.id, !pinned)}>
+					<Icon name="pin" size={16} />
+				</button>
+			{/if}
 			{#if mine}
 				<button class="icon-btn" aria-label="Edit message" onclick={startEdit}><Icon name="edit" size={16} /></button>
-				<button class="icon-btn" aria-label="Delete message" onclick={() => app.remove(message.conversationId, message.id)}>
+				<button
+					class="icon-btn"
+					aria-label="Delete message"
+					title="Delete message (hold Shift to skip the question)"
+					onclick={(e) => app.askDelete(message.conversationId, message.id, e.shiftKey)}
+				>
 					<Icon name="trash" size={16} />
 				</button>
 			{/if}
@@ -195,7 +253,35 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </div>
 
+{#if viewing}
+	<ImageViewer attachment={viewing} conversationId={message.conversationId} onclose={() => (viewing = null)} />
+{/if}
+
 <style>
+	.thumb {
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: zoom-in;
+	}
+	.thumb img {
+		display: block;
+		max-width: min(24rem, 100%);
+		max-height: 18rem;
+		border-radius: 8px;
+	}
+	.err {
+		color: var(--danger, #e5484d);
+		font-size: 0.8rem;
+	}
+	.btn.small {
+		padding: 0.1rem 0.5rem;
+		font-size: 0.8rem;
+	}
+	.pinmark {
+		font-size: 0.7rem;
+		opacity: 0.7;
+	}
 	.msg {
 		position: relative;
 		padding: 0.1rem 1rem 0.1rem 1rem;

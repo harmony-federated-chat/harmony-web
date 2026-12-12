@@ -20,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 {#if app.me}
 	<div class="panel">
-		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} />
+		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} picture={{ user: app.me.id }} />
 		<div class="who">
 			<strong>{app.me.displayName}</strong>
 			<select

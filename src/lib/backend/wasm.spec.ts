@@ -78,17 +78,6 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			log.push(`listMessages ${channel} ${JSON.stringify(query)}`);
 			return { items: [], has_more_before: true, has_more_after: !!query.around };
 		},
-		sendText: async (channel, text) => ({
-			id: 'm9',
-			channel_id: channel,
-			author: ME,
-			session_id: 'sess-1',
-			created_at: 5,
-			edited: false,
-			thread_id: null,
-			state: 'ready',
-			body: { text, format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [] }
-		}),
 		sendMessage: async (channel, draft) => ({
 			id: 'm10',
 			channel_id: channel,

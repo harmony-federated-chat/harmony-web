@@ -15,6 +15,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const community = $derived(app.community(communityId));
 	const struct = $derived(app.structure[communityId]);
+	/** The community's banner above the channel list, once loaded. */
+	const bannerUrl = $derived(app.pictureUrl({ community: communityId, kind: 'banner' }));
 	const categories = $derived([...(struct?.categories ?? [])].sort((a, b) => a.position - b.position));
 	const uncategorised = $derived(
 		(struct?.channels ?? []).filter((c) => !c.categoryId).sort((a, b) => a.position - b.position)
@@ -82,6 +84,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {/snippet}
 
 <div class="sidebar">
+	{#if bannerUrl}
+		<img class="banner" src={bannerUrl} alt="" />
+	{/if}
 	<header>
 		<h2>{community?.name ?? '…'}</h2>
 		<button class="icon-btn" aria-label="Invite people" title="Invite people" onclick={openInvite}>
@@ -152,6 +157,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
+	.banner {
+		width: 100%;
+		max-height: 120px;
+		object-fit: cover;
+		flex: none;
+	}
 	.sidebar {
 		display: flex;
 		flex-direction: column;

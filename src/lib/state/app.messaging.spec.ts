@@ -1,0 +1,141 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+import { describe, expect, it } from 'vitest';
+import { MockBackend } from '../backend/mock';
+import { AppState } from './app.svelte';
+
+async function start() {
+	const backend = new MockBackend({ latencyMs: 0, simulate: false });
+	const app = new AppState(backend);
+	await app.init();
+	const [c] = app.communities;
+	const channel = app.structure[c.id].channels[0].id;
+	await app.open(channel);
+	return { app, backend, channel };
+}
+
+describe('delete: asked first, Shift skips the question', () => {
+	it('asks, and deletes only once confirmed', async () => {
+		const { app, channel } = await start();
+		await app.send(channel, 'to delete');
+		const m = app.conversation(channel).messages.at(-1)!;
+		app.askDelete(channel, m.id, false);
+		expect(app.deleting).toEqual({ conversationId: channel, messageId: m.id });
+		expect(app.conversation(channel).messages.some((x) => x.id === m.id)).toBe(true);
+		await app.confirmDelete();
+		expect(app.deleting).toBeNull();
+		expect(app.conversation(channel).messages.some((x) => x.id === m.id)).toBe(false);
+	});
+
+	it('deletes at once with Shift held, and cancel keeps the message', async () => {
+		const { app, channel } = await start();
+		await app.send(channel, 'one');
+		await app.send(channel, 'two');
+		const [a, b] = app.conversation(channel).messages.slice(-2);
+		app.askDelete(channel, a.id, true);
+		await Promise.resolve();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(app.deleting).toBeNull();
+		expect(app.conversation(channel).messages.some((x) => x.id === a.id)).toBe(false);
+		app.askDelete(channel, b.id, false);
+		app.cancelDelete();
+		expect(app.deleting).toBeNull();
+		expect(app.conversation(channel).messages.some((x) => x.id === b.id)).toBe(true);
+	});
+});
+
+describe('edit and reactions', () => {
+	it('edit shows the new text as edited', async () => {
+		const { app, channel } = await start();
+		await app.send(channel, 'first');
+		const m = app.conversation(channel).messages.at(-1)!;
+		await app.edit(channel, m.id, 'second');
+		expect(app.conversation(channel).messages.at(-1)).toMatchObject({ content: 'second' });
+		expect(app.conversation(channel).messages.at(-1)!.editedAt).toBeDefined();
+	});
+
+	it('a reaction toggles on and off and who reacted is asked once', async () => {
+		const { app, channel } = await start();
+		await app.send(channel, 'x');
+		const id = app.conversation(channel).messages.at(-1)!.id;
+		await app.react(channel, id, '👍');
+		expect(app.conversation(channel).messages.at(-1)!.reactions).toHaveLength(1);
+		await app.loadReactors(channel, id, '👍');
+		expect(app.reactorNames(id, '👍')).toHaveLength(1);
+		await app.react(channel, id, '👍');
+		expect(app.conversation(channel).messages.at(-1)!.reactions).toHaveLength(0);
+	});
+
+	it('a reaction event of someone else changes the count', async () => {
+		const { app, channel } = await start();
+		await app.send(channel, 'x');
+		const id = app.conversation(channel).messages.at(-1)!.id;
+		app.handleEvent({ type: 'reaction.changed', conversationId: channel, messageId: id, tag: 't', emoji: '🎉', userId: 'other', added: true, count: 2 });
+		expect(app.conversation(channel).messages.at(-1)!.reactions).toMatchObject([{ emoji: '🎉', count: 2 }]);
+	});
+});
+
+describe('pins', () => {
+	it('pins, lists and unpins, and marks pinned messages', async () => {
+		const { app, channel } = await start();
+		await app.send(channel, 'keep');
+		const id = app.conversation(channel).messages.at(-1)!.id;
+		await app.setPinned(channel, id, true);
+		expect(app.isPinned(channel, id)).toBe(true);
+		expect(app.pinsOf(channel).map((p) => p.message.id)).toEqual([id]);
+		await app.setPinned(channel, id, false);
+		expect(app.isPinned(channel, id)).toBe(false);
+	});
+});
+
+describe('jump to a message', () => {
+	it('loads the page around a message that is not loaded, and can return to the latest', async () => {
+		const { app, channel } = await start();
+		const all = app.conversation(channel).messages;
+		const oldest = all[0].id;
+		expect(await app.jumpTo(channel, oldest)).toBe(true);
+		expect(app.conversation(channel).messages.some((m) => m.id === oldest)).toBe(true);
+		await app.loadLatest(channel);
+		expect(app.conversation(channel).hasNewer).toBe(false);
+		expect(app.conversation(channel).messages.at(-1)!.id).toBe(all.at(-1)!.id);
+	});
+
+	it('a message that is not in the page after a jump is not inserted into a gap', async () => {
+		const { app, channel } = await start();
+		const first = app.conversation(channel).messages[0].id;
+		const count = app.conversation(channel).messages.length;
+		app.conversation(channel).hasNewer = true;
+		app.handleEvent({
+			type: 'message.created',
+			message: { id: 'zzz', conversationId: channel, authorId: 'other', content: 'new', createdAt: 9, reactions: [], attachments: [], delivery: 'sent' }
+		});
+		expect(app.conversation(channel).messages).toHaveLength(count);
+		expect(first).toBeDefined();
+	});
+});
+
+describe('read state events', () => {
+	it('another device reading up to the newest clears the badge', async () => {
+		const { app, backend } = await start();
+		const [, second] = app.structure[app.communities[0].id].channels;
+		await app.open(second.id);
+		await app.open(app.structure[app.communities[0].id].channels[0].id);
+		const last = app.conversation(second.id).messages.at(-1)!.id;
+		app.readStates = { ...app.readStates, [second.id]: { conversationId: second.id, lastReadId: null, unread: 3, mentions: 1 } };
+		app.handleEvent({ type: 'read.updated', conversationId: second.id, lastReadId: last, mentions: 0 });
+		expect(app.unreadFor(second.id)).toMatchObject({ unread: 0, mentions: 0 });
+		void backend;
+	});
+});
+
+describe('attachments', () => {
+	it('refuses a file that is too large before uploading', async () => {
+		const { app, channel } = await start();
+		const big = new File([new Uint8Array(1)], 'big.bin');
+		Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+		await app.send(channel, 'with file', [big]);
+		expect(app.error).toMatch(/larger than 25 MB/);
+		expect(app.conversation(channel).messages.some((m) => m.content === 'with file')).toBe(false);
+	});
+});

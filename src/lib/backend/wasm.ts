@@ -22,6 +22,7 @@ import type {
 	NewMessage,
 	PictureRef,
 	Pin,
+	Presence,
 	ReadState,
 	Role,
 	Session,
