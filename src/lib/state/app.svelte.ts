@@ -552,6 +552,17 @@ export class AppState {
 		return this.emojiUsage.top(n, Date.now(), this.usableIn(communityId));
 	}
 
+	/** There are no live events for emoji and stickers: a message that uses one this device does not
+	 * know yet (it was added a moment ago) makes the community's lists load again. */
+	private refreshExpressionsFor(m: Message) {
+		const community = this.communityOf(m.conversationId);
+		if (!community) return;
+		const have = this.expressions[community];
+		const ids = [...m.content.matchAll(/<:[^:<>\s]+:([^:<>\s]+)>/g)].map((x) => x[1]);
+		const unknown = ids.some((id) => !have?.emoji.some((e) => e.id === id)) || (m.sticker && !have?.stickers.some((s) => s.id === m.sticker));
+		if (unknown) void this.loadExpressions(community);
+	}
+
 	/** Sends a sticker of the community as a message without text. */
 	async sendSticker(conversationId: Id, stickerId: Id): Promise<void> {
 		if (!this.me || !this.pickerStickers(conversationId).some((s) => s.id === stickerId)) return;
@@ -919,6 +930,7 @@ export class AppState {
 				const m = e.message;
 				this.typing.clear(m.conversationId, m.authorId);
 				const conv = this.conversations[m.conversationId];
+				this.refreshExpressionsFor(m);
 				// After a jump the loaded page is not at the end: a newer message would leave a gap.
 				if (conv && !conv.hasNewer) conv.messages = insertMessage(conv.messages, m);
 				if (conv && m.conversationId === this.activeId) this.startPreviews(m.conversationId);
