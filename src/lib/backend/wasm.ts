@@ -788,7 +788,7 @@ export class WasmBackend implements Backend {
 	}
 
 	async acceptDmInvite(code: string): Promise<DirectConversation> {
-		return toDm(await this.client().acceptDmInvite(new URL(this.env.origin).host, code));
+		return toDm(await this.client().acceptDmInvite(this.client().fid.split('@').pop() ?? '', code));
 	}
 
 	async acceptInvite(code: string): Promise<Community> {
