@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { swipes } from '../swipe-action';
+	import type { Swipe } from '../logic/swipe';
 	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import type { Ctx, Lane } from '../logic/lanes';
@@ -80,13 +82,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			? 'Only members with permission to post announcements can write here. You can still react and discuss in threads.'
 			: null
 	);
+	// A phone: swipe left from the right edge opens the member list; swipe right closes a panel.
+	function onswipe(s: Swipe) {
+		if (lanes.wide) return;
+		const panel = lanes.panel as Lane | null;
+		if (panel && s.dir === 'right') lanes.close(panel);
+		else if (!panel && isChannel && s.dir === 'left' && s.fromRightEdge) lanes.open('members');
+	}
 	const LABELS: Record<string, string> = { threads: 'Threads', pins: 'Pinned messages', members: 'Members' };
 </script>
 
 <svelte:window bind:innerWidth />
 <svelte:head><title>{isChannel ? '#' : ''}{title} · Harmony</title></svelte:head>
 
-<div class="chat">
+<div class="chat" use:swipes={onswipe}>
 	<div class="main">
 		<header>
 			<button class="icon-btn menu" aria-label="Open navigation" onclick={() => (app.navOpen = true)}>

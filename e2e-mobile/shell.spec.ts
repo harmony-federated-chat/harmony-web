@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// The phone shell on the mock backend: bottom tabs, drawers by tap and by swipe, no overflow.
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+
+const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
+
+const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
+const tab = (page: Page, name: string) => tabs(page).getByRole('button', { name, exact: true });
+const rail = (page: Page) => page.getByRole('navigation', { name: 'Communities' });
+
+/** A finger swipe with real touch events (Chromium DevTools protocol). */
+async function swipe(page: Page, from: [number, number], to: [number, number]) {
+	const cdp = await page.context().newCDPSession(page);
+	const point = (p: [number, number]) => [{ x: p[0], y: p[1], id: 1 }];
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from) });
+	for (let i = 1; i <= 6; i++) {
+		const x = from[0] + ((to[0] - from[0]) * i) / 6;
+		const y = from[1] + ((to[1] - from[1]) * i) / 6;
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point([x, y]) });
+	}
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await cdp.detach();
+}
+
+async function noOverflow(page: Page) {
+	const w = page.viewportSize()!.width;
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+}
+
+async function openChannel(page: Page) {
+	await page.goto('/channels/@me');
+	await expect(tabs(page)).toBeVisible();
+	await tab(page, 'Servers').click();
+	await expect(page.getByRole('group', { name: 'Channels' })).toBeVisible();
+	await page.getByRole('group', { name: 'Channels' }).getByRole('link').first().click();
+	await expect(page.getByRole('log')).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+	await page.goto('/channels/@me');
+	await expect(tabs(page)).toBeVisible();
+});
+
+test('the four tabs are there, big enough, inside the screen', async ({ page }, info) => {
+	for (const name of ['Servers', 'Messages', 'Threads', 'Search']) {
+		const box = await tab(page, name).boundingBox();
+		expect(box!.height).toBeGreaterThanOrEqual(44);
+		expect(box!.width).toBeGreaterThanOrEqual(44);
+		expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+	}
+	await noOverflow(page);
+	mkdirSync(SHOTS, { recursive: true });
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-home.png` });
+});
+
+test('Servers shows the rail and the channel list, Messages the DM list', async ({ page }, info) => {
+	await tab(page, 'Messages').click();
+	await expect(page.getByRole('group', { name: 'Direct messages' })).toBeVisible();
+	await expect(tab(page, 'Messages')).toHaveAttribute('aria-current', 'page');
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-messages.png` });
+	await tab(page, 'Servers').click();
+	await expect(rail(page)).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Channels' })).toBeVisible();
+	await expect(tab(page, 'Servers')).toHaveAttribute('aria-current', 'page');
+	await noOverflow(page);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-servers.png` });
+});
+
+test('Search opens quick search', async ({ page }) => {
+	await tab(page, 'Search').click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('Threads opens the thread list of the channel', async ({ page }, info) => {
+	await openChannel(page);
+	await tab(page, 'Threads').click();
+	await expect(page.getByRole('heading', { name: 'Threads' })).toBeVisible();
+	await noOverflow(page);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-threads.png` });
+});
+
+test('the navigation drawer opens and closes by tap and by swipe', async ({ page }) => {
+	const w = page.viewportSize()!.width;
+	const drawer = page.locator('.nav');
+	await expect(drawer).toBeHidden();
+	await page.getByRole('button', { name: 'Open navigation' }).click();
+	await expect(drawer).toBeVisible();
+	await page.getByRole('button', { name: 'Close navigation' }).click({ position: { x: w - 8, y: 300 } });
+	await expect(drawer).toBeHidden();
+	await swipe(page, [4, 400], [w * 0.7, 410]);
+	await expect(drawer).toBeVisible();
+	await swipe(page, [w * 0.6, 400], [20, 405]);
+	await expect(drawer).toBeHidden();
+});
+
+test('the member list is a drawer, by tap and by swipe', async ({ page }, info) => {
+	await openChannel(page);
+	const w = page.viewportSize()!.width;
+	const members = page.getByRole('button', { name: 'Close Members' });
+	await page.getByRole('button', { name: 'Toggle member list' }).click();
+	await expect(members).toBeVisible();
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-members.png` });
+	await members.click();
+	await expect(members).toBeHidden();
+	await swipe(page, [w - 4, 400], [w * 0.3, 405]);
+	await expect(members).toBeVisible();
+	await swipe(page, [w * 0.6, 400], [w - 10, 405]);
+	await expect(members).toBeHidden();
+	await noOverflow(page);
+});
+
+test('touch targets in the chat header are at least 44 px', async ({ page }) => {
+	await openChannel(page);
+	for (const name of ['Open navigation', 'Threads', 'Pinned messages', 'Toggle member list']) {
+		const box = await page.getByRole('button', { name, exact: true }).first().boundingBox();
+		expect(box!.width, name).toBeGreaterThanOrEqual(44);
+		expect(box!.height, name).toBeGreaterThanOrEqual(44);
+	}
+});

@@ -160,6 +160,8 @@ export class AppState {
 	private watching = $state<Record<Id, number>>({});
 	theme = $state<Theme>('dark');
 	navOpen = $state(false);
+	/** On a phone: what the navigation drawer shows, the communities or the direct messages. */
+	navTab = $state<'servers' | 'messages'>('servers');
 	error = $state<string | null>(null);
 	private tick = $state(0);
 	/** The message the user is asked to confirm deleting. */

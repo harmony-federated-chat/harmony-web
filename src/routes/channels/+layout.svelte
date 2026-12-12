@@ -4,6 +4,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import ChannelList from '../../lib/components/ChannelList.svelte';
 	import CommunityRail from '../../lib/components/CommunityRail.svelte';
@@ -11,7 +12,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import NavBar from '../../lib/components/NavBar.svelte';
 	import UserPanel from '../../lib/components/UserPanel.svelte';
 	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
+	import TabBar from '../../lib/components/TabBar.svelte';
 	import WaitingScreen from '../../lib/components/WaitingScreen.svelte';
+	import { swipes } from '../../lib/swipe-action';
+	import type { Swipe } from '../../lib/logic/swipe';
 	import { useApp } from '../../lib/state/context';
 	import type { LayoutProps } from './$types';
 
@@ -21,7 +25,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const communityId = $derived(page.params.community);
 	const isDm = $derived(page.url.pathname.startsWith('/channels/@me'));
 
+	// A phone: the drawer shows the communities or the direct messages, by the bottom tab.
+	let phone = $state(false);
+	onMount(() => {
+		const mq = matchMedia('(max-width: 760px)');
+		const sync = () => (phone = mq.matches);
+		sync();
+		mq.addEventListener('change', sync);
+		return () => mq.removeEventListener('change', sync);
+	});
+	const showDms = $derived(phone ? app.navTab === 'messages' : isDm);
+	/** The community whose channels the Servers tab lists: the open one, else the first. */
+	const listed = $derived(communityId ?? (phone ? app.communities[0]?.id : undefined));
+
 	afterNavigate(() => (app.navOpen = false));
+
+	// Swipe right from the left edge opens the drawer; swipe left closes it.
+	function onswipe(s: Swipe) {
+		if (!phone) return;
+		if (app.navOpen && s.dir === 'left') app.navOpen = false;
+		else if (!app.navOpen && s.dir === 'right' && s.fromLeftEdge && !app.lanes.panel) app.navOpen = true;
+	}
 
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
@@ -35,18 +59,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {#if app.approvalUi.state !== 'approved'}
 	<WaitingScreen />
 {:else}
-<div class="shell" class:nav-open={app.navOpen}>
+<div class="shell" class:nav-open={app.navOpen} use:swipes={onswipe}>
 	{#if app.navOpen}
 		<button class="scrim" aria-label="Close navigation" onclick={() => (app.navOpen = false)}></button>
 	{/if}
 	<div class="nav" class:open={app.navOpen}>
-		<CommunityRail onnavigate={() => (app.navOpen = false)} />
+		{#if !(phone && showDms)}
+			<CommunityRail onnavigate={() => (app.navOpen = false)} />
+		{/if}
 		<div class="side">
 			<NavBar />
-			{#if isDm}
+			{#if showDms}
 				<DmList onnavigate={() => (app.navOpen = false)} />
-			{:else if communityId}
-				<ChannelList {communityId} onnavigate={() => (app.navOpen = false)} />
+			{:else if listed}
+				<ChannelList communityId={listed} onnavigate={() => (app.navOpen = false)} />
 			{/if}
 			<UserPanel />
 		</div>
@@ -56,6 +82,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<main>{@render children()}</main>
 	</div>
 </div>
+<TabBar />
 {/if}
 
 <style>
@@ -94,6 +121,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: none;
 	}
 	@media (max-width: 760px) {
+		/* The bottom tab bar (TabBar) takes its own row below the shell. */
+		.shell {
+			height: calc(100dvh - var(--tabbar-h));
+			padding-left: env(safe-area-inset-left);
+			padding-right: env(safe-area-inset-right);
+		}
 		.nav {
 			position: absolute;
 			inset: 0 auto 0 0;
