@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import { untrack } from 'svelte';
 import type { Backend } from '../backend/backend';
 import type {
 	Attachment,
@@ -548,9 +549,14 @@ export class AppState {
 
 	/** Fetches the previews of the images in view that are small enough. */
 	startPreviews(conversationId: Id) {
-		const list = this.conversations[conversationId]?.messages ?? [];
-		for (const a of this.files.startPreviews(list)) void this.fetchPreview(conversationId, a).then(() => this.startPreviews(conversationId));
-		this.filesTick++;
+		// Called from effects (opening a conversation): it must not subscribe to what it changes.
+		untrack(() => {
+			const list = this.conversations[conversationId]?.messages ?? [];
+			for (const a of this.files.startPreviews(list)) {
+				void this.fetchPreview(conversationId, a).then(() => this.startPreviews(conversationId));
+			}
+			this.filesTick++;
+		});
 	}
 
 	/** "Show" on an image that was not fetched, or "Try again". */
