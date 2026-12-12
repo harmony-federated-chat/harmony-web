@@ -33,4 +33,16 @@ describe('PictureCache', () => {
 		c.loaded('old', 'blob:o');
 		expect(c.request('new')).toBe(true);
 	});
+
+	it('forgetting a picture lets it be fetched again, and leaves the others', () => {
+		const c = new PictureCache();
+		for (const k of ['a', 'b']) {
+			c.request(k);
+			c.loaded(k, `blob:${k}`);
+		}
+		expect(c.forget((k) => k === 'a')).toEqual(['a']);
+		expect(c.get('a')).toBeUndefined();
+		expect(c.request('a')).toBe(true);
+		expect(c.get('b')).toBe('blob:b');
+	});
 });

@@ -28,6 +28,14 @@ export class PictureCache {
 		this.entries.set(key, url ?? '');
 	}
 
+	/** Drops the pictures whose key matches, so that the next ask fetches them again (after a
+	 * new avatar or banner), and returns their keys. */
+	forget(match: (key: string) => boolean): string[] {
+		const keys = [...this.entries.keys()].filter(match);
+		for (const k of keys) this.entries.delete(k);
+		return keys;
+	}
+
 	/** Lets pictures that failed be fetched again (after a reconnect, say). */
 	retryFailed() {
 		for (const [k, v] of this.entries) if (v === '') this.entries.delete(k);

@@ -30,6 +30,7 @@ import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logi
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
+import { noStatus, statusLine, type UserStatus } from '../logic/status';
 import { applyIncoming, markReadState, sumUnread, type ReadStates } from '../logic/unread';
 
 export const PAGE_SIZE = 40;
@@ -84,6 +85,12 @@ export class AppState {
 	conversations = $state<Record<Id, Conversation>>({});
 	readStates = $state<ReadStates>({});
 	sessions = $state<Session[]>([]);
+	/** What people wrote about themselves (custom status, activity), by user. */
+	statuses = $state<Record<Id, UserStatus>>({});
+	/** The profile page that is open (who, and which community's roles it shows). */
+	profileOpen = $state<{ userId: Id; communityId?: Id } | null>(null);
+	/** The "Set status" dialog is open. */
+	statusOpen = $state(false);
 	collapsed = $state<Record<Id, boolean>>({});
 	replyTo = $state<Record<Id, Id | undefined>>({});
 	/** Conversation the user is looking at, for unread bookkeeping. */
@@ -178,6 +185,7 @@ export class AppState {
 		this.dmRequests = requests;
 		for (const u of dms.users) this.users[u.id] = u;
 		this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
+		void this.loadOwnStatus();
 		// Channel lists are needed for the unread badges on the community rail.
 		await Promise.all(communities.map((c) => this.loadCommunity(c.id)));
 		this.unsubscribe?.();
@@ -214,6 +222,7 @@ export class AppState {
 		this.communities = [];
 		this.dms = [];
 		this.dmRequests = [];
+		this.statuses = {};
 		this.approvalUi = initialApproval();
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
 	}
@@ -757,6 +766,10 @@ export class AppState {
 			case 'presence':
 				if (this.users[e.userId]) this.users[e.userId].presence = e.presence;
 				break;
+			case 'status':
+				this.statuses[e.userId] = e.status;
+				this.tick = Date.now();
+				break;
 			case 'channel.created':
 				this.structure[e.channel.communityId]?.channels.push(e.channel);
 				break;
@@ -849,6 +862,42 @@ export class AppState {
 
 	async loadSessions() {
 		this.sessions = await this.backend.listSessions();
+	}
+
+	/** Signs out every other device (a sensitive action); returns how many. */
+	async revokeOtherSessions(): Promise<number> {
+		const n = await this.backend.revokeOtherSessions();
+		await this.loadSessions();
+		return n;
+	}
+
+	/** The line under a name: the custom status, else the activity. */
+	statusLineOf(id: Id): string | null {
+		void this.tick;
+		const s = this.statuses[id];
+		return s ? statusLine(s, Date.now()) : null;
+	}
+
+	/** Loads the own status at start. */
+	async loadOwnStatus() {
+		if (!this.meId) return;
+		this.statuses[this.meId] = await this.backend.loadStatus().catch(() => noStatus());
+	}
+
+	async saveStatus(status: UserStatus): Promise<void> {
+		const saved = await this.backend.setStatus(status);
+		if (this.meId) this.statuses[this.meId] = saved;
+	}
+
+	openProfile(userId: Id, communityId?: Id) {
+		this.profileOpen = { userId, ...(communityId ? { communityId } : {}) };
+	}
+
+	/** A new avatar or banner of the user: pictures of theirs are fetched again. */
+	forgetPictures(userId: Id) {
+		for (const key of this.pictureCache.forget((k) => k.includes(`"user":${JSON.stringify(userId)}`))) {
+			delete this.pictureUrls[key];
+		}
 	}
 
 	async revokeSession(id: Id) {
