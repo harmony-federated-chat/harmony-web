@@ -226,6 +226,14 @@ describe('events', () => {
 	// Desktop `live.rs`: `PinAdded` and `PinRemoved` both become `PinsChanged`.
 	it('a pin changing names the channel', () => {
 		expect(toEvents({ type: 'pinsChanged', channel_id: 'ch1' }, me)).toEqual([{ type: 'pins.changed', conversationId: 'ch1' }]);
+		expect(toEvents({ type: 'readReceipt', channel_id: 'c', fid: 'bob', last_read_id: 'm1', read_at: 7 }, me)).toEqual([{ type: 'receipt', conversationId: 'c', userId: 'bob', upTo: 'm1', at: 7 }]);
+		expect(toEvents({ type: 'readReceipt', channel_id: 'c', fid: me.fid, last_read_id: 'm1', read_at: 7 }, me)).toEqual([]);
+		expect(toEvents({ type: 'notificationSettingsUpdated', scope: 'channel', id: 'c', community_id: 'g', level: 'none', muted_until: null }, me)).toEqual([
+			{ type: 'notif.changed', scope: 'channel', id: 'c', level: 'none', mutedUntil: null }
+		]);
+		expect(
+			toEvents({ type: 'spacesUpdated', items: [{ key: 'h/a', host: 'h', kind: 'community', id: 'a', position: 0, pinned: ['x'] }] }, me)
+		).toEqual([{ type: 'rail.changed', layout: [{ community: 'a' }], pins: { a: ['x'] } }]);
 		expect(toEvents({ type: 'expressionsChanged', community_id: 'g1' }, me)).toEqual([{ type: 'expressions.changed', communityId: 'g1' }]);
 	});
 

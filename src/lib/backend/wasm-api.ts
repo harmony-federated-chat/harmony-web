@@ -157,6 +157,8 @@ export interface DmRequest {
 /** The harmony-chat objects, as the server sends them; only the fields the app reads. */
 export interface Community {
 	id: string;
+	/** The server that keeps the community. */
+	host?: string;
 	name: string;
 	owner?: string | null;
 	description?: string | null;
@@ -261,6 +263,9 @@ export type ChatEvent =
 	| { type: 'webhooksChanged'; community_id: string }
 	| { type: 'ready'; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
+	| { type: 'spacesUpdated'; items: Space[] }
+	| { type: 'notificationSettingsUpdated'; scope: 'community' | 'channel'; id: string; community_id: string | null; level: 'all' | 'mentions' | 'none' | null; muted_until: number | null }
+	| { type: 'readReceipt'; channel_id: string; fid: string; last_read_id: string | null; read_at: number | null }
 	| { type: 'keysUpdated' }
 	| { type: 'approvalNeeded' }
 	| { type: 'deviceApproved'; session_id: string }
@@ -329,6 +334,62 @@ export interface RawSticker {
 	animated: boolean;
 }
 
+/** A space-list entry (harmony-chat §5.2): a community, a DM or a folder of the rail. */
+export interface Space {
+	key: string;
+	host: string;
+	kind: 'community' | 'dm' | 'folder';
+	id: string;
+	position: number;
+	name?: string;
+	color?: string;
+	folder?: string;
+	pinned?: string[];
+}
+
+export interface NotificationSetting {
+	community_id: string | null;
+	channel_id: string | null;
+	level: 'all' | 'mentions' | 'none' | null;
+	muted_until: number | null;
+}
+
+export interface NotificationSettings {
+	communities: NotificationSetting[];
+	channels: NotificationSetting[];
+}
+
+/** A change: a missing field stays, null clears it. */
+export interface NotificationUpdate {
+	level?: 'all' | 'mentions' | 'none' | null;
+	muted_until?: number | null;
+}
+
+export interface ReadPosition {
+	fid: string;
+	last_read_id: string;
+	read_at: number | null;
+}
+
+export interface ReadReceiptPrefs {
+	send: boolean;
+	overrides: Record<string, boolean>;
+}
+
+export interface DmSettings {
+	dm_from: string;
+	communities: Record<string, boolean>;
+}
+
+/** An invite as the server sends it (community or personal). */
+export interface RawInvite {
+	code: string;
+	expires_at?: number | null;
+	uses?: number;
+	max_uses?: number | null;
+	[key: string]: unknown;
+}
+
 export interface WasmChat {
 	readonly fid: string;
 	readonly sessionId: string;
@@ -344,6 +405,24 @@ export interface WasmChat {
 	createDm(recipients: string[]): Promise<Channel>;
 	listDmRequests(): Promise<DmRequest[]>;
 	acceptDmRequest(request: string): Promise<Channel>;
+	listSpaces(): Promise<Space[]>;
+	putSpace(space: Space): Promise<Space>;
+	deleteSpace(key: string): Promise<void>;
+	notificationSettings(): Promise<NotificationSettings>;
+	setCommunityNotifications(community: string, update: NotificationUpdate): Promise<NotificationSetting>;
+	setChannelNotifications(channel: string, update: NotificationUpdate): Promise<NotificationSetting>;
+	readPositions(channel: string, max: number): Promise<ReadPosition[]>;
+	readReceiptPrefs(): Promise<ReadReceiptPrefs>;
+	setReadReceipts(send: boolean): Promise<ReadReceiptPrefs>;
+	setDmReadReceipts(dm: string, send: boolean | null): Promise<ReadReceiptPrefs>;
+	ignoreDmRequest(request: string, ignored: boolean): Promise<void>;
+	blockDmRequest(request: string, report: boolean): Promise<void>;
+	dmSettings(): Promise<DmSettings>;
+	setDmFrom(value: string): Promise<DmSettings>;
+	setCommunityDms(community: string, allow: boolean | null): Promise<DmSettings>;
+	createDmInvite(): Promise<RawInvite>;
+	listDmInvites(): Promise<RawInvite[]>;
+	revokeInvite(code: string): Promise<void>;
 	sendMessage(
 		channel: string,
 		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }

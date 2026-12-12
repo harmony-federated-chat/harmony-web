@@ -33,7 +33,13 @@ import type {
 	Channel,
 	Community,
 	DirectConversation,
+	DmInvite,
+	DmPrivacy,
 	DmRequest,
+	NotifSettings,
+	RailEntry,
+	ReadReceipt,
+	ReceiptSettings,
 	Id,
 	InvitePreview,
 	Member,
@@ -184,6 +190,37 @@ export interface Backend {
 	listDmRequests(): Promise<DmRequest[]>;
 	/** Accepts a request: the conversation opens. */
 	acceptDmRequest(id: Id): Promise<DirectConversation>;
+	/** Ignores a request, or stops ignoring it. */
+	ignoreDmRequest(id: Id, ignored: boolean): Promise<void>;
+	/** Blocks the sender of a request; with \`report\` the sender is reported too. */
+	blockDmRequest(id: Id, report: boolean): Promise<void>;
+	/** Who may message the user without a request (harmony-chat §5.6). */
+	dmPrivacy(): Promise<DmPrivacy>;
+	setDmFrom(value: string): Promise<DmPrivacy>;
+	/** Allows or forbids DMs from the members of a community (null: the default). */
+	setCommunityDms(communityId: Id, allow: boolean | null): Promise<DmPrivacy>;
+	/** Personal invite links. */
+	createDmInvite(): Promise<DmInvite>;
+	listDmInvites(): Promise<DmInvite[]>;
+	revokeDmInvite(code: string): Promise<void>;
+
+	// Read receipts (harmony-chat §2.10.1)
+	loadReadReceipts(channelId: Id): Promise<ReadReceipt[]>;
+	receiptSettings(): Promise<ReceiptSettings>;
+	setReceipts(send: boolean): Promise<void>;
+	/** Overrides the sharing in one DM; null follows the setting. */
+	setDmReceipts(channelId: Id, send: boolean | null): Promise<void>;
+
+	// Notification settings (harmony-chat §2.21.3)
+	loadNotificationSettings(): Promise<NotifSettings>;
+	/** A missing field of \`update\` stays, null clears it. */
+	setNotifications(scope: 'community' | 'channel', id: Id, update: { level?: 'all' | 'mentions' | 'none' | null; muted_until?: number | null }): Promise<{ level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }>;
+
+	// Server rail and pinned channels (harmony-chat §5.2)
+	loadRail(): Promise<RailEntry[]>;
+	saveRail(entries: RailEntry[]): Promise<void>;
+	loadPinnedChannels(): Promise<Record<Id, Id[]>>;
+	savePinnedChannels(communityId: Id, channels: Id[]): Promise<void>;
 
 	// Messages
 	/** A page of history: older than `before`, or around `around` (the message in the middle). */

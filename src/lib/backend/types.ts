@@ -389,6 +389,12 @@ export type BackendEvent =
 	| { type: 'community.changed'; communityId: Id }
 	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }
 	| { type: 'status'; userId: Id; status: UserStatus }
+	/** The rail arrangement or the pinned channels changed, on another device. */
+	| { type: 'rail.changed'; layout: RailEntry[]; pins: Record<Id, Id[]> }
+	/** A notification setting changed, on another device; null fields are cleared. */
+	| { type: 'notif.changed'; scope: 'community' | 'channel'; id: Id; level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }
+	/** Someone else read up to a message; a null `upTo` retracts. */
+	| { type: 'receipt'; conversationId: Id; userId: Id; upTo: Id | null; at: number | null }
 	| { type: 'connection'; connected: boolean };
 
 /** What the caller may do in a community (desktop `ModPerms`; `wasm-map.ts` `modPerms`). */
@@ -517,4 +523,55 @@ export interface Placement {
 	id: Id;
 	position: number;
 	parent: Id | null;
+}
+
+/** A folder in the server rail: a name and a colour (`#rrggbb`), both optional, around some communities. */
+export interface Folder {
+	id: Id;
+	name: string | null;
+	color: string | null;
+	communities: Id[];
+}
+
+/** One place in the server rail, in the order the user arranged them. */
+export type RailEntry = { community: Id } | { folder: Folder };
+
+/** Something in the rail that can be dragged or have a menu. */
+export type RailItem = { community: Id } | { folder: Id };
+
+/** Where someone stopped reading a channel (a read receipt, harmony-chat §2.10.1). */
+export interface ReadReceipt {
+	user: Id;
+	upTo: Id;
+	/** When they read it, if the host said (ms). */
+	at: number | null;
+}
+
+/** Whether the user shares their own reading, and the per-DM overrides. */
+export interface ReceiptSettings {
+	send: boolean;
+	overrides: Record<Id, boolean>;
+}
+
+/** Who may message the user without a request (harmony-chat §5.6). */
+export interface DmPrivacy {
+	/** `nobody` (everyone sends a request), `community` or `anyone`. */
+	dmFrom: string;
+	/** The community switches that were set explicitly. */
+	communities: Record<Id, boolean>;
+}
+
+/** A personal invite link of the signed-in user. */
+export interface DmInvite {
+	code: string;
+	link: string;
+	expiresAt: number | null;
+	uses: number;
+	maxUses: number | null;
+}
+
+/** The notification settings of the user (harmony-chat §2.21.3), by community and channel. */
+export interface NotifSettings {
+	communities: Record<Id, { level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }>;
+	channels: Record<Id, { level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }>;
 }

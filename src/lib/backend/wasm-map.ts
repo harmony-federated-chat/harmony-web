@@ -8,6 +8,7 @@
 
 import type * as W from './wasm-api';
 import { overwritesOf } from './wasm-manage';
+import { layout, pins } from './wasm-spaces';
 import type { StatusEmoji, UserStatus } from '../logic/status';
 import type {
 	BackendEvent,
@@ -273,6 +274,12 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'status', userId: me.fid, status: toStatus(e.status) }];
 		case 'readStateUpdated':
 			return [{ type: 'read.updated', conversationId: e.state.channel_id, lastReadId: e.state.last_read_id, mentions: e.state.mention_count }];
+		case 'spacesUpdated':
+			return [{ type: 'rail.changed', layout: layout(e.items), pins: pins(e.items) }];
+		case 'notificationSettingsUpdated':
+			return [{ type: 'notif.changed', scope: e.scope, id: e.id, level: e.level ?? null, mutedUntil: e.muted_until ?? null }];
+		case 'readReceipt':
+			return e.fid === me.fid ? [] : [{ type: 'receipt', conversationId: e.channel_id, userId: e.fid, upTo: e.last_read_id, at: e.read_at }];
 		case 'communityCreated':
 			return [{ type: 'community.created', community: toCommunity(e.community.community), ...toStructure(e.community) }];
 		case 'communityRemoved':

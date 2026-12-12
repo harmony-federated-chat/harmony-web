@@ -26,6 +26,12 @@ import type {
 	MdBlock,
 	Sticker,
 	NewMessage,
+	DmInvite,
+	DmPrivacy,
+	NotifSettings,
+	RailEntry,
+	ReadReceipt,
+	ReceiptSettings,
 	PictureRef,
 	Pin,
 	Presence,
@@ -91,6 +97,8 @@ import {
 	toRuleSpec,
 	toWebhook
 } from './wasm-manage';
+import { toDmInvite, toNotifSettings, toPrivacy, toReceiptSettings, toSetting } from './wasm-prefs';
+import { keepPins, layout, pins, spaces } from './wasm-spaces';
 import { parseDoc } from '../logic/markdown';
 
 /** What the backend needs of the browser, so a test can stand in for it. */
@@ -801,6 +809,105 @@ export class WasmBackend implements Backend {
 
 	async acceptDmRequest(id: Id): Promise<DirectConversation> {
 		return toDm(await this.client().acceptDmRequest(id));
+	}
+
+	ignoreDmRequest(id: Id, ignored: boolean): Promise<void> {
+		return this.client().ignoreDmRequest(id, ignored);
+	}
+
+	blockDmRequest(id: Id, report: boolean): Promise<void> {
+		return this.client().blockDmRequest(id, report);
+	}
+
+	async dmPrivacy(): Promise<DmPrivacy> {
+		return toPrivacy(await this.client().dmSettings());
+	}
+
+	async setDmFrom(value: string): Promise<DmPrivacy> {
+		return toPrivacy(await this.client().setDmFrom(value));
+	}
+
+	async setCommunityDms(communityId: Id, allow: boolean | null): Promise<DmPrivacy> {
+		return toPrivacy(await this.client().setCommunityDms(communityId, allow));
+	}
+
+	async createDmInvite(): Promise<DmInvite> {
+		return toDmInvite(await this.client().createDmInvite(), this.env.origin);
+	}
+
+	async listDmInvites(): Promise<DmInvite[]> {
+		return (await this.client().listDmInvites()).map((i) => toDmInvite(i, this.env.origin));
+	}
+
+	revokeDmInvite(code: string): Promise<void> {
+		return this.client().revokeInvite(code);
+	}
+
+	// --- read receipts, notification settings, rail and pinned channels -----
+
+	async loadReadReceipts(channelId: Id): Promise<ReadReceipt[]> {
+		const list = await this.client().readPositions(channelId, 200);
+		return list.map((p) => ({ user: p.fid, upTo: p.last_read_id, at: p.read_at }));
+	}
+
+	async receiptSettings(): Promise<ReceiptSettings> {
+		return toReceiptSettings(await this.client().readReceiptPrefs());
+	}
+
+	async setReceipts(send: boolean): Promise<void> {
+		await this.client().setReadReceipts(send);
+	}
+
+	async setDmReceipts(channelId: Id, send: boolean | null): Promise<void> {
+		await this.client().setDmReadReceipts(channelId, send);
+	}
+
+	async loadNotificationSettings(): Promise<NotifSettings> {
+		return toNotifSettings(await this.client().notificationSettings());
+	}
+
+	async setNotifications(scope: 'community' | 'channel', id: Id, update: W.NotificationUpdate) {
+		const set = scope === 'community' ? await this.client().setCommunityNotifications(id, update) : await this.client().setChannelNotifications(id, update);
+		return toSetting(set);
+	}
+
+	async loadRail(): Promise<RailEntry[]> {
+		return layout(await this.client().listSpaces());
+	}
+
+	/** Stores the arrangement in the space list: folders first, then communities, then the folders
+	 * that are gone (deleting a folder keeps its communities). Desktop \`save_rail\`. */
+	async saveRail(entries: RailEntry[]): Promise<void> {
+		const home = new URL(this.env.origin).host;
+		const hostOf = (c: Id) => this.views.get(c)?.community.host || home;
+		const wanted = spaces(entries, hostOf);
+		const current = await this.client().listSpaces();
+		keepPins(wanted, current);
+		await this.applySpaces(wanted, current);
+	}
+
+	private async applySpaces(wanted: W.Space[], current: W.Space[]) {
+		const key = (s: W.Space) => JSON.stringify([s.key, s.host, s.kind, s.id, s.position, s.name ?? null, s.color ?? null, s.folder ?? null, s.pinned ?? []]);
+		const same = (a: W.Space, b: W.Space) => key(a) === key(b);
+		const changed = (s: W.Space) => !current.some((c) => same(c, s));
+		for (const kind of ['folder', 'community'] as const) {
+			for (const space of wanted.filter((s) => s.kind === kind && changed(s))) await this.client().putSpace(space);
+		}
+		for (const gone of current.filter((s) => s.kind === 'folder' && !wanted.some((w) => w.key === s.key))) await this.client().deleteSpace(gone.key);
+	}
+
+	async loadPinnedChannels(): Promise<Record<Id, Id[]>> {
+		return pins(await this.client().listSpaces());
+	}
+
+	/** Stores the pinned channels of a community on its space in the list. */
+	async savePinnedChannels(communityId: Id, channels: Id[]): Promise<void> {
+		const current = await this.client().listSpaces();
+		const home = new URL(this.env.origin).host;
+		const host = this.views.get(communityId)?.community.host || home;
+		const found = current.find((s) => s.kind === 'community' && s.id === communityId);
+		const space: W.Space = { ...(found ?? { key: `${host}/${communityId}`, host, kind: 'community', id: communityId, position: 0 }), pinned: channels };
+		await this.client().putSpace(space);
 	}
 
 	// --- messages ----------------------------------------------------------

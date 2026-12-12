@@ -21,7 +21,13 @@ import type {
 	Approval,
 	BackupStatus,
 	BackupWrapper,
+	DmInvite,
+	DmPrivacy,
 	DmRequest,
+	NotifSettings,
+	RailEntry,
+	ReadReceipt,
+	ReceiptSettings,
 	SignInNotice,
 	Attachment,
 	AuthStatus,
@@ -914,6 +920,99 @@ export class MockBackend implements Backend {
 
 	async acceptDmRequest(): Promise<DirectConversation> {
 		throw new Error('No such request.');
+	}
+
+	async ignoreDmRequest(): Promise<void> {}
+
+	async blockDmRequest(): Promise<void> {}
+
+	private privacy: DmPrivacy = { dmFrom: 'nobody', communities: {} };
+
+	async dmPrivacy(): Promise<DmPrivacy> {
+		return this.delay({ ...this.privacy });
+	}
+
+	async setDmFrom(value: string): Promise<DmPrivacy> {
+		this.privacy = { ...this.privacy, dmFrom: value };
+		return this.delay({ ...this.privacy });
+	}
+
+	async setCommunityDms(communityId: Id, allow: boolean | null): Promise<DmPrivacy> {
+		const communities = { ...this.privacy.communities };
+		if (allow === null) delete communities[communityId];
+		else communities[communityId] = allow;
+		this.privacy = { ...this.privacy, communities };
+		return this.delay({ ...this.privacy });
+	}
+
+	private dmInvites: DmInvite[] = [];
+
+	async createDmInvite(): Promise<DmInvite> {
+		const code = `mock${this.dmInvites.length + 1}`;
+		const invite = { code, link: `https://mock.example/invite/${code}`, expiresAt: null, uses: 0, maxUses: null };
+		this.dmInvites.push(invite);
+		return this.delay(invite);
+	}
+
+	async listDmInvites(): Promise<DmInvite[]> {
+		return this.delay([...this.dmInvites]);
+	}
+
+	async revokeDmInvite(code: string): Promise<void> {
+		this.dmInvites = this.dmInvites.filter((i) => i.code !== code);
+	}
+
+	private receipts: ReceiptSettings = { send: true, overrides: {} };
+
+	async loadReadReceipts(): Promise<ReadReceipt[]> {
+		return this.delay([]);
+	}
+
+	async receiptSettings(): Promise<ReceiptSettings> {
+		return this.delay({ send: this.receipts.send, overrides: { ...this.receipts.overrides } });
+	}
+
+	async setReceipts(send: boolean): Promise<void> {
+		this.receipts.send = send;
+	}
+
+	async setDmReceipts(channelId: Id, send: boolean | null): Promise<void> {
+		if (send === null) delete this.receipts.overrides[channelId];
+		else this.receipts.overrides[channelId] = send;
+	}
+
+	private notif: NotifSettings = { communities: {}, channels: {} };
+
+	async loadNotificationSettings(): Promise<NotifSettings> {
+		return this.delay(structuredClone(this.notif));
+	}
+
+	async setNotifications(scope: 'community' | 'channel', id: Id, update: { level?: 'all' | 'mentions' | 'none' | null; muted_until?: number | null }) {
+		const map = scope === 'community' ? this.notif.communities : this.notif.channels;
+		const old = map[id] ?? { level: null, mutedUntil: null };
+		const next = { level: update.level === undefined ? old.level : update.level, mutedUntil: update.muted_until === undefined ? old.mutedUntil : update.muted_until };
+		if (next.level === null && next.mutedUntil === null) delete map[id];
+		else map[id] = next;
+		return this.delay(next);
+	}
+
+	private rail: RailEntry[] = [];
+	private pinnedChannels: Record<Id, Id[]> = {};
+
+	async loadRail(): Promise<RailEntry[]> {
+		return this.delay(structuredClone(this.rail));
+	}
+
+	async saveRail(entries: RailEntry[]): Promise<void> {
+		this.rail = structuredClone(entries);
+	}
+
+	async loadPinnedChannels(): Promise<Record<Id, Id[]>> {
+		return this.delay(structuredClone(this.pinnedChannels));
+	}
+
+	async savePinnedChannels(communityId: Id, channels: Id[]): Promise<void> {
+		this.pinnedChannels[communityId] = [...channels];
 	}
 
 	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {
