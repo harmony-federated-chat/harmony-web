@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+/** Personas: which identity a place shows, and when the choice is asked (desktop `app/profile.rs`,
+ * `view_profile.rs`, `app/dialogs.rs`). */
+import type { Id, PersonaFor, PersonaInfo, PersonaMark, PictureRef, User } from '../backend/types';
+
+export const NO_PERSONAS_TEXT = 'You have no personas yet. Make one in Settings, Security.';
+
+export type ChoicePlan =
+	/** Nothing to choose: go on with the account. */
+	| { kind: 'run' }
+	/** Nothing to choose, and nothing to switch off: tell the person. */
+	| { kind: 'toast'; text: string }
+	/** Ask; `selected` is the persona shown now (`null`: the account). */
+	| { kind: 'ask'; selected: string | null };
+
+/** Whether to ask which identity to use. Only the places that change an existing choice
+ * ("Show as") ask without personas, and only while a persona is still shown there (one deleted
+ * since): then "Your account" must stay reachable. */
+export function planChoice(purpose: PersonaFor, personas: PersonaInfo[], selected: string | null): ChoicePlan {
+	const changes = purpose.kind === 'community' || purpose.kind === 'dmShown';
+	if (personas.length === 0 && !changes) return { kind: 'run' };
+	if (personas.length === 0 && selected === null) return { kind: 'toast', text: NO_PERSONAS_TEXT };
+	return { kind: 'ask', selected };
+}
+
+/** What is wrong with a typed persona ID, or `null` (the core's `PersonaId` rules). */
+export function personaIdProblem(typed: string): string | null {
+	const id = typed.trim().toLowerCase();
+	if (!id) return 'Give the persona an ID, like work.';
+	if (id === 'root' || !/^[a-z0-9._%+-]{1,20}$/.test(id)) {
+		return 'An ID has 1 to 20 letters, digits or . _ % + - and is not root.';
+	}
+	return null;
+}
+
+/** The ID as it is made. */
+export const personaId = (typed: string) => typed.trim().toLowerCase();
+
+/** The name and picture of a person in a place: their persona there, or their account. */
+export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined): { name: string; picture: PictureRef } {
+	if (!mark) return { name: user.displayName, picture: { user: user.id } };
+	return { name: mark.displayName || user.displayName, picture: { user: user.id, image: mark.avatar } };
+}
+
+/** The persona of `userId` in a place: a community's roster or a conversation's marks. */
+export function markIn(
+	members: { userId: Id; persona?: PersonaMark }[] | undefined,
+	personas: Record<Id, PersonaMark> | undefined,
+	userId: Id
+): PersonaMark | undefined {
+	return members?.find((m) => m.userId === userId)?.persona ?? personas?.[userId];
+}

@@ -19,6 +19,7 @@ import type {
 	MdBlock,
 	Message,
 	ModPerms,
+	PersonaFor,
 	PictureRef,
 	Pin,
 	ThreadInfo,
@@ -43,6 +44,8 @@ import { NO_PERMS } from '../logic/moderation';
 import { draftPeer, isDraft } from '../logic/dm-draft';
 import { threadPath } from '../logic/routes';
 import { ManageState } from './manage.svelte';
+import { markIn, shownAs } from '../logic/personas';
+import { PersonasState, type Chosen } from './personas.svelte';
 import { PrefsState } from './prefs.svelte';
 import { ThreadState } from './threads.svelte';
 import { LaneState } from './lanes.svelte';
@@ -103,7 +106,7 @@ export class AppState {
 	users = $state<Record<Id, User>>({});
 	communities = $state<Community[]>([]);
 	structure = $state<Record<Id, { categories: Category[]; channels: Channel[] }>>({});
-	roster = $state<Record<Id, { roles: Role[]; members: Member[]; mentionEveryone?: boolean }>>({});
+	roster = $state<Record<Id, { roles: Role[]; members: Member[]; mentionEveryone?: boolean; myPersona?: string }>>({});
 	/** The custom emoji and stickers of each community, and whether this account may manage them. */
 	expressions = $state<Record<Id, Expressions>>({});
 	manageExpressions = $state<Record<Id, boolean>>({});
@@ -113,6 +116,8 @@ export class AppState {
 	manage = new ManageState(this);
 	/** Notification settings, the rail, pinned channels, read receipts and DM privacy. */
 	prefs = new PrefsState(this);
+	/** Personas: the list, the choice of an identity and the renewal of their certificates. */
+	personas = new PersonasState(this);
 	/** Threads, forum posts and announcements. */
 	threads = new ThreadState(this);
 	/** The lanes beside the chat, and the extra chats in them. */
@@ -246,6 +251,7 @@ export class AppState {
 		for (const u of dms.users) this.users[u.id] = u;
 		this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
 		void this.loadOwnStatus();
+		this.personas.startRenewal();
 		// Channel lists are needed for the unread badges on the community rail.
 		await Promise.all(communities.map((c) => this.loadCommunity(c.id)));
 		if (this.meId) {
@@ -263,7 +269,7 @@ export class AppState {
 			this.backend.listCommands(id).catch((): BotCommand[] => [])
 		]);
 		this.structure[id] = chans;
-		this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone };
+		this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone, myPersona: members.myPersona };
 		this.manageExpressions[id] = !!members.manageExpressions;
 		if (members.perms) this.perms[id] = members.perms;
 		await this.loadExpressions(id);
@@ -294,6 +300,8 @@ export class AppState {
 		this.communities = [];
 		this.prefs.stop();
 		this.prefs = new PrefsState(this);
+		this.personas.stopRenewal();
+		this.personas = new PersonasState(this);
 		this.dms = [];
 		this.dmRequests = [];
 		this.statuses = {};
@@ -302,6 +310,78 @@ export class AppState {
 	}
 
 	// --- lookups ---------------------------------------------------------
+
+	/** The name and picture of a person in a place (a community or a conversation): their
+	 * persona there, or their account. */
+	shownIn(place: Id | null | undefined, userId: Id): { name: string; picture: PictureRef } {
+		const user = this.users[userId];
+		const base = { id: userId, displayName: this.userName(userId) };
+		if (!place) return shownAs(base, undefined);
+		const mark = markIn(this.roster[place]?.members, this.dm(place)?.personas, userId);
+		return shownAs(user ?? base, mark);
+	}
+
+	/** Loads the personas shown in the places again (after one changed or was deleted). */
+	async refreshPersonas(): Promise<void> {
+		await Promise.all(this.communities.map((c) => this.loadCommunity(c.id)));
+		const dms = await this.backend.listDirectConversations();
+		this.dms = dms.conversations;
+	}
+
+	async setCommunityPersona(id: Id, pid: string | null): Promise<void> {
+		await this.backend.setCommunityPersona(id, pid);
+		await this.loadCommunity(id);
+	}
+
+	async setDmPersona(id: Id, pid: string | null): Promise<void> {
+		await this.backend.setDmPersona(id, pid);
+		this.dms = (await this.backend.listDirectConversations()).conversations;
+	}
+
+	/** "Show as" of a community or a conversation: asks, then presents the choice there. */
+	async showAs(purpose: Extract<PersonaFor, { kind: 'community' | 'dmShown' }>): Promise<void> {
+		const chosen = await this.personas.ask(purpose);
+		if (!chosen) return;
+		try {
+			if (purpose.kind === 'community') await this.setCommunityPersona(purpose.id, chosen.persona);
+			else await this.setDmPersona(purpose.id, chosen.persona);
+		} catch (e) {
+			this.error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	/** Joins with an invite as the identity the person chooses; `undefined` when they closed the choice. */
+	async joinInviteChoosing(code: string): Promise<Community | undefined> {
+		const chosen: Chosen | undefined = await this.personas.ask({ kind: 'join', code });
+		if (!chosen) return undefined;
+		const c = await this.backend.joinInviteAs(code, chosen.persona);
+		return this.communityJoined(c);
+	}
+
+	async createCommunityChoosing(name: string, host: string | null): Promise<Community | undefined> {
+		const chosen = await this.personas.ask({ kind: 'create', name, host });
+		if (!chosen) return undefined;
+		const c = await this.backend.createCommunityAs(name, host, chosen.persona);
+		return this.communityJoined(c);
+	}
+
+	/** "Message": the conversation with a person, as the identity the person chooses. */
+	async messageChoosing(userId: Id): Promise<DirectConversation | undefined> {
+		const chosen = await this.personas.ask({ kind: 'dm', users: [userId] });
+		if (!chosen) return undefined;
+		const dm = await this.backend.openDirectConversationAs([userId], chosen.persona);
+		if (dm.draft) this.drafts[dm.id] = dm;
+		else if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
+		else await this.refreshPersonas();
+		return dm;
+	}
+
+	private async communityJoined(c: Community): Promise<Community> {
+		await this.loadCommunity(c.id);
+		if (!this.communities.some((x) => x.id === c.id)) this.communities = [...this.communities, c];
+		this.prefs.syncRail();
+		return c;
+	}
 
 	userName(id: Id): string {
 		// Someone not loaded yet is named by their address, like on the desktop.
@@ -502,8 +582,11 @@ export class AppState {
 		if (!text || !peer) return;
 		try {
 			const dm = await this.backend.sendFirstMessage(peer, text);
+			// The persona chosen for the draft goes on to the conversation it started.
+			const persona = this.drafts[draftId]?.myPersona;
 			delete this.drafts[draftId];
 			if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
+			if (persona) await this.setDmPersona(dm.id, persona).catch(() => {});
 			this.draftStarted[draftId] = dm.id;
 			this.lanes.draftStarted(draftId, dm.id);
 		} catch (e) {

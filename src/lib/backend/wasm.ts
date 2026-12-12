@@ -1131,6 +1131,10 @@ export class WasmBackend implements Backend {
 		return this.client().createPersona(pid.trim(), displayName.trim()).catch((e) => Promise.reject(friendly(e)));
 	}
 
+	renewPersonas(): Promise<void> {
+		return this.client().renewPersonas().catch((e) => Promise.reject(friendly(e)));
+	}
+
 	deletePersona(pid: string): Promise<void> {
 		return this.client().deletePersona(pid).catch((e) => Promise.reject(friendly(e)));
 	}

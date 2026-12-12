@@ -357,6 +357,8 @@ export interface Backend {
 	createPersona(pid: string, displayName: string): Promise<string>;
 	/** Deletes a persona; the places that show it show the account again. */
 	deletePersona(pid: string): Promise<void>;
+	/** Re-issues the persona certificates that are half spent (they last 14 days). */
+	renewPersonas(): Promise<void>;
 	editPersona(pid: string, displayName: string, bio: string): Promise<void>;
 	setPersonaPicture(pid: string, banner: boolean, file: File): Promise<void>;
 	/** Presents persona `pid` in a community (`null`: the account). */

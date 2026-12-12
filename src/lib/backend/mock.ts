@@ -635,7 +635,10 @@ export class MockBackend implements Backend {
 	listMembers(communityId: Id) {
 		const c = this.community(communityId);
 		const users = c.members.map((m) => this.users.get(m.userId)!);
-		return this.delay({ roles: c.roles, members: c.members, users, manageExpressions: true, perms: ALL_PERMS });
+		const mine = this.communityPersonas.get(communityId);
+		const marked = mine ? this.personaList.find((p) => p.pid === mine) : undefined;
+		const members = c.members.map((m) => (m.userId === ME && marked ? { ...m, persona: { pid: marked.pid, ...(marked.displayName ? { displayName: marked.displayName } : {}) } } : m));
+		return this.delay({ roles: c.roles, members, users, manageExpressions: true, perms: ALL_PERMS, ...(marked ? { myPersona: marked.pid } : {}) });
 	}
 
 	/** The emoji and stickers of each community; the first ask seeds a few. */
@@ -965,7 +968,13 @@ export class MockBackend implements Backend {
 	listDirectConversations() {
 		const ids = new Set(this.dms.flatMap((d) => d.memberIds));
 		const users = [...ids].map((id) => this.users.get(id)!);
-		const conversations = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+		const conversations = [...this.dms]
+			.sort((a, b) => b.lastMessageAt - a.lastMessageAt)
+			.map((d) => {
+				const pid = this.dmPersonas.get(d.id);
+				const p = pid ? this.personaList.find((x) => x.pid === pid) : undefined;
+				return p ? { ...d, myPersona: p.pid, personas: { [ME]: { pid: p.pid, ...(p.displayName ? { displayName: p.displayName } : {}) } } } : d;
+			});
 		return this.delay({ conversations, users });
 	}
 
@@ -1203,6 +1212,8 @@ export class MockBackend implements Backend {
 
 	// --- personas, bots, the administration, moving the account (in memory)
 	private personaList: PersonaInfo[] = [];
+	private communityPersonas = new Map<Id, string>();
+	private dmPersonas = new Map<Id, string>();
 	private botList: BotInfo[] = [];
 	private adminUserList: AdminUser[] = [
 		{ id: 'u1', username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, adminByConfig: false, disabled: false },
@@ -1210,6 +1221,14 @@ export class MockBackend implements Backend {
 	];
 	private signupList: SignupLinkInfo[] = [];
 	private settings: AdminSettings = { signups: true, emailLoginCodes: false, smtpConfigured: false, localCreation: 'everyone', foreignCreation: 'nobody', foreignAllow: '' };
+
+	/** How often the certificates were renewed, for tests. */
+	renewed = 0;
+
+	async renewPersonas(): Promise<void> {
+		this.renewed++;
+		await this.delay(null);
+	}
 
 	async personas(): Promise<PersonaInfo[]> {
 		return this.delay(structuredClone(this.personaList));
@@ -1223,6 +1242,8 @@ export class MockBackend implements Backend {
 
 	async deletePersona(pid: string): Promise<void> {
 		this.personaList = this.personaList.filter((p) => p.pid !== pid);
+		// The places that show it show the account again.
+		for (const m of [this.communityPersonas, this.dmPersonas]) for (const [k, v] of m) if (v === pid) m.delete(k);
 		await this.delay(null);
 	}
 
@@ -1235,20 +1256,28 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
-	async setCommunityPersona(_communityId: Id, _pid: string | null): Promise<void> {
+	async setCommunityPersona(communityId: Id, pid: string | null): Promise<void> {
+		if (pid) this.communityPersonas.set(communityId, pid);
+		else this.communityPersonas.delete(communityId);
 		await this.delay(null);
 	}
 
-	async setDmPersona(_conversationId: Id, _pid: string | null): Promise<void> {
+	async setDmPersona(conversationId: Id, pid: string | null): Promise<void> {
+		if (pid) this.dmPersonas.set(conversationId, pid);
+		else this.dmPersonas.delete(conversationId);
 		await this.delay(null);
 	}
 
-	async joinInviteAs(code: string, _persona: string | null): Promise<Community> {
-		return this.acceptInvite(code);
+	async joinInviteAs(code: string, persona: string | null): Promise<Community> {
+		const c = await this.acceptInvite(code);
+		if (persona) this.communityPersonas.set(c.id, persona);
+		return c;
 	}
 
-	async createCommunityAs(name: string, _host: string | null, _persona: string | null): Promise<Community> {
-		return this.createCommunity(name);
+	async createCommunityAs(name: string, _host: string | null, persona: string | null): Promise<Community> {
+		const c = await this.createCommunity(name);
+		if (persona) this.communityPersonas.set(c.id, persona);
+		return c;
 	}
 
 	async openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation> {
