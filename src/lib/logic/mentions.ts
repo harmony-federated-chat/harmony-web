@@ -4,7 +4,7 @@
 // Mentions in the composer and in message text, ported from the desktop's richtext.rs
 // (`resolve`, `suggestions`, `to_display`, `mentions_in`) and integrations.rs (commands).
 
-import type { BotCommand } from '../backend/types';
+import type { BotCommand, CommandUse } from '../backend/types';
 
 /** Something that can be mentioned: a member, a role or everyone. */
 export interface Mentionable {
@@ -255,3 +255,37 @@ export function completeCommand(value: string, cursor: number, name: string): { 
 	const picked = `/${name} `;
 	return { value: picked + value.slice(cursor), cursor: picked.length };
 }
+
+/**
+ * Reads `/name key:value ...` as an invocation of a known command (desktop `parse_command`); `null` when
+ * the text is not one (then it is sent as normal text). Only `key:` words that are options of the command
+ * start a value; the words after one belong to it, so text values can have spaces. Number options must be
+ * numbers.
+ */
+export function parseCommand(commands: BotCommand[], text: string): CommandUse | null {
+	const rest = text.trim().startsWith('/') ? text.trim().slice(1) : null;
+	if (rest === null) return null;
+	const [name, ...words] = rest.split(/\s+/);
+	const command = commands.find((c) => c.name === name);
+	if (!command) return null;
+	const given: [string, string][] = [];
+	for (const word of words.filter(Boolean)) {
+		const at = word.indexOf(':');
+		const key = at > 0 ? word.slice(0, at) : null;
+		if (key !== null && command.options.some((o) => o.name === key)) given.push([key, word.slice(at + 1)]);
+		else if (given.length) given[given.length - 1][1] += ' ' + word;
+		else return null;
+	}
+	const options: [string, string | number][] = [];
+	for (const [key, value] of given) {
+		if (command.options.find((o) => o.name === key)?.type === 'number') {
+			const n = Number(value);
+			if (value === '' || !Number.isFinite(n)) return null;
+			options.push([key, n]);
+		} else options.push([key, value]);
+	}
+	return { bot: command.bot, name: command.name, options };
+}
+
+/** The `/name key:value ...` text of a command, which is also its fallback in the message. */
+export const commandText = (c: CommandUse): string => ['/' + c.name, ...c.options.map(([k, v]) => `${k}:${v}`)].join(' ');

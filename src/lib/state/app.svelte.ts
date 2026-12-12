@@ -28,7 +28,7 @@ import type {
 	Sticker,
 	User
 } from '../backend/types';
-import { filterCommands, mentionsIn, resolve, toDisplay, type Mentionable } from '../logic/mentions';
+import { filterCommands, mentionsIn, parseCommand, resolve, toDisplay, type Mentionable } from '../logic/mentions';
 import { insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
@@ -513,6 +513,16 @@ export class AppState {
 
 	async send(conversationId: Id, content: string, files: File[] = []): Promise<void> {
 		if (isDraft(conversationId)) return this.sendFirst(conversationId, content, files);
+		// A known bot command goes as a command invocation, not as text (desktop `send_message`); it arrives as an event.
+		const command = files.length === 0 ? this.commandFor(conversationId, content) : null;
+		if (command) {
+			try {
+				await this.backend.sendCommand(conversationId, command);
+			} catch (e) {
+				this.error = e instanceof Error ? e.message : String(e);
+			}
+			return;
+		}
 		const resolved = resolve(content.trim(), this.mentionables(conversationId));
 		const text = expandShortcodes(resolved.text, this.pickerEmoji(conversationId));
 		const mentions = { users: resolved.users, roles: resolved.roles, everyone: resolved.everyone };
@@ -860,6 +870,15 @@ export class AppState {
 		if (!community) return [];
 		const members = new Set((this.roster[community]?.members ?? []).map((m) => m.userId));
 		return filterCommands((this.commands[community] ?? []).filter((c) => members.has(c.bot)), query);
+	}
+
+	/** The command `content` invokes in a channel, if it is one of its bots' commands. */
+	private commandFor(conversationId: Id, content: string) {
+		if (!content.trim().startsWith('/')) return null;
+		const community = this.communityOf(conversationId);
+		if (!community) return null;
+		const members = new Set((this.roster[community]?.members ?? []).map((m) => m.userId));
+		return parseCommand((this.commands[community] ?? []).filter((c) => members.has(c.bot)), content);
 	}
 
 	/** The name of a role of any community. */

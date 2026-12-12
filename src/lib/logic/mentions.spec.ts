@@ -6,6 +6,8 @@ import {
 	commandQuery,
 	completeCommand,
 	filterCommands,
+	parseCommand,
+	commandText,
 	mentionsIn,
 	resolve,
 	suggestions,
@@ -127,5 +129,26 @@ describe('commands', () => {
 	});
 	it('picking replaces the typed /query', () => {
 		expect(completeCommand('/ro', 3, 'roll')).toEqual({ value: '/roll ', cursor: 6 });
+	});
+});
+
+describe('reading a typed command (desktop `integrations.rs`)', () => {
+	const roll = { bot: 'bot@x', name: 'roll', description: '', options: [{ name: 'sides', description: '', type: 'number', required: false }, { name: 'note', description: '', type: 'string', required: false }] };
+	it('a command is read with its options', () => {
+		const u = parseCommand([roll], '/roll sides:6 note:for the dragon')!;
+		expect(u.bot).toBe('bot@x');
+		expect(u.name).toBe('roll');
+		expect(u.options).toEqual([['sides', 6], ['note', 'for the dragon']]);
+		expect(commandText(u)).toBe('/roll sides:6 note:for the dragon');
+		expect(parseCommand([roll], '/roll')!.options).toEqual([]);
+	});
+	it('unknown or malformed commands are normal text', () => {
+		const only = { ...roll, options: [roll.options[0]] };
+		expect(parseCommand([only], '/nope')).toBeNull();
+		expect(parseCommand([only], 'roll')).toBeNull();
+		expect(parseCommand([only], '/roll sides:many')).toBeNull();
+		// Words that are not options of the command cannot be values of nothing.
+		expect(parseCommand([only], '/roll please')).toBeNull();
+		expect(parseCommand([only], '/roll color:red')).toBeNull();
 	});
 });
