@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Web: threads, forum posts (with attachments) and announcements; conversation lanes (threads, pins, extra chats, members; collapse, resize, "Make main"); a DM opened beside the main chat; recent channels and Ctrl+K quick search; back and forward through places, like the desktop.
 - Web: presence at start (`ready` presences and community focus), mentions encoded as `<@fid>`, `<@&role>` and `@everyone`, role, `@everyone` and `/command` suggestions, live pin updates, like the desktop.
 - Web: chat client shell (communities, channels, DMs, timeline, composer, members, settings,
   invites) on a mock backend; single-page-app mode; dark and light themes.
