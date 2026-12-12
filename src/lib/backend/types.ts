@@ -3,6 +3,8 @@
 
 export type Id = string;
 
+import type { UserStatus } from '../logic/status';
+
 export type Presence = 'online' | 'idle' | 'dnd' | 'offline';
 
 export interface User {
@@ -12,6 +14,8 @@ export interface User {
 	displayName: string;
 	presence: Presence;
 	statusText?: string;
+	/** Custom status and activity (spec §2.19). */
+	status?: UserStatus;
 }
 
 export interface Role {
@@ -128,6 +132,88 @@ export interface Session {
 	current: boolean;
 }
 
+/** Where the account is offered for a service (core §7.2). */
+export interface ServiceInfo {
+	service: string;
+	url: string;
+	primary: boolean;
+}
+
+/** Settings, Security: the key backup and the account's services (desktop `security_info`). */
+export interface SecurityInfo {
+	backupExists: boolean;
+	recoveryCode: boolean;
+	services: ServiceInfo[];
+}
+
+export interface PasskeyInfo {
+	id: Id;
+	name: string;
+	/** When it was added, as the server writes it. */
+	created: string;
+}
+
+/** The signed-in user's account at the identity provider. */
+export interface AccountInfo {
+	username: string;
+	name: string;
+	email: string;
+	isAdmin: boolean;
+	passkeys: PasskeyInfo[];
+}
+
+/** A one-time login link (and the code inside it). */
+export interface AccessLink {
+	url: string;
+	code: string;
+	/** ms */
+	expiresAt: number;
+}
+
+/** What approving the code another device shows would do. */
+export interface SignInRequest {
+	device: string;
+	expiresIn: number;
+}
+
+/** The codes a device that is not signed in shows, for a signed-in device to approve. */
+export interface SignInCode {
+	code: string;
+	/** The page with the code filled in (shown as a QR code). */
+	url: string;
+	expiresIn: number;
+}
+
+/** A QR code: `modules[y * size + x]` is true for a dark module. */
+export interface QrModules {
+	size: number;
+	modules: boolean[];
+}
+
+/** Where a profile page is opened from: which community's roles and join date it shows. */
+export interface ProfileScope {
+	communityId?: Id;
+}
+
+/** Everything a profile page shows (harmony-chat §2.11.2). */
+export interface ProfileView {
+	user: User;
+	/** The root identity's address. */
+	root: string;
+	server: string;
+	hasBanner: boolean;
+	hasAvatar: boolean;
+	bio?: string;
+	/** The communities of the signed-in user that this person is in too. */
+	mutual: Community[];
+	/** Their roles in the community the page was opened from. */
+	roles: Role[];
+	joined?: number;
+	created?: number;
+	/** Said when the person's own server could not be asked. */
+	note?: string;
+}
+
 export interface InvitePreview {
 	code: string;
 	communityName: string;
@@ -156,7 +242,7 @@ export interface Pin {
 }
 
 /** A picture: a person's avatar or a community's icon or banner. */
-export type PictureRef = { user: Id } | { community: Id; kind: 'icon' | 'banner' };
+export type PictureRef = { user: Id; kind?: 'avatar' | 'banner' } | { community: Id; kind: 'icon' | 'banner' };
 
 /** A slash command of a bot (harmony-chat §2.20.3). */
 export interface BotCommand {
@@ -243,4 +329,5 @@ export type BackendEvent =
 	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }
 	| { type: 'pins.changed'; conversationId: Id }
 	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }
+	| { type: 'status'; userId: Id; status: UserStatus }
 	| { type: 'connection'; connected: boolean };

@@ -3,7 +3,16 @@
 
 import type { Backend, Unsubscribe } from './backend';
 import { toggleReaction } from '../logic/reactions';
+import type { UserStatus } from '../logic/status';
 import type {
+	AccessLink,
+	AccountInfo,
+	ProfileScope,
+	ProfileView,
+	QrModules,
+	SecurityInfo,
+	SignInCode,
+	SignInRequest,
 	Approval,
 	BackupStatus,
 	BackupWrapper,
@@ -720,6 +729,143 @@ export class MockBackend implements Backend {
 		if (s.current) throw new Error('Cannot revoke the current session; log out instead');
 		this.sessions = this.sessions.filter((x) => x.id !== sessionId);
 		await this.delay(null);
+	}
+
+	async revokeOtherSessions(): Promise<number> {
+		const others = this.sessions.filter((s) => !s.current).length;
+		this.sessions = this.sessions.filter((s) => s.current);
+		await this.delay(null);
+		return others;
+	}
+
+	async securityInfo(): Promise<SecurityInfo> {
+		return this.delay({ backupExists: false, recoveryCode: false, services: [{ service: 'harmony-chat', url: 'https://mock.example', primary: true }] });
+	}
+
+	private account: AccountInfo = { username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, passkeys: [{ id: 'pk1', name: 'Laptop', created: '2026-01-01' }, { id: 'pk2', name: 'Phone', created: '2026-02-01' }] };
+	private codes = new Set<string>();
+
+	async accountInfo(): Promise<AccountInfo> {
+		return this.delay(structuredClone(this.account));
+	}
+
+	async updateAccount(name: string, email: string): Promise<void> {
+		this.account = { ...this.account, name, email };
+		const me = this.users.get(ME);
+		if (me) me.displayName = name;
+		await this.delay(null);
+	}
+
+	async newDeviceLink(): Promise<AccessLink> {
+		const code = `MOCK${this.codes.size + 1}`;
+		this.codes.add(code);
+		return this.delay({ url: `https://id.example/lc/${code}#harmony-pair=secret`, code, expiresAt: Date.now() + 15 * 60_000 });
+	}
+
+	async cancelNewDeviceLink(code: string): Promise<void> {
+		this.codes.delete(code);
+		await this.delay(null);
+	}
+
+	async removePasskey(id: Id): Promise<void> {
+		if (this.account.passkeys.length < 2) throw new Error('This is your only passkey.');
+		this.account = { ...this.account, passkeys: this.account.passkeys.filter((p) => p.id !== id) };
+		await this.delay(null);
+	}
+
+	async managePasskeysLink(): Promise<string> {
+		return this.delay('https://id.example/account');
+	}
+
+	async exportMyData(): Promise<{ name: string; blob: Blob }> {
+		return this.delay({ name: 'export-you.tar.gz', blob: new Blob(['mock']) });
+	}
+
+	async deleteMyAccount(): Promise<void> {
+		await this.delay(null);
+	}
+
+	async previewSignIn(code: string): Promise<SignInRequest> {
+		if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code.trim())) throw new Error('That code is not right.');
+		return this.delay({ device: 'Mock device', expiresIn: 300 });
+	}
+
+	async approveSignIn(_code: string): Promise<void> {
+		await this.delay(null);
+	}
+
+	async denySignIn(_code: string): Promise<void> {
+		await this.delay(null);
+	}
+
+	qrCode(text: string): QrModules | null {
+		if (!text) return null;
+		const size = 21;
+		return { size, modules: Array.from({ length: size * size }, (_, i) => (i * 7 + text.length) % 3 === 0) };
+	}
+
+	async startDeviceSignIn(): Promise<SignInCode> {
+		return this.delay({ code: 'ABCD-EFGH', url: 'https://mock.example/device?c=ABCD-EFGH', expiresIn: 600 });
+	}
+
+	async finishDeviceSignIn(): Promise<void> {
+		await this.delay(null);
+	}
+
+	cancelDeviceSignIn(): void {}
+
+	async openSignInCode(_input: string): Promise<void> {
+		await this.delay(null);
+	}
+
+	private bio = '';
+	private status: UserStatus = { custom: null, activity: null };
+
+	async profileOf(user: Id, scope: ProfileScope): Promise<ProfileView> {
+		const u = this.users.get(user);
+		if (!u) throw new Error('That is not a valid address.');
+		const all = [...this.communities.values()];
+		const mutual = all.filter((c) => c.members.some((m) => m.userId === user)).map((c) => c.community);
+		const here = scope.communityId ? this.communities.get(scope.communityId) : undefined;
+		const member = here?.members.find((m) => m.userId === user);
+		return this.delay({
+			user: u,
+			root: u.handle,
+			server: u.handle.split('@')[1] ?? '',
+			hasBanner: false,
+			hasAvatar: false,
+			...(user === ME && this.bio ? { bio: this.bio } : {}),
+			mutual,
+			roles: here ? here.roles.filter((r) => member?.roleIds.includes(r.id)) : [],
+			...(member ? { joined: 1_700_000_000_000 } : {})
+		});
+	}
+
+	async myProfile(): Promise<{ bio?: string; hasBanner: boolean }> {
+		return this.delay({ ...(this.bio ? { bio: this.bio } : {}), hasBanner: false });
+	}
+
+	async setBio(bio: string): Promise<void> {
+		this.bio = bio.trim();
+		await this.delay(null);
+	}
+
+	async setAvatar(_file: File): Promise<void> {
+		await this.delay(null);
+	}
+
+	async setBanner(_file: File): Promise<void> {
+		await this.delay(null);
+	}
+
+	async loadStatus(): Promise<UserStatus> {
+		return this.delay(this.status);
+	}
+
+	async setStatus(status: UserStatus): Promise<UserStatus> {
+		this.status = status;
+		this.emit({ type: 'status', userId: ME, status });
+		return this.delay(status);
 	}
 
 	subscribe(listener: (event: BackendEvent) => void): Unsubscribe {

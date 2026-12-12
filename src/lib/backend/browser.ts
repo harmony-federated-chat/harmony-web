@@ -41,6 +41,7 @@ export const browserEnv = (): BrowserEnv => ({
 	origin: location.origin,
 	storage: sessionStorage,
 	navigate: (url) => location.assign(url),
+	open: (url) => void window.open(url, '_blank', 'noopener'),
 	confirmInPopup,
 	fetch: (input, init) => fetch(input, init)
 });

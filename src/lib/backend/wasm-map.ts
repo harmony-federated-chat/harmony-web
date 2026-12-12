@@ -7,6 +7,7 @@
  */
 
 import type * as W from './wasm-api';
+import type { StatusEmoji, UserStatus } from '../logic/status';
 import type {
 	BackendEvent,
 	Category,
@@ -229,9 +230,19 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'pins.changed', conversationId: e.channel_id }];
 		case 'ready':
 			// Who is online at start (desktop `apply_ready`); this account's own status is its own.
-			return e.presences.filter((p) => p.fid !== me.fid).map((p) => ({ type: 'presence', userId: p.fid, presence: toPresence(p.status) }));
+			return e.presences
+				.filter((p) => p.fid !== me.fid)
+				.flatMap((p) => [
+					{ type: 'presence' as const, userId: p.fid, presence: toPresence(p.status) },
+					{ type: 'status' as const, userId: p.fid, status: toStatus({ custom: p.custom_status ?? null, activity: p.activity ?? null }) }
+				]);
 		case 'presence':
-			return [{ type: 'presence', userId: e.fid, presence: toPresence(e.status) }];
+			return [
+				{ type: 'presence', userId: e.fid, presence: toPresence(e.status) },
+				{ type: 'status', userId: e.fid, status: toStatus({ custom: e.custom_status ?? null, activity: e.activity ?? null }) }
+			];
+		case 'statusUpdated':
+			return [{ type: 'status', userId: me.fid, status: toStatus(e.status) }];
 		case 'readStateUpdated':
 			return [{ type: 'read.updated', conversationId: e.state.channel_id, lastReadId: e.state.last_read_id, mentions: e.state.mention_count }];
 		case 'communityCreated':
@@ -268,4 +279,33 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		default:
 			return [];
 	}
+}
+
+/** A status as the app has it (desktop `map::status_from`). */
+export function toStatus(s: W.RawUserStatus): UserStatus {
+	const c = s.custom;
+	const emoji: StatusEmoji | null = !c?.emoji
+		? null
+		: 'unicode' in c.emoji
+			? { unicode: c.emoji.unicode }
+			: { custom: { communityId: c.emoji.custom.community_id, id: c.emoji.custom.id, name: c.emoji.custom.name } };
+	const custom = c && (emoji || c.text) ? { emoji, text: c.text ?? '', ...(c.expires_at ? { expiresAt: c.expires_at } : {}) } : null;
+	return { custom, activity: s.activity ?? null };
+}
+
+/** A status as `setStatus` sends it. */
+export function fromStatus(s: UserStatus): W.RawUserStatus {
+	const c = s.custom;
+	return {
+		custom: c
+			? {
+					...(c.emoji
+						? { emoji: 'unicode' in c.emoji ? { unicode: c.emoji.unicode } : { custom: { community_id: c.emoji.custom.communityId, id: c.emoji.custom.id, name: c.emoji.custom.name } } }
+						: {}),
+					...(c.text ? { text: c.text } : {}),
+					...(c.expiresAt ? { expires_at: c.expiresAt } : {})
+				}
+			: null,
+		activity: s.activity
+	};
 }

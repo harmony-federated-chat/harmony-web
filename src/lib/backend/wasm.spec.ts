@@ -223,6 +223,10 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 				return chat as W.WasmChat;
 			}
 		},
+		DeviceSignIn: { start: async () => Promise.reject(new Error('not faked')) },
+		oneTimeLink: async () => '',
+		qrCode: () => null,
+		exportFileName: (fid) => `export-${fid}.tar.gz`,
 		webAuthnPrfProvider: () => ({ register: async () => ({}), evaluate: async () => new Uint8Array(32) })
 	};
 	return {
@@ -491,6 +495,7 @@ describe('WasmBackend: messaging', () => {
 			{ type: 'reaction.changed', conversationId: 'c1', messageId: 'm1', tag: 't', userId: ME, added: false, count: 1 },
 			{ type: 'typing', conversationId: 'c1', userId: BOB },
 			{ type: 'presence', userId: BOB, presence: 'idle' },
+			{ type: 'status', userId: BOB, status: { custom: null, activity: null } },
 			{ type: 'read.updated', conversationId: 'c1', lastReadId: '05', mentions: 0 }
 		]);
 	});
@@ -618,5 +623,242 @@ describe('WasmBackend: messages that wait for keys', () => {
 		f.emit({ type: 'keysUpdated' });
 		await new Promise((r) => setTimeout(r));
 		expect(seen).toEqual([]);
+	});
+});
+
+describe('WasmBackend: sessions, account, profile, status', () => {
+	/** A signed-in backend whose chat client also has `extra`. */
+	async function signedIn(extra: Partial<W.WasmChat> = {}) {
+		const f = fake({ saved: true });
+		Object.assign(f.chatRef(), extra);
+		const e = env();
+		const b = new WasmBackend(f.mod, e.env);
+		await b.getAuthStatus();
+		return { f, e, b };
+	}
+	const record = (id: string, extra: Partial<W.SessionRecord> = {}): W.SessionRecord => ({
+		id,
+		session_id: `s-${id}`,
+		issued_at: 1_000,
+		last_seen_at: 2_000,
+		client_hint: 'Phone',
+		current: false,
+		...extra
+	});
+
+	it('lists sessions as the desktop does (device, session id as location, seconds to ms)', async () => {
+		const { b } = await signedIn({
+			listSessions: async () => [record('a', { current: true }), record('b', { client_hint: null, session_id: null })]
+		});
+		expect(await b.listSessions()).toEqual([
+			{ id: 'a', device: 'Phone', location: 's-a', createdAt: 1_000_000, lastSeenAt: 2_000_000, current: true },
+			{ id: 'b', device: 'Unknown device', location: 'not activated', createdAt: 1_000_000, lastSeenAt: 2_000_000, current: false }
+		]);
+	});
+
+	it('revokes a session, and signing out the others goes through the step-up popup', async () => {
+		const proofs: (string | null | undefined)[] = [];
+		const { b, e, f } = await signedIn({
+			revokeSession: async (id) => void f.log.push(`revokeSession ${id}`),
+			revokeOtherSessions: async (proof) => {
+				proofs.push(proof);
+				if (!proof) throw named('StepUpRequired', { nonce: 'n1' });
+				return 3;
+			}
+		});
+		await b.revokeSession('a');
+		expect(f.log).toContain('revokeSession a');
+		expect(await b.revokeOtherSessions()).toBe(3);
+		expect(e.popups).toEqual(['https://idp/step-up']);
+		expect(proofs).toEqual([undefined, `proof-of-${ORIGIN}/auth/callback?code=x&state=y`]);
+	});
+
+	it('says what the account has: name, email, passkeys', async () => {
+		const { b } = await signedIn({
+			accountMe: async () => ({
+				username: 'alice',
+				display_name: 'Alice',
+				email: null,
+				is_admin: true,
+				passkeys: [{ id: 'p1', name: 'Laptop', created_at: '2026-01-01' }]
+			})
+		});
+		expect(await b.accountInfo()).toEqual({
+			username: 'alice',
+			name: 'Alice',
+			email: '',
+			isAdmin: true,
+			passkeys: [{ id: 'p1', name: 'Laptop', created: '2026-01-01' }]
+		});
+	});
+
+	it('the new-device link carries the pairing secret in its fragment, and the code is cancelled by its token', async () => {
+		const { b, f } = await signedIn({
+			newDeviceLinkSecret: () => 's3cr3t',
+			loginLink: async (minutes) => {
+				f.log.push(`loginLink ${minutes}`);
+				return { url: 'https://idp/lc/ABCD', token: 'ABCD', expires_at: 1_700_000_900 };
+			},
+			cancelLoginLink: async (t) => void f.log.push(`cancelLoginLink ${t}`)
+		});
+		expect(await b.newDeviceLink()).toEqual({ url: 'https://idp/lc/ABCD#harmony-pair=s3cr3t', code: 'ABCD', expiresAt: 1_700_000_900_000 });
+		expect(f.log).toContain('loginLink 15');
+		await b.cancelNewDeviceLink('ABCD');
+		expect(f.log).toContain('cancelLoginLink ABCD');
+	});
+
+	it('removing a passkey, exporting and deleting are sensitive actions', async () => {
+		const proofs: (string | null | undefined)[] = [];
+		const gate = (proof?: string | null) => {
+			proofs.push(proof);
+			if (!proof) throw named('StepUpRequired', { nonce: 'n1' });
+		};
+		const { b, e } = await signedIn({
+			removePasskey: async (_id, proof) => gate(proof),
+			exportData: async (proof) => (gate(proof), new Uint8Array([1, 2])),
+			deleteAccount: async (proof) => gate(proof)
+		});
+		await b.removePasskey('p1');
+		const file = await b.exportMyData();
+		expect(file.name).toBe(`export-${ME}.tar.gz`);
+		expect(file.blob.size).toBe(2);
+		await b.deleteMyAccount();
+		expect(e.popups).toHaveLength(3);
+		expect(proofs.filter(Boolean)).toHaveLength(3);
+	});
+
+	it('approving the code of another device: preview, step-up approve, deny', async () => {
+		const { b, f, e } = await signedIn({
+			previewSignIn: async (code) => ({ client_hint: code === 'AAAA-BBBB' ? 'Tablet' : null, expires_in: 300 }),
+			approveSignIn: async (code, proof) => {
+				if (!proof) throw named('StepUpRequired', { nonce: 'n1' });
+				f.log.push(`approveSignIn ${code}`);
+			},
+			denySignIn: async (code) => void f.log.push(`denySignIn ${code}`)
+		});
+		expect(await b.previewSignIn('AAAA-BBBB')).toEqual({ device: 'Tablet', expiresIn: 300 });
+		expect(await b.previewSignIn('x')).toEqual({ device: 'An unnamed device', expiresIn: 300 });
+		await b.approveSignIn('AAAA-BBBB');
+		expect(e.popups).toHaveLength(1);
+		expect(f.log).toContain('approveSignIn AAAA-BBBB');
+		await b.denySignIn('AAAA-BBBB');
+		expect(f.log).toContain('denySignIn AAAA-BBBB');
+	});
+
+	it('sets the bio (empty clears it), the avatar and the banner (upload, then use)', async () => {
+		const { b, f } = await signedIn({
+			setBio: async (bio) => void f.log.push(`setBio ${bio}`),
+			uploadImage: async (data, mime) => (f.log.push(`uploadImage ${data.length} ${mime}`), 'img1'),
+			setAvatar: async (id) => void f.log.push(`setAvatar ${id}`),
+			setBanner: async (id) => void f.log.push(`setBanner ${id}`)
+		});
+		await b.setBio('  Hello  ');
+		await b.setBio('   ');
+		await b.setAvatar(new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' }));
+		await b.setBanner(new File([new Uint8Array([1])], 'b.png', { type: 'image/png' }));
+		expect(f.log.filter((l) => /^(setBio|uploadImage|setAvatar|setBanner)/.test(l))).toEqual([
+			'setBio Hello',
+			'setBio null',
+			'uploadImage 3 image/png',
+			'setAvatar img1',
+			'uploadImage 1 image/png',
+			'setBanner img1'
+		]);
+	});
+
+	it('loads and sets the status; presence events and ready carry the statuses of others', async () => {
+		const raw = { custom: { emoji: { unicode: '🙂' }, text: 'Out', expires_at: 5 }, activity: { kind: 'playing' as const, text: 'Chess' } };
+		const { b, f } = await signedIn({
+			status: async () => raw,
+			setStatus: async (s) => (f.log.push(`setStatus ${JSON.stringify(s)}`), s)
+		});
+		const status = { custom: { emoji: { unicode: '🙂' }, text: 'Out', expiresAt: 5 }, activity: raw.activity };
+		expect(await b.loadStatus()).toEqual(status);
+		expect(await b.setStatus(status)).toEqual(status);
+		expect(f.log).toContain(`setStatus ${JSON.stringify(raw)}`);
+		const seen: BackendEvent[] = [];
+		b.subscribe((e) => seen.push(e));
+		f.emit({ type: 'presence', fid: BOB, status: 'online', custom_status: { text: 'Lunch' }, activity: null });
+		f.emit({ type: 'statusUpdated', status: raw });
+		expect(seen).toContainEqual({ type: 'status', userId: BOB, status: { custom: { emoji: null, text: 'Lunch' }, activity: null } });
+		expect(seen).toContainEqual({ type: 'status', userId: ME, status });
+	});
+
+	it('a profile page: the root profile, roles and join date in the community, mutual communities', async () => {
+		const { b } = await signedIn({
+			getProfile: async (fid) => ({ fid, display_name: 'Bob B', avatar: 'av', bot: false, bio: 'Hi there', banner: 'bn', created_at: 99 }),
+			getMember: async (c, fid) => {
+				if (c === 'g2') throw new Error('not a member');
+				return { fid, nick: 'Bobby', roles: ['r1'], joined_at: 7 };
+			},
+			listCommunities: async () => [
+				{ id: 'g1', name: 'Friends', owner: ME, icon: null, banner: null },
+				{ id: 'g2', name: 'Others', owner: ME, icon: null, banner: null }
+			]
+		});
+		await b.listChannels('g1'); // the community's roles are known
+		const p = await b.profileOf(BOB, { communityId: 'g1' });
+		expect(p.user.displayName).toBe('Bobby');
+		expect(p).toMatchObject({ root: BOB, server: 'chat.example', bio: 'Hi there', hasBanner: true, hasAvatar: true, joined: 7, created: 99 });
+		expect(p.roles.map((r) => r.name)).toEqual(['Mods']);
+		expect(p.mutual.map((c) => c.id)).toEqual(['g1']);
+		expect(p.note).toBeUndefined();
+	});
+
+	it('a profile page of someone whose server cannot be asked says so', async () => {
+		const { b } = await signedIn({
+			getProfile: async () => {
+				throw new Error('down');
+			},
+			getMember: async () => {
+				throw new Error('no');
+			}
+		});
+		const p = await b.profileOf('eve@far.example', {});
+		expect(p.note).toContain('far.example could not be asked for the full profile');
+	});
+
+	it('the sign-in code of another device: the device flow signs in once approved', async () => {
+		const f = fake();
+		const e = env();
+		let polls = 0;
+		f.mod.DeviceSignIn = {
+			start: async (server, hint) => {
+				f.log.push(`DeviceSignIn.start ${server} ${hint}`);
+				return {
+					userCode: 'ABCD-EFGH',
+					verificationUri: 'https://chat.example/device',
+					verificationUriComplete: 'https://chat.example/device?c=ABCD-EFGH',
+					expiresIn: 600,
+					interval: 0.001,
+					poll: async () => (++polls < 3 ? undefined : { enroll: async () => session })
+				};
+			}
+		};
+		const b = new WasmBackend(f.mod, e.env);
+		expect(await b.startDeviceSignIn()).toEqual({ code: 'ABCD-EFGH', url: 'https://chat.example/device?c=ABCD-EFGH', expiresIn: 600 });
+		await b.finishDeviceSignIn();
+		expect(polls).toBe(3);
+		expect(f.saved.get('default')).toBeDefined();
+		expect(f.log).toContain(`ChatClient.start sess-1`);
+		expect(f.log).toContain('DeviceSignIn.start https://chat.example Web browser');
+	});
+
+	it('cancelling the device flow stops it; opening a code link keeps its pairing secret', async () => {
+		const f = fake();
+		const e = env();
+		f.mod.DeviceSignIn = {
+			start: async () => ({ userCode: 'X', verificationUri: '', verificationUriComplete: '', expiresIn: 600, interval: 0.001, poll: async () => undefined })
+		};
+		f.mod.oneTimeLink = async (server, input) => `https://idp/lc/${input.split('#')[0].split('/').pop()}?server=${server}`;
+		const opened: string[] = [];
+		const b = new WasmBackend(f.mod, { ...e.env, open: (u: string) => void opened.push(u) } as BrowserEnv);
+		await b.startDeviceSignIn();
+		const done = b.finishDeviceSignIn();
+		b.cancelDeviceSignIn();
+		await expect(done).rejects.toThrow('The sign-in was cancelled.');
+		await b.openSignInCode('https://idp/lc/ABCD#harmony-pair=s3cr3t');
+		expect(opened).toEqual(['https://idp/lc/ABCD?server=https://chat.example']);
+		expect(e.storage.getItem('harmony.pair')).toBe('s3cr3t');
 	});
 });

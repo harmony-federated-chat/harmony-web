@@ -27,10 +27,19 @@ import type {
 	ReadState,
 	Role,
 	Session,
+	AccessLink,
+	AccountInfo,
+	ProfileScope,
+	ProfileView,
+	QrModules,
+	SecurityInfo,
+	SignInCode,
+	SignInRequest,
 	SignInNotice,
 	User
 } from './types';
 import type * as W from './wasm-api';
+import type { UserStatus } from '../logic/status';
 import {
 	toCommunity,
 	toDm,
@@ -43,6 +52,8 @@ import {
 	toPin,
 	toReadStates,
 	toSignIn,
+	toStatus,
+	fromStatus,
 	toStructure,
 	userOf
 } from './wasm-map';
@@ -56,12 +67,17 @@ export interface BrowserEnv {
 	storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 	/** Leaves the page for `url`. */
 	navigate(url: string): void;
+	/** Opens `url` in a new tab (the page stays). */
+	open?(url: string): void;
 	/** Opens `url` in a popup and resolves with the URL it came back to (`/auth/callback`). */
 	confirmInPopup(url: string): Promise<string>;
 	fetch: typeof fetch;
 }
 
 const LOGIN_KEY = 'harmony.login';
+/** The secret of a pasted new-device link, proven once the sign-in is done (§4.2.7). */
+const PAIR_KEY = 'harmony.pair';
+const PAIR_PARAM = 'harmony-pair';
 const RETURN_KEY = 'harmony.returnTo';
 /** The name of the session in the key store; one account per browser profile for now. */
 const SESSION = 'default';
@@ -149,6 +165,12 @@ export class WasmBackend implements Backend {
 				this.emit(e);
 			}
 		});
+		// Signed in with a new-device link: prove its secret, so the device that made it approves us.
+		const secret = this.env.storage.getItem(PAIR_KEY);
+		if (secret) {
+			this.env.storage.removeItem(PAIR_KEY);
+			await this.chat.requestApproval(secret).catch(() => {});
+		}
 	}
 
 	private tagsOf(event: W.ChatEvent) {
@@ -519,7 +541,8 @@ export class WasmBackend implements Backend {
 		if (!loading) {
 			loading = (async () => {
 				if ('user' in ref) {
-					const id = (await chat.getProfile(ref.user)).avatar;
+					const profile = await chat.getProfile(ref.user);
+					const id = ref.kind === 'banner' ? profile.banner : profile.avatar;
 					return id ? chat.downloadActorImage(ref.user, id) : null;
 				}
 				const view = this.views.get(ref.community) ?? (await this.view(ref.community));
@@ -556,14 +579,237 @@ export class WasmBackend implements Backend {
 		await this.client().markRead(conversationId, messageId);
 	}
 
-	// --- sessions ----------------------------------------------------------
+	// --- sessions, security, account ---------------------------------------
 
-	listSessions(): Promise<Session[]> {
-		return notAvailable('The list of sessions');
+	async listSessions(): Promise<Session[]> {
+		return (await this.client().listSessions()).map((r) => ({
+			id: r.id,
+			device: r.client_hint ?? 'Unknown device',
+			location: r.session_id ?? 'not activated',
+			createdAt: r.issued_at * 1000,
+			lastSeenAt: r.last_seen_at * 1000,
+			current: r.current
+		}));
 	}
 
-	revokeSession(): Promise<void> {
-		return notAvailable('Signing out other sessions');
+	async revokeSession(sessionId: Id): Promise<void> {
+		await this.client().revokeSession(sessionId).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	async revokeOtherSessions(): Promise<number> {
+		const chat = this.client();
+		let n = 0;
+		await this.sensitive(async (proof) => void (n = await (proof ? chat.revokeOtherSessions(proof) : chat.revokeOtherSessions())));
+		return n;
+	}
+
+	async securityInfo(): Promise<SecurityInfo> {
+		const chat = this.client();
+		const [status, services] = await Promise.all([chat.vaultStatus(), chat.listServices(chat.fid).catch(() => [])]);
+		return { backupExists: status.exists, recoveryCode: status.has_recovery_code, services };
+	}
+
+	async accountInfo(): Promise<AccountInfo> {
+		const me = await this.client().accountMe().catch((e) => Promise.reject(friendly(e)));
+		return {
+			username: me.username,
+			name: me.display_name,
+			email: me.email ?? '',
+			isAdmin: me.is_admin,
+			passkeys: me.passkeys.map((p) => ({ id: p.id, name: p.name, created: p.created_at }))
+		};
+	}
+
+	async updateAccount(name: string, email: string): Promise<void> {
+		await this.client().updateAccount(name.trim(), email.trim()).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	async newDeviceLink(): Promise<AccessLink> {
+		const chat = this.client();
+		const link = await chat.loginLink(15).catch((e) => Promise.reject(friendly(e)));
+		// The device given the link proves its secret and is approved without asking (§4.2.7);
+		// the fragment never reaches a server.
+		return { url: `${link.url}#${PAIR_PARAM}=${chat.newDeviceLinkSecret()}`, code: link.token, expiresAt: link.expires_at * 1000 };
+	}
+
+	async cancelNewDeviceLink(code: string): Promise<void> {
+		await this.client().cancelLoginLink(code).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	async removePasskey(id: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => (proof ? chat.removePasskey(id, proof) : chat.removePasskey(id)));
+	}
+
+	async managePasskeysLink(): Promise<string> {
+		return (await this.client().loginLink(15).catch((e) => Promise.reject(friendly(e)))).url;
+	}
+
+	async exportMyData(): Promise<{ name: string; blob: Blob }> {
+		const chat = this.client();
+		let bytes: Uint8Array = new Uint8Array();
+		await this.sensitive(async (proof) => void (bytes = await (proof ? chat.exportData(proof) : chat.exportData())));
+		return { name: this.mod.exportFileName(chat.fid), blob: new Blob([bytes as BlobPart], { type: 'application/gzip' }) };
+	}
+
+	async deleteMyAccount(): Promise<void> {
+		const chat = this.client();
+		await this.sensitive((proof) => (proof ? chat.deleteAccount(proof) : chat.deleteAccount()));
+		await this.logout();
+	}
+
+	async previewSignIn(code: string): Promise<SignInRequest> {
+		const p = await this.client().previewSignIn(code.trim()).catch((e) => Promise.reject(friendly(e)));
+		return { device: p.client_hint ?? 'An unnamed device', expiresIn: p.expires_in };
+	}
+
+	async approveSignIn(code: string): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => (proof ? chat.approveSignIn(code.trim(), proof) : chat.approveSignIn(code.trim())));
+	}
+
+	async denySignIn(code: string): Promise<void> {
+		await this.client().denySignIn(code.trim()).catch((e) => Promise.reject(friendly(e)));
+	}
+
+	qrCode(text: string): QrModules | null {
+		const qr = this.mod.qrCode(text);
+		return qr ? { size: qr.size, modules: Array.from(qr.modules, (m) => m === 1) } : null;
+	}
+
+	// --- sign in without the redirect --------------------------------------
+
+	private device?: { epoch: number; attempt: W.WasmDeviceSignIn };
+	private deviceEpoch = 0;
+
+	async startDeviceSignIn(): Promise<SignInCode> {
+		const attempt = await this.mod.DeviceSignIn.start(this.env.origin, CLIENT_HINT).catch((e) => Promise.reject(friendly(e)));
+		this.device = { epoch: ++this.deviceEpoch, attempt };
+		return { code: attempt.userCode, url: attempt.verificationUriComplete, expiresIn: attempt.expiresIn };
+	}
+
+	async finishDeviceSignIn(): Promise<void> {
+		const device = this.device;
+		if (!device) throw new Error('There is no sign-in waiting.');
+		const deadline = Date.now() + device.attempt.expiresIn * 1000;
+		for (;;) {
+			await new Promise((r) => setTimeout(r, device.attempt.interval * 1000));
+			if (this.deviceEpoch !== device.epoch) throw new Error('The sign-in was cancelled.');
+			if (Date.now() >= deadline) throw new Error('Nobody approved the sign-in in time. Try again.');
+			const signedIn = await device.attempt.poll().catch((e) => Promise.reject(friendly(e)));
+			if (!signedIn) continue;
+			this.device = undefined;
+			const session = await signedIn.enroll();
+			await (await this.keyStore()).save(SESSION, session);
+			this.chat?.close();
+			await this.start(session);
+			return;
+		}
+	}
+
+	cancelDeviceSignIn(): void {
+		this.deviceEpoch++;
+		this.device = undefined;
+	}
+
+	async openSignInCode(input: string): Promise<void> {
+		const secret = new RegExp(`[#&]${PAIR_PARAM}=([^&\\s]+)`).exec(input)?.[1];
+		const link = await this.mod.oneTimeLink(this.env.origin, input.trim()).catch((e) => Promise.reject(friendly(e)));
+		if (secret) this.env.storage.setItem(PAIR_KEY, secret);
+		else this.env.storage.removeItem(PAIR_KEY);
+		(this.env.open ?? this.env.navigate)(link);
+	}
+
+	// --- profiles and status -----------------------------------------------
+
+	async profileOf(user: Id, scope: ProfileScope): Promise<ProfileView> {
+		const chat = this.client();
+		let fid: string;
+		let server: string;
+		try {
+			[, server] = /^[^@]+@(.+)$/.exec(user) ?? [];
+			fid = user;
+			if (!server) throw new Error();
+		} catch {
+			throw new Error('That is not a valid address.');
+		}
+		let note: string | undefined;
+		const root = await chat.getProfile(fid).catch((e) => {
+			note = `${server} could not be asked for the full profile (${e instanceof Error ? e.message : e}); this is what is known.`;
+			return null;
+		});
+		let name: string | null | undefined = root?.display_name?.trim() || null;
+		let roles: Role[] = [];
+		let joined: number | undefined;
+		if (scope.communityId) {
+			const m = await chat.getMember(scope.communityId, fid).catch(() => null);
+			if (m) {
+				joined = m.joined_at;
+				if (m.nick?.trim()) name = m.nick.trim();
+				const view = this.views.get(scope.communityId) ?? (await this.view(scope.communityId).catch(() => null));
+				if (view) {
+					roles = toMembers([], view.roles ?? []).roles.filter((r) => m.roles.includes(r.id));
+					roles.sort((a, b) => b.position - a.position);
+				}
+			}
+		}
+		const mine = await chat.listCommunities();
+		const mutual =
+			fid === chat.fid
+				? mine
+				: (await Promise.all(mine.map(async (c) => ((await chat.getMember(c.id, fid).then(() => true, () => false)) ? c : null)))).filter((c) => c !== null);
+		if (!root && mutual.length === 0 && joined === undefined) note ??= 'Nothing more is known about this person.';
+		return {
+			user: userOf(fid, name),
+			root: fid,
+			server,
+			hasBanner: !!root?.banner,
+			hasAvatar: !!root?.avatar,
+			...(root?.bio ? { bio: root.bio } : {}),
+			mutual: mutual.map(toCommunity),
+			roles,
+			...(joined !== undefined ? { joined } : {}),
+			...(root?.created_at ? { created: root.created_at } : {}),
+			...(note ? { note } : {})
+		};
+	}
+
+	async myProfile(): Promise<{ bio?: string; hasBanner: boolean }> {
+		const chat = this.client();
+		const p = await chat.getProfile(chat.fid);
+		return { ...(p.bio ? { bio: p.bio } : {}), hasBanner: !!p.banner };
+	}
+
+	async setBio(bio: string): Promise<void> {
+		await this.client().setBio(bio.trim() || null);
+	}
+
+	private async upload(file: File): Promise<string> {
+		return this.client().uploadImage(new Uint8Array(await file.arrayBuffer()), file.type);
+	}
+
+	async setAvatar(file: File): Promise<void> {
+		const chat = this.client();
+		await chat.setAvatar(await this.upload(file));
+		this.forgetPictures(chat.fid);
+	}
+
+	async setBanner(file: File): Promise<void> {
+		const chat = this.client();
+		await chat.setBanner(await this.upload(file));
+		this.forgetPictures(chat.fid);
+	}
+
+	private forgetPictures(user: Id) {
+		for (const key of [...this.pictures.keys()]) if (key.includes(JSON.stringify(user))) this.pictures.delete(key);
+	}
+
+	async loadStatus(): Promise<UserStatus> {
+		return toStatus(await this.client().status());
+	}
+
+	async setStatus(status: UserStatus): Promise<UserStatus> {
+		return toStatus(await this.client().setStatus(fromStatus(status)).catch((e) => Promise.reject(friendly(e))));
 	}
 
 	subscribe(listener: (event: BackendEvent) => void): Unsubscribe {

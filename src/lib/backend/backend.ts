@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { UserStatus } from '../logic/status';
 import type {
+	AccessLink,
+	AccountInfo,
 	Approval,
 	Attachment,
 	AuthStatus,
@@ -19,6 +22,12 @@ import type {
 	Message,
 	MessagePage,
 	PictureRef,
+	ProfileScope,
+	ProfileView,
+	QrModules,
+	SecurityInfo,
+	SignInCode,
+	SignInRequest,
 	Pin,
 	NewMessage,
 	BotCommand,
@@ -136,9 +145,53 @@ export interface Backend {
 	getReadStates(): Promise<ReadState[]>;
 	markRead(conversationId: Id, messageId: Id): Promise<void>;
 
-	// Sessions
+	// Sessions, security and the account (desktop Settings: Sessions, Security, Account)
 	listSessions(): Promise<Session[]>;
 	revokeSession(sessionId: Id): Promise<void>;
+	/** Signs out every other device; returns how many. A sensitive action (step-up popup). */
+	revokeOtherSessions(): Promise<number>;
+	securityInfo(): Promise<SecurityInfo>;
+	accountInfo(): Promise<AccountInfo>;
+	/** Changes the display name and email at the identity provider. */
+	updateAccount(name: string, email: string): Promise<void>;
+	/** A one-time code and link for a new device (valid 15 minutes). */
+	newDeviceLink(): Promise<AccessLink>;
+	/** Uses the code up so that it cannot be used any more. */
+	cancelNewDeviceLink(code: string): Promise<void>;
+	/** Removes a passkey (a sensitive action). */
+	removePasskey(id: Id): Promise<void>;
+	/** A link that opens the identity provider's account page, signed in once. */
+	managePasskeysLink(): Promise<string>;
+	/** The archive of the account's data (a sensitive action), and the file name to save it as. */
+	exportMyData(): Promise<{ name: string; blob: Blob }>;
+	/** Deletes the account (a sensitive action). */
+	deleteMyAccount(): Promise<void>;
+	/** What the code another device shows would approve. */
+	previewSignIn(code: string): Promise<SignInRequest>;
+	/** Approves that device (a sensitive action). */
+	approveSignIn(code: string): Promise<void>;
+	denySignIn(code: string): Promise<void>;
+	/** The QR code of `text`; `null` if it does not fit one. */
+	qrCode(text: string): QrModules | null;
+
+	// Sign-in without the redirect (device not signed in yet)
+	/** Asks for the codes another device approves. */
+	startDeviceSignIn(): Promise<SignInCode>;
+	/** Waits until the device was approved, then signs in. Rejects when refused, expired or
+	 * cancelled. */
+	finishDeviceSignIn(): Promise<void>;
+	cancelDeviceSignIn(): void;
+	/** Opens the one-time login link (or code) from another device in a new tab. */
+	openSignInCode(input: string): Promise<void>;
+
+	// Profiles and status
+	profileOf(user: Id, scope: ProfileScope): Promise<ProfileView>;
+	myProfile(): Promise<{ bio?: string; hasBanner: boolean }>;
+	setBio(bio: string): Promise<void>;
+	setAvatar(file: File): Promise<void>;
+	setBanner(file: File): Promise<void>;
+	loadStatus(): Promise<UserStatus>;
+	setStatus(status: UserStatus): Promise<UserStatus>;
 
 	// Live updates
 	subscribe(listener: (event: BackendEvent) => void): Unsubscribe;

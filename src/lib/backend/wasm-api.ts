@@ -38,6 +38,48 @@ export interface Pin {
 	message: ChatMessage;
 }
 
+export type RawStatusEmoji = { unicode: string } | { custom: { community_id: string; id: string; name: string } };
+export interface RawCustomStatus {
+	emoji?: RawStatusEmoji | null;
+	text?: string | null;
+	expires_at?: number | null;
+}
+export interface RawActivity {
+	kind: 'playing' | 'listening' | 'watching' | 'working_on';
+	text: string;
+}
+export interface RawUserStatus {
+	custom: RawCustomStatus | null;
+	activity: RawActivity | null;
+}
+
+export interface SessionRecord {
+	id: string;
+	session_id: string | null;
+	issued_at: number;
+	last_seen_at: number;
+	client_hint: string | null;
+	current: boolean;
+}
+export interface AccountMe {
+	username: string;
+	display_name: string;
+	email: string | null;
+	is_admin: boolean;
+	passkeys: { id: string; name: string; created_at: string }[];
+}
+export interface RawAccessLink {
+	url: string;
+	token: string;
+	expires_at: number;
+}
+export interface RawMember {
+	fid: string;
+	nick: string | null;
+	roles: string[];
+	joined_at: number;
+}
+
 export interface Profile {
 	fid: string;
 	display_name: string | null;
@@ -205,9 +247,10 @@ export type ChatEvent =
 	| { type: 'reactionAdded'; channel_id: string; message_id: string; tag: string; emoji: string | null; fid: string; count: number }
 	| { type: 'reactionRemoved'; channel_id: string; message_id: string; tag: string; fid: string; count: number }
 	| { type: 'typing'; channel_id: string; fid: string; until: number }
-	| { type: 'presence'; fid: string; status: string }
+	| { type: 'presence'; fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }
+	| { type: 'statusUpdated'; status: RawUserStatus }
 	| { type: 'pinsChanged'; channel_id: string }
-	| { type: 'ready'; presences: { fid: string; status: string }[] }
+	| { type: 'ready'; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'keysUpdated' }
 	| { type: 'approvalNeeded' }
@@ -294,6 +337,29 @@ export interface WasmChat {
 	focus(community: string | null): Promise<void>;
 	listCommands(community: string): Promise<BotCommands[]>;
 	listReadStates(): Promise<ReadState[]>;
+	newDeviceLinkSecret(): string;
+	requestApproval(secret?: string | null): Promise<void>;
+	listSessions(): Promise<SessionRecord[]>;
+	revokeSession(id: string): Promise<void>;
+	revokeOtherSessions(proof?: string | null): Promise<number>;
+	listServices(fid: string): Promise<{ service: string; url: string; primary: boolean }[]>;
+	accountMe(): Promise<AccountMe>;
+	updateAccount(name: string, email: string): Promise<void>;
+	loginLink(minutes?: number | null): Promise<RawAccessLink>;
+	cancelLoginLink(token: string): Promise<void>;
+	removePasskey(id: string, proof?: string | null): Promise<void>;
+	exportData(proof?: string | null): Promise<Uint8Array>;
+	deleteAccount(proof?: string | null): Promise<void>;
+	previewSignIn(code: string): Promise<{ client_hint: string | null; expires_in: number }>;
+	approveSignIn(code: string, proof?: string | null): Promise<void>;
+	denySignIn(code: string): Promise<void>;
+	status(): Promise<RawUserStatus>;
+	setStatus(status: RawUserStatus): Promise<RawUserStatus>;
+	uploadImage(data: Uint8Array, mime: string): Promise<string>;
+	setAvatar(image: string | null): Promise<void>;
+	setBanner(image: string | null): Promise<void>;
+	setBio(bio: string | null): Promise<void>;
+	getMember(community: string, fid: string): Promise<RawMember>;
 	markRead(channel: string, message: string): Promise<ReadState>;
 	getProfile(fid: string): Promise<Profile>;
 	downloadActorImage(fid: string, id: string): Promise<Uint8Array>;
@@ -319,7 +385,23 @@ export interface WasmChat {
 }
 
 /** The module: the classes' static functions and the free functions the app calls. */
+export interface WasmDeviceSignIn {
+	readonly userCode: string;
+	readonly verificationUri: string;
+	readonly verificationUriComplete: string;
+	readonly expiresIn: number;
+	/** Seconds between polls. */
+	readonly interval: number;
+	poll(): Promise<WasmSignedIn | undefined>;
+}
+
 export interface HarmonyWasm {
+	DeviceSignIn: {
+		start(serverUrl: string, clientHint?: string | null): Promise<WasmDeviceSignIn>;
+	};
+	oneTimeLink(serverUrl: string, input: string): Promise<string>;
+	qrCode(text: string): { size: number; modules: Uint8Array } | null;
+	exportFileName(fid: string): string;
 	Login: {
 		start(serverUrl: string, redirectUri: string, clientHint?: string | null): WasmLogin;
 		restore(saved: string): WasmLogin;
