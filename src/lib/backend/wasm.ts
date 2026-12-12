@@ -895,7 +895,7 @@ export class WasmBackend implements Backend {
 	/** Stores the arrangement in the space list: folders first, then communities, then the folders
 	 * that are gone (deleting a folder keeps its communities). Desktop \`save_rail\`. */
 	async saveRail(entries: RailEntry[]): Promise<void> {
-		const home = new URL(this.env.origin).host;
+		const home = this.client().fid.split('@').pop() ?? '';
 		const hostOf = (c: Id) => this.views.get(c)?.community.host || home;
 		const wanted = spaces(entries, hostOf);
 		const current = await this.client().listSpaces();
@@ -920,7 +920,7 @@ export class WasmBackend implements Backend {
 	/** Stores the pinned channels of a community on its space in the list. */
 	async savePinnedChannels(communityId: Id, channels: Id[]): Promise<void> {
 		const current = await this.client().listSpaces();
-		const home = new URL(this.env.origin).host;
+		const home = this.client().fid.split('@').pop() ?? '';
 		const host = this.views.get(communityId)?.community.host || home;
 		const found = current.find((s) => s.kind === 'community' && s.id === communityId);
 		const space: W.Space = { ...(found ?? { key: `${host}/${communityId}`, host, kind: 'community', id: communityId, position: 0 }), pinned: channels };
