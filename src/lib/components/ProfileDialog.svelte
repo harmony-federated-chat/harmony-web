@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Avatar from './Avatar.svelte';
 	import Dialog from './Dialog.svelte';
 	import Markdown from './Markdown.svelte';
+	import { canAssign, type MemberRoles } from '../logic/roles.svelte';
 
 	/** A profile page (desktop `view_profile.rs`): banner, avatar, name, status, bio, roles, dates,
 	 * communities in common, and a Message button. */
@@ -20,6 +21,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 	const target = $derived(app.profileOpen);
+	/** The role checklist ("Manage roles"), once opened. */
+	let roles = $state.raw<MemberRoles | null>(null);
+	const mayManageRoles = $derived(!!view && !!target?.communityId && app.permsOf(target.communityId).manageRoles);
+
+	async function openRoles() {
+		if (!view || !target?.communityId) return;
+		const c = target.communityId;
+		const current = view.roles.filter((r) => r.id !== c).map((r) => r.id);
+		const highest = Math.max(0, ...view.roles.filter((r) => r.id !== c).map((r) => r.position));
+		const list = app.manage.memberRoles(c, target.userId, current, highest);
+		roles = list;
+		await app.manage.loadMemberRoles(c, list);
+	}
+
+	// Saved: the profile loads again and the checklist closes.
+	$effect(() => {
+		if (!roles?.done || !target) return;
+		const { userId, communityId } = target;
+		roles = null;
+		app.backend.profileOf(userId, { communityId }).then((v) => target === app.profileOpen && (view = v), () => {});
+	});
 	const offset = () => -new Date().getTimezoneOffset();
 
 	$effect(() => {
@@ -27,6 +49,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!target) return;
 		const { userId, communityId } = target;
 		view = null;
+		roles = null;
 		error = null;
 		app.backend.profileOf(userId, { communityId }).then(
 			(v) => target === app.profileOpen && (view = v),
@@ -100,6 +123,33 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						{/each}
 					</ul>
 				{/if}
+				{#if mayManageRoles}
+					{#if !roles}
+						<button class="btn" onclick={openRoles}>Manage roles</button>
+					{:else}
+						<h4>Manage roles</h4>
+						{#if !roles.set}
+							<p class="muted">{roles.note ?? 'Loading the roles...'}</p>
+						{:else}
+							{@const set = roles.set}
+							<ul class="checklist">
+								{#each set.roles.filter((r) => canAssign(set, r)) as r (r.id)}
+									<li>
+										<label>
+											<input type="checkbox" checked={roles.chosen.has(r.id)} disabled={roles.locked || roles.busy} onchange={(e) => roles?.toggle(r.id, e.currentTarget.checked)} />
+											{r.name}
+										</label>
+									</li>
+								{/each}
+							</ul>
+							{#if roles.note}<p class="muted">{roles.note}</p>{/if}
+							<div class="actions">
+								<button class="btn primary" disabled={roles.locked || roles.busy} onclick={() => roles?.save()}>{roles.busy ? 'Saving...' : 'Save roles'}</button>
+								<button class="btn" onclick={() => (roles = null)}>Cancel</button>
+							</div>
+						{/if}
+					{/if}
+				{/if}
 				{#if view.mutual.length}
 					<h4>Communities in common ({view.mutual.length})</h4>
 					<ul class="mutual">
@@ -123,6 +173,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
+	.checklist {
+		margin: 0.3rem 0;
+		padding: 0;
+		list-style: none;
+		max-height: 10rem;
+		overflow-y: auto;
+	}
 	.card {
 		display: grid;
 		gap: 0.35rem;

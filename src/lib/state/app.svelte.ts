@@ -1084,6 +1084,14 @@ export class AppState {
 		return c;
 	}
 
+	/** Creates a community on the home server (`host` empty) or on another server. */
+	async createCommunityOn(name: string, host: string | null): Promise<Community> {
+		const c = await this.backend.createCommunityOn(name, host);
+		await this.loadCommunity(c.id);
+		if (!this.communities.some((x) => x.id === c.id)) this.communities = [...this.communities, c];
+		return c;
+	}
+
 	/** What the account may do in a community; nothing until it is loaded. */
 	permsOf(communityId: Id): ModPerms {
 		return this.perms[communityId] ?? NO_PERMS;

@@ -27,6 +27,8 @@ export const NO_PERMS: ModPerms = {
 
 export type ModTab = 'reports' | 'audit' | 'rules' | 'channels' | 'roles' | 'expressions' | 'webhooks';
 
+const ALL_TABS: ModTab[] = ['reports', 'audit', 'rules', 'channels', 'roles', 'expressions', 'webhooks'];
+
 /** The tab labels, as the desktop's navigation shows them. */
 export const TAB_LABELS: Record<ModTab, string> = {
 	reports: 'Reports',
@@ -38,8 +40,11 @@ export const TAB_LABELS: Record<ModTab, string> = {
 	webhooks: 'Webhooks'
 };
 
-/** The tabs this user sees, in the desktop's order. */
-export function modTabs(p: ModPerms): ModTab[] {
+/** The tabs the web client has built so far (F2e: Roles; the rest follow). */
+export const AVAILABLE_TABS: ModTab[] = ['roles'];
+
+/** The tabs this user sees, in the desktop's order, among `available`. */
+export function modTabs(p: ModPerms, available: ModTab[] = ALL_TABS): ModTab[] {
 	const all: [ModTab, boolean][] = [
 		['reports', p.reports],
 		['audit', p.auditLog],
@@ -49,7 +54,7 @@ export function modTabs(p: ModPerms): ModTab[] {
 		['expressions', p.manageExpressions],
 		['webhooks', p.manageWebhooks]
 	];
-	return all.filter(([, on]) => on).map(([t]) => t);
+	return all.filter(([t, on]) => on && available.includes(t)).map(([t]) => t);
 }
 
-export const firstTab = (p: ModPerms): ModTab | null => modTabs(p)[0] ?? null;
+export const firstTab = (p: ModPerms, available: ModTab[] = ALL_TABS): ModTab | null => modTabs(p, available)[0] ?? null;

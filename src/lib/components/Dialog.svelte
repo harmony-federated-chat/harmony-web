@@ -9,8 +9,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let {
 		open = $bindable(false),
 		title,
+		wide = false,
 		children
-	}: { open: boolean; title: string; children: Snippet } = $props();
+	}: { open: boolean; title: string; wide?: boolean; children: Snippet } = $props();
 
 	let el: HTMLDialogElement | undefined = $state();
 
@@ -21,7 +22,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<dialog bind:this={el} onclose={() => (open = false)} aria-label={title}>
+<dialog bind:this={el} class:wide onclose={() => (open = false)} aria-label={title}>
 	{#if open}
 		<header>
 			<h2>{title}</h2>
@@ -40,6 +41,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: var(--bg-raised);
 		color: var(--text);
 		box-shadow: var(--shadow);
+	}
+	dialog.wide {
+		width: min(60rem, calc(100vw - 2rem));
 	}
 	dialog::backdrop {
 		background: rgba(0, 0, 0, 0.55);

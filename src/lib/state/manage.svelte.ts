@@ -23,7 +23,7 @@ import {
 	type Group,
 	type Step
 } from '../logic/chanlayout';
-import { firstTab, type ModTab } from '../logic/moderation';
+import { AVAILABLE_TABS, firstTab, type ModTab } from '../logic/moderation';
 import { MemberRoles, RolesTab } from '../logic/roles.svelte';
 import type { AppState } from './app.svelte';
 
@@ -272,7 +272,7 @@ export class ManageState {
 	// --- roles and the Moderate screen ---------------------------------------
 
 	async openModerate(community: Id) {
-		const tab = firstTab(this.app.permsOf(community));
+		const tab = firstTab(this.app.permsOf(community), AVAILABLE_TABS);
 		if (!tab) return;
 		const m = new ModerateState(community);
 		m.tab = tab;

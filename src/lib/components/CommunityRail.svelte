@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { hueFor, initials } from '../logic/members';
 	import Icon from './Icon.svelte';
 	import Dialog from './Dialog.svelte';
+	import { CreateCommunityForm } from '../logic/creation.svelte';
 
 	let { onnavigate }: { onnavigate?: () => void } = $props();
 	const app = useApp();
@@ -35,8 +36,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		// A client-side navigation: the app is already loaded.
 		void goto(`/invite/${encodeURIComponent(code)}`);
 	}
-	let name = $state('');
-	let busy = $state(false);
 
 	const inDm = $derived(page.url.pathname.startsWith('/channels/@me'));
 	const activeCommunity = $derived(inDm ? undefined : page.params.community);
@@ -57,18 +56,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		onnavigate?.();
 	}
 
-	async function create(e: SubmitEvent) {
-		e.preventDefault();
-		if (!name.trim() || busy) return;
-		busy = true;
-		try {
-			const c = await app.createCommunity(name.trim());
-			creating = false;
-			name = '';
-			go(c.id);
-		} finally {
-			busy = false;
-		}
+	/** The "Create a community" dialog: asks the home server first, and another one on "Check". */
+	let form = $state.raw<CreateCommunityForm | null>(null);
+	function openCreate() {
+		const f = new CreateCommunityForm(
+			(host) => app.backend.creationCheck(host),
+			async (name, host) => {
+				const c = await app.createCommunityOn(name, host);
+				creating = false;
+				go(c.id);
+			}
+		);
+		form = f;
+		creating = true;
+		app.backend.creationCheck(null).then((c) => f.homeChecked(c), () => {});
 	}
 </script>
 
@@ -110,7 +111,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 		</button>
 	{/each}
-	<button class="item add" aria-label="Create a community" title="Create a community" onclick={() => (creating = true)}>
+	<button class="item add" aria-label="Create a community" title="Create a community" onclick={openCreate}>
 		<Icon name="plus" size={22} />
 	</button>
 	<button class="item add" aria-label="Join with an invite" title="Join with an invite" onclick={() => (joining = true)}>
@@ -131,17 +132,83 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <Dialog bind:open={creating} title="Create a community">
-	<form onsubmit={create}>
-		<div class="field">
-			<label for="community-name">Community name</label>
-			<!-- svelte-ignore a11y_autofocus -->
-			<input id="community-name" class="input" bind:value={name} maxlength="48" autofocus autocomplete="off" />
-		</div>
-		<button class="btn primary" disabled={!name.trim() || busy}>Create</button>
-	</form>
+	{#if form}
+		{@const f = form}
+		<form
+			onsubmit={(e) => {
+				e.preventDefault();
+				void f.submit();
+			}}
+		>
+			<p class="muted">Where should this community live?</p>
+			<div class="where" role="group" aria-label="Where">
+				<button type="button" class="btn" class:primary={!f.other} aria-pressed={!f.other} onclick={() => f.setOther(false)}>On my server</button>
+				<button type="button" class="btn" class:primary={f.other} aria-pressed={f.other} onclick={() => f.setOther(true)}>Another server</button>
+			</div>
+			{#if f.other}
+				<div class="field">
+					<label for="community-host">Domain</label>
+					<div class="host">
+						<input
+							id="community-host"
+							class="input"
+							placeholder="Domain, for example example.org"
+							bind:value={f.host}
+							autocomplete="off"
+							onkeydown={(e) => {
+								if (e.key === 'Enter') {
+									e.preventDefault();
+									void f.check();
+								}
+							}}
+						/>
+						<button type="button" class="btn" onclick={() => f.check()}>Check</button>
+					</div>
+				</div>
+				<p class="muted">The server must agree to host communities for people of your server.</p>
+			{/if}
+			{#if f.verdict && !f.verdict.allowed}
+				<p class="error" role="alert">{f.verdict.note}</p>
+				{#if !f.other}<p class="muted">You can still create it on another server.</p>{/if}
+			{:else if f.verdict && f.other}
+				<p class="ok" role="status">This server accepts it.</p>
+			{/if}
+			<p class="notice">{f.notice}</p>
+			{#if !f.blocked && (!f.other || f.host.trim())}
+				<div class="field">
+					<label for="community-name">Community name</label>
+					<!-- svelte-ignore a11y_autofocus -->
+					<input id="community-name" class="input" bind:value={f.name} maxlength="48" autofocus autocomplete="off" />
+				</div>
+			{/if}
+			{#if f.error}<p class="error" role="alert">{f.error}</p>{/if}
+			<button class="btn primary" disabled={!f.canSubmit}>{f.busy ? 'Working...' : 'Create'}</button>
+		</form>
+	{/if}
 </Dialog>
 
 <style>
+	.muted {
+		color: var(--text-muted);
+	}
+	.error {
+		color: var(--danger);
+	}
+	.ok {
+		color: var(--ok, #3ba55d);
+	}
+	.notice {
+		padding: 0.6rem 0.8rem;
+		border-radius: 8px;
+		background: var(--bg-hover);
+		font-size: 0.85rem;
+	}
+	.where,
+	.host {
+		display: flex;
+		gap: 0.4rem;
+		margin-bottom: 0.8rem;
+	}
 	.icon {
 		width: 100%;
 		height: 100%;
