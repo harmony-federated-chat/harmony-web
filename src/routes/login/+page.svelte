@@ -6,11 +6,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { APP_NAME } from '../../lib/app';
+	import { inviteSignupPath } from '../../lib/logic/routes';
 	import { useApp } from '../../lib/state/context';
 
 	const app = useApp();
 	let busy = $state(false);
 	let failed = $state(false);
+	/** Someone who followed an invite link may have no account yet. */
+	const signup = $derived(inviteSignupPath(page.url.searchParams.get('next')));
 
 	async function login() {
 		busy = true;
@@ -41,6 +44,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<p class="error" role="alert">Sign-in failed. Please try again.</p>
 		{/if}
 		<small>You will be sent to your home server to sign in with your passkey.</small>
+		{#if signup}
+			<p class="signup">
+				No account yet? <a href={signup} data-sveltekit-reload>Create one with this invite</a>
+			</p>
+		{/if}
 	</div>
 </main>
 

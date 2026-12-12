@@ -32,7 +32,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		joining = false;
 		inviteInput = '';
 		onnavigate?.();
-		// In the app: the server answers a fresh load of /invite/… with its own page.
+		// A client-side navigation: the app is already loaded.
 		void goto(`/invite/${encodeURIComponent(code)}`);
 	}
 	let name = $state('');

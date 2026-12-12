@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { channelPath, dmPath, parseRoute, ME } from './routes';
+import { channelPath, dmPath, inviteSignupPath, parseRoute, ME } from './routes';
 
 describe('routes', () => {
 	it('builds paths', () => {
@@ -29,5 +29,11 @@ describe('routes', () => {
 		expect(parseRoute('/channels/@me/')).toEqual({ kind: 'dm-home' });
 		expect(parseRoute('/channels/a%20b/c')).toEqual({ kind: 'channel', communityId: 'a b', channelId: 'c' });
 		expect(channelPath('a b', 'c')).toBe('/channels/a%20b/c');
+	});
+
+	it("leads a sign-in for an invite to the server's signup page", () => {
+		expect(inviteSignupPath('/invite/abc%20d')).toBe('/invite/abc%20d/signup');
+		expect(inviteSignupPath('/channels/@me')).toBeNull();
+		expect(inviteSignupPath(null)).toBeNull();
 	});
 });
