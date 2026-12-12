@@ -43,6 +43,23 @@ function textMessage(id: string, channel: string, text: string, extra: Partial<W
 	};
 }
 
+function thread(id: string, channel: string, extra: Partial<W.ChatThread> = {}): W.ChatThread {
+	return {
+		id,
+		channel_id: channel,
+		name: 'Plans',
+		owner: BOB,
+		archived: false,
+		locked: false,
+		auto_archive_minutes: 1440,
+		last_activity_at: 5,
+		message_count: 1,
+		created_at: 4,
+		mention_count: 0,
+		...extra
+	};
+}
+
 /** A fake harmony-wasm module that records what the backend asks of it. */
 function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 	const log: string[] = [];
@@ -115,6 +132,32 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 		downloadAttachment: async (a) => {
 			log.push(`downloadAttachment ${a.id}`);
 			return new Uint8Array([1, 2, 3]);
+		},
+		listThreads: async (c, before) => {
+			log.push(`listThreads ${c} ${before ?? ''}`);
+			return [thread('t1', c)];
+		},
+		startThread: async (c, m, name) => {
+			log.push(`startThread ${c} ${m} ${name}`);
+			return thread('t2', c, { name, origin_message_id: m });
+		},
+		createForumPost: async (c, title, draft) => {
+			log.push(`createForumPost ${c} ${title} ${draft.text}`);
+			return thread('t3', c, { name: title });
+		},
+		sendThreadMessage: async (c, t, draft) => {
+			log.push(`sendThreadMessage ${c} ${t} ${draft.text}`);
+			return textMessage('tm1', c, draft.text ?? '', { thread_id: t });
+		},
+		updateThread: async (c, t, patch) => {
+			log.push(`updateThread ${c} ${t} ${JSON.stringify(patch)}`);
+			return thread(t, c, { ...patch });
+		},
+		deleteThread: async (c, t) => void log.push(`deleteThread ${c} ${t}`),
+		markThreadRead: async (c, t, m) => void log.push(`markThreadRead ${c} ${t} ${m}`),
+		threadReadPositions: async (c, t) => {
+			log.push(`threadReadPositions ${c} ${t}`);
+			return [{ fid: BOB, last_read_id: 'tm1' }];
 		},
 		listPins: async (c) => [{ pinned_by: BOB, pinned_at: 9, message: textMessage('m3', c, 'pinned') }],
 		pinMessage: async (c, m) => void log.push(`pinMessage ${c} ${m}`),
@@ -472,6 +515,46 @@ describe('WasmBackend: messaging', () => {
 		await b.setPinned('c1', 'm3', false);
 		expect(f.log).toContain('pinMessage c1 m3');
 		expect(f.log).toContain('unpinMessage c1 m3');
+	});
+
+	it('lists, starts, updates and deletes threads, and reads and writes their messages as a conversation', async () => {
+		const { b, f } = await signedIn();
+		const list = await b.threads('c1', 77);
+		expect(list).toMatchObject([{ id: 't1', channelId: 'c1', name: 'Plans', ownerId: BOB, lastActivity: 5 }]);
+		expect(f.log).toContain('listThreads c1 77');
+		const started = await b.startThread('c1', 'm1', 'Ideas');
+		expect(started).toMatchObject({ id: 't2', name: 'Ideas', origin: 'm1' });
+		const post = await b.createForumPost('c1', 'Question', { content: 'How?', nonce: 'n' });
+		expect(post.id).toBe('t3');
+		expect(f.log).toContain('createForumPost c1 Question How?');
+		// The thread's id is the conversation: messages are written to it and marked read in it.
+		const sent = await b.sendMessage('t2', { content: 'in the thread', nonce: 'n' });
+		expect(sent).toMatchObject({ conversationId: 't2', inThread: true, content: 'in the thread' });
+		expect(f.log).toContain('sendThreadMessage c1 t2 in the thread');
+		await b.markRead('t2', 'tm1');
+		expect(f.log).toContain('markThreadRead c1 t2 tm1');
+		await b.editMessage('t2', 'tm1', 'edited');
+		expect(f.log).toContain('editMessage c1 tm1 edited');
+		expect(await b.loadReadReceipts('t2')).toMatchObject([{ user: BOB, upTo: 'tm1' }]);
+		expect(f.log).toContain('threadReadPositions c1 t2');
+		const updated = await b.updateThread('c1', 't2', { name: 'New', locked: true });
+		expect(updated).toMatchObject({ id: 't2', name: 'New', locked: true });
+		await b.deleteThread('c1', 't2');
+		expect(f.log).toContain('deleteThread c1 t2');
+	});
+
+	it('maps thread events', async () => {
+		const { b, f } = await signedIn();
+		const seen: BackendEvent[] = [];
+		b.subscribe((e) => seen.push(e));
+		f.emit({ type: 'threadChanged', thread: thread('t1', 'c1', { last_read_id: 'x' }) });
+		f.emit({ type: 'threadRemoved', channel_id: 'c1', thread_id: 't1' });
+		f.emit({ type: 'threadReadState', thread_id: 't1', channel_id: 'c1', last_read_id: 'tm9', mention_count: 2 });
+		expect(seen).toMatchObject([
+			{ type: 'thread.changed', thread: { id: 't1', lastRead: 'x' } },
+			{ type: 'thread.removed', channelId: 'c1', threadId: 't1' },
+			{ type: 'thread.read', threadId: 't1', lastRead: 'tm9', mentions: 2 }
+		]);
 	});
 
 	it('sends typing and presence, and marks read', async () => {
