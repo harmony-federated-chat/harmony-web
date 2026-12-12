@@ -53,7 +53,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			case 'message': {
 				try {
 					const dm = await app.openDm(mm.user);
-					await goto(dmPath(dm.id));
+					app.lanes.openPlace({ community: null, channel: dm.id }, 'auto');
 				} catch (e) {
 					app.error = e instanceof Error ? e.message : String(e);
 				}

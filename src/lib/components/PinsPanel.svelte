@@ -22,7 +22,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<header>
 		<h2>Pinned messages</h2>
 		<small>{pins.length} of 50</small>
-		<button class="icon-btn" aria-label="Close pinned messages" onclick={() => (app.pinsOpen = false)}><Icon name="x" size={16} /></button>
+		<button class="icon-btn" aria-label="Close pinned messages" onclick={() => app.lanes.close('pins')}><Icon name="x" size={16} /></button>
 	</header>
 	<ul>
 		{#if pins.length === 0}

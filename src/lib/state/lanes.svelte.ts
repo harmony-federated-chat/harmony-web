@@ -7,7 +7,7 @@
  * are remembered on this device. The widgets are in `components/`. */
 
 import { decide, Extras, type How } from '../logic/extras';
-import { extraId, extraLane, Lanes, Memory, room, type Lane, type SavedExtra } from '../logic/lanes';
+import { extraId, extraLane, Lanes, Memory, room, type Lane, type LaneDrag, type SavedExtra } from '../logic/lanes';
 import type { Place } from '../logic/recent';
 import { channelPath, dmPath } from '../logic/routes';
 import type { AppState } from './app.svelte';
@@ -26,6 +26,8 @@ export class LaneState {
 	extras = $state.raw(new Extras());
 	/** The main chat: the place of the page. */
 	main = $state<Place | null>(null);
+	/** The thread open in the main chat's thread lane (`?thread=` of the page). */
+	thread = $state<string | null>(null);
 	/** The window's width. */
 	width = $state(0);
 	/** The side panel over the chat in a narrow window. */
@@ -130,11 +132,8 @@ export class LaneState {
 
 	/** A header button: open a closed lane, expand a collapsed one, close a shown one. */
 	toggle(lane: Lane) {
-		if (!this.wide) {
-			this.panel = this.panel === lane ? null : lane;
-			return;
-		}
-		this.mutate((l) => l.toggle(lane, this.room));
+		if (this.shown(lane)) this.close(lane);
+		else this.open(lane);
 	}
 
 	open(lane: Lane) {
@@ -153,6 +152,8 @@ export class LaneState {
 
 	/** Closes a lane; an extra chat is forgotten with its draft. */
 	close(lane: Lane) {
+		// Closing the thread lane closes the open thread (its place is in the URL).
+		if (lane === 'threads' && this.thread && this.main?.community) this.navigate(channelPath(this.main.community, this.main.channel), true);
 		if (!this.wide) {
 			if (this.panel === lane) this.panel = null;
 			return;
@@ -169,9 +170,41 @@ export class LaneState {
 		if (this.menu === id) this.menu = null;
 	}
 
-	/** The "+" menu: the lanes that can be added to this kind of chat. */
 	resize(lane: Lane, w: number) {
 		this.mutate((l) => l.resize(lane, w, this.room));
+	}
+
+	/** A press on a lane's left edge at window position `x`. */
+	press(lane: Lane, x: number): LaneDrag {
+		return this.lanes.press(lane, x, this.room);
+	}
+
+	/** The pointer moved to `x` during the drag `d`. */
+	dragTo(d: LaneDrag, x: number) {
+		this.mutate((l) => l.drag(d, x, this.room));
+	}
+
+	/** Back to the default width (double click on the edge). */
+	resetWidth(lane: Lane) {
+		this.mutate((l) => l.resetWidth(lane));
+	}
+
+	/** A click on a conversation of the sidebar: Ctrl+click or a middle click opens it beside,
+	 * a plain click on one a lane shows makes it the main chat. Returns whether it was handled
+	 * (the link then does not navigate). */
+	sidebarClick(e: MouseEvent, place: Place): boolean {
+		if (!this.wide) return false;
+		if (e.button === 1 || e.ctrlKey || e.metaKey) {
+			e.preventDefault();
+			this.openPlace(place, 'beside');
+			return true;
+		}
+		if (e.button === 0 && !e.shiftKey && this.extras.find(place) !== undefined) {
+			e.preventDefault();
+			this.openPlace(place, 'click');
+			return true;
+		}
+		return false;
 	}
 
 	// --- extra chats -------------------------------------------------------------------------
@@ -269,6 +302,15 @@ export class LaneState {
 			this.extras = e;
 			this.save();
 		}
+	}
+
+	/** What a lane calls its conversation: the channel's name, or the DM's title. */
+	titleOf(id: number): string {
+		const p = this.extras.get(id)?.place;
+		if (!p) return '';
+		if (p.community) return this.app.channel(p.community, p.channel)?.name ?? '';
+		const dm = this.app.dm(p.channel);
+		return dm ? this.app.dmTitle(dm) : '';
 	}
 
 	/** The DMs the "+" offers to open beside the main chat: the most recently active first, not the

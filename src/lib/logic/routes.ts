@@ -19,6 +19,9 @@ const enc = encodeURIComponent;
 
 export const channelPath = (communityId: string, channelId: string) =>
 	`/channels/${enc(communityId)}/${enc(channelId)}`;
+/** A channel with a thread open in its thread lane. */
+export const threadPath = (communityId: string, channelId: string, threadId: string) =>
+	`${channelPath(communityId, channelId)}?thread=${enc(threadId)}`;
 export const communityPath = (communityId: string) => `/channels/${enc(communityId)}`;
 export const dmPath = (dmId?: string) => (dmId ? `/channels/${ME}/${enc(dmId)}` : `/channels/${ME}`);
 

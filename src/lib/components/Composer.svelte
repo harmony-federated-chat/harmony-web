@@ -2,8 +2,14 @@
 SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
+<script module lang="ts">
+	// Unsent text survives switching conversations, and goes with its conversation when a lane
+	// swaps with the main chat ("Make main").
+	const drafts = new Map<string, string>();
+</script>
+
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { useApp } from '../state/context';
 	import { formatBytes } from '../logic/text';
 	import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from '../logic/compose-keys';
@@ -17,10 +23,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let { conversationId, placeholder }: { conversationId: string; placeholder: string } = $props();
 	const app = useApp();
 
-	// Unsent text survives switching conversations.
-	const drafts = new Map<string, string>();
-
-	let text = $state('');
+	// svelte-ignore state_referenced_locally
+	let text = $state(drafts.get(conversationId) ?? '');
 	let files = $state<File[]>([]);
 	let area: HTMLTextAreaElement | undefined = $state();
 	let fileInput: HTMLInputElement | undefined = $state();
@@ -49,6 +53,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const replyId = $derived(app.replyTo[conversationId]);
 	const replyMsg = $derived(app.conversation(conversationId).messages.find((m) => m.id === replyId));
 	const typing = $derived(app.typingNames(conversationId));
+
+	onDestroy(() => {
+		if (text) drafts.set(current, text);
+		else drafts.delete(current);
+	});
 
 	// svelte-ignore state_referenced_locally
 	let current = conversationId;

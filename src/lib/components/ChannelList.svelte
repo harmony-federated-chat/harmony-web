@@ -154,7 +154,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			href={channelPath(communityId, ch.id)}
 			aria-current={active ? 'page' : undefined}
 			aria-label="{ch.name}{u.unread ? `, ${u.unread} unread${u.mentions ? `, ${u.mentions} mentions` : ''}` : ''}"
-			onclick={() => onnavigate?.()}
+			onclick={(e) => (app.lanes.sidebarClick(e, { community: communityId, channel: ch.id }) ? undefined : onnavigate?.())}
+			onauxclick={(e) => app.lanes.sidebarClick(e, { community: communityId, channel: ch.id })}
 		>
 			<Icon name="hash" size={16} />
 			<span class="name">{ch.name}</span>

@@ -25,6 +25,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z',
 		down: 'M12 5v14M5 12l7 7 7-7',
 		folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+		thread: 'M6 3v9a5 5 0 0 0 5 5h5M6 8h7M13 13l4 4-4 4',
+		left: 'm15 18-6-6 6-6',
+		right: 'm9 18 6-6-6-6',
+		search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3',
+		plus2: 'M12 5v14M5 12h14',
 		bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0'
 	};
 	let { name, size = 18 }: { name: keyof typeof paths; size?: number } = $props();

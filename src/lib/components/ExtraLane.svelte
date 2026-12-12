@@ -1,0 +1,56 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<script lang="ts">
+	import { useApp } from '../state/context';
+	import { extraLane } from '../logic/lanes';
+	import Composer from './Composer.svelte';
+	import Timeline from './Timeline.svelte';
+
+	/** Another conversation beside the main chat (desktop `view_extras.rs`): its timeline and
+	 * its own composer. The header (switch channel, Make main, fold, close) is the lane's. */
+	let { id }: { id: number } = $props();
+	const app = useApp();
+	const x = $derived(app.lanes.extras.get(id));
+	const place = $derived(x?.place);
+	const conversationId = $derived(place?.channel ?? '');
+	const title = $derived(app.lanes.titleOf(id));
+
+	// While the lane shows it, the conversation loads and counts as read.
+	$effect(() => {
+		const c = conversationId;
+		if (!c) return;
+		return app.watch(c);
+	});
+	const note = $derived.by(() => {
+		if (!place?.community) return null;
+		return app.threads.canPostIn(place.channel) ? null : 'Only members with permission to post announcements can write here. You can still react and discuss in threads.';
+	});
+</script>
+
+{#if place}
+	<div class="extra" data-extra={id}>
+		<Timeline {conversationId} {title} />
+		{#if note}
+			<p class="note">{note}</p>
+		{:else}
+			<Composer {conversationId} placeholder={place.community ? `Message #${title}` : `Message ${title}`} />
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.extra {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+		min-width: 0;
+	}
+	.note {
+		margin: 0.6rem;
+		color: var(--text-muted);
+		font-size: 0.85rem;
+	}
+</style>

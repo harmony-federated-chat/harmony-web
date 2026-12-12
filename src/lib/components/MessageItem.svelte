@@ -31,6 +31,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	import { page } from '$app/state';
+	import { threadPath } from '../logic/routes';
+	import { isUnread, replies, replyCount } from '../logic/threads.svelte';
 	const mine = $derived(message.authorId === app.me?.id);
 	const community = $derived(app.communityOf(message.conversationId));
 	const quick = $derived(app.quickReactions(message.conversationId));
@@ -45,7 +47,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** The picture shown full size (the viewer). */
 	let viewing = $state<Attachment | null>(null);
 	const pinned = $derived(app.isPinned(message.conversationId, message.id));
-	const canPin = $derived(message.delivery === 'sent');
+	const canPin = $derived(message.delivery === 'sent' && !message.inThread);
+	// Threads (desktop `view_threads::thread_link`, `start_button`).
+	const channelId = $derived(message.conversationId);
+	const thread = $derived(message.inThread ? undefined : app.threads.list.ofMessage(channelId, message.id));
+	const canStartThread = $derived(
+		message.delivery === 'sent' && !message.inThread && !thread && !!community && app.threads.canCreate(channelId) && app.threads.kindOf(channelId) !== 'forum'
+	);
 
 	function startEdit() {
 		draft = app.mentionText(message.content);
@@ -189,6 +197,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</ul>
 			{/if}
 
+			{#if thread && community}
+				<a class="thread-link" href={threadPath(community, thread.channelId, thread.id)} onclick={(e) => { e.preventDefault(); app.openThread(thread); }}>
+					<Icon name="thread" size={13} />
+					<strong>{thread.name}</strong>
+					<span>· {replies(replyCount(thread))}</span>
+					{#if isUnread(thread)}<span class="dot" aria-label="New messages"></span>{/if}
+				</a>
+			{/if}
+
 			{#if message.reactions.length}
 				<ul class="reactions" aria-label="Reactions">
 					{#each message.reactions as r (r.emoji)}
@@ -252,6 +269,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="icon-btn" aria-label="Reply" onclick={() => app.setReply(message.conversationId, message.id)}>
 				<Icon name="reply" size={16} />
 			</button>
+			{#if canStartThread}
+				<button class="icon-btn" aria-label="Start thread" title="Start thread" onclick={() => app.threads.askStart(channelId, message.id)}>
+					<Icon name="thread" size={16} />
+				</button>
+			{/if}
 			{#if canPin}
 				<button class="icon-btn" aria-label={pinned ? 'Unpin message' : 'Pin message'} aria-pressed={pinned} onclick={() => app.setPinned(message.conversationId, message.id, !pinned)}>
 					<Icon name="pin" size={16} />
@@ -410,6 +432,29 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.reply-ref:hover {
 		color: var(--text);
+	}
+	.thread-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		margin: 0.25rem 0;
+		padding: 0.15rem 0.5rem;
+		border-radius: 6px;
+		font-size: 0.8rem;
+		color: var(--text-muted);
+		text-decoration: none;
+	}
+	.thread-link strong {
+		color: var(--text);
+	}
+	.thread-link:hover {
+		background: var(--bg-hover);
+	}
+	.thread-link .dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--danger);
 	}
 	.attachments,
 	.reactions {

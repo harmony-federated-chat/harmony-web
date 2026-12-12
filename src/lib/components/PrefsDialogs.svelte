@@ -42,7 +42,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		try {
 			const dm = await app.acceptDmRequest(id);
 			if (app.dmRequests.length === 0) p.requestsOpen = false;
-			await goto(dmPath(dm.id));
+			app.lanes.openPlace({ community: null, channel: dm.id }, 'auto');
 		} catch (e) {
 			p.requestError = e instanceof Error ? e.message : String(e);
 		}

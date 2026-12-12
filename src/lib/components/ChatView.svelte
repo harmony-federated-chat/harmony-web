@@ -4,12 +4,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { useApp } from '../state/context';
+	import type { Ctx, Lane } from '../logic/lanes';
 	import Avatar from './Avatar.svelte';
 	import Composer from './Composer.svelte';
-	import Icon from './Icon.svelte';
-	import MemberList from './MemberList.svelte';
-	import PinsPanel from './PinsPanel.svelte';
 	import DeleteMessageDialog from './DeleteMessageDialog.svelte';
+	import ForumView from './ForumView.svelte';
+	import Icon from './Icon.svelte';
+	import LaneContent from './LaneContent.svelte';
+	import LaneRow from './LaneRow.svelte';
 	import Timeline from './Timeline.svelte';
 
 	/** A channel in a community, or a direct conversation. */
@@ -30,6 +32,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		draft?: boolean;
 	} = $props();
 	const app = useApp();
+	const lanes = app.lanes;
 
 	$effect(() => {
 		const id = conversationId;
@@ -40,12 +43,38 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 
 	let timeline: Timeline | undefined = $state();
+	let innerWidth = $state(0);
+	$effect(() => {
+		lanes.width = innerWidth;
+	});
 	const pinCount = $derived(app.pinsOf(conversationId).length);
 
 	const peer = $derived(peerId ? app.users[peerId] : undefined);
 	const isChannel = $derived(!!communityId);
+	const kind = $derived(isChannel ? app.threads.kindOf(conversationId) : 'text');
+	const ctx = $derived<Ctx>(!isChannel ? 'dm' : kind === 'forum' ? 'forum' : 'text');
+	const unreadThreads = $derived(app.threads.list.unreadIn(conversationId));
+
+	// A channel's threads load for the badge on the header button.
+	$effect(() => {
+		if (isChannel) void app.threads.load(conversationId);
+	});
+	// An open thread (the URL) shows in the thread lane; a forum has the lane only for a post.
+	$effect(() => {
+		const open = !!lanes.thread;
+		if (open) lanes.open('threads');
+		lanes.settle(kind === 'forum', open);
+	});
+
+	const announceNote = $derived(
+		isChannel && kind === 'announcement' && !app.threads.canPostIn(conversationId)
+			? 'Only members with permission to post announcements can write here. You can still react and discuss in threads.'
+			: null
+	);
+	const LABELS: Record<string, string> = { threads: 'Threads', pins: 'Pinned messages', members: 'Members' };
 </script>
 
+<svelte:window bind:innerWidth />
 <svelte:head><title>{isChannel ? '#' : ''}{title} · Harmony</title></svelte:head>
 
 <div class="chat">
@@ -75,40 +104,56 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					Read receipts: {on ? 'on' : 'off'}{mine ? ' (this chat)' : ''}
 				</button>
 			{/if}
+			{#if isChannel && kind !== 'forum'}
+				<button
+					class="icon-btn threads"
+					aria-label="Threads"
+					title="Threads{unreadThreads ? ' (new messages)' : ''}"
+					aria-pressed={lanes.shown('threads')}
+					onclick={() => lanes.toggle('threads')}
+				>
+					<Icon name="thread" />
+					{#if unreadThreads > 0}<span class="dot" aria-hidden="true"></span>{/if}
+				</button>
+			{/if}
 			<button
 				class="icon-btn"
 				aria-label="Pinned messages"
 				title="Pinned messages{pinCount ? ` (${pinCount})` : ''}"
-				aria-pressed={app.pinsOpen}
-				onclick={() => (app.pinsOpen = !app.pinsOpen)}
+				aria-pressed={lanes.shown('pins')}
+				onclick={() => lanes.toggle('pins')}
 			>
 				<Icon name="pin" />
 			</button>
 			{#if isChannel}
-				<button
-					class="icon-btn"
-					aria-label="Toggle member list"
-					aria-pressed={app.membersOpen}
-					onclick={() => (app.membersOpen = !app.membersOpen)}
-				>
+				<button class="icon-btn" aria-label="Toggle member list" aria-pressed={lanes.shown('members')} onclick={() => lanes.toggle('members')}>
 					<Icon name="users" />
 				</button>
 			{/if}
 		</header>
-		<Timeline bind:this={timeline} {conversationId} {title} />
-		<Composer {conversationId} placeholder={isChannel ? `Message #${title}` : `Message ${title}`} />
+		{#if kind === 'forum'}
+			<ForumView channelId={conversationId} />
+		{:else}
+			<Timeline bind:this={timeline} {conversationId} {title} />
+			{#if announceNote}
+				<p class="note">{announceNote}</p>
+			{:else}
+				<Composer {conversationId} placeholder={isChannel ? `Message #${title}` : `Message ${title}`} />
+			{/if}
+		{/if}
 	</div>
 
-	{#if app.pinsOpen}
-		<PinsPanel {conversationId} onjump={(id) => timeline?.jump(id)} />
-	{/if}
-
-	{#if communityId}
-		{#if app.membersOpen}
-			<button class="scrim" aria-label="Close member list" onclick={() => (app.membersOpen = false)}></button>
-		{/if}
-		<div class="members" class:open={app.membersOpen}>
-			<MemberList {communityId} />
+	{#if lanes.wide}
+		<LaneRow {conversationId} {communityId} {ctx} onjump={(id) => timeline?.jump(id)} />
+	{:else if lanes.panel}
+		{@const lane = lanes.panel as Lane}
+		<button class="scrim" aria-label="Close panel" onclick={() => lanes.close(lane)}></button>
+		<div class="panel">
+			<header>
+				<h2>{LABELS[lane] ?? ''}</h2>
+				<button class="icon-btn" aria-label="Close {LABELS[lane]}" onclick={() => lanes.close(lane)}><Icon name="x" size={16} /></button>
+			</header>
+			<LaneContent {lane} {conversationId} {communityId} onjump={(id) => { lanes.close(lane); timeline?.jump(id); }} />
 		</div>
 	{/if}
 </div>
@@ -164,32 +209,49 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.menu {
 		display: none;
 	}
-	.members {
-		display: none;
+	.note {
+		margin: 0;
+		padding: 0.9rem 1rem;
+		color: var(--text-muted);
+		font-size: 0.85rem;
 	}
-	.members.open {
-		display: block;
+	.threads {
+		position: relative;
 	}
+	.dot {
+		position: absolute;
+		top: 4px;
+		right: 4px;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--danger);
+	}
+	/* A narrow window has no lanes: the panel opens over the chat. */
 	.scrim {
-		display: none;
+		position: absolute;
+		inset: 0;
+		z-index: 19;
+		border: 0;
+		background: rgba(0, 0, 0, 0.45);
 	}
-	@media (max-width: 1100px) {
-		.members.open {
-			position: absolute;
-			right: 0;
-			top: 0;
-			bottom: 0;
-			z-index: 20;
-			box-shadow: var(--shadow);
-		}
-		.scrim {
-			display: block;
-			position: absolute;
-			inset: 0;
-			z-index: 19;
-			border: 0;
-			background: rgba(0, 0, 0, 0.45);
-		}
+	.panel {
+		position: absolute;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		z-index: 20;
+		display: flex;
+		flex-direction: column;
+		width: min(24rem, 100%);
+		background: var(--bg-main);
+		border-left: 1px solid var(--border);
+		box-shadow: var(--shadow);
+	}
+	.panel header h2 {
+		flex: 1;
+		margin: 0;
+		font-size: 1rem;
 	}
 	@media (max-width: 760px) {
 		.menu {

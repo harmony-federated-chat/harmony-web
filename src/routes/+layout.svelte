@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createBackend } from '../lib/backend';
 	import { AppState } from '../lib/state/app.svelte';
@@ -17,6 +17,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ModerateDialog from '../lib/components/ModerateDialog.svelte';
 	import ModDialogs from '../lib/components/ModDialogs.svelte';
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
+	import QuickSearch from '../lib/components/QuickSearch.svelte';
+	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
+	import { placeOf } from '../lib/logic/recent';
 	import { channelPath, dmPath, parseRoute } from '../lib/logic/routes';
 	import type { LayoutProps } from './$types';
 
@@ -27,7 +30,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	onMount(() => {
 		app.applyTheme();
-		app.membersOpen = window.innerWidth > 1100;
 		const mq = matchMedia('(prefers-color-scheme: dark)');
 		const onChange = () => app.theme === 'system' && app.applyTheme();
 		mq.addEventListener('change', onChange);
@@ -47,6 +49,30 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		};
 	});
 
+	// The main chat is the page; going somewhere replaces a place of the browser's history, or
+	// adds one (back and forward are the browser's own, see `NavState`).
+	app.lanes.navigate = (path, replace) => {
+		if (replace) app.nav.replaceNext();
+		void goto(path, { replaceState: !!replace });
+	};
+	afterNavigate((nav) => {
+		const url = nav.to?.url ?? page.url;
+		app.nav.landed(url.pathname + url.search, nav.type === 'popstate' ? nav.delta : undefined);
+	});
+	$effect(() => {
+		const r = parseRoute(page.url.pathname);
+		app.lanes.enter(r.kind === 'channel' ? placeOf(r) : r.kind === 'dm' ? placeOf({ dmId: r.dmId }) : null);
+		app.lanes.thread = r.kind === 'channel' ? page.url.searchParams.get('thread') : null;
+	});
+
+	// Ctrl+K: quick search; Alt+Left and Alt+Right are the browser's own back and forward.
+	function onkeydown(e: KeyboardEvent) {
+		if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && app.me) {
+			e.preventDefault();
+			app.nav.searchOpen = !app.nav.searchOpen;
+		}
+	}
+
 	// Send people to the right place for their auth state.
 	$effect(() => {
 		if (!app.ready) return;
@@ -62,6 +88,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
+<svelte:window {onkeydown} />
 <svelte:head><title>Harmony</title></svelte:head>
 
 {#if app.ready || parseRoute(page.url.pathname).kind === 'callback'}
@@ -74,6 +101,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ModerateDialog />
 		<ModDialogs />
 		<PrefsDialogs />
+		<QuickSearch />
+		<ThreadDialogs />
 	{/if}
 	{#if app.error}
 		<div class="toast" role="alert">

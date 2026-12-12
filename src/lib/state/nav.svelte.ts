@@ -27,6 +27,11 @@ export class NavState {
 	private key = '';
 	/** Quick search is open. */
 	searchOpen = $state(false);
+	/** The next navigation replaces the current entry of the browser's history. */
+	private replacing = false;
+	replaceNext() {
+		this.replacing = true;
+	}
 	/** Steps the browser's history; replaced in tests. */
 	go: (delta: number) => void = (d) => history.go(d);
 
@@ -53,10 +58,16 @@ export class NavState {
 	/** A navigation ended on `path`: `delta` is how far the browser's history moved when it was
 	 * the back or forward button (or `history.go`). */
 	landed(path: string, delta?: number) {
-		if (delta) this.history.moved(delta, path);
-		else this.history.visit(path);
-		this.rev++;
 		const r = parseRoute(path.split('?')[0]);
+		// A community's own page redirects to its first channel, in place.
+		if (r.kind === 'community' && !delta) return;
+		const was = this.history.current;
+		if (delta) this.history.moved(delta, path);
+		// A draft DM that started, and a close that replaces the place, are not new places.
+		else if (this.replacing || (was && parseRoute(was.split('?')[0]).kind === 'dm' && was.includes('/draft:'))) this.history.replace(path);
+		else this.history.visit(path);
+		this.replacing = false;
+		this.rev++;
 		const place = placeOf(r.kind === 'channel' ? r : r.kind === 'dm' ? { dmId: r.dmId } : {});
 		if (place) {
 			const next = new Recent([...this.recent.list]);

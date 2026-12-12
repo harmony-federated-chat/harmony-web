@@ -21,6 +21,7 @@ import type {
 	ModPerms,
 	PictureRef,
 	Pin,
+	ThreadInfo,
 	Presence,
 	Role,
 	Session,
@@ -40,6 +41,7 @@ import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
 import { NO_PERMS } from '../logic/moderation';
 import { draftPeer, isDraft } from '../logic/dm-draft';
+import { threadPath } from '../logic/routes';
 import { ManageState } from './manage.svelte';
 import { PrefsState } from './prefs.svelte';
 import { ThreadState } from './threads.svelte';
@@ -152,14 +154,12 @@ export class AppState {
 	private watching = $state<Record<Id, number>>({});
 	theme = $state<Theme>('dark');
 	navOpen = $state(false);
-	membersOpen = $state(false);
 	error = $state<string | null>(null);
 	private tick = $state(0);
 	/** The message the user is asked to confirm deleting. */
 	deleting = $state<{ conversationId: Id; messageId: Id } | null>(null);
 	/** Pinned messages by conversation, newest pin first (loaded when it opens). */
 	pins = $state<Record<Id, Pin[]>>({});
-	pinsOpen = $state(false);
 	/** Who reacted, by `message emoji`, once asked. */
 	private reactors = $state<Record<string, Id[]>>({});
 	private asking = new Set<string>();
@@ -426,6 +426,12 @@ export class AppState {
 		void this.prefs.loadReceipts(conversationId);
 		if (!this.isThread(conversationId)) void this.loadPins(conversationId);
 		this.startPreviews(conversationId);
+	}
+
+	/** Opens a thread in the thread lane of its channel (the thread is part of the URL). */
+	openThread(t: ThreadInfo) {
+		const community = this.communityOf(t.channelId);
+		if (community) this.lanes.navigate(threadPath(community, t.channelId, t.id));
 	}
 
 	/** Shows a conversation beside the main one (an extra lane, an open thread): it loads, and

@@ -1,0 +1,120 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<script lang="ts">
+	import { tick } from 'svelte';
+	import { useApp } from '../state/context';
+	import Dialog from './Dialog.svelte';
+
+	/** Quick search (Ctrl+K; desktop `Dialog::Switcher`): an empty search lists the places opened
+	 * last, typing lists the channels and conversations whose name matches. */
+	const app = useApp();
+	let open = $state(false);
+	let query = $state('');
+	let selected = $state(0);
+	let input: HTMLInputElement | undefined = $state();
+
+	$effect(() => {
+		open = app.nav.searchOpen;
+	});
+	$effect(() => {
+		if (!open && app.nav.searchOpen) app.nav.searchOpen = false;
+	});
+	$effect(() => {
+		if (!open) return;
+		query = '';
+		selected = 0;
+		void tick().then(() => input?.focus());
+	});
+
+	const hits = $derived(app.nav.search(query));
+	const recent = $derived(!query.trim() && app.nav.recents().length > 0);
+	$effect(() => {
+		void query;
+		selected = 0;
+	});
+
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			selected = Math.min(selected + 1, hits.length - 1);
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			selected = Math.max(selected - 1, 0);
+		} else if (e.key === 'Enter') {
+			e.preventDefault();
+			const h = hits[selected];
+			if (h) app.nav.pick(h);
+		}
+	}
+</script>
+
+<Dialog bind:open title="Jump to a channel or conversation">
+	<!-- svelte-ignore a11y_autofocus -->
+	<input
+		bind:this={input}
+		bind:value={query}
+		class="input"
+		placeholder="Jump to a channel or conversation"
+		aria-label="Jump to a channel or conversation"
+		{onkeydown}
+	/>
+	{#if recent}<p class="head">Recent</p>{/if}
+	<ul role="listbox" aria-label="Results">
+		{#each hits.slice(0, 30) as h, i (h.target.community + '/' + h.target.channel)}
+			<li role="option" aria-selected={i === selected}>
+				<button class:selected={i === selected} onclick={() => app.nav.pick(h)} onmousemove={() => (selected = i)}>
+					<span class="label">{h.target.community ? '#' : ''}{h.label}</span>
+					<span class="ctx">{h.context}</span>
+				</button>
+			</li>
+		{:else}
+			<li class="none">Nothing matches.</li>
+		{/each}
+	</ul>
+</Dialog>
+
+<style>
+	.input {
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.head {
+		margin: 0.6rem 0 0.2rem;
+		font-size: 0.75rem;
+		color: var(--text-muted);
+	}
+	ul {
+		list-style: none;
+		margin: 0.4rem 0 0;
+		padding: 0;
+		max-height: 18rem;
+		overflow-y: auto;
+	}
+	button {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		width: 100%;
+		padding: 0.4rem 0.6rem;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	button.selected {
+		background: var(--bg-hover);
+	}
+	.ctx {
+		color: var(--text-muted);
+		font-size: 0.8rem;
+	}
+	.none {
+		padding: 0.5rem 0.6rem;
+		color: var(--text-muted);
+	}
+</style>

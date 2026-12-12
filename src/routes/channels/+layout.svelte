@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ChannelList from '../../lib/components/ChannelList.svelte';
 	import CommunityRail from '../../lib/components/CommunityRail.svelte';
 	import DmList from '../../lib/components/DmList.svelte';
+	import NavBar from '../../lib/components/NavBar.svelte';
 	import UserPanel from '../../lib/components/UserPanel.svelte';
 	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
 	import WaitingScreen from '../../lib/components/WaitingScreen.svelte';
@@ -41,6 +42,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<div class="nav" class:open={app.navOpen}>
 		<CommunityRail onnavigate={() => (app.navOpen = false)} />
 		<div class="side">
+			<NavBar />
 			{#if isDm}
 				<DmList onnavigate={() => (app.navOpen = false)} />
 			{:else if communityId}

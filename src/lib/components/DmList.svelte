@@ -34,7 +34,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				href={dmPath(dm.id)}
 				aria-current={active ? 'page' : undefined}
 				aria-label="{title}{u.unread ? `, ${u.unread} unread` : ''}"
-				onclick={() => onnavigate?.()}
+				onclick={(e) => (app.lanes.sidebarClick(e, { community: null, channel: dm.id }) ? undefined : onnavigate?.())}
+				onauxclick={(e) => app.lanes.sidebarClick(e, { community: null, channel: dm.id })}
 			>
 				{#if peer}
 					<Avatar id={peer.id} name={peer.displayName} size={32} presence={peer.presence} picture={{ user: peer.id }} />
