@@ -26,16 +26,27 @@ npm run dev      # dev server
 
 ## WebAssembly package
 
-Shared client code (the chat Markdown renderer) is the `harmony-wasm` crate of the harmony repository,
-compiled to WebAssembly. It is not committed here; build it from a sibling checkout:
+The app runs on the Harmony client library, the `harmony-wasm` crate of the harmony repository compiled to
+WebAssembly (sign-in, encryption, chat). It is not committed here; build it from a sibling checkout:
 
 ```sh
 git clone git@github.com:harmony-federated-chat/harmony.git ../harmony
 scripts/build-wasm.sh            # writes src/lib/wasm/ (gitignored)
 ```
 
-The web app does not import the package yet, so `npm ci`, `check`, `test` and `build` work without it. In CI,
-the `wasm` job checks out harmony (private: needs the `HARMONY_CORE_DEPLOY_KEY` secret) and builds it.
+`npm ci`, `check` and `test` work without it. `npm run dev` without it, or with `?mock` in the URL or
+`VITE_BACKEND=mock`, uses the in-memory mock backend. A release build (`npm run build`) without the
+package refuses to start. The server image of the harmony repository (`make image`) builds the package
+and the app with it. In CI, the `wasm` job checks out harmony (private: needs the
+`HARMONY_CORE_DEPLOY_KEY` secret) and builds it.
+
+## End-to-end test
+
+`npm run test:e2e` (`scripts/e2e.sh`) runs `e2e/chat.spec.ts` in Chromium (Playwright's container image)
+against a local stack from the harmony checkout (`HARMONY_CORE_DIR`, default `../harmony`): the server,
+which serves this build, PostgreSQL and Pocket ID. It covers sign-in, device approval with step-up,
+channel and DM messages, a reload, and restoring from the key backup with a recovery code and with a
+passkey (PRF, on a virtual authenticator). Everything runs in podman; `E2E_KEEP=1` leaves the stack up.
 
 ## Feature parity with the desktop client
 

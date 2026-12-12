@@ -4,7 +4,8 @@
 // The web app on the real backend in Chromium, against the local stack of scripts/e2e.sh:
 // sign-in through Pocket ID, first-device enrolment, a second device approved from the first
 // with the same comparison code (step-up in a popup), live messages in a channel and a DM,
-// and a reload that keeps the session.
+// a reload that keeps the session, and new devices restored from the key backup with a
+// recovery code and a passkey (PRF) made in the settings.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const pocketId = process.env.POCKET_ID_URL!;
@@ -99,12 +100,9 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 
 	const b = await device(browser, BOB);
 	await expect(b.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-	// The server answers a fresh load of an invite link with its own page; in the app, the
-	// link is pasted.
-	await b.page.getByRole('button', { name: 'Join with an invite' }).click();
-	await b.page.getByLabel('Invite link or code').fill(invite);
-	await b.page.getByRole('button', { name: 'Continue' }).click();
-	await expect(b.page.getByRole('heading', { name: 'E2E' })).toBeVisible();
+	// Bob follows the invite link: a full page load of it opens the app.
+	await b.page.goto(invite);
+	await expect(b.page.getByRole('heading', { name: 'E2E', exact: true })).toBeVisible();
 	await b.page.getByRole('button', { name: 'Accept invite' }).click();
 	await expect(b.page).toHaveURL(channelUrl);
 
@@ -173,6 +171,47 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.reload();
 	await expect(timeline(a1.page).getByText('hi back')).toBeVisible();
 	await expect(timeline(a1.page).getByText('hello dm')).toBeVisible();
+	await a1.page.goto(channelUrl);
+	await expect(timeline(a1.page).getByText('hi from bob')).toBeVisible();
+
+	// Key backup: Alice adds a passkey (PRF, on a virtual authenticator) and a recovery code in
+	// the settings.
+	await a1.page.goto('/settings');
+	await a1.page.getByRole('button', { name: 'Key backup' }).click();
+	await authenticator(a1.page);
+	await a1.page.getByRole('button', { name: 'Add a passkey' }).click();
+	await expect(a1.page.getByText('Passkey added.')).toBeVisible();
+	await expect(a1.page.getByRole('listitem').filter({ hasText: 'Passkey' })).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Create a recovery code' }).click();
+	const recovery = (await a1.page.getByTestId('recovery-code').innerText()).trim();
+	expect(recovery.length).toBeGreaterThan(10);
+	await a1.page.getByRole('button', { name: 'I saved it' }).click();
+
+	// A third device, a new browser, restores with the recovery code and reads a message sent
+	// before it existed.
+	const a3 = await device(browser, ALICE);
+	await expect(a3.page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+	await a3.page.getByLabel('Recovery code').fill(recovery);
+	await a3.page.getByRole('button', { name: 'Use recovery code' }).click();
+	await expect(a3.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await a3.page.goto(channelUrl);
+	await expect(timeline(a3.page).getByText('hi from bob')).toBeVisible();
+
+	// The passkey: the first device's browser loses the app's data (it is a new device to the
+	// server) but keeps its authenticator, and restores with the passkey. A passkey cannot be
+	// moved to another page's virtual authenticator with its PRF: the DevTools protocol's
+	// WebAuthn.Credential has no field for the credential's hmac-secret.
+	await a1.page.goto('about:blank');
+	const cdp = await a1.context.newCDPSession(a1.page);
+	await cdp.send('Storage.clearDataForOrigin', {
+		origin: new URL(channelUrl).origin,
+		storageTypes: 'indexeddb,local_storage,session_storage,cache_storage,service_workers'
+	});
+	await a1.page.goto('/');
+	await a1.page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(a1.page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Use a passkey' }).click();
+	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await a1.page.goto(channelUrl);
 	await expect(timeline(a1.page).getByText('hi from bob')).toBeVisible();
 });

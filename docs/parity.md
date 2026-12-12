@@ -24,7 +24,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Session state at start | `login_status` | done | Session kept in the encrypted IndexedDB store (`WebKeyStore`). |
 | Sign in | `start_login`, `app/login.rs` | done | Redirect to `/.p2/core/v1/auth/authorize` and back to `/auth/callback`, not the loopback login (exempt: a page cannot listen on a port). |
 | Enrolment (key and ID-Cert) | `start_login` | done | `SignedIn.enroll()` on the way back. |
-| Sign out | `logout` | partial | Forgets the local session; revoking it on the server needs `SessionsClient` in harmony-wasm. |
+| Sign out | `logout` | done | Revokes the session on the server (`ChatClient.logout`), then forgets it here; offline, it only forgets it. |
 | Sessions list, revoke | `list_sessions`, `revoke_session`, `view/settings.rs` | todo | Not in harmony-wasm yet. |
 | Sign out other devices | `revoke_other_sessions` | todo | Sensitive action (step-up popup is ready). |
 | Security info | `security_info` | todo | |
@@ -47,9 +47,10 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Approve with the recovery code | `approve_with_recovery_code` | done | |
 | Approve with a passkey (PRF) | — (web: F1c `approveWithPasskey`) | done | `webAuthnPrfProvider`. |
 | Start fresh | `start_fresh` | done | Sensitive action, step-up popup. |
-| Recovery code | `create_recovery_code` | todo | |
-| Restore the backup on an approved device | `restore_from_recovery_code` | todo | Passkey too (`restoreWithPasskey`). |
-| Add a passkey to the backup, back up keys | — (web: `addPasskey`, `backUpKeys`) | todo | Settings, key backup. |
+| Recovery code | `create_recovery_code` | done | Settings, Key backup (`KeyBackup.svelte`); shown once. Backs up the keys after. |
+| Restore the backup on an approved device | `restore_from_recovery_code` | done | With the recovery code or a passkey (`restoreWithPasskey`), when this device lacks the backup's key. |
+| Add a passkey to the backup, back up keys | — (web: `addPasskey`, `backUpKeys`) | done | Settings, Key backup: "Add a passkey", "Back up now". e2e: restored with the passkey on Chromium's virtual authenticator (PRF). |
+| Ways to open the backup, remove one | — (web: `vaultWrappers`, `removeVaultWrapper`) | done | Settings, Key backup. |
 | Delete the key backup | `delete_key_backup` | todo | |
 
 ## Account and administration
@@ -90,7 +91,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Create, rename, delete channels and categories | `create_channel`, `create_channel_kind`, `create_category`, `rename_channel`, `delete_channel` | todo | |
 | Channel order | `set_channel_layout`, `chanlayout.rs` | todo | |
 | Channel permissions | `channel_perms`, `set_channel_perms`, `view_chanperms.rs` | todo | |
-| Invites | `create_invite`, `accept_invite`, `preview_invite`, `join_invite` | done | Community invites; the preview is the server's public endpoint. |
+| Invites | `create_invite`, `accept_invite`, `preview_invite`, `join_invite` | done | Community invites; the preview is the server's public endpoint. A full load of an invite link opens the app; signed out, the sign-in page links to the server's signup page (`/invite/<code>/signup`). |
 | Roles | `roles`, `create_role`, `save_role`, `delete_role`, `move_roles`, `set_member_roles`, `view_roles.rs` | todo | |
 | Moderation | `report_message`, `audit_log`, `list_reports`, `act_on_report`, `moderate_member`, `set_slowmode`, `content_rules`, `set_content_rules`, `view_moderation.rs` | todo | |
 | Custom emoji and stickers | `create_emoji`, `rename_emoji`, `delete_emoji`, `create_sticker`, `update_sticker`, `delete_sticker`, `send_sticker`, `view_expressions.rs` | todo | |
