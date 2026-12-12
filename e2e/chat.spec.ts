@@ -232,7 +232,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await send(a1.page, 'unread ping');
 	await expect(b.page.getByRole('link', { name: /Direct messages/ }).locator('.badge')).toBeVisible();
 	await b.page.getByRole('link', { name: /Direct messages/ }).click();
-	await b.page.getByRole('button', { name: /unread/ }).click();
+	await b.page.getByRole('link', { name: /, 1 unread/ }).click();
 	await expect(timeline(b.page).getByText('unread ping')).toBeVisible();
 	await expect(b.page.getByRole('link', { name: /Direct messages/ }).locator('.badge')).toHaveCount(0);
 
