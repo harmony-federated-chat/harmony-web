@@ -39,6 +39,39 @@ async function device(browser: Browser, user: string): Promise<{ context: Browse
 	return { context, page };
 }
 
+/** A virtual authenticator (Chromium's WebAuthn testing API) on `page`, with PRF support. */
+async function authenticator(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+			automaticPresenceSimulation: true,
+			hasPrf: true
+		}
+	});
+	return { cdp, authenticatorId };
+}
+
+/** Registers a passkey for the signed-in Pocket ID user in `context`; returns its credentials,
+ * to put on the authenticator of another page (each page has its own). */
+async function idpPasskey(context: BrowserContext) {
+	const page = await context.newPage();
+	const { cdp, authenticatorId } = await authenticator(page);
+	await page.goto(`${pocketId}/settings/account`);
+	await page.getByRole('button', { name: /add passkey/i }).click();
+	await expect
+		.poll(async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials.length)
+		.toBeGreaterThan(0);
+	const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+	await page.close();
+	return credentials;
+}
+
 const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
 const timeline = (page: Page) => page.getByRole('log');
 
@@ -92,13 +125,19 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	expect(code).toMatch(/^\d{6}$/);
 	await expect(a2.page.getByLabel('Comparison code')).toHaveAttribute('data-code', code!);
 
+	// Approving is a sensitive action: Alice confirms at Pocket ID with a passkey, which she
+	// registers there first (the test users signed in with one-time tokens).
+	const passkeys = await idpPasskey(a1.context);
 	// Approving is a sensitive action: Alice confirms at Pocket ID in a popup.
 	const popupPromise = a1.page.waitForEvent('popup');
 	await notice.getByRole('button', { name: 'It matches, approve' }).click();
 	const popup = await popupPromise;
 	await popup.waitForLoadState();
-	// A fresh sign-in at Pocket ID (the step-up asks for one, max_age=0), then its consent.
-	await idpSignIn(a1.context, ALICE);
+	// The step-up asks for a fresh sign-in (prompt=login, max_age=0): Alice's passkey.
+	const popupKey = await authenticator(popup);
+	for (const credential of passkeys) {
+		await popupKey.cdp.send('WebAuthn.addCredential', { authenticatorId: popupKey.authenticatorId, credential });
+	}
 	const closed = popup.waitForEvent('close', { timeout: 60_000 });
 	await popup.getByRole('button', { name: 'Sign in' }).click();
 	await popup.waitForTimeout(5000).catch(() => {});
@@ -115,6 +154,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 
 	// A DM: Alice opens it from the member list; Bob accepts the request; both write.
 	await a1.page.goto(channelUrl);
+	await expect(composer(a1.page)).toBeVisible();
 	const members = a1.page.getByRole('complementary', { name: 'Members' });
 	if (!(await members.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: new RegExp(`^${BOB_NAME}, .*send a message`) }).click();

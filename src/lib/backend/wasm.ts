@@ -93,6 +93,9 @@ export class WasmBackend implements Backend {
 	/** Events that came before anyone listened (the app subscribes once it has loaded). */
 	private early: BackendEvent[] = [];
 	private views = new Map<Id, W.CommunityView>();
+	/** Messages that wait for keys, by channel: listed again when keys arrive (the desktop's
+	 * `recheck_pending`). */
+	private waiting = new Map<Id, Set<Id>>();
 
 	constructor(
 		private mod: W.HarmonyWasm,
@@ -117,8 +120,36 @@ export class WasmBackend implements Backend {
 		this.session = session;
 		const me = { fid: session.fid, sessionId: session.sessionId };
 		this.chat = await this.mod.ChatClient.start(await this.keyStore(), session, (event) => {
+			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') this.note(event.message);
+			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
+				void this.recheck();
+			}
 			for (const e of toEvents(event, me)) this.emit(e);
 		});
+	}
+
+	/** Keeps track of a message that cannot be read yet, and forgets one that can. */
+	private note(m: W.ChatMessage): W.ChatMessage {
+		const set = this.waiting.get(m.channel_id);
+		if (m.state === 'pending') {
+			if (set) set.add(m.id);
+			else this.waiting.set(m.channel_id, new Set([m.id]));
+		} else if (set?.delete(m.id) && set.size === 0) {
+			this.waiting.delete(m.channel_id);
+		}
+		return m;
+	}
+
+	/** Lists the channels with waiting messages again and hands on those now readable. */
+	private async recheck(): Promise<void> {
+		const chat = this.chat;
+		if (!chat) return;
+		for (const [channel, ids] of [...this.waiting]) {
+			const page = await chat.listMessages(channel, { limit: 100 }).catch(() => null);
+			for (const m of page?.items ?? []) {
+				if (ids.has(m.id) && m.state === 'ready') this.emit({ type: 'message.created', message: toMessage(this.note(m)) });
+			}
+		}
 	}
 
 	private emit(e: BackendEvent) {
@@ -328,11 +359,11 @@ export class WasmBackend implements Backend {
 		if (opts.before) query.before = opts.before;
 		query.limit = opts.limit;
 		const page = await this.client().listMessages(conversationId, query);
-		return { messages: page.items.map(toMessage), hasMore: page.has_more_before };
+		return { messages: page.items.map((m) => toMessage(this.note(m))), hasMore: page.has_more_before };
 	}
 
 	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
-		return toMessage(await this.client().sendText(conversationId, message.content));
+		return toMessage(this.note(await this.client().sendText(conversationId, message.content)));
 	}
 
 	editMessage(): Promise<Message> {

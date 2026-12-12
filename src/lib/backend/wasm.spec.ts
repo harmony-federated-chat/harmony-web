@@ -291,3 +291,36 @@ describe('WasmBackend: approval', () => {
 		await expect(b.approveWithRecoveryCode('AAAAA')).rejects.toThrow('That recovery code is not right.');
 	});
 });
+
+describe('WasmBackend: messages that wait for keys', () => {
+	it('lists their channels again when keys arrive and hands on those that became readable', async () => {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		const waiting: W.ChatMessage = {
+			id: 'm1',
+			channel_id: 'c1',
+			author: BOB,
+			session_id: 's',
+			created_at: 1,
+			edited: false,
+			thread_id: null,
+			state: 'pending',
+			pending: 'epoch'
+		};
+		const seen: BackendEvent[] = [];
+		b.subscribe((e) => seen.push(e));
+		f.emit({ type: 'messageCreated', message: waiting });
+		const ready = { ...waiting, state: 'ready' as const, pending: undefined, body: { text: 'now', format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [] } };
+		const chat = (b as unknown as { chat: W.WasmChat }).chat;
+		chat.listMessages = async () => ({ items: [ready], has_more_before: false, has_more_after: false });
+		f.emit({ type: 'keysUpdated' });
+		await new Promise((r) => setTimeout(r));
+		expect(seen.at(-1)).toMatchObject({ type: 'message.created', message: { id: 'm1', content: 'now' } });
+		// Once readable, it is not asked for again.
+		seen.length = 0;
+		f.emit({ type: 'keysUpdated' });
+		await new Promise((r) => setTimeout(r));
+		expect(seen).toEqual([]);
+	});
+});
