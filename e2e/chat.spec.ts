@@ -264,7 +264,11 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	// A pin, seen on both sides, and in the panel.
 	await send(a1.page, 'to pin');
 	await tool(a1.page, 'to pin', 'Pin message');
-	await expect(msg(b.page, 'to pin').getByLabel('Pinned')).toBeVisible();
+	await expect(msg(a1.page, 'to pin').getByLabel('Pinned')).toBeVisible();
+	// Bob has no live event for it: the panel lists the pins when it opens.
+	await b.page.getByRole('button', { name: 'Pinned messages' }).click();
+	await expect(b.page.getByRole('complementary', { name: 'Pinned messages' }).getByText('to pin')).toBeVisible();
+	await b.page.getByRole('button', { name: 'Close pinned messages' }).click();
 
 	// Delete: asked first; Shift skips the question.
 	await send(a1.page, 'to delete');

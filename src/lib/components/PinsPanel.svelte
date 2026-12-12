@@ -10,6 +10,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let { conversationId, onjump }: { conversationId: string; onjump: (id: string) => void } = $props();
 	const app = useApp();
 	const pins = $derived(app.pinsOf(conversationId));
+	// Opening the panel lists the pins again: there is no event for a pin of someone else.
+	$effect(() => {
+		void app.loadPins(conversationId);
+	});
 	const time = (ts: number) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
