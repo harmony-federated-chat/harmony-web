@@ -50,7 +50,7 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 	await start.getByRole('textbox', { name: 'Thread name' }).fill('Plans');
 	await start.getByRole('button', { name: 'Start', exact: true }).click();
 	await expect(f.page).toHaveURL(/\?thread=/);
-	await expect(lane(f.page, 'Threads').getByRole('heading', { name: 'Plans' })).toBeVisible();
+	await expect(lane(f.page, 'Threads').getByRole('heading', { name: 'Plans', exact: true })).toBeVisible();
 	await laneComposer(f.page, 'Threads').fill('first reply');
 	await laneComposer(f.page, 'Threads').press('Enter');
 	await expect(lane(f.page, 'Threads').getByText('first reply')).toBeVisible();
