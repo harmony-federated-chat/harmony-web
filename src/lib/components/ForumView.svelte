@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { isUnread, replies, replyCount } from '../logic/threads.svelte';
 	import { formatAgo } from '../logic/text';
@@ -12,8 +13,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let { channelId }: { channelId: string } = $props();
 	const app = useApp();
 	const t = app.threads;
+	// A forum is fetched afresh when it is opened: events reach only the lists that were loaded.
 	$effect(() => {
-		void t.load(channelId);
+		const c = channelId;
+		untrack(() => void t.load(c, true));
 	});
 	const posts = $derived(t.list.of(channelId));
 </script>

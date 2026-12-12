@@ -134,8 +134,10 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 
 	// --- Back and forward: the app's buttons and the browser's own agree.
 	await links(g.page).getByRole('link', { name: /^ideas/ }).click();
+	await expect(g.page).not.toHaveURL(generalUrl);
 	const ideasUrl = g.page.url();
 	await links(g.page).getByRole('link', { name: /^news/ }).click();
+	await expect(g.page).not.toHaveURL(ideasUrl);
 	const newsUrl = g.page.url();
 	await g.page.getByRole('button', { name: 'Back', exact: true }).click();
 	await expect(g.page).toHaveURL(ideasUrl);
