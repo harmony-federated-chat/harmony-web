@@ -115,8 +115,15 @@ test('the composer stays above the keyboard (the viewport shrinks)', async ({ pa
 	const b = (await box.boundingBox())!;
 	expect(b.y).toBeGreaterThanOrEqual(0);
 	expect(b.y + b.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-	// The tab bar gives its row to the keyboard.
+	// The tab bar gives its row to the keyboard; the drawer is closed (not mid-slide), nothing scrolls sideways.
 	await expect(tabs(page)).toBeHidden();
+	await expect(page.locator('.nav')).toBeHidden();
+	await expect(page.locator('.nav')).toHaveCSS('transform', /matrix\(1, 0, 0, 1, -\d+/);
+	const w = page.viewportSize()!.width;
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+	const c = (await box.boundingBox())!;
+	expect(c.x).toBeGreaterThanOrEqual(0);
+	expect(c.x + c.width).toBeLessThanOrEqual(w);
 	await shot(page, info, 'w2-keyboard');
 	await page.setViewportSize({ width, height });
 	await expect(tabs(page)).toBeVisible();

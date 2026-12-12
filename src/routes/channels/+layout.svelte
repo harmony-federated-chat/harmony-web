@@ -48,6 +48,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			const v = window.visualViewport;
 			const open = vp.update(window.innerHeight, v?.height ?? window.innerHeight, window.innerWidth);
 			app.keyboardOpen = phone && open;
+			// A resize (the keyboard) interrupting a swipe must not leave the drawer part open.
+			if (app.keyboardOpen) app.navOpen = false;
 			document.documentElement.style.setProperty('--vvh', `${vp.height}px`);
 			// iOS scrolls the page up to the focused field: the shell is as high as what is visible.
 			if (app.keyboardOpen) window.scrollTo(0, 0);

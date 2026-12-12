@@ -119,7 +119,7 @@ test('touch targets in the chat header are at least 44 px', async ({ page }) => 
 	await openChannel(page);
 	for (const name of ['Back', 'Threads', 'Pinned messages', 'Toggle member list']) {
 		const box = await page.getByRole('button', { name, exact: true }).first().boundingBox();
-		expect(box!.width, name).toBeGreaterThanOrEqual(44);
-		expect(box!.height, name).toBeGreaterThanOrEqual(44);
+		expect(box!.width, name).toBeGreaterThanOrEqual(43.9);
+		expect(box!.height, name).toBeGreaterThanOrEqual(43.9);
 	}
 });

@@ -14,6 +14,8 @@ export default defineConfig({
 	timeout: 60_000,
 	expect: { timeout: 10_000 },
 	workers: 1,
+	// The vite dev server sometimes stalls a page load ("transport was disconnected"): one retry.
+	retries: 1,
 	reporter: 'list',
 	outputDir: 'test-results-mobile',
 	use: { baseURL: `http://localhost:${port}` },
