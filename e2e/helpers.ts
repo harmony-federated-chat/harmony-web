@@ -13,6 +13,10 @@ export const DAVE = process.env.DAVE_ID!;
 export const ERIN = process.env.ERIN_ID!;
 export const FRANK = process.env.FRANK_ID!;
 export const GRACE = process.env.GRACE_ID!;
+export const HEIDI = process.env.HEIDI_ID!;
+export const IVAN = process.env.IVAN_ID!;
+/** A server administrator (the address of `ADMIN_EMAIL`). */
+export const ADMIN = process.env.ADMIN_ID!;
 /** Bob's name as the app shows it: the local part of his address. */
 export const BOB_NAME = process.env.BOB_NAME ?? 'bob';
 export const ALICE_NAME = process.env.ALICE_NAME ?? 'alice';
@@ -58,3 +62,70 @@ export async function slow(page: Page, text: string) {
 	await page.waitForTimeout(1500);
 }
 
+/** A virtual authenticator (Chromium's WebAuthn testing API) on `page`, with PRF support. */
+export async function authenticator(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('WebAuthn.enable');
+	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+		options: {
+			protocol: 'ctap2',
+			transport: 'internal',
+			hasResidentKey: true,
+			hasUserVerification: true,
+			isUserVerified: true,
+			automaticPresenceSimulation: true,
+			hasPrf: true
+		}
+	});
+	return { cdp, authenticatorId };
+}
+
+/** Registers a passkey for the signed-in Pocket ID user in `context`; returns its credentials,
+ * to put on the authenticator of another page (each page has its own). */
+export async function idpPasskey(context: BrowserContext) {
+	const page = await context.newPage();
+	const { cdp, authenticatorId } = await authenticator(page);
+	await page.goto(`${pocketId}/settings/account`);
+	await page.getByRole('button', { name: /add passkey/i }).click();
+	await expect
+		.poll(async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials.length)
+		.toBeGreaterThan(0);
+	const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+	await page.close();
+	return credentials;
+}
+
+/** A sensitive action: `trigger` makes the app open the step-up popup, where Alice signs in
+ * with her passkey (`passkeys`, from `idpPasskey`). */
+export async function stepUp(page: Page, passkeys: Awaited<ReturnType<typeof idpPasskey>>, trigger: () => Promise<void>) {
+	const popupPromise = page.waitForEvent('popup');
+	await trigger();
+	const popup = await popupPromise;
+	await popup.waitForLoadState();
+	const key = await authenticator(popup);
+	for (const credential of passkeys) {
+		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential });
+	}
+	const closed = popup.waitForEvent('close', { timeout: 60_000 });
+	await popup.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await closed;
+}
+
+/** A sensitive action that may or may not ask for the sign-in confirmation: `trigger` starts it,
+ * `done` resolves when the page shows it finished. If the step-up popup opens meanwhile, it is
+ * confirmed with `passkeys` first. */
+export async function maybeStepUp(page: Page, passkeys: Awaited<ReturnType<typeof idpPasskey>>, trigger: () => Promise<void>, done: () => Promise<void>) {
+	const popupPromise = page.waitForEvent('popup', { timeout: 0 }).catch(() => null);
+	await trigger();
+	const first = await Promise.race([popupPromise, done().then(() => null)]);
+	if (!first) return;
+	await first.waitForLoadState();
+	const key = await authenticator(first);
+	for (const credential of passkeys) {
+		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential });
+	}
+	const closed = first.waitForEvent('close', { timeout: 60_000 });
+	await first.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await closed;
+	await done();
+}

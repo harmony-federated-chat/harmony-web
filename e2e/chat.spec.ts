@@ -12,57 +12,8 @@
 // one-time link (it needs Pocket ID's own page to mint and open the link) and deleting the
 // account (it would destroy the test user).
 import { readFile } from 'node:fs/promises';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { ALICE, ALICE_NAME, BOB, BOB_NAME, CAROL, DAVE, ERIN, apiKey, composer, device, pocketId, send, slow, timeline } from './helpers';
-
-/** A virtual authenticator (Chromium's WebAuthn testing API) on `page`, with PRF support. */
-async function authenticator(page: Page) {
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('WebAuthn.enable');
-	const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-		options: {
-			protocol: 'ctap2',
-			transport: 'internal',
-			hasResidentKey: true,
-			hasUserVerification: true,
-			isUserVerified: true,
-			automaticPresenceSimulation: true,
-			hasPrf: true
-		}
-	});
-	return { cdp, authenticatorId };
-}
-
-/** Registers a passkey for the signed-in Pocket ID user in `context`; returns its credentials,
- * to put on the authenticator of another page (each page has its own). */
-async function idpPasskey(context: BrowserContext) {
-	const page = await context.newPage();
-	const { cdp, authenticatorId } = await authenticator(page);
-	await page.goto(`${pocketId}/settings/account`);
-	await page.getByRole('button', { name: /add passkey/i }).click();
-	await expect
-		.poll(async () => (await cdp.send('WebAuthn.getCredentials', { authenticatorId })).credentials.length)
-		.toBeGreaterThan(0);
-	const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-	await page.close();
-	return credentials;
-}
-
-/** A sensitive action: `trigger` makes the app open the step-up popup, where Alice signs in
- * with her passkey (`passkeys`, from `idpPasskey`). */
-async function stepUp(page: Page, passkeys: Awaited<ReturnType<typeof idpPasskey>>, trigger: () => Promise<void>) {
-	const popupPromise = page.waitForEvent('popup');
-	await trigger();
-	const popup = await popupPromise;
-	await popup.waitForLoadState();
-	const key = await authenticator(popup);
-	for (const credential of passkeys) {
-		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential });
-	}
-	const closed = popup.waitForEvent('close', { timeout: 60_000 });
-	await popup.getByRole('button', { name: 'Sign in', exact: true }).click();
-	await closed;
-}
+import { expect, test, type Page } from '@playwright/test';
+import { ALICE, ALICE_NAME, BOB, BOB_NAME, CAROL, DAVE, ERIN, apiKey, authenticator, composer, device, idpPasskey, pocketId, send, slow, stepUp, timeline } from './helpers';
 
 /** An 8x8 PNG, for an avatar. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
