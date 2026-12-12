@@ -43,6 +43,8 @@ import { draftPeer, isDraft } from '../logic/dm-draft';
 import { ManageState } from './manage.svelte';
 import { PrefsState } from './prefs.svelte';
 import { ThreadState } from './threads.svelte';
+import { LaneState } from './lanes.svelte';
+import { NavState } from './nav.svelte';
 import {
 	DESCRIPTION_MAX,
 	EMOJI_BYTES,
@@ -111,6 +113,10 @@ export class AppState {
 	prefs = new PrefsState(this);
 	/** Threads, forum posts and announcements. */
 	threads = new ThreadState(this);
+	/** The lanes beside the chat, and the extra chats in them. */
+	lanes = new LaneState(this);
+	/** Back and forward, the places opened last, quick search. */
+	nav = new NavState(this);
 	/** Which emoji this user uses (this device only), for the quick reactions and "Frequently used". */
 	private usageTick = $state(0);
 	emojiUsage = new EmojiUsage();
@@ -242,6 +248,10 @@ export class AppState {
 		void this.loadOwnStatus();
 		// Channel lists are needed for the unread badges on the community rail.
 		await Promise.all(communities.map((c) => this.loadCommunity(c.id)));
+		if (this.meId) {
+			this.lanes.load(this.meId);
+			this.nav.load(this.meId);
+		}
 		this.unsubscribe?.();
 		this.unsubscribe = this.backend.subscribe((e) => this.handleEvent(e));
 	}
@@ -486,6 +496,7 @@ export class AppState {
 			delete this.drafts[draftId];
 			if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
 			this.draftStarted[draftId] = dm.id;
+			this.lanes.draftStarted(draftId, dm.id);
 		} catch (e) {
 			this.error = e instanceof Error ? e.message : String(e);
 		}
