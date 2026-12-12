@@ -383,6 +383,8 @@ export type BackendEvent =
 	| { type: 'pins.changed'; conversationId: Id }
 	/** An emoji or sticker of the community was added, renamed or deleted. */
 	| { type: 'expressions.changed'; communityId: Id }
+	/** A webhook of the community was created, renamed or deleted. */
+	| { type: 'webhooks.changed'; communityId: Id }
 	/** The community's name, channels, roles or members changed: load it again. */
 	| { type: 'community.changed'; communityId: Id }
 	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }

@@ -40,8 +40,8 @@ export const TAB_LABELS: Record<ModTab, string> = {
 	webhooks: 'Webhooks'
 };
 
-/** The tabs the web client has built so far (F2e: Roles; the rest follow). */
-export const AVAILABLE_TABS: ModTab[] = ['roles'];
+/** All the tabs are built (kept for the tests of `modTabs`). */
+export const AVAILABLE_TABS: ModTab[] = ALL_TABS;
 
 /** The tabs this user sees, in the desktop's order, among `available`. */
 export function modTabs(p: ModPerms, available: ModTab[] = ALL_TABS): ModTab[] {

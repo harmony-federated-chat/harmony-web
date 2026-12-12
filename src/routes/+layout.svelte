@@ -12,10 +12,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { provideApp } from '../lib/state/context';
 	import ProfileDialog from '../lib/components/ProfileDialog.svelte';
 	import StatusDialog from '../lib/components/StatusDialog.svelte';
-	import ExpressionsDialog from '../lib/components/ExpressionsDialog.svelte';
 	import ManageDialogs from '../lib/components/ManageDialogs.svelte';
 	import ChanPermsDialog from '../lib/components/ChanPermsDialog.svelte';
 	import ModerateDialog from '../lib/components/ModerateDialog.svelte';
+	import ModDialogs from '../lib/components/ModDialogs.svelte';
 	import { parseRoute } from '../lib/logic/routes';
 	import type { LayoutProps } from './$types';
 
@@ -58,10 +58,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if app.me}
 		<ProfileDialog />
 		<StatusDialog />
-		<ExpressionsDialog />
 		<ManageDialogs />
 		<ChanPermsDialog />
 		<ModerateDialog />
+		<ModDialogs />
 	{/if}
 	{#if app.error}
 		<div class="toast" role="alert">

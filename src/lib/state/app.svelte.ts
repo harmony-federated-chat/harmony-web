@@ -123,8 +123,8 @@ export class AppState {
 	statuses = $state<Record<Id, UserStatus>>({});
 	/** The profile page that is open (who, and which community's roles it shows). */
 	profileOpen = $state<{ userId: Id; communityId?: Id } | null>(null);
-	/** The community whose "Emoji & stickers" dialog is open. */
-	expressionsOpen = $state<Id | null>(null);
+	/** "Mention" in the user menu: the composer adds `@name`; `n` makes each request new. */
+	mentionRequest = $state<{ name: string; n: number } | null>(null);
 	/** The "Set status" dialog is open. */
 	statusOpen = $state(false);
 	collapsed = $state<Record<Id, boolean>>({});
@@ -986,6 +986,9 @@ export class AppState {
 			}
 			case 'expressions.changed':
 				void this.loadExpressions(e.communityId);
+				break;
+			case 'webhooks.changed':
+				void this.manage.webhooksChanged(e.communityId);
 				break;
 			case 'pins.changed':
 				// Someone pinned or unpinned: the list of a channel that was looked at is read again.

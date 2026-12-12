@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { Backend, Unsubscribe } from './backend';
+import { ContentGuard, blockedMessage } from './wasm-rules';
 import type {
 	Approval,
 	Attachment,
@@ -167,11 +168,15 @@ export class WasmBackend implements Backend {
 	/** The tags of the reactions seen, by `message emoji`, to ask who reacted. */
 	private tags = new Map<string, string>();
 	private pictures = new Map<string, Promise<Blob | null>>();
+	/** Content rules by channel, for sending and reading. */
+	private guard: ContentGuard;
 
 	constructor(
 		private mod: W.HarmonyWasm,
 		private env: BrowserEnv
-	) {}
+	) {
+		this.guard = new ContentGuard(mod, (channel) => this.client().contentRules(channel));
+	}
 
 	private get redirectUri() {
 		return `${this.env.origin}/auth/callback`;
@@ -191,7 +196,10 @@ export class WasmBackend implements Backend {
 		this.session = session;
 		const me = { fid: session.fid, sessionId: session.sessionId };
 		this.chat = await this.mod.ChatClient.start(await this.keyStore(), session, (event) => {
-			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') this.note(event.message);
+			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') {
+				this.note(event.message);
+				void this.flagIncoming(event.message);
+			}
 			if (event.type === 'reactionAdded' && event.emoji) this.tags.set(`${event.message_id} ${event.emoji}`, event.tag);
 			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
 				void this.recheck();
@@ -207,6 +215,30 @@ export class WasmBackend implements Backend {
 			this.env.storage.removeItem(PAIR_KEY);
 			await this.chat.requestApproval(secret).catch(() => {});
 		}
+	}
+
+	/** The community view that holds a channel, if it is a community's. */
+	private viewOfChannel(channel: Id): W.CommunityView | undefined {
+		for (const v of this.views.values()) if (v.channels.some((c) => c.id === channel)) return v;
+		return undefined;
+	}
+
+	/** The courtesy check before sending: a content rule that blocks refuses the message. */
+	private async checkRules(channel: Id, text: string): Promise<void> {
+		const view = this.viewOfChannel(channel);
+		if (!view || !text) return;
+		const rule = await this.guard.blocking(channel, text, view.me?.roles ?? []);
+		if (rule) throw new Error(blockedMessage(rule));
+	}
+
+	/** A moderator's app reports the messages a flagging rule matches (desktop `flag_incoming`). */
+	private async flagIncoming(m: W.ChatMessage): Promise<void> {
+		const view = this.viewOfChannel(m.channel_id);
+		if (!view || m.author === this.session?.fid || !modPerms(view).reports || m.state !== 'ready') return;
+		const text = m.body?.text;
+		if (!text) return;
+		const rule = await this.guard.flagging(m.channel_id, text);
+		if (rule) await this.client().reportAutomodMatch(m.channel_id, m.id, rule).catch(() => {});
 	}
 
 	private tagsOf(event: W.ChatEvent) {
@@ -642,14 +674,15 @@ export class WasmBackend implements Backend {
 		const view = this.views.get(communityId) ?? (await this.view(communityId));
 		const channels = view.channels.filter((c) => c.type === 'text' || c.type === 'announcement').map((c) => c.id);
 		await this.client().setContentRules(channels, { version: 1, rules: rules.map(fromRuleSpec) });
+		this.guard.forget();
 	}
 
 	async listWebhooks(communityId: Id): Promise<WebhookInfo[]> {
 		return (await this.client().listWebhooks(communityId)).map(toWebhook);
 	}
 
-	async createWebhook(communityId: Id, channelId: Id, name: string): Promise<{ webhook: WebhookInfo; url: string }> {
-		const made = await this.client().createWebhook(communityId, channelId, name, null);
+	async createWebhook(communityId: Id, channelId: Id, name: string, avatarUrl?: string): Promise<{ webhook: WebhookInfo; url: string }> {
+		const made = await this.client().createWebhook(communityId, channelId, name, avatarUrl ?? null);
 		return { webhook: toWebhook(made), url: made.url };
 	}
 
@@ -792,6 +825,7 @@ export class WasmBackend implements Backend {
 	}
 
 	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
+		await this.checkRules(conversationId, message.content);
 		const draft: Parameters<W.WasmChat['sendMessage']>[1] = { text: message.content };
 		if (message.replyTo) draft.reply_to = message.replyTo;
 		if (message.mentions) draft.mentions = message.mentions;

@@ -6,7 +6,7 @@
  * changing a community, its channels and categories, their order, their permissions and the
  * roles does. The widgets are in `components/`. */
 
-import type { Id } from '../backend/types';
+import type { Channel, Id, MemberAction, ReportAction } from '../backend/types';
 import { ChanPermsEditor } from '../logic/chanperms.svelte';
 import {
 	dropCategory,
@@ -24,6 +24,8 @@ import {
 	type Step
 } from '../logic/chanlayout';
 import { AVAILABLE_TABS, firstTab, type ModTab } from '../logic/moderation';
+import { AuditTab, HooksTab, ReportsTab, REPORT_REASONS, RulesTab, SlowTab } from '../logic/modtabs.svelte';
+import { doneText, type ModTarget } from '../logic/usermenu';
 import { MemberRoles, RolesTab } from '../logic/roles.svelte';
 import type { AppState } from './app.svelte';
 
@@ -34,6 +36,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export class ModerateState {
 	tab = $state<ModTab>('roles');
 	roles = $state<RolesTab | null>(null);
+	reports = $state<ReportsTab | null>(null);
+	audit = $state<AuditTab | null>(null);
+	rules = $state<RulesTab | null>(null);
+	slow = $state<SlowTab | null>(null);
+	hooks = $state<HooksTab | null>(null);
 	notice = $state<string | null>(null);
 	constructor(readonly community: Id) {}
 }
@@ -45,11 +52,28 @@ interface Form {
 
 export class ManageState {
 	/** The community settings dialog: name and description as typed, and a note after saving. */
-	settings = $state<(Form & { community: Id; name: string; description: string; note: string | null }) | null>(null);
+	settings = $state<
+		| (Form & {
+				community: Id;
+				name: string;
+				description: string;
+				note: string | null;
+		  })
+		| null
+	>(null);
 	/** Confirming the deletion of a community: the name has to be typed. */
 	deleteCommunity = $state<(Form & { community: Id; name: string; typed: string }) | null>(null);
 	/** New channel: in which community, and the category it starts in. */
-	newChannel = $state<(Form & { community: Id; category: Id | null; kind: ChannelKind; name: string; topic: string }) | null>(null);
+	newChannel = $state<
+		| (Form & {
+				community: Id;
+				category: Id | null;
+				kind: ChannelKind;
+				name: string;
+				topic: string;
+		  })
+		| null
+	>(null);
 	newCategory = $state<(Form & { community: Id; name: string }) | null>(null);
 	renaming = $state<(Form & { community: Id; id: Id; name: string; category: boolean }) | null>(null);
 	deletingChannel = $state<(Form & { community: Id; id: Id; title: string; body: string }) | null>(null);
@@ -57,6 +81,19 @@ export class ManageState {
 	menu = $state<{ kind: 'channel' | 'category'; id: Id } | null>(null);
 	chanPerms = $state<{ community: Id; editor: ChanPermsEditor } | null>(null);
 	moderate = $state<ModerateState | null>(null);
+	/** Reporting a message: the reason (an index into `REPORT_REASONS`) and a comment. */
+	reporting = $state<(Form & { channel: Id; message: Id; reason: number; comment: string }) | null>(null);
+	/** The menu on a user, drawn at the pointer. `community` is absent in a DM. */
+	userMenu = $state<{
+		user: Id;
+		community: Id | null;
+		x: number;
+		y: number;
+	} | null>(null);
+	/** Confirming a mod action on a member. */
+	modConfirm = $state<(Form & { community: Id; user: Id; target: ModTarget; reason: string }) | null>(null);
+	/** What the last mod action did, shown as a note. */
+	modNote = $state<string | null>(null);
 
 	/** Runs a dialog's job: busy meanwhile, the refusal shown in the dialog. */
 	async attempt<T>(form: Form | null, job: () => Promise<T>): Promise<T | undefined> {
@@ -83,16 +120,37 @@ export class ManageState {
 
 	openSettings(community: Id) {
 		const c = this.app.communities.find((x) => x.id === community);
-		this.settings = { community, name: c?.name ?? '', description: c?.description ?? '', note: null, busy: false, error: null };
+		this.settings = {
+			community,
+			name: c?.name ?? '',
+			description: c?.description ?? '',
+			note: null,
+			busy: false,
+			error: null
+		};
 	}
 
 	openDeleteCommunity(community: Id) {
 		const name = this.app.communities.find((x) => x.id === community)?.name ?? '';
-		this.deleteCommunity = { community, name, typed: '', busy: false, error: null };
+		this.deleteCommunity = {
+			community,
+			name,
+			typed: '',
+			busy: false,
+			error: null
+		};
 	}
 
 	openNewChannel(community: Id, category: Id | null) {
-		this.newChannel = { community, category, kind: 'text', name: '', topic: '', busy: false, error: null };
+		this.newChannel = {
+			community,
+			category,
+			kind: 'text',
+			name: '',
+			topic: '',
+			busy: false,
+			error: null
+		};
 	}
 
 	openNewCategory(community: Id) {
@@ -132,7 +190,10 @@ export class ManageState {
 
 	async createChannel(community: Id, name: string, category: Id | null, kind: ChannelKind, topic: string) {
 		if (!name.trim()) throw new Error('Give it a name.');
-		const ch = await this.app.createChannel(community, name.trim(), category, { kind, topic: topic.trim() });
+		const ch = await this.app.createChannel(community, name.trim(), category, {
+			kind,
+			topic: topic.trim()
+		});
 		this.newChannel = null;
 		return ch;
 	}
@@ -162,7 +223,14 @@ export class ManageState {
 		this.menu = null;
 		const ch = s?.channels.find((c) => c.id === id);
 		if (ch) {
-			this.deletingChannel = { community, id, title: `Delete #${ch.name}?`, body: 'The channel and all its messages are deleted for everyone. This cannot be undone.', busy: false, error: null };
+			this.deletingChannel = {
+				community,
+				id,
+				title: `Delete #${ch.name}?`,
+				body: 'The channel and all its messages are deleted for everyone. This cannot be undone.',
+				busy: false,
+				error: null
+			};
 			return;
 		}
 		const cat = s?.categories.find((c) => c.id === id);
@@ -185,7 +253,15 @@ export class ManageState {
 			// Shown at once; the host's answer follows with the reload.
 			const next = removeChannel(groupsOf(s), id);
 			const gone = s.categories.some((c) => c.id === id) ? removeCategory(next, id) : next;
-			if (gone) this.app.structure[community] = withPlacements({ ...s, channels: s.channels.filter((c) => c.id !== id), categories: s.categories.filter((c) => c.id !== id) }, layout(gone));
+			if (gone)
+				this.app.structure[community] = withPlacements(
+					{
+						...s,
+						channels: s.channels.filter((c) => c.id !== id),
+						categories: s.categories.filter((c) => c.id !== id)
+					},
+					layout(gone)
+				);
 		}
 		await this.app.loadCommunity(community);
 		this.deletingChannel = null;
@@ -277,7 +353,7 @@ export class ManageState {
 		const m = new ModerateState(community);
 		m.tab = tab;
 		this.moderate = m;
-		if (tab === 'roles') await this.showTab('roles');
+		await this.showTab(tab);
 	}
 
 	async showTab(tab: ModTab) {
@@ -285,7 +361,123 @@ export class ManageState {
 		if (!m) return;
 		m.tab = tab;
 		m.notice = null;
-		if (tab === 'roles') await this.loadRoles(m);
+		const c = m.community;
+		switch (tab) {
+			case 'roles':
+				await this.loadRoles(m);
+				break;
+			case 'reports':
+				m.reports ??= new ReportsTab({
+					list: () => this.backend.listReports(c),
+					act: (r, a: ReportAction) => this.backend.actOnReport(r, a)
+				});
+				await m.reports.load();
+				break;
+			case 'audit':
+				m.audit ??= new AuditTab({
+					page: (before) => this.backend.auditLog(c, before)
+				});
+				await m.audit.load();
+				break;
+			case 'rules':
+				try {
+					m.rules = new RulesTab({ save: (rules) => this.backend.setContentRules(c, rules) }, await this.backend.contentRules(c));
+				} catch (e) {
+					m.notice = `Could not load the rules: ${message(e)}`;
+				}
+				break;
+			case 'expressions':
+				await this.app.loadExpressions(c);
+				break;
+			case 'channels':
+				m.slow ??= new SlowTab({
+					setSlowmode: (ch, secs) => this.backend.setSlowmode(ch, secs),
+					changed: () => this.app.loadCommunity(c)
+				});
+				break;
+			case 'webhooks':
+				m.hooks ??= new HooksTab(
+					{
+						list: () => this.backend.listWebhooks(c),
+						create: (ch, name, avatar) => this.backend.createWebhook(c, ch, name, avatar),
+						rename: (id, name) => this.backend.renameWebhook(c, id, name),
+						remove: (id) => this.backend.deleteWebhook(c, id)
+					},
+					[]
+				);
+				m.hooks.channels = this.textChannels(c).map((ch) => ch.id);
+				await m.hooks.load();
+				break;
+		}
+	}
+
+	/** The community's channels that take webhooks: the text ones. */
+	textChannels(community: Id): Channel[] {
+		return (this.app.structure[community]?.channels ?? []).filter((c) => (c.kind ?? 'text') === 'text');
+	}
+
+	/** A webhook was created, renamed or deleted elsewhere: the open list loads again. */
+	async webhooksChanged(community: Id) {
+		const m = this.moderate;
+		if (m?.community === community && m.tab === 'webhooks') await m.hooks?.load();
+	}
+
+	// --- reports, the user menu and mod actions ------------------------------
+
+	openReport(channel: Id, message: Id) {
+		this.reporting = {
+			channel,
+			message,
+			reason: 0,
+			comment: '',
+			busy: false,
+			error: null
+		};
+	}
+
+	async submitReport() {
+		const r = this.reporting;
+		if (!r) return;
+		const done = await this.attempt(r, async () => {
+			await this.backend.reportMessage(r.channel, r.message, REPORT_REASONS[Math.min(r.reason, REPORT_REASONS.length - 1)][0], r.comment.trim());
+			return true;
+		});
+		if (done) {
+			this.reporting = null;
+			this.modNote = 'Reported. The moderators will look at it.';
+		}
+	}
+
+	/** Opens the menu on a user at the pointer (a DM has no community). */
+	openUserMenu(user: Id, community: Id | null, x: number, y: number) {
+		this.userMenu = { user, community, x, y };
+	}
+
+	askMod(community: Id, user: Id, target: ModTarget) {
+		this.userMenu = null;
+		this.modConfirm = {
+			community,
+			user,
+			target,
+			reason: '',
+			busy: false,
+			error: null
+		};
+	}
+
+	async confirmMod() {
+		const c = this.modConfirm;
+		if (!c) return;
+		const action: MemberAction = c.target.kind === 'timeout' ? { timeout: c.target.seconds } : c.target.kind;
+		const done = await this.attempt(c, async () => {
+			await this.backend.moderateMember(c.community, c.user, action, c.reason.trim() || undefined);
+			return true;
+		});
+		if (done) {
+			this.modConfirm = null;
+			this.modNote = doneText(c.target);
+			await this.app.loadCommunity(c.community);
+		}
 	}
 
 	private async loadRoles(m: ModerateState) {

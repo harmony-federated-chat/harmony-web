@@ -242,6 +242,8 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 		oneTimeLink: async () => '',
 		qrCode: () => null,
 		markdownPlainText: (text, names) => text.replace(/<@([^>]+)>/g, (_m, f: string) => '@' + (names?.[f] ?? f)),
+		blockingRule: () => undefined,
+		flaggingRule: () => undefined,
 		parseMarkdown: (text) => JSON.stringify([{ t: 'paragraph', c: [{ t: 'text', v: text }] }]),
 		exportFileName: (fid) => `export-${fid}.tar.gz`,
 		webAuthnPrfProvider: () => ({ register: async () => ({}), evaluate: async () => new Uint8Array(32) })
@@ -377,6 +379,16 @@ describe('WasmBackend: chat', () => {
 		expect(f.log).toContain('listMessages c1 {"before":"m5","limit":40}');
 		const sent = await b.sendMessage('c1', { content: 'hi', nonce: 'n' });
 		expect(sent).toMatchObject({ id: 'm10', content: 'hi', conversationId: 'c1', delivery: 'sent' });
+	});
+
+	it('refuses a message that a blocking content rule matches, naming the rule', async () => {
+		const { b, f } = await signedIn();
+		await b.listChannels('g1');
+		(f.chatRef() as unknown as { contentRules: () => Promise<unknown> }).contentRules = async () => ({ version: 1, rules: [] });
+		f.mod.blockingRule = (_r, text) => (text.includes('buy') ? 'No ads' : undefined);
+		await expect(b.sendMessage('c1', { content: 'buy now', nonce: 'n' })).rejects.toThrow('Blocked by the community rule "No ads". Change the message and send it again.');
+		expect(f.log.some((l) => l.startsWith('sendMessage'))).toBe(false);
+		await expect(b.sendMessage('c1', { content: 'hello', nonce: 'n' })).resolves.toBeTruthy();
 	});
 
 	it('sends the mentions with the message', async () => {

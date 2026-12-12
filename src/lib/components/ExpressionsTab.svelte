@@ -2,14 +2,14 @@
 SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
-<!-- "Emoji & stickers" of a community (desktop `view_expressions::tab`, the Moderation screen's tab):
+<!-- "Emoji & stickers" of a community (desktop `view_expressions::tab`), a tab of the Moderate screen:
 	add, rename and delete. The pictures are public and not encrypted. -->
 <script lang="ts">
 	import { useApp } from '../state/context';
 	import { DESCRIPTION_MAX, EMOJI_BYTES, STICKER_BYTES, suggestName, typedName } from '../logic/expressions';
-	import Dialog from './Dialog.svelte';
 	import ExprPicture from './ExprPicture.svelte';
 
+	let { community }: { community: string } = $props();
 	const app = useApp();
 	let kind = $state<'emoji' | 'sticker'>('emoji');
 	let name = $state('');
@@ -21,16 +21,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let editing = $state<{ id: string; name: string; description: string } | null>(null);
 	let confirmDelete = $state<string | null>(null);
 
-	const community = $derived(app.expressionsOpen);
-	const have = $derived((community && app.expressions[community]) || { emoji: [], stickers: [] });
+	const have = $derived(app.expressions[community] || { emoji: [], stickers: [] });
 	const limit = $derived(kind === 'emoji' ? EMOJI_BYTES : STICKER_BYTES);
-
-	// The dialog is open while `app.expressionsOpen` names a community; closing clears it.
-	function setOpen(v: boolean) {
-		if (v) return;
-		app.expressionsOpen = null;
-		editing = confirmDelete = notice = null;
-	}
 
 	function choose(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
@@ -84,8 +76,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<Dialog bind:open={() => !!app.expressionsOpen, setOpen} title="Emoji & stickers">
-	{#if community}
+<h2>Emoji & stickers</h2>
+{#if community}
 		<p class="muted">
 			Everyone who can see this community, and its server, can see these. The pictures are public and not encrypted. Use them in messages and reactions as :name:.
 		</p>
@@ -143,8 +135,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<li class="muted">{kind === 'emoji' ? 'No custom emoji yet.' : 'No stickers yet.'}</li>
 			{/each}
 		</ul>
-	{/if}
-</Dialog>
+{/if}
 
 <style>
 	.muted {

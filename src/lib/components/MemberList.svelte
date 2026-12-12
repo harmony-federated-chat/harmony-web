@@ -33,6 +33,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<button
 							class:offline={u.presence === 'offline'}
 							onclick={() => app.openProfile(u.id, communityId)}
+							oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(u.id, communityId, e.clientX, e.clientY))}
 							aria-label="{u.displayName}, {u.presence}{u.id === app.me?.id ? ', you' : ', open profile'}"
 						>
 							<Avatar id={u.id} name={u.displayName} size={32} presence={u.presence} picture={{ user: u.id }} />

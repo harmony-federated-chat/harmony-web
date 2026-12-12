@@ -63,6 +63,22 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 	});
 
+	// "Mention" in the user menu: `@name ` at the cursor (desktop `insert_mention`).
+	let mentioned = app.mentionRequest?.n ?? 0;
+	$effect(() => {
+		const req = app.mentionRequest;
+		if (!req || req.n === mentioned) return;
+		mentioned = req.n;
+		const add = `@${req.name} `;
+		const at = area?.selectionStart ?? text.length;
+		const end = area?.selectionEnd ?? at;
+		text = text.slice(0, at) + add + text.slice(end);
+		void tick().then(() => {
+			area?.focus();
+			area?.setSelectionRange(at + add.length, at + add.length);
+		});
+	});
+
 	$effect(() => {
 		void text;
 		if (!area) return;

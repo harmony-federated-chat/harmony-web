@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { channelPath } from '../logic/routes';
 	import { NO_CATEGORY, dropAt, type DragItem, type DragRow, type DropAt, type Half } from '../logic/chanlayout';
-	import { AVAILABLE_TABS, modTabs } from '../logic/moderation';
+	import { anyPerms } from '../logic/moderation';
 	import Icon from './Icon.svelte';
 	import Dialog from './Dialog.svelte';
 
@@ -170,15 +170,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<Icon name="link" />
 			</button>
 		{/if}
-		<!-- The desktop shows it with `anyPerms`; here only while there is a tab built for the user. -->
-		{#if modTabs(perms, AVAILABLE_TABS).length}
+		{#if anyPerms(perms)}
 			<button class="icon-btn" aria-label="Moderate" title="Moderate" onclick={() => manage.openModerate(communityId)}>
 				<Icon name="alert" />
-			</button>
-		{/if}
-		{#if app.canManageExpressions(communityId)}
-			<button class="icon-btn" aria-label="Emoji and stickers" title="Emoji and stickers" onclick={() => (app.expressionsOpen = communityId)}>
-				<Icon name="smile" />
 			</button>
 		{/if}
 		{#if perms.manageChannels}

@@ -258,6 +258,7 @@ export type ChatEvent =
 	| { type: 'statusUpdated'; status: RawUserStatus }
 	| { type: 'pinsChanged'; channel_id: string }
 	| { type: 'expressionsChanged'; community_id: string }
+	| { type: 'webhooksChanged'; community_id: string }
 	| { type: 'ready'; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'keysUpdated' }
@@ -433,6 +434,8 @@ export interface WasmChat {
 	banMember(community: string, fid: string, reason: string | null): Promise<void>;
 	timeoutMember(community: string, fid: string, until: number, reason: string | null): Promise<void>;
 	reportMessage(channel: string, message: string, reason: string, comment: string | null): Promise<RawReport>;
+	/** Reports a message a content rule matched, naming the rule. */
+	reportAutomodMatch(channel: string, message: string, rule: string): Promise<RawReport>;
 	listReports(community: string): Promise<RawReport[]>;
 	resolveReport(id: string, resolved: boolean, note: string | null): Promise<RawReport>;
 	auditLog(community: string, before: string | null): Promise<Paged<RawAudit>>;
@@ -513,6 +516,10 @@ export interface HarmonyWasm {
 	parseMarkdown(text: string): string;
 	/** The text without formatting; `names`: display names by fid for `<@fid>`. */
 	markdownPlainText(text: string, names?: Record<string, string>): string;
+	/** The name of the first content rule (`rulesJson`) that refuses `text` from a sender with `roles`. */
+	blockingRule(rulesJson: string, text: string, roles: string[]): string | undefined;
+	/** The name of the first content rule that files a report on `text`. */
+	flaggingRule(rulesJson: string, text: string): string | undefined;
 	DeviceSignIn: {
 		start(serverUrl: string, clientHint?: string | null): Promise<WasmDeviceSignIn>;
 	};

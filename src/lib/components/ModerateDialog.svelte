@@ -2,12 +2,18 @@
 SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
-<!-- The Moderate screen (desktop `view_moderation.rs`): a tab per permission. Built so far: Roles. -->
+<!-- The Moderate screen (desktop `view_moderation.rs`): a tab per permission.  -->
 <script lang="ts">
 	import { useApp } from '../state/context';
 	import { AVAILABLE_TABS, TAB_LABELS, modTabs } from '../logic/moderation';
 	import Dialog from './Dialog.svelte';
 	import RolesTab from './RolesTab.svelte';
+	import ExpressionsTab from './ExpressionsTab.svelte';
+	import ModReports from './ModReports.svelte';
+	import ModAudit from './ModAudit.svelte';
+	import ModRules from './ModRules.svelte';
+	import ModSlow from './ModSlow.svelte';
+	import ModHooks from './ModHooks.svelte';
 
 	const app = useApp();
 	const m = app.manage;
@@ -29,6 +35,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if mod.notice}<p class="notice" role="status">{mod.notice}</p>{/if}
 				{#if mod.tab === 'roles'}
 					{#if mod.roles}<RolesTab tab={mod.roles} />{:else if !mod.notice}<p class="muted">Loading the roles...</p>{/if}
+				{:else if mod.tab === 'reports'}
+					{#if mod.reports}<ModReports tab={mod.reports} community={mod.community} />{/if}
+				{:else if mod.tab === 'audit'}
+					{#if mod.audit}<ModAudit tab={mod.audit} />{/if}
+				{:else if mod.tab === 'rules'}
+					{#if mod.rules}<ModRules tab={mod.rules} />{:else if !mod.notice}<p class="muted">Loading the rules...</p>{/if}
+				{:else if mod.tab === 'channels'}
+					{#if mod.slow}<ModSlow tab={mod.slow} community={mod.community} />{/if}
+				{:else if mod.tab === 'expressions'}
+					<ExpressionsTab community={mod.community} />
+				{:else if mod.tab === 'webhooks'}
+					{#if mod.hooks}<ModHooks tab={mod.hooks} community={mod.community} />{/if}
 				{/if}
 			</section>
 		</div>

@@ -153,7 +153,7 @@ export interface Backend {
 	contentRules(communityId: Id): Promise<RuleSpec[]>;
 	setContentRules(communityId: Id, rules: RuleSpec[]): Promise<void>;
 	listWebhooks(communityId: Id): Promise<WebhookInfo[]>;
-	createWebhook(communityId: Id, channelId: Id, name: string): Promise<{ webhook: WebhookInfo; url: string }>;
+	createWebhook(communityId: Id, channelId: Id, name: string, avatarUrl?: string): Promise<{ webhook: WebhookInfo; url: string }>;
 	renameWebhook(communityId: Id, id: Id, name: string): Promise<WebhookInfo>;
 	deleteWebhook(communityId: Id, id: Id): Promise<void>;
 	/** The core's Markdown parser for message text and bios (spec §2.9.6). Never HTML. */

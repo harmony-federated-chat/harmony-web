@@ -1,0 +1,221 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<!-- The menu on a user with the mod actions, its confirmation, and "Report a message" (desktop
+	`view_usermenu.rs`, `view/dialog/`). State: `ManageState`; the lines: `logic/usermenu.ts`. -->
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { useApp } from '../state/context';
+	import { dmPath } from '../logic/routes';
+	import { REPORT_REASONS } from '../logic/modtabs.svelte';
+	import { NO_PERMS } from '../logic/moderation';
+	import { confirmWords, itemLabel, items, subjectOf, type Item } from '../logic/usermenu';
+	import Dialog from './Dialog.svelte';
+
+	const app = useApp();
+	const m = app.manage;
+
+	const menu = $derived(m.userMenu);
+	const lines = $derived.by(() => {
+		if (!menu || !app.me) return [];
+		const c = menu.community;
+		const r = c ? app.roster[c] : undefined;
+		return items(
+			subjectOf({
+				me: app.me.id,
+				user: menu.user,
+				owner: c ? app.communities.find((x) => x.id === c)?.ownerId : undefined,
+				roles: r?.roles ?? [],
+				members: r?.members ?? [],
+				perms: c ? app.permsOf(c) : NO_PERMS,
+				inCommunity: !!c
+			})
+		);
+	});
+	// Keeps the menu inside the window.
+	const left = $derived(menu ? Math.max(8, Math.min(menu.x, (typeof window === 'undefined' ? 1000 : window.innerWidth) - 200)) : 0);
+	const top = $derived(menu ? Math.max(8, Math.min(menu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - (lines.length + 1) * 32 - 16)) : 0);
+
+	async function pick(item: Item) {
+		const mm = m.userMenu;
+		if (!mm || !lines.some((l) => l.kind === item.kind && (l.kind !== 'timeout' || (item.kind === 'timeout' && l.seconds === item.seconds)))) {
+			m.userMenu = null;
+			return;
+		}
+		const name = app.userName(mm.user);
+		m.userMenu = null;
+		switch (item.kind) {
+			case 'profile':
+			case 'roles':
+				app.openProfile(mm.user, mm.community ?? undefined);
+				break;
+			case 'message': {
+				try {
+					const dm = await app.backend.openDirectConversation([mm.user]);
+					if (!app.dm(dm.id)) app.handleEvent({ type: 'conversation.created', conversation: dm });
+					await goto(dmPath(dm.id));
+				} catch (e) {
+					app.error = e instanceof Error ? e.message : String(e);
+				}
+				break;
+			}
+			case 'mention':
+				app.mentionRequest = { name, n: (app.mentionRequest?.n ?? 0) + 1 };
+				break;
+			case 'timeout':
+				if (mm.community) m.askMod(mm.community, mm.user, { kind: 'timeout', name, seconds: item.seconds });
+				break;
+			case 'kick':
+			case 'ban':
+				if (mm.community) m.askMod(mm.community, mm.user, { kind: item.kind, name });
+				break;
+		}
+	}
+
+	const confirm = $derived(m.modConfirm);
+	const words = $derived(confirm ? confirmWords(confirm.target) : null);
+	const report = $derived(m.reporting);
+
+	$effect(() => {
+		if (!m.modNote) return;
+		const t = setTimeout(() => (m.modNote = null), 6000);
+		return () => clearTimeout(t);
+	});
+</script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (m.userMenu = null)} />
+
+{#if menu && lines.length}
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="backdrop" onclick={() => (m.userMenu = null)} oncontextmenu={(e) => (e.preventDefault(), (m.userMenu = null))}>
+		<div class="menu" role="menu" tabindex="-1" aria-label="Menu for {app.userName(menu.user)}" style:left="{left}px" style:top="{top}px" onclick={(e) => e.stopPropagation()}>
+			<small>{app.userName(menu.user)}</small>
+			{#each lines as it (it.kind + (it.kind === 'timeout' ? it.seconds : ''))}
+				<button role="menuitem" class:danger={it.kind === 'kick' || it.kind === 'ban'} onclick={() => pick(it)}>{itemLabel(it)}</button>
+			{/each}
+		</div>
+	</div>
+{/if}
+
+<Dialog bind:open={() => !!m.modConfirm, (v) => { if (!v) m.modConfirm = null; }} title={words?.title ?? 'Confirm'}>
+	{#if confirm && words}
+		<p class="muted">{words.body}</p>
+		<label class="field">
+			<span class="muted">Reason (optional)</span>
+			<input class="input" aria-label="Reason" bind:value={confirm.reason} autocomplete="off" />
+		</label>
+		{#if confirm.error}<p class="error" role="alert">{confirm.error}</p>{/if}
+		<div class="row">
+			<button class="btn" onclick={() => (m.modConfirm = null)}>Cancel</button>
+			<button class="btn danger" disabled={confirm.busy} onclick={() => m.confirmMod()}>{confirm.busy ? 'Working...' : words.button}</button>
+		</div>
+	{/if}
+</Dialog>
+
+<Dialog bind:open={() => !!m.reporting, (v) => { if (!v) m.reporting = null; }} title="Report this message">
+	{#if report}
+		<p class="muted">The moderators of this community see the message, as its author signed it, and what you write here.</p>
+		<fieldset>
+			<legend class="muted">Why</legend>
+			{#each REPORT_REASONS as [key, label], i (key)}
+				<label><input type="radio" name="report-reason" checked={report.reason === i} onchange={() => (report.reason = i)} /> {label}</label>
+			{/each}
+		</fieldset>
+		<label class="field">
+			<span class="muted">Comment (optional)</span>
+			<textarea class="input" rows="3" aria-label="Comment" bind:value={report.comment}></textarea>
+		</label>
+		{#if report.error}<p class="error" role="alert">{report.error}</p>{/if}
+		<div class="row">
+			<button class="btn" onclick={() => (m.reporting = null)}>Cancel</button>
+			<button class="btn primary" disabled={report.busy} onclick={() => m.submitReport()}>{report.busy ? 'Working...' : 'Report'}</button>
+		</div>
+	{/if}
+</Dialog>
+
+{#if m.modNote}
+	<div class="toast" role="status">
+		<span>{m.modNote}</span>
+		<button class="icon-btn" aria-label="Dismiss" onclick={() => (m.modNote = null)}>×</button>
+	</div>
+{/if}
+
+<style>
+	.backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 60;
+	}
+	.menu {
+		position: fixed;
+		width: 190px;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 6px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--bg-sidebar);
+		box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+	}
+	.menu small {
+		padding: 2px 8px;
+		color: var(--text-faint);
+		font-weight: 600;
+	}
+	.menu button {
+		padding: 5px 10px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--text);
+		text-align: left;
+	}
+	.menu button:hover {
+		background: var(--bg-hover);
+	}
+	.menu button.danger {
+		color: var(--danger);
+	}
+	.muted {
+		color: var(--text-muted);
+		margin-top: 0;
+	}
+	.error {
+		color: var(--danger);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		margin-top: 0.75rem;
+	}
+	fieldset {
+		border: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+	.row {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		margin-top: 1rem;
+	}
+	.toast {
+		position: fixed;
+		left: 50%;
+		bottom: 72px;
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.6rem 1rem;
+		border-radius: 8px;
+		background: var(--bg-sidebar);
+		border: 1px solid var(--border);
+		z-index: 70;
+	}
+</style>

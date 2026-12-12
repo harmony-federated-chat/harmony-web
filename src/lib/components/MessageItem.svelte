@@ -111,7 +111,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if compact && pinned}<span class="pinmark" title="Pinned" aria-label="Pinned">📌</span>{/if}
 			{#if !compact}
 				<div class="head">
-					<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)}>{app.userName(message.authorId)}</button>
+					<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY))}>{app.userName(message.authorId)}</button>
 					<time datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
 						{time(message.createdAt)}
 					</time>
@@ -266,6 +266,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					onclick={(e) => app.askDelete(message.conversationId, message.id, e.shiftKey)}
 				>
 					<Icon name="trash" size={16} />
+				</button>
+			{:else if canPin && community}
+				{#if app.permsOf(community).manageMessages}
+					<button class="icon-btn" aria-label="Delete message" title="Delete message" onclick={() => app.askDelete(message.conversationId, message.id, false)}>
+						<Icon name="trash" size={16} />
+					</button>
+				{/if}
+				<button class="icon-btn" aria-label="Report message" title="Report message" onclick={() => app.manage.openReport(message.conversationId, message.id)}>
+					<Icon name="alert" size={16} />
 				</button>
 			{/if}
 		</div>
