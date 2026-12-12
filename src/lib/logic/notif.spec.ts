@@ -3,7 +3,7 @@
 
 // The cases of the desktop's `notif.rs` tests, for the web.
 import { describe, expect, it } from 'vitest';
-import { FOREVER, Settings, badge, effectiveLevel, muteNote, muted, updateFor, type Setting } from './notif';
+import { FOREVER, Settings, badge, effectiveLevel, muteNote, muted, updateFor, type Setting } from './notif.svelte';
 
 const lvl = (level: Setting['level']): Setting => ({ level, mutedUntil: null });
 const none: Setting = { level: null, mutedUntil: null };

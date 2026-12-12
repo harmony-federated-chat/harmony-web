@@ -42,8 +42,8 @@ const NONE: Setting = { level: null, mutedUntil: null };
 
 /** Every setting of the member; ids are community or channel (and DM) ids. */
 export class Settings {
-	communities: Record<string, Setting> = {};
-	channels: Record<string, Setting> = {};
+	communities = $state<Record<string, Setting>>({});
+	channels = $state<Record<string, Setting>>({});
 
 	apply(c: Change) {
 		const map = c.scope === 'community' ? this.communities : this.channels;

@@ -4,7 +4,7 @@
 // The cases of the desktop's `receipts.rs` tests, for the web.
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../backend/types';
-import { CHANNEL_CAP, Receipts, split } from './receipts';
+import { CHANNEL_CAP, Receipts, split } from './receipts.svelte';
 
 const msg = (id: string, authorId: string, delivery: Message['delivery'] = 'sent'): Message => ({
 	id,

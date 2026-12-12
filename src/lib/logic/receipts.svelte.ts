@@ -48,14 +48,17 @@ function spread(map: Positions, messages: Message[], me: Id): Map<Id, Reader[]> 
 
 export class Receipts {
 	private positions = new Map<Id, Positions>();
-	send = true;
 	private overrides = new Map<Id, boolean>();
+	/** Bumped on every change, so views that read the receipts follow. */
+	private rev = $state(0);
+	send = $state(true);
 
 	/** Replaces what is known of `channel` (the answer of the host on open). */
 	set(channel: Id, list: ReadReceipt[]) {
 		const map: Positions = new Map();
 		for (const r of list) map.set(r.user, { upTo: r.upTo, at: r.at });
 		this.positions.set(channel, map);
+		this.rev++;
 	}
 
 	/** One read update; `upTo: null` retracts. */
@@ -63,21 +66,25 @@ export class Receipts {
 		let map = this.positions.get(channel);
 		if (!map) this.positions.set(channel, (map = new Map()));
 		moveTo(map, user, upTo, at);
+		this.rev++;
 	}
 
 	setSettings(s: ReceiptSettings) {
 		this.send = s.send;
 		this.overrides = new Map(Object.entries(s.overrides));
+		this.rev++;
 	}
 
 	/** The DM's own choice, if it has one. */
 	choice(channel: Id): boolean | undefined {
+		void this.rev;
 		return this.overrides.get(channel);
 	}
 
 	setChoice(channel: Id, choice: boolean | null) {
 		if (choice === null) this.overrides.delete(channel);
 		else this.overrides.set(channel, choice);
+		this.rev++;
 	}
 
 	/** Whether the user's own reading is shared in `channel`. */
@@ -90,6 +97,7 @@ export class Receipts {
 	 * than everything loaded is not shown. Never `me`, and never someone under their own
 	 * message. Readers under a message are ordered by read time, earliest first. */
 	under(channel: Id, messages: Message[], me: Id): Map<Id, Reader[]> {
+		void this.rev;
 		const map = this.positions.get(channel);
 		return map ? spread(map, messages, me) : new Map();
 	}

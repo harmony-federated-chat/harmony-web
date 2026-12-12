@@ -40,6 +40,7 @@ import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
 import { NO_PERMS } from '../logic/moderation';
 import { ManageState } from './manage.svelte';
+import { PrefsState } from './prefs.svelte';
 import {
 	DESCRIPTION_MAX,
 	EMOJI_BYTES,
@@ -104,6 +105,8 @@ export class AppState {
 	perms = $state<Record<Id, ModPerms>>({});
 	/** Community management: dialogs, menus, channel order, permissions, roles, moderation. */
 	manage = new ManageState(this);
+	/** Notification settings, the rail, pinned channels, read receipts and DM privacy. */
+	prefs = new PrefsState(this);
 	/** Which emoji this user uses (this device only), for the quick reactions and "Frequently used". */
 	private usageTick = $state(0);
 	emojiUsage = new EmojiUsage();
@@ -221,6 +224,7 @@ export class AppState {
 			this.approval.load()
 		]);
 		this.communities = communities;
+		await this.prefs.load();
 		this.dms = dms.conversations;
 		this.dmRequests = requests;
 		for (const u of dms.users) this.users[u.id] = u;
@@ -268,6 +272,8 @@ export class AppState {
 		this.meId = null;
 		this.conversations = {};
 		this.communities = [];
+		this.prefs.stop();
+		this.prefs = new PrefsState(this);
 		this.dms = [];
 		this.dmRequests = [];
 		this.statuses = {};
@@ -319,20 +325,31 @@ export class AppState {
 		return this.conversations[id] ?? empty();
 	}
 
+	/** What the badge of a channel or DM shows: the notification settings hide the unread count of a
+	 * muted or silenced one, mentions stay (desktop `Chat::channel_badge`). */
 	unreadFor(id: Id) {
-		return this.readStates[id] ?? { unread: 0, mentions: 0 };
+		const raw = this.readStates[id] ?? { unread: 0, mentions: 0 };
+		const [unread, mentions] = this.prefs.badgeOf(id, [raw.unread, raw.mentions]);
+		return { ...raw, unread, mentions };
+	}
+
+	private sumBadges(ids: Id[]) {
+		let unread = 0;
+		let mentions = 0;
+		for (const id of ids) {
+			const u = this.unreadFor(id);
+			unread += u.unread;
+			mentions += u.mentions;
+		}
+		return { unread, mentions };
 	}
 
 	communityUnread(communityId: Id) {
-		const ids = (this.structure[communityId]?.channels ?? []).map((c) => c.id);
-		return sumUnread(this.readStates, ids);
+		return this.sumBadges((this.structure[communityId]?.channels ?? []).map((c) => c.id));
 	}
 
 	dmUnread() {
-		return sumUnread(
-			this.readStates,
-			this.dms.map((d) => d.id)
-		);
+		return this.sumBadges(this.dms.map((d) => d.id));
 	}
 
 	typingNames(conversationId: Id): string {
@@ -372,6 +389,7 @@ export class AppState {
 			}
 		}
 		this.markConversationRead(conversationId);
+		void this.prefs.loadReceipts(conversationId);
 		void this.loadPins(conversationId);
 		this.startPreviews(conversationId);
 	}
@@ -978,6 +996,7 @@ export class AppState {
 					});
 				}
 				if (m.conversationId === this.activeId) this.markConversationRead(m.conversationId);
+				this.prefs.notify(m, this.conversationTitle(m.conversationId));
 				break;
 			}
 			case 'reaction.changed': {
@@ -1037,11 +1056,13 @@ export class AppState {
 				this.structure[e.community.id] = { categories: e.categories, channels: e.channels };
 				if (!this.communities.some((c) => c.id === e.community.id)) {
 					this.communities = [...this.communities, e.community];
+					this.prefs.syncRail();
 					void this.loadCommunity(e.community.id).catch(() => {});
 				}
 				break;
 			case 'community.removed':
 				this.communities = this.communities.filter((c) => c.id !== e.communityId);
+				this.prefs.syncRail();
 				break;
 			case 'community.changed':
 				void this.loadCommunity(e.communityId).catch(() => {});
@@ -1053,6 +1074,15 @@ export class AppState {
 			}
 			case 'dm.request':
 				if (!this.dmRequests.some((r) => r.id === e.request.id)) this.dmRequests = [...this.dmRequests, e.request];
+				break;
+			case 'rail.changed':
+				this.prefs.railChanged(e.layout, e.pins);
+				break;
+			case 'notif.changed':
+				this.prefs.notif.apply({ scope: e.scope, id: e.id, setting: { level: e.level, mutedUntil: e.mutedUntil } });
+				break;
+			case 'receipt':
+				this.prefs.receipts.apply(e.conversationId, e.userId, e.upTo, e.at);
 				break;
 			case 'connection':
 				this.connected = e.connected;
@@ -1068,6 +1098,17 @@ export class AppState {
 				this.approval.event(e);
 				break;
 		}
+	}
+
+	/** What a notification of a message calls its conversation: `#channel`, or the DM's title. */
+	private conversationTitle(conversationId: Id): string {
+		const dm = this.dm(conversationId);
+		if (dm) return this.dmTitle(dm);
+		for (const [community, s] of Object.entries(this.structure)) {
+			const ch = s.channels.find((c) => c.id === conversationId);
+			if (ch) return `#${ch.name} - ${this.community(community)?.name ?? ''}`;
+		}
+		return 'Harmony';
 	}
 
 	private placeholder(id: Id): User {
@@ -1089,6 +1130,7 @@ export class AppState {
 		await this.loadCommunity(c.id);
 		// The live event may have added it already.
 		if (!this.communities.some((x) => x.id === c.id)) this.communities = [...this.communities, c];
+		this.prefs.syncRail();
 		return c;
 	}
 
@@ -1097,6 +1139,7 @@ export class AppState {
 		const c = await this.backend.createCommunityOn(name, host);
 		await this.loadCommunity(c.id);
 		if (!this.communities.some((x) => x.id === c.id)) this.communities = [...this.communities, c];
+		this.prefs.syncRail();
 		return c;
 	}
 
@@ -1119,6 +1162,7 @@ export class AppState {
 		if (!this.communities.some((x) => x.id === c.id)) {
 			await this.loadCommunity(c.id);
 			this.communities = [...this.communities, c];
+			this.prefs.syncRail();
 		}
 		return c;
 	}
