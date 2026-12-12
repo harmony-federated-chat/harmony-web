@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { ACTIVITY_KINDS, EXPIRIES, MAX_TEXT, charsLeft, noStatus } from '../logic/status';
 	import { StatusDialogFlow, initialStatusDialog } from '../logic/status-dialog';
@@ -20,11 +21,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	);
 	const EMOJI = ['🙂', '😀', '😎', '🤔', '😴', '🤒', '🎉', '💻', '📚', '🎮', '🎧', '☕', '🍕', '🏖️', '✈️', '🚗', '🏠', '🔇', '❤️', '🔥'];
 
+	// Opening is only a reaction to `app.statusOpen`; closing (Save, Cancel, Escape) clears it.
 	$effect(() => {
-		if (app.statusOpen && !ui.open) flow.open(app.statuses[app.meId ?? ''] ?? noStatus());
+		if (app.statusOpen) untrack(() => !ui.open && flow.open(app.statuses[app.meId ?? ''] ?? noStatus()));
 	});
 	$effect(() => {
-		if (!ui.open && app.statusOpen) app.statusOpen = false;
+		if (!ui.open) app.statusOpen = false;
 	});
 	const emojiText = $derived(ui.form.emoji ? ('unicode' in ui.form.emoji ? ui.form.emoji.unicode : `:${ui.form.emoji.custom.name}:`) : '');
 </script>

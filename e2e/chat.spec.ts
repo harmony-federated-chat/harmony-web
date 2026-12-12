@@ -43,7 +43,7 @@ async function device(browser: Browser, user: string): Promise<{ context: Browse
 	const page = await context.newPage();
 	page.on('pageerror', (e) => console.log(`[page error] ${e.message}`));
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	return { context, page };
 }
 
@@ -92,12 +92,12 @@ async function stepUp(page: Page, passkeys: Awaited<ReturnType<typeof idpPasskey
 		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential });
 	}
 	const closed = popup.waitForEvent('close', { timeout: 60_000 });
-	await popup.getByRole('button', { name: 'Sign in' }).click();
+	await popup.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await closed;
 }
 
-/** A 1x1 PNG, for an avatar. */
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
+/** An 8x8 PNG, for an avatar. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
 
 const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
 const timeline = (page: Page) => page.getByRole('log');
@@ -192,7 +192,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 		await popupKey.cdp.send('WebAuthn.addCredential', { authenticatorId: popupKey.authenticatorId, credential });
 	}
 	const closed = popup.waitForEvent('close', { timeout: 60_000 });
-	await popup.getByRole('button', { name: 'Sign in' }).click();
+	await popup.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await popup.waitForTimeout(5000).catch(() => {});
 	if (!popup.isClosed()) {
 		console.log(`[step-up] ${popup.url()}`);
@@ -269,7 +269,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 		storageTypes: 'indexeddb,local_storage,session_storage,cache_storage,service_workers'
 	});
 	await a1.page.goto('/');
-	await a1.page.getByRole('button', { name: 'Sign in' }).click();
+	await a1.page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await expect(a1.page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
 	await a1.page.getByRole('button', { name: 'Use a passkey' }).click();
 	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
@@ -408,9 +408,9 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 
 	// Export my data (a sensitive action): the archive is downloaded.
 	await a1.page.getByRole('button', { name: 'My account' }).click();
-	const download = a1.page.waitForEvent('download', { timeout: 60_000 });
+	const exported = a1.page.waitForEvent('download', { timeout: 60_000 });
 	await stepUp(a1.page, passkeys, () => a1.page.getByRole('button', { name: 'Export my data' }).click());
-	expect((await download).suggestedFilename()).toMatch(/export/i);
+	expect((await exported).suggestedFilename()).toMatch(/export/i);
 	// Deleting the account would end this test's user, so it is only armed (the second click asks again).
 	await a1.page.getByRole('button', { name: 'Delete my account' }).click();
 	await expect(a1.page.getByRole('button', { name: 'Really delete my account?' })).toBeVisible();
