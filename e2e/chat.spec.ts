@@ -342,6 +342,18 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await a1.page.getByRole('button', { name: 'Stickers', exact: true }).click();
 	await a1.page.getByRole('button', { name: /hello/ }).click();
 	await expect(timeline(b.page).locator('.sticker img[alt="hello"]')).toBeVisible();
+	// `:name` autocomplete: Enter picks the custom emoji, a click picks a built-in one.
+	await composer(a1.page).fill('ac :blo');
+	await expect(a1.page.getByRole('listbox', { name: 'Mention suggestions' }).getByRole('option').first()).toContainText(':blob:');
+	await composer(a1.page).press('Enter');
+	await expect(composer(a1.page)).toHaveValue(/^ac <:blob:[^>]+>$/);
+	await composer(a1.page).press('Enter');
+	await expect(msg(b.page, 'ac').locator('img[alt=":blob:"]')).toBeVisible();
+	await composer(a1.page).fill('ok :tad');
+	await a1.page.getByRole('listbox', { name: 'Mention suggestions' }).getByRole('option', { name: /🎉/ }).click();
+	await expect(composer(a1.page)).toHaveValue('ok 🎉');
+	await composer(a1.page).press('Enter');
+	await expect(msg(b.page, 'ok 🎉')).toBeVisible();
 	await a1.page.goto(dmUrl);
 	await b.page.goto(bDm);
 	await expect(composer(a1.page)).toBeVisible();

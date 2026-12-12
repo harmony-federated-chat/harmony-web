@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { applyFormat, completeMention, formatOfKey, mentionQuery } from './compose-keys';
+import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from './compose-keys';
 
 // Ported from the desktop's compose_keys.rs tests.
 describe('formatting shortcuts', () => {
@@ -49,5 +49,24 @@ describe('mentions', () => {
 	it('completes the typed @query with the pick and a space', () => {
 		const r = completeMention('hi @al and more', 6, 'Alice');
 		expect(r).toEqual({ value: 'hi @Alice  and more', cursor: 10 });
+	});
+});
+
+describe('the :emoji query', () => {
+	it('is a colon at a word start and two name characters', () => {
+		expect(emojiQuery('hi :sm')).toEqual({ at: 3, query: 'sm' });
+		expect(emojiQuery(':smile')?.query).toBe('smile');
+		expect(emojiQuery('(:Sm_1')?.query).toBe('Sm_1');
+		for (const no of [':', ':s', '10:30', 'https://x.org', 'see 10:30 pm', 'a:sm', ':smile:', ':sm ile', ':s-m', '']) {
+			expect(emojiQuery(no), no).toBeNull();
+		}
+		expect(emojiQuery(':' + 'a'.repeat(33))).toBeNull();
+		expect(emojiQuery(':' + 'a'.repeat(32))).not.toBeNull();
+	});
+
+	it('picking replaces :query with the emoji, without a trailing space', () => {
+		expect(completeEmoji('hi :par', 7, '<:party:E1>')).toEqual({ value: 'hi <:party:E1>', cursor: 14 });
+		expect(completeEmoji('a :sm more', 5, '😀')).toEqual({ value: 'a 😀 more', cursor: 4 });
+		expect(completeEmoji('l1\n:sm', 6, '😀').value).toBe('l1\n😀');
 	});
 });

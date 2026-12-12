@@ -118,3 +118,38 @@ export function emojiLabel(emoji: string): string {
 	const t = parseToken(emoji);
 	return t ? `:${t.name}:` : emoji;
 }
+
+/** Most entries in the `:name` suggestion list. */
+export const EMOJI_SUGGESTIONS = 8;
+
+/** The suggestions for a typed `:query` (no colon): custom emoji first, then Unicode, at most
+ * `EMOJI_SUGGESTIONS`. Pass no custom emoji in a DM. */
+export function emojiSuggestions(query: string, custom: readonly CustomEmoji[]): Pick[] {
+	return searchEmoji(query, custom).slice(0, EMOJI_SUGGESTIONS);
+}
+
+/** The first `k` keywords of `words` as a key. */
+const firstWords = (words: string, k: number) => words.split(' ').slice(0, k);
+
+/** The fewest first keywords of the emoji (as `_`-joined) that no other emoji starts with. */
+function shortestLabel(glyph: string, words: string): string {
+	const own = words.split(' ');
+	for (let k = 1; k <= own.length; k++) {
+		const unique = UNICODE_EMOJI.every(([g, w]) => g === glyph || !(w.split(' ').length >= k && firstWords(w, k).join(' ') === own.slice(0, k).join(' ')));
+		if (unique) return own.slice(0, k).join('_');
+	}
+	return own.join('_');
+}
+
+/** The name a Unicode emoji is listed under: its first keywords, as few as make it differ from
+ * every other emoji's (`party_celebrate`, `party_popper`, never two `party`), joined by `_`; a
+ * final twin gets its table index. */
+export function unicodeLabel(glyph: string, words: string): string {
+	const label = shortestLabel(glyph, words);
+	const twin = UNICODE_EMOJI.some(([g, w]) => g !== glyph && shortestLabel(g, w) === label);
+	const i = UNICODE_EMOJI.findIndex(([g]) => g === glyph);
+	return twin && i >= 0 ? `${label}_${i}` : label;
+}
+
+/** What a suggestion row shows: the `name` of a custom emoji, a unique name of a Unicode one. */
+export const pickLabel = (p: Pick): string => ('custom' in p ? p.custom.name : unicodeLabel(p.unicode, p.words));

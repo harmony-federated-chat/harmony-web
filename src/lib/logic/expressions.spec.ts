@@ -7,6 +7,9 @@ import { describe, expect, it } from 'vitest';
 import type { CustomEmoji, Sticker } from '../backend/types';
 import {
 	checkName,
+	emojiSuggestions,
+	pickLabel,
+	unicodeLabel,
 	emojiLabel,
 	expandShortcodes,
 	parseToken,
@@ -93,5 +96,49 @@ describe('names', () => {
 		expect(emojiLabel('🎉')).toBe('🎉');
 		expect(parseToken('<:party:E1>')).toEqual({ name: 'party', id: 'E1' });
 		for (const bad of ['<::E1>', '<:a:>', '<:a:b:c>', ':a:b', '🎉']) expect(parseToken(bad)).toBeNull();
+	});
+});
+
+describe(':name suggestions', () => {
+	it('list custom emoji first, then Unicode, at most 8', () => {
+		const got = emojiSuggestions('par', [party]);
+		expect(got[0]).toEqual({ custom: party });
+		expect(got.length > 1 && 'unicode' in got[1]).toBe(true);
+		expect(got.length).toBeLessThanOrEqual(8);
+	});
+
+	it('in a DM (no custom emoji) are Unicode only', () => {
+		const got = emojiSuggestions('par', []);
+		expect(got.length).toBeGreaterThan(0);
+		expect(got.every((p) => 'unicode' in p)).toBe(true);
+	});
+
+	it('are case-insensitive', () => {
+		expect(emojiSuggestions('PAR', [party])[0]).toEqual({ custom: party });
+	});
+});
+
+describe('unique labels', () => {
+	it('no two Unicode emoji share a label', () => {
+		const seen = new Map<string, string>();
+		for (const [g, w] of UNICODE_EMOJI) {
+			const label = unicodeLabel(g, w);
+			expect(label).toMatch(/^[A-Za-z0-9_]+$/);
+			expect(seen.get(label), `${label} names both ${seen.get(label)} and ${g}`).toBeUndefined();
+			seen.set(label, g);
+		}
+	});
+
+	it('a suggestion list has distinct labels, and party and popper differ', () => {
+		for (const q of ['pa', 'party', 'smile', 'sm', 'he']) {
+			const labels = emojiSuggestions(q, []).map(pickLabel);
+			expect(new Set(labels).size, `${q}: ${labels}`).toBe(labels.length);
+		}
+		expect(unicodeLabel('\u{1F973}', 'party celebrate birthday')).not.toBe(unicodeLabel('\u{1F389}', 'party popper tada celebrate hooray'));
+		expect(pickLabel({ custom: party })).toBe('party');
+	});
+
+	it('the tongue faces differ', () => {
+		expect(unicodeLabel('😛', 'face tongue')).not.toBe(unicodeLabel('👅', 'tongue'));
 	});
 });

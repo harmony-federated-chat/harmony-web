@@ -23,7 +23,7 @@ export const UNICODE_EMOJI: readonly (readonly [string, string])[] = [
 	["🤩", "star struck wow"],
 	["😘", "kiss blow"],
 	["😋", "yum tasty delicious"],
-	["😛", "tongue"],
+	["😛", "face tongue"],
 	["😜", "wink tongue silly"],
 	["🤪", "zany crazy"],
 	["🤗", "hug hugging"],

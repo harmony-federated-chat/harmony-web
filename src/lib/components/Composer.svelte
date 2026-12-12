@@ -6,12 +6,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
 	import { formatBytes } from '../logic/text';
-	import { applyFormat, completeMention, formatOfKey, mentionQuery } from '../logic/compose-keys';
+	import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from '../logic/compose-keys';
 	import { commandQuery, completeCommand, suggestions } from '../logic/mentions';
 	import { mayAttach } from '../logic/files';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import Icon from './Icon.svelte';
-	import { parseToken } from '../logic/expressions';
+	import { emojiSuggestions, parseToken, pickLabel, pickText, type Pick as EmojiPick } from '../logic/expressions';
+	import ExprPicture from './ExprPicture.svelte';
 
 	let { conversationId, placeholder }: { conversationId: string; placeholder: string } = $props();
 	const app = useApp();
@@ -84,11 +85,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		area?.focus();
 	}
 
-	// The `@name` (people, roles, @everyone) or `/command` suggestions for the word before the cursor.
+	// The `/command`, `:emoji` or `@name` (people, roles, @everyone) suggestions for the word before the cursor.
 	let cursor = $state(0);
 	let selected = $state(0);
 	let dismissed = $state(false);
-	type Pick = { name: string; hint?: string; command: boolean };
+	type Pick = { name: string; hint?: string; command: boolean; emoji?: EmojiPick };
 	const popup = $derived.by((): Pick[] => {
 		if (dismissed) return [];
 		const before = text.slice(0, cursor);
@@ -97,18 +98,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			const commands = app.commandCandidates(conversationId, cq);
 			if (commands.length) return commands.map((c) => ({ name: c.name, hint: c.description, command: true }));
 		}
-		const q = mentionQuery(before.split('\n').pop() ?? '');
+		const line = before.split('\n').pop() ?? '';
+		const eq = emojiQuery(line);
+		if (eq) {
+			const emoji = emojiSuggestions(eq.query, app.pickerEmoji(conversationId));
+			if (emoji.length) return emoji.map((e) => ({ name: pickLabel(e), command: false, emoji: e }));
+		}
+		const q = mentionQuery(line);
 		return q ? suggestions(q.query, app.mentionables(conversationId)).map((m) => ({ name: m.name, command: false })) : [];
 	});
 
 	function pickMention(i: number) {
 		const picked = popup[i];
 		if (!picked || !area) return;
-		const r = picked.command ? completeCommand(text, area.selectionStart, picked.name) : completeMention(text, area.selectionStart, picked.name);
+		const r = picked.emoji
+			? completeEmoji(text, area.selectionStart, pickText(picked.emoji))
+			: picked.command ? completeCommand(text, area.selectionStart, picked.name) : completeMention(text, area.selectionStart, picked.name);
 		text = r.value;
 		void tick().then(() => {
 			area?.setSelectionRange(r.cursor, r.cursor);
 			cursor = r.cursor;
+			area?.focus();
 		});
 	}
 
@@ -212,7 +222,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ul class="mentions" role="listbox" aria-label="Mention suggestions">
 			{#each popup as p, i}
 				<li role="option" aria-selected={i === selected}>
-					<button class:sel={i === selected} onmousedown={(e) => { e.preventDefault(); pickMention(i); }}>{p.command ? '/' : '@'}{p.name}{#if p.hint}<small> {p.hint}</small>{/if}</button>
+					<button class:sel={i === selected} onmousedown={(e) => { e.preventDefault(); pickMention(i); }}>{#if p.emoji}{#if 'custom' in p.emoji && community}<ExprPicture {community} id={p.emoji.custom.id} label=":{p.name}:" size={20} />{:else if 'unicode' in p.emoji}<span aria-hidden="true">{p.emoji.unicode}</span>{/if} :{p.name}:{:else}{p.command ? '/' : '@'}{p.name}{/if}{#if p.hint}<small> {p.hint}</small>{/if}</button>
 				</li>
 			{/each}
 		</ul>

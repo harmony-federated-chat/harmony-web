@@ -66,3 +66,24 @@ export function completeMention(value: string, cursor: number, name: string): { 
 	const picked = `@${name} `;
 	return { value: value.slice(0, from) + picked + value.slice(cursor), cursor: from + picked.length };
 }
+
+/** The `:name` being typed (desktop `richtext::emoji_query`): the text after the last `:` of the
+ * line before the cursor, when the `:` is not behind a letter or digit (so `10:30` and `https://`
+ * are not) and 2 to 32 name characters follow. */
+export function emojiQuery(lineBeforeCursor: string): { at: number; query: string } | null {
+	const at = lineBeforeCursor.lastIndexOf(':');
+	if (at < 0) return null;
+	if (at > 0 && /[\p{L}\p{N}]/u.test(lineBeforeCursor[at - 1])) return null;
+	const query = lineBeforeCursor.slice(at + 1);
+	return /^[A-Za-z0-9_]{2,32}$/.test(query) ? { at, query } : null;
+}
+
+/** Replaces the typed `:query` that ends at `cursor` with `text` (an emoji or its token), with no
+ * space after it. */
+export function completeEmoji(value: string, cursor: number, text: string): { value: string; cursor: number } {
+	const line = value.slice(0, cursor).split('\n').pop() ?? '';
+	const found = emojiQuery(line);
+	if (!found) return { value, cursor };
+	const from = cursor - line.length + found.at;
+	return { value: value.slice(0, from) + text + value.slice(cursor), cursor: from + text.length };
+}
