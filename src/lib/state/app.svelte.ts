@@ -757,9 +757,16 @@ export class AppState {
 	/** Messages that came while the connection was down are not events: the read states say what is
 	 * unread. The conversation in view stays as it is (it is being read). */
 	private async refreshReads() {
+		// Messages that arrive live while the snapshot is on its way may be missing from it.
+		const before = this.readStates;
 		try {
 			const reads = await this.backend.getReadStates();
 			const next: ReadStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
+			for (const [id, live] of Object.entries(this.readStates)) {
+				if (live === before[id]) continue;
+				const snap = next[id];
+				next[id] = snap ? { ...snap, unread: Math.max(snap.unread, live.unread), mentions: Math.max(snap.mentions, live.mentions) } : live;
+			}
 			const open = this.activeId;
 			if (open && this.readStates[open]) next[open] = this.readStates[open];
 			else if (open) delete next[open];

@@ -151,6 +151,27 @@ describe('reconnecting', () => {
 		await new Promise((r) => setTimeout(r, 10));
 		expect(app.readStates[other.conversationId]).toMatchObject({ unread: other.unread });
 	});
+
+	it('keeps a message that arrived live while the snapshot was on its way (the snapshot predates it)', async () => {
+		const { app, backend } = await start();
+		const known = await backend.getReadStates();
+		const other = known.find((r) => r.conversationId !== app.activeId)!;
+		const stale = known.map((r) => (r.conversationId === other.conversationId ? { ...r, unread: 0, mentions: 0 } : r));
+		let release!: () => void;
+		backend.getReadStates = async () => {
+			await new Promise<void>((r) => (release = r));
+			return stale;
+		};
+		app.readStates = {};
+		app.handleEvent({ type: 'connection', connected: true });
+		app.handleEvent({
+			type: 'message.created',
+			message: { id: 'zz-live', conversationId: other.conversationId, authorId: 'someone-else', content: 'ping', createdAt: Date.now(), attachments: [] } as never
+		});
+		release();
+		await new Promise((r) => setTimeout(r, 10));
+		expect(app.readStates[other.conversationId]?.unread).toBe(1);
+	});
 });
 
 // Ported from the desktop's state_tests.rs mention and command tests.
