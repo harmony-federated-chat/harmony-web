@@ -125,6 +125,8 @@ export interface Message {
 	problem?: string;
 	/** The id of the sticker of the community this message is. */
 	sticker?: Id;
+	/** A message of a thread: its `conversationId` is the thread's id. */
+	inThread?: boolean;
 }
 
 /** A thread or forum post (harmony-chat §2.18.1). Its messages are those of the conversation

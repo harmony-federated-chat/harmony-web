@@ -426,6 +426,7 @@ export class MockBackend implements Backend {
 		this.touchDm(conversationId);
 		const thread = this.threadById(conversationId);
 		if (thread) {
+			m.inThread = true;
 			thread.messageCount += 1;
 			thread.lastActivity = m.createdAt;
 			thread.lastMessage = m.id;

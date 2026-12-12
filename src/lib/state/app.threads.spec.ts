@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// The thread flows of the desktop's `threads.rs` app tests, on the mock backend: a thread is a
+// conversation of its own, started from a message, read when open, deleted after asking.
+import { describe, expect, it } from 'vitest';
+import { MockBackend } from '../backend/mock';
+import { AppState } from './app.svelte';
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+async function start() {
+	const backend = new MockBackend({ latencyMs: 0, simulate: false });
+	const app = new AppState(backend);
+	await app.init();
+	const [c] = app.communities;
+	const channel = app.structure[c.id].channels[0].id;
+	await app.open(channel);
+	await app.send(channel, 'a message to talk about');
+	const origin = app.conversation(channel).messages.at(-1)!;
+	return { app, backend, channel, origin, community: c.id };
+}
+
+describe('threads', () => {
+	it('starts from a message, and its messages stay out of the channel', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = '  Plans  ';
+		const t = (await app.threads.start())!;
+		expect(t.name).toBe('Plans');
+		expect(app.threads.starting).toBeNull();
+		expect(app.threads.list.ofMessage(channel, origin.id)?.id).toBe(t.id);
+		const before = app.conversation(channel).messages.length;
+		await app.open(t.id, true);
+		await app.send(t.id, 'in the thread');
+		await flush();
+		expect(app.conversation(t.id).messages.map((m) => m.content)).toEqual(['in the thread']);
+		expect(app.conversation(channel).messages).toHaveLength(before);
+		// The thread counts it and, being our own, has nothing unread.
+		const info = app.threads.list.get(channel, t.id)!;
+		expect(info.messageCount).toBe(1);
+		expect(app.threads.list.unreadIn(channel)).toBe(0);
+	});
+
+	it('refuses an empty name', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		expect(await app.threads.start()).toBeUndefined();
+		expect(app.threads.starting?.error).toBe('Give the thread a name.');
+	});
+
+	it('a thread read while watched leaves no dot, an unwatched one has one', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = 'T';
+		const t = (await app.threads.start())!;
+		const other = (id: string) => ({
+			type: 'message.created' as const,
+			message: {
+				id,
+				conversationId: t.id,
+				authorId: 'someone',
+				content: 'hi',
+				createdAt: Date.now(),
+				reactions: [],
+				attachments: [],
+				delivery: 'sent' as const,
+				inThread: true
+			}
+		});
+		// Someone else wrote: the thread shows news.
+		app.handleEvent(other('m-1'));
+		expect(app.threads.list.unreadIn(channel)).toBe(1);
+		// Nothing leaks into the channel's badge.
+		expect(app.unreadFor(channel).unread).toBe(0);
+		// Shown beside the chat, the next message counts as read.
+		const stop = app.watch(t.id);
+		await flush();
+		app.handleEvent(other('m-2'));
+		await flush();
+		expect(app.conversation(t.id).messages.map((m) => m.id)).toContain('m-2');
+		expect(app.threads.list.get(channel, t.id)!.lastRead).toBe('m-2');
+		expect(app.threads.list.unreadIn(channel)).toBe(0);
+		stop();
+		expect(app.isWatched(t.id)).toBe(false);
+	});
+
+	it('deleting a thread asks first, and removes it', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = 'T';
+		const t = (await app.threads.start())!;
+		app.threads.deleting = { channel, thread: t.id };
+		expect(app.threads.list.get(channel, t.id)).toBeDefined();
+		expect(await app.threads.confirmDelete()).toBe(channel);
+		expect(app.threads.list.get(channel, t.id)).toBeUndefined();
+		expect(app.threads.deleting).toBeNull();
+	});
+
+	it('a forum post is a thread with a first message', async () => {
+		const { app, channel } = await start();
+		app.threads.askPost(channel);
+		app.threads.posting!.title = 'Question';
+		app.threads.posting!.body = 'How?';
+		const t = (await app.threads.post())!;
+		await flush();
+		expect(t.name).toBe('Question');
+		await app.open(t.id, true);
+		expect(app.conversation(t.id).messages.map((m) => m.content)).toEqual(['How?']);
+		app.threads.askPost(channel);
+		expect(await app.threads.post()).toBeUndefined();
+		expect(app.threads.posting?.error).toBe('A post needs a title and a first message.');
+	});
+
+	it('renames, archives and locks through the host', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = 'T';
+		const t = (await app.threads.start())!;
+		await app.threads.update(t, { name: 'New', locked: true });
+		const info = app.threads.list.get(channel, t.id)!;
+		expect(info.name).toBe('New');
+		expect(info.locked).toBe(true);
+		await app.threads.update(info, { archived: true });
+		expect(app.threads.isArchived(app.threads.list.get(channel, t.id)!)).toBe(true);
+	});
+
+	it('a thread edit event for a message reaches the thread conversation', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = 'T';
+		const t = (await app.threads.start())!;
+		await app.open(t.id, true);
+		await app.send(t.id, 'first');
+		await flush();
+		const m = app.conversation(t.id).messages.at(-1)!;
+		// The host names edits by channel.
+		app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: m.id, content: 'second' });
+		expect(app.conversation(t.id).messages.at(-1)!.content).toBe('second');
+		app.handleEvent({ type: 'message.deleted', conversationId: channel, messageId: m.id });
+		expect(app.conversation(t.id).messages).toHaveLength(0);
+	});
+});

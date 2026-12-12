@@ -52,6 +52,7 @@ export function toMessage(m: W.ChatMessage, me?: string): Message {
 		content: '',
 		createdAt: m.created_at,
 		replyTo: m.body?.reply_to ?? undefined,
+		...(m.thread_id ? { inThread: true } : {}),
 		reactions: [],
 		attachments: [],
 		delivery: 'sent'

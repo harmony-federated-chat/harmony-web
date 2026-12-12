@@ -145,7 +145,7 @@ export class PrefsState {
 	notify(m: Message, title: string) {
 		const community = this.app.communityOf(m.conversationId) ?? null;
 		const mine = community ? this.app.roster[community]?.members.find((x) => x.userId === this.app.me?.id) : undefined;
-		const watching = this.app.activeId === m.conversationId && typeof document !== 'undefined' && document.hasFocus();
+		const watching = this.app.isWatched(m.conversationId) && typeof document !== 'undefined' && document.hasFocus();
 		const ok = shouldNotify({
 			permission: this.permission,
 			own: m.authorId === this.app.me?.id,

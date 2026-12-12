@@ -42,6 +42,7 @@ import { NO_PERMS } from '../logic/moderation';
 import { draftPeer, isDraft } from '../logic/dm-draft';
 import { ManageState } from './manage.svelte';
 import { PrefsState } from './prefs.svelte';
+import { ThreadState } from './threads.svelte';
 import {
 	DESCRIPTION_MAX,
 	EMOJI_BYTES,
@@ -108,6 +109,8 @@ export class AppState {
 	manage = new ManageState(this);
 	/** Notification settings, the rail, pinned channels, read receipts and DM privacy. */
 	prefs = new PrefsState(this);
+	/** Threads, forum posts and announcements. */
+	threads = new ThreadState(this);
 	/** Which emoji this user uses (this device only), for the quick reactions and "Frequently used". */
 	private usageTick = $state(0);
 	emojiUsage = new EmojiUsage();
@@ -139,6 +142,8 @@ export class AppState {
 	replyTo = $state<Record<Id, Id | undefined>>({});
 	/** Conversation the user is looking at, for unread bookkeeping. */
 	activeId = $state<Id | null>(null);
+	/** Conversations shown beside the main one (an open thread, extra lanes), counted by view. */
+	private watching = $state<Record<Id, number>>({});
 	theme = $state<Theme>('dark');
 	navOpen = $state(false);
 	membersOpen = $state(false);
@@ -382,9 +387,11 @@ export class AppState {
 	}
 
 	/** Loads the newest page the first time a conversation is opened. */
-	async open(conversationId: Id): Promise<void> {
-		this.activeId = conversationId;
-		this.focus();
+	async open(conversationId: Id, side = false): Promise<void> {
+		if (!side) {
+			this.activeId = conversationId;
+			this.focus();
+		}
 		const conv = this.ensure(conversationId);
 		if (isDraft(conversationId)) {
 			conv.loaded = true;
@@ -407,8 +414,30 @@ export class AppState {
 		}
 		this.markConversationRead(conversationId);
 		void this.prefs.loadReceipts(conversationId);
-		void this.loadPins(conversationId);
+		if (!this.isThread(conversationId)) void this.loadPins(conversationId);
 		this.startPreviews(conversationId);
+	}
+
+	/** Shows a conversation beside the main one (an extra lane, an open thread): it loads, and
+	 * counts as read while shown. Call the result when it is no longer shown. */
+	watch(conversationId: Id): () => void {
+		this.watching[conversationId] = (this.watching[conversationId] ?? 0) + 1;
+		void this.open(conversationId, true);
+		return () => {
+			const n = (this.watching[conversationId] ?? 1) - 1;
+			if (n > 0) this.watching[conversationId] = n;
+			else delete this.watching[conversationId];
+		};
+	}
+
+	/** Whether the user is looking at the conversation: the main one, or one shown beside it. */
+	isWatched(conversationId: Id): boolean {
+		return this.activeId === conversationId || (this.watching[conversationId] ?? 0) > 0;
+	}
+
+	/** The conversation id is a thread's (a thread's messages are a conversation of their own). */
+	isThread(conversationId: Id): boolean {
+		return !!this.threads.list.find(conversationId);
 	}
 
 	async loadOlder(conversationId: Id): Promise<void> {
@@ -432,6 +461,10 @@ export class AppState {
 		const last = list?.findLast((m) => !m.id.startsWith('pending:'));
 		if (!last) return;
 		const state = this.readStates[conversationId];
+		if (this.isThread(conversationId)) {
+			if (last) this.threads.read(conversationId, last.id);
+			return;
+		}
 		if (state && state.unread === 0 && state.lastReadId === last.id) return;
 		this.readStates = markReadState(this.readStates, conversationId, last.id);
 		void this.backend.markRead(conversationId, last.id);
@@ -779,6 +812,8 @@ export class AppState {
 
 	/** The community a channel belongs to. */
 	communityOf(conversationId: Id): Id | undefined {
+		const thread = this.threads.list.find(conversationId);
+		if (thread) conversationId = thread.channelId;
 		return Object.keys(this.structure).find((c) => this.structure[c].channels.some((ch) => ch.id === conversationId));
 	}
 
@@ -996,8 +1031,18 @@ export class AppState {
 		conv.messages = conv.messages.map((m) => (m.id === message.id ? { ...message, nonce: m.nonce } : m));
 	}
 
+	/** The conversation that holds a message an event names by channel: a thread's messages are
+	 * named by their channel in edits, deletes and reactions. */
+	private holder(conversationId: Id, messageId: Id): Id {
+		if (this.conversations[conversationId]?.messages.some((m) => m.id === messageId)) return conversationId;
+		for (const t of this.threads.list.of(conversationId)) {
+			if (this.conversations[t.id]?.messages.some((m) => m.id === messageId)) return t.id;
+		}
+		return conversationId;
+	}
+
 	private applyEdit(conversationId: Id, messageId: Id, content: string) {
-		const conv = this.conversations[conversationId];
+		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (!conv) return;
 		conv.messages = conv.messages.map((m) =>
 			m.id === messageId ? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined } : m
@@ -1005,7 +1050,7 @@ export class AppState {
 	}
 
 	private applyDelete(conversationId: Id, messageId: Id) {
-		const conv = this.conversations[conversationId];
+		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (conv) conv.messages = conv.messages.filter((m) => m.id !== messageId);
 	}
 
@@ -1016,29 +1061,35 @@ export class AppState {
 				this.typing.clear(m.conversationId, m.authorId);
 				const conv = this.conversations[m.conversationId];
 				this.refreshExpressionsFor(m);
+				if (m.inThread) this.threads.onMessage(m, this.isWatched(m.conversationId));
 				// After a jump the loaded page is not at the end: a newer message would leave a gap.
 				if (conv && !conv.hasNewer) conv.messages = insertMessage(conv.messages, m);
-				if (conv && m.conversationId === this.activeId) this.startPreviews(m.conversationId);
+				if (conv && this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);
 				const dm = this.dms.find((d) => d.id === m.conversationId);
 				if (dm) {
 					dm.lastMessageAt = m.createdAt;
 					this.dms = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 				}
-				if (m.authorId !== this.me?.id) {
+				if (m.authorId !== this.me?.id && !m.inThread) {
 					const community = this.communityOf(m.conversationId);
 					const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.me?.id) : undefined;
 					this.readStates = applyIncoming(this.readStates, m, {
-						activeId: this.activeId,
+						activeId: this.isWatched(m.conversationId) ? m.conversationId : this.activeId,
 						selfId: this.me?.id ?? '',
 						selfRoles: mine?.roleIds ?? []
 					});
 				}
-				if (m.conversationId === this.activeId) this.markConversationRead(m.conversationId);
+				if (this.isWatched(m.conversationId) && !m.inThread) this.markConversationRead(m.conversationId);
 				this.prefs.notify(m, this.conversationTitle(m.conversationId));
 				break;
 			}
+			case 'thread.changed':
+			case 'thread.removed':
+			case 'thread.read':
+				this.threads.onEvent(e);
+				break;
 			case 'reaction.changed': {
-				const m = this.conversations[e.conversationId]?.messages.find((x) => x.id === e.messageId);
+				const m = this.conversations[this.holder(e.conversationId, e.messageId)]?.messages.find((x) => x.id === e.messageId);
 				if (m && this.meId) m.reactions = applyReactionEvent(m.reactions, e, this.meId);
 				if (m?.reactions) for (const r of m.reactions) delete this.reactors[`${m.id} ${r.emoji}`];
 				break;
@@ -1140,6 +1191,8 @@ export class AppState {
 
 	/** What a notification of a message calls its conversation: `#channel`, or the DM's title. */
 	private conversationTitle(conversationId: Id): string {
+		const thread = this.threads.list.find(conversationId);
+		if (thread) return `${thread.name} - ${this.conversationTitle(thread.channelId)}`;
 		const dm = this.dm(conversationId);
 		if (dm) return this.dmTitle(dm);
 		for (const [community, s] of Object.entries(this.structure)) {
