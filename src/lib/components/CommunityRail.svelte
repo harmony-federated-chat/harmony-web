@@ -15,6 +15,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 
 	let creating = $state(false);
+	let joining = $state(false);
+	let inviteInput = $state('');
+
+	/** The code of an invite link (`…/invite/<code>`) or a bare code. */
+	function inviteCode(input: string): string {
+		const text = input.trim();
+		const m = /\/invite\/([^/?#\s]+)/.exec(text);
+		return m ? decodeURIComponent(m[1]) : text;
+	}
+
+	function join(e: SubmitEvent) {
+		e.preventDefault();
+		const code = inviteCode(inviteInput);
+		if (!code) return;
+		joining = false;
+		inviteInput = '';
+		onnavigate?.();
+		// In the app: the server answers a fresh load of /invite/… with its own page.
+		void goto(`/invite/${encodeURIComponent(code)}`);
+	}
 	let name = $state('');
 	let busy = $state(false);
 
@@ -89,7 +109,22 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<button class="item add" aria-label="Create a community" title="Create a community" onclick={() => (creating = true)}>
 		<Icon name="plus" size={22} />
 	</button>
+	<button class="item add" aria-label="Join with an invite" title="Join with an invite" onclick={() => (joining = true)}>
+		<Icon name="users" size={20} />
+	</button>
 </nav>
+
+<!-- The desktop's "Join with an invite": paste a link or a code. -->
+<Dialog bind:open={joining} title="Join with an invite">
+	<form onsubmit={join}>
+		<div class="field">
+			<label for="invite-input">Invite link or code</label>
+			<!-- svelte-ignore a11y_autofocus -->
+			<input id="invite-input" class="input" bind:value={inviteInput} autofocus autocomplete="off" />
+		</div>
+		<button class="btn primary" disabled={!inviteInput.trim()}>Continue</button>
+	</form>
+</Dialog>
 
 <Dialog bind:open={creating} title="Create a community">
 	<form onsubmit={create}>

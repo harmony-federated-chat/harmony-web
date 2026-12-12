@@ -1,0 +1,151 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// The web app on the real backend in Chromium, against the local stack of scripts/e2e.sh:
+// sign-in through Pocket ID, first-device enrolment, a second device approved from the first
+// with the same comparison code (step-up in a popup), live messages in a channel and a DM,
+// and a reload that keeps the session.
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+const pocketId = process.env.POCKET_ID_URL!;
+const apiKey = process.env.POCKET_ID_API_KEY!;
+const ALICE = process.env.ALICE_ID!;
+const BOB = process.env.BOB_ID!;
+/** Bob's name as the app shows it: the local part of his address. */
+const BOB_NAME = process.env.BOB_NAME ?? 'bob';
+
+/** Signs the browser context in at Pocket ID the way a script can: a one-time access token
+ * instead of a passkey. */
+async function idpSignIn(context: BrowserContext, user: string) {
+	const res = await fetch(`${pocketId}/api/users/${user}/one-time-access-token`, {
+		method: 'POST',
+		headers: { 'X-API-KEY': apiKey, 'content-type': 'application/json' },
+		body: '{"ttl":"5m"}'
+	});
+	expect(res.ok, `one-time access token: ${res.status}`).toBe(true);
+	const { token } = (await res.json()) as { token: string };
+	const redeemed = await context.request.post(`${pocketId}/api/one-time-access-token/${token}`);
+	expect(redeemed.ok()).toBe(true);
+}
+
+/** A new browser (its own storage: a new device) signed in to the app. */
+async function device(browser: Browser, user: string): Promise<{ context: BrowserContext; page: Page }> {
+	const context = await browser.newContext();
+	await idpSignIn(context, user);
+	const page = await context.newPage();
+	page.on('pageerror', (e) => console.log(`[page error] ${e.message}`));
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	return { context, page };
+}
+
+const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
+const timeline = (page: Page) => page.getByRole('log');
+
+async function send(page: Page, text: string) {
+	await composer(page).fill(text);
+	await composer(page).press('Enter');
+}
+
+test('sign-in, a second device, and live messages in a channel and a DM', async ({ browser }) => {
+	// Alice's first device enrols and is approved by itself.
+	const a1 = await device(browser, ALICE);
+	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await expect(a1.page).toHaveURL(/\/channels\/@me$/);
+
+	// A community with a channel; Bob joins with an invite.
+	await a1.page.getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByLabel('Community name').fill('E2E');
+	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(a1.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	const channelUrl = a1.page.url();
+	await a1.page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await a1.page.getByLabel('Invite link').inputValue();
+	expect(invite).toMatch(/\/invite\/.+/);
+	await a1.page.keyboard.press('Escape');
+
+	const b = await device(browser, BOB);
+	await expect(b.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	// The server answers a fresh load of an invite link with its own page; in the app, the
+	// link is pasted.
+	await b.page.getByRole('button', { name: 'Join with an invite' }).click();
+	await b.page.getByLabel('Invite link or code').fill(invite);
+	await b.page.getByRole('button', { name: 'Continue' }).click();
+	await expect(b.page.getByRole('heading', { name: 'E2E' })).toBeVisible();
+	await b.page.getByRole('button', { name: 'Accept invite' }).click();
+	await expect(b.page).toHaveURL(channelUrl);
+
+	// Messages in the channel, both ways, live.
+	await send(a1.page, 'hello channel');
+	await expect(timeline(b.page).getByText('hello channel')).toBeVisible();
+	await send(b.page, 'hi from bob');
+	await expect(timeline(a1.page).getByText('hi from bob')).toBeVisible();
+
+	// Alice's second device waits for approval; the first compares codes and approves it.
+	const a2 = await device(browser, ALICE);
+	await expect(a2.page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
+	const notice = a1.page.getByRole('region', { name: 'New sign-ins' });
+	await notice.getByRole('button', { name: 'Approve', exact: true }).click();
+	const shown = notice.getByLabel('Comparison code');
+	await expect(shown).toBeVisible();
+	const code = await shown.getAttribute('data-code');
+	expect(code).toMatch(/^\d{6}$/);
+	await expect(a2.page.getByLabel('Comparison code')).toHaveAttribute('data-code', code!);
+
+	// Approving is a sensitive action: Alice confirms at Pocket ID in a popup.
+	const popupPromise = a1.page.waitForEvent('popup');
+	await notice.getByRole('button', { name: 'It matches, approve' }).click();
+	const popup = await popupPromise;
+	await popup.waitForLoadState();
+	// A fresh sign-in at Pocket ID (the step-up asks for one, max_age=0), then its consent.
+	await idpSignIn(a1.context, ALICE);
+	const closed = popup.waitForEvent('close', { timeout: 60_000 });
+	await popup.getByRole('button', { name: 'Sign in' }).click();
+	await popup.waitForTimeout(5000).catch(() => {});
+	if (!popup.isClosed()) {
+		console.log(`[step-up] ${popup.url()}`);
+		console.log((await popup.locator('body').innerText()).slice(0, 500));
+	}
+	await closed;
+
+	await expect(a2.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await a2.page.goto(channelUrl);
+	await send(b.page, 'after the approval');
+	await expect(timeline(a2.page).getByText('after the approval')).toBeVisible();
+
+	// A DM: Alice opens it from the member list; Bob accepts the request; both write.
+	await a1.page.goto(channelUrl);
+	const members = a1.page.getByRole('complementary', { name: 'Members' });
+	if (!(await members.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
+	await members.getByRole('button', { name: new RegExp(`^${BOB_NAME}, .*send a message`) }).click();
+	await expect(a1.page).toHaveURL(/\/channels\/@me\/.+/);
+	const dmUrl = a1.page.url();
+	await b.page.goto('/channels/@me');
+	await b.page.getByRole('button', { name: /Message requests/ }).click();
+	await b.page.getByRole('dialog', { name: 'Message requests' }).getByRole('button', { name: 'Accept' }).click();
+	await expect(b.page).toHaveURL(dmUrl);
+	await send(a1.page, 'hello dm');
+	await expect(timeline(b.page).getByText('hello dm')).toBeVisible();
+	await send(b.page, 'hi back');
+	await expect(timeline(a1.page).getByText('hi back')).toBeVisible();
+
+	// A reload keeps the session, and the history is there again.
+	await a1.page.reload();
+	await expect(timeline(a1.page).getByText('hi back')).toBeVisible();
+	await expect(timeline(a1.page).getByText('hello dm')).toBeVisible();
+	await a1.page.goto(channelUrl);
+	await expect(timeline(a1.page).getByText('hi from bob')).toBeVisible();
+});
+
+// On a failure, what every device showed.
+test.afterEach(async ({ browser }, info) => {
+	if (info.status === info.expectedStatus) return;
+	let i = 0;
+	for (const context of browser.contexts()) {
+		for (const page of context.pages()) {
+			const name = `page-${++i}.png`;
+			await page.screenshot({ path: info.outputPath(name) }).catch(() => {});
+			console.log(`[${name}] ${page.url()}`);
+		}
+	}
+});

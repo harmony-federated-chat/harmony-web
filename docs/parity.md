@@ -1,0 +1,135 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+
+# Feature parity with the desktop client
+
+The web client has every feature of the desktop client (`harmony-desktop`), which is the reference: each
+row ports the desktop's behaviour (its `app/*.rs` update logic, `view*` screens and tests), it is not
+designed anew. One row per method of the desktop's `Backend` trait (`crates/harmony-desktop/src/backend.rs`)
+and per screen or dialog. Status: **done**, **partial** (what is missing in the note), **todo**, or
+**exempt** (a browser cannot do it; the reason is given).
+
+In the web app the backend is `WasmBackend` (`src/lib/backend/wasm.ts`) on `harmony-wasm`'s `ChatClient`, the
+same Rust client library the desktop uses. A row that needs a method `harmony-wasm` does not expose yet
+needs that method added there first (one `chat_methods!` entry in the harmony repository).
+
+## Sign-in, sessions and devices
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| Server to sign in to | `default_server`, `view/login.rs` | exempt | The app is served by the home server; it signs in there (the redirect URI must be the server's own origin). |
+| Profiles in the window title | `profile_name` | exempt | One account per browser profile; a second account uses another browser profile. |
+| Session state at start | `login_status` | done | Session kept in the encrypted IndexedDB store (`WebKeyStore`). |
+| Sign in | `start_login`, `app/login.rs` | done | Redirect to `/.p2/core/v1/auth/authorize` and back to `/auth/callback`, not the loopback login (exempt: a page cannot listen on a port). |
+| Enrolment (key and ID-Cert) | `start_login` | done | `SignedIn.enroll()` on the way back. |
+| Sign out | `logout` | partial | Forgets the local session; revoking it on the server needs `SessionsClient` in harmony-wasm. |
+| Sessions list, revoke | `list_sessions`, `revoke_session`, `view/settings.rs` | todo | Not in harmony-wasm yet. |
+| Sign out other devices | `revoke_other_sessions` | todo | Sensitive action (step-up popup is ready). |
+| Security info | `security_info` | todo | |
+| Sign in with a code from another device | `open_signin_code` | todo | |
+| Sign in with another device (device flow) | `start_device_sign_in`, `finish_device_sign_in`, `cancel_device_sign_in` | todo | The device flow is not built for wasm32 in harmony-client. |
+| Approve another device's code | `preview_sign_in`, `approve_sign_in`, `deny_sign_in` | todo | |
+| New-device link (QR) | `new_device_link`, `cancel_new_device_link` | todo | |
+| Administrators' login links | `admin_login_links` | todo | |
+
+## Device approval and key backup (harmony-chat §4.2.7, §4.9)
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| This device's approval | `approval`, `approval.rs` | done | `src/lib/logic/approval.ts`, tests ported from `approval.rs`. |
+| Waiting screen | `view_approval::waiting` | done | `WaitingScreen.svelte`; also offers the backup's passkey (web addition, F1c). |
+| New-sign-in notices | `waiting_sign_ins`, `view_approval::banner` | done | `ApprovalBanner.svelte`. |
+| Compare codes | `start_verification` | done | |
+| Approve a device (step-up) | `approve_device` | done | Step-up in a popup (a redirect would lose the compared code in memory). |
+| "This wasn't me" | `reject_sign_in` | done | |
+| Approve with the recovery code | `approve_with_recovery_code` | done | |
+| Approve with a passkey (PRF) | — (web: F1c `approveWithPasskey`) | done | `webAuthnPrfProvider`. |
+| Start fresh | `start_fresh` | done | Sensitive action, step-up popup. |
+| Recovery code | `create_recovery_code` | todo | |
+| Restore the backup on an approved device | `restore_from_recovery_code` | todo | Passkey too (`restoreWithPasskey`). |
+| Add a passkey to the backup, back up keys | — (web: `addPasskey`, `backUpKeys`) | todo | Settings, key backup. |
+| Delete the key backup | `delete_key_backup` | todo | |
+
+## Account and administration
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| Account info, name and email | `account_info`, `update_profile`, `view/dialog/account.rs` | todo | Account administration is not built for wasm32 in harmony-client. |
+| Passkeys | `remove_my_passkey`, `manage_passkeys` | todo | `manage_passkeys` becomes a link to the identity provider. |
+| Data export, delete account | `export_my_data`, `delete_my_account` | todo | |
+| Move account | `start_account_move`, `finish_account_move` | todo | |
+| Server administration (users, links, settings) | `admin_*` | todo | |
+| Bots and keys | `bots`, `create_bot`, `delete_bot`, `add_bot_key`, `delete_bot_key`, `view_automation.rs` | todo | |
+| Open a link in the browser | `open_url` | exempt | The page is the browser: links open natively. |
+
+## Profiles, personas, status
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| Profile page | `profile_of`, `view_profile.rs` | todo | People are named by their address until then. |
+| Own profile, bio, avatar, banner | `my_profile`, `set_bio`, `set_avatar`, `set_banner` | todo | |
+| Personas | `personas`, `create_persona`, `delete_persona`, `edit_persona`, `set_persona_picture`, `set_community_persona`, `set_dm_persona`, `join_invite_as`, `create_community_as`, `open_dm_as`, `view/dialog/persona.rs` | todo | |
+| Status and activity | `load_status`, `set_status`, `view_status.rs` | todo | |
+| Presence | `set_presence` | todo | |
+| Pictures | `load_image` | todo | |
+
+## Communities and channels
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| Community rail | `list_communities`, `view/rail.rs` | done | |
+| Rail arrangement, folders | `load_rail`, `save_rail`, `rail.rs` | todo | |
+| Channel list with categories | `community_detail`, `view/navigation.rs` | done | `toStructure` follows `map::categories` (voice left out). |
+| Pinned channels | `load_pinned_channels`, `save_pinned_channels` | todo | |
+| Member list | `community_detail`, `view/members.rs` | done | `listMembers` added to harmony-wasm; names and roles, no presence yet. |
+| Create a community | `create_community` | done | |
+| Create on another server, creation check | `create_community_on`, `creation_check` | todo | |
+| Community settings, icon, banner, delete | `update_community`, `set_community_icon`, `set_community_banner`, `delete_community`, `view/dialog/community.rs` | todo | |
+| Create, rename, delete channels and categories | `create_channel`, `create_channel_kind`, `create_category`, `rename_channel`, `delete_channel` | todo | |
+| Channel order | `set_channel_layout`, `chanlayout.rs` | todo | |
+| Channel permissions | `channel_perms`, `set_channel_perms`, `view_chanperms.rs` | todo | |
+| Invites | `create_invite`, `accept_invite`, `preview_invite`, `join_invite` | done | Community invites; the preview is the server's public endpoint. |
+| Roles | `roles`, `create_role`, `save_role`, `delete_role`, `move_roles`, `set_member_roles`, `view_roles.rs` | todo | |
+| Moderation | `report_message`, `audit_log`, `list_reports`, `act_on_report`, `moderate_member`, `set_slowmode`, `content_rules`, `set_content_rules`, `view_moderation.rs` | todo | |
+| Custom emoji and stickers | `create_emoji`, `rename_emoji`, `delete_emoji`, `create_sticker`, `update_sticker`, `delete_sticker`, `send_sticker`, `view_expressions.rs` | todo | |
+| Webhooks | `create_webhook`, `rename_webhook`, `delete_webhook`, `view_integrations.rs` | todo | |
+| Notifications | `load_notification_settings`, `set_notifications`, `view_notif.rs` | todo | |
+
+## Direct messages
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| DM list | `list_dms`, `view/navigation.rs` | done | |
+| Open a DM (from the member list) | `open_dm` | partial | Opens it on the server; the draft whose first message becomes the request (`send_first_message`) is todo. |
+| Message requests | `list_dm_requests`, `accept_dm_request`, `view/dialog/dm.rs` | done | Accept. |
+| Ignore, block, report a request | `ignore_dm_request`, `block_dm_request` | todo | |
+| Who can message me | `dm_privacy`, `set_dm_from`, `set_community_dms` | todo | |
+| Personal invite links | `create_dm_invite`, `list_dm_invites`, `revoke_dm_invite` | todo | |
+
+## Messages
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| Timeline with history | `load_messages`, `view/timeline.rs` | done | Pages back; unreadable messages say so (`map::content`). |
+| Jump to a message | `messages_around` | todo | |
+| Send text | `send_message`, `view/composer.rs` | done | Replies, mentions and commands are todo. |
+| Live events: new, edited, deleted, decrypted | `events`, `real/live.rs` | done | |
+| Edit, delete | `edit_message`, `delete_message` | todo | Not in harmony-wasm yet (incoming edits and deletions show). |
+| Reactions | `set_reaction`, `reaction_users` | todo | |
+| Attachments | `upload_attachment`, `download_attachment`, `view/attachments.rs`, `view/dialog/viewer.rs` | todo | |
+| Pins | `pins`, `set_pinned`, `pins.rs` | todo | |
+| Typing | `send_typing`, `focus` | todo | |
+| Read state, unread badges | `mark_read`, `receipts.rs` | todo | |
+| Read receipts | `load_read_receipts`, `receipt_settings`, `set_receipts`, `set_dm_receipts`, `view_receipts.rs` | todo | |
+| Threads, forums, announcements | `threads`, `start_thread`, `create_forum_post`, `thread_messages`, `send_thread_message`, `update_thread`, `delete_thread`, `thread_read_positions`, `mark_thread_read`, `view_threads.rs` | todo | |
+| Conversation lanes | `lanes.rs`, `view_lanes.rs` | todo | Where the screen is wide enough. |
+
+## Settings and app
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| Settings screen | `view/settings.rs` | partial | Appearance only; the rest follows the rows above. |
+| Theme | `theme.rs` | done | |
+| Keyboard shortcuts in the composer | `compose_keys.rs` | todo | |

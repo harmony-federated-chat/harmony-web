@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Harmony contributors
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# End-to-end test of the web app in a real browser (Chromium, Playwright's container image)
+# against a local stack from the harmony repository: the server, PostgreSQL and Pocket ID, as in
+# its scripts/wasm-smoke.sh. The app is built with the harmony-wasm package and served by the
+# server itself, from its own origin, because the sign-in's redirect URI must be the server's
+# public URL. Users sign in at Pocket ID with one-time access tokens instead of a passkey; the
+# test (e2e/chat.spec.ts) asks Pocket ID's API for them.
+#
+#   scripts/e2e.sh                     (npm run test:e2e)
+#
+# HARMONY_CORE_DIR (default ../harmony) is the harmony checkout. E2E_KEEP=1 leaves the stack
+# running; E2E_SKIP_WASM=1 uses the package already in src/lib/wasm. Everything runs in
+# containers: podman (or `distrobox-host-exec podman` inside a toolbox).
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+web=$PWD
+core=$(cd "${HARMONY_CORE_DIR:-../harmony}" && pwd)
+if [ -z "${PODMAN:-}" ]; then
+    if command -v podman >/dev/null 2>&1; then PODMAN=podman; else PODMAN="distrobox-host-exec podman"; fi
+fi
+COMPOSE=${COMPOSE:-$PODMAN compose}
+HARMONY_PORT=${E2E_HARMONY_PORT:-20020}
+POCKET_ID_PORT=${E2E_POCKET_ID_PORT:-20021}
+PROJECT=${E2E_PROJECT:-harmony-web-e2e}
+NODE_IMAGE=${NODE_IMAGE:-docker.io/library/node:26-bookworm-slim}
+PW_VERSION=$(sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' package.json)
+PW_IMAGE=${PW_IMAGE:-mcr.microsoft.com/playwright:v$PW_VERSION-noble}
+TIMEOUT=${E2E_TIMEOUT:-300}
+work=$(mktemp -d)
+
+node_run() {
+    $PODMAN run --rm -v "$web":/app:Z -v harmony-web-npm:/root/.npm -w /app "$@"
+}
+
+# The app with the client library.
+if [ -z "${E2E_SKIP_WASM:-}" ]; then
+    make -C "$core" wasm-pkg PODMAN="$PODMAN" >/dev/null
+    rm -rf src/lib/wasm && mkdir -p src/lib/wasm
+    cp -r "$core/crates/harmony-wasm/pkg/." src/lib/wasm/
+fi
+[ -f src/lib/wasm/harmony_wasm.js ] || { echo "no harmony-wasm package in src/lib/wasm" >&2; exit 1; }
+node_run "$NODE_IMAGE" sh -ec 'npm ci --no-audit --no-fund --silent; npm run build >/dev/null'
+echo "ok: the app is built with harmony-wasm"
+
+envfile=$work/env
+cat > "$envfile" <<EOT
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+POCKET_ID_ENCRYPTION_KEY=$(openssl rand -base64 32)
+POCKET_ID_API_KEY=$(openssl rand -hex 32)
+ADMIN_EMAIL=admin@example.org
+HARMONY_PORT=$HARMONY_PORT
+POCKET_ID_PORT=$POCKET_ID_PORT
+POCKET_ID_APP_URL=http://localhost:$POCKET_ID_PORT
+EOT
+# The server serves this build/ (the image's own web client is replaced).
+cat > "$work/override.yaml" <<EOT
+services:
+  harmony:
+    image: localhost/harmony-server:web-e2e
+    # The build directory is also mounted, relabelled, into the build and test containers.
+    security_opt:
+      - label=disable
+    volumes:
+      - $web/build:/usr/share/harmony/web:ro
+EOT
+compose() { $COMPOSE -p "$PROJECT" -f "$core/compose.yaml" -f "$work/override.yaml" --env-file "$envfile" "$@"; }
+
+cleanup() {
+    status=$?
+    [ "$status" -ne 0 ] && { echo "e2e failed; server logs follow" >&2; compose logs --tail 30 harmony >&2 || true; }
+    if [ -z "${E2E_KEEP:-}" ]; then
+        compose down -v --remove-orphans >/dev/null 2>&1 || true
+    else
+        echo "E2E_KEEP set: stack $PROJECT left running at http://localhost:$HARMONY_PORT" >&2
+    fi
+    rm -rf "$work"
+    exit "$status"
+}
+trap cleanup EXIT
+
+base=http://localhost:$HARMONY_PORT
+api_key=$(sed -n 's/^POCKET_ID_API_KEY=//p' "$envfile")
+fetch() { curl -fsS --max-time 5 "$1"; }
+json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
+pid_post() { curl -fsS --max-time 10 -X "$1" -H "Content-Type: application/json" -H "X-API-KEY: $api_key" -d "$3" "http://localhost:$POCKET_ID_PORT/api/$2"; }
+pid_api() { curl -fsS --max-time 5 -H "X-API-KEY: $api_key" "http://localhost:$POCKET_ID_PORT/api/$1"; }
+
+compose down -v --remove-orphans >/dev/null 2>&1 || true
+# podman-compose cannot pass the web client as a build context, so the image is built here.
+$PODMAN build -q --format docker --build-context websrc="$web" \
+    -t localhost/harmony-server:web-e2e -f "$core/Containerfile" "$core" >/dev/null
+compose up -d
+deadline=$((SECONDS + TIMEOUT))
+until [ "$(fetch "$base/readyz" 2>/dev/null || true)" = ready ]; do
+    [ "$SECONDS" -ge "$deadline" ] && { echo "harmony did not become ready" >&2; exit 1; }; sleep 2
+done
+until compose logs harmony 2>&1 | grep -q "identity provider setup done"; do
+    [ "$SECONDS" -ge "$deadline" ] && { echo "harmony did not set Pocket ID up" >&2; exit 1; }; sleep 2
+done
+echo "ok: the stack is up"
+
+# Pocket ID users, synced to Harmony as actors.
+provider=$(pid_api oidc/clients/harmony/scim-service-provider | json "d['id']")
+user() { # name -> Pocket ID user id
+    local id wait
+    id=$(pid_post POST users "{\"username\":\"$1\",\"email\":\"$1@example.org\",\"emailVerified\":true,\"firstName\":\"$1\",\"lastName\":\"Test\",\"displayName\":\"$1 Test\",\"isAdmin\":false}" | json "d['id']")
+    curl -fsS --max-time 60 -X POST -H "X-API-KEY: $api_key" "http://localhost:$POCKET_ID_PORT/api/scim/service-provider/$provider/sync" >/dev/null
+    wait=$((SECONDS + 60))
+    until compose exec -T postgres psql -U harmony -d harmony -tA -c "SELECT count(*) FROM actors WHERE external_id = '$id' AND active" | grep -q '^1$'; do
+        [ "$SECONDS" -ge "$wait" ] && { echo "no actor for $1" >&2; exit 1; }; sleep 2
+    done
+    echo "$id"
+}
+alice=$(user alice)
+bob=$(user bob)
+echo "ok: the users exist"
+
+[ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob"; E2E_KEEP=1; exit 0; }
+
+$PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
+    -e HARMONY_URL="$base" -e POCKET_ID_URL="http://localhost:$POCKET_ID_PORT" -e POCKET_ID_API_KEY="$api_key" \
+    -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CI=1 \
+    "$PW_IMAGE" npx playwright test ${E2E_ARGS:-}
+echo "e2e test passed"
