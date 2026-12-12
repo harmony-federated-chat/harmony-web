@@ -11,7 +11,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ExprPicture from './ExprPicture.svelte';
 
 	const app = useApp();
-	let open = $state(false);
 	let kind = $state<'emoji' | 'sticker'>('emoji');
 	let name = $state('');
 	let description = $state('');
@@ -26,15 +25,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const have = $derived((community && app.expressions[community]) || { emoji: [], stickers: [] });
 	const limit = $derived(kind === 'emoji' ? EMOJI_BYTES : STICKER_BYTES);
 
-	$effect(() => {
-		if (community && !open) open = true;
-	});
-	$effect(() => {
-		if (!open) {
-			app.expressionsOpen = null;
-			editing = confirmDelete = notice = null;
-		}
-	});
+	// The dialog is open while `app.expressionsOpen` names a community; closing clears it.
+	function setOpen(v: boolean) {
+		if (v) return;
+		app.expressionsOpen = null;
+		editing = confirmDelete = notice = null;
+	}
 
 	function choose(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
@@ -88,7 +84,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<Dialog bind:open title="Emoji & stickers">
+<Dialog bind:open={() => !!app.expressionsOpen, setOpen} title="Emoji & stickers">
 	{#if community}
 		<p class="muted">
 			Everyone who can see this community, and its server, can see these. The pictures are public and not encrypted. Use them in messages and reactions as :name:.
