@@ -777,6 +777,9 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	const aliceRequests = a1.page.getByRole('dialog', { name: 'Message requests' });
 	await expect(aliceRequests.getByText('carol@localhost')).toBeVisible({ timeout: 30_000 });
 	await expect(aliceRequests.getByText('erin@localhost')).toBeVisible();
+	// The first messages open: Alice's devices share the one current request key (core §4.3.8).
+	await expect(aliceRequests.getByText('hi from carol')).toBeVisible({ timeout: 30_000 });
+	await expect(aliceRequests.getByText('hi from erin')).toBeVisible();
 	const carolCard = aliceRequests.locator('.card').filter({ hasText: 'carol@localhost' });
 	const erinCard = aliceRequests.locator('.card').filter({ hasText: 'erin@localhost' });
 	// Ignoring marks it; stopping brings the button back.
