@@ -92,7 +92,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Icon name="reply" size={12} />
 			{#if replied}
 				<strong>{app.userName(replied.authorId)}</strong>
-				<span>{replied.content || (replied.sticker ? '[sticker]' : 'Attachment')}</span>
+				<span>{app.snippetOf(replied) || 'Attachment'}</span>
 			{:else}
 				<span>Original message not loaded</span>
 			{/if}

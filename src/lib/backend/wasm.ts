@@ -424,6 +424,10 @@ export class WasmBackend implements Backend {
 		return parseDoc(this.mod.parseMarkdown(text), text);
 	}
 
+	plainText(text: string, names: Record<Id, string>): string {
+		return this.mod.markdownPlainText(text, names);
+	}
+
 	async listExpressions(communityId: Id): Promise<Expressions> {
 		const chat = this.client();
 		const [emoji, stickers] = await Promise.all([chat.listEmoji(communityId), chat.listStickers(communityId)]);

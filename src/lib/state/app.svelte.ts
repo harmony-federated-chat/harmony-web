@@ -35,6 +35,7 @@ import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
 import type { MdContext } from '../logic/markdown';
+import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
 import {
 	DESCRIPTION_MAX,
@@ -671,6 +672,14 @@ export class AppState {
 		};
 	}
 
+	/** The preview line of a message: its text without formatting, or `[sticker]`. */
+	snippetOf(m: Message): string {
+		if (m.sticker && !m.content) return '[sticker]';
+		const names: Record<Id, string> = {};
+		for (const x of m.content.matchAll(/<@([^>\s&]+)>/g)) if (this.users[x[1]]) names[x[1]] = this.userName(x[1]);
+		return snippet(this.backend.plainText(m.content, names));
+	}
+
 	/** The parsed Markdown of a message or bio, kept while the same text is shown. */
 	private parsed = new Map<string, MdBlock[]>();
 	markdown(text: string): MdBlock[] {
@@ -957,6 +966,9 @@ export class AppState {
 				if (m?.reactions) for (const r of m.reactions) delete this.reactors[`${m.id} ${r.emoji}`];
 				break;
 			}
+			case 'expressions.changed':
+				void this.loadExpressions(e.communityId);
+				break;
 			case 'pins.changed':
 				// Someone pinned or unpinned: the list of a channel that was looked at is read again.
 				if (this.pins[e.conversationId] || this.activeId === e.conversationId) void this.loadPins(e.conversationId);

@@ -109,6 +109,8 @@ export interface Backend {
 	listMembers(communityId: Id): Promise<{ roles: Role[]; members: Member[]; users: User[]; mentionEveryone?: boolean; manageExpressions?: boolean }>;
 	/** The core's Markdown parser for message text and bios (spec §2.9.6). Never HTML. */
 	parseMarkdown(text: string): MdBlock[];
+	/** The text of a message without formatting; `names` are the display names of mentioned people by id. */
+	plainText(text: string, names: Record<Id, string>): string;
 	/** The custom emoji and stickers of a community. Their pictures: `loadPicture({community, expression})`. */
 	listExpressions(communityId: Id): Promise<Expressions>;
 	/** Adds an emoji (needs MANAGE_EXPRESSIONS); the picture is public. */

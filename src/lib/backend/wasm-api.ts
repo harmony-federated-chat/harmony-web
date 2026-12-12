@@ -252,6 +252,7 @@ export type ChatEvent =
 	| { type: 'presence'; fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }
 	| { type: 'statusUpdated'; status: RawUserStatus }
 	| { type: 'pinsChanged'; channel_id: string }
+	| { type: 'expressionsChanged'; community_id: string }
 	| { type: 'ready'; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'keysUpdated' }
@@ -425,6 +426,8 @@ export interface WasmDeviceSignIn {
 export interface HarmonyWasm {
 	/** The core's Markdown parser (spec §2.9.6) as JSON: see `MdBlock`. */
 	parseMarkdown(text: string): string;
+	/** The text without formatting; `names`: display names by fid for `<@fid>`. */
+	markdownPlainText(text: string, names?: Record<string, string>): string;
 	DeviceSignIn: {
 		start(serverUrl: string, clientHint?: string | null): Promise<WasmDeviceSignIn>;
 	};

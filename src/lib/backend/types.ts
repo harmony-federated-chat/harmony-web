@@ -374,6 +374,8 @@ export type BackendEvent =
 	| { type: 'signin.approved'; session: Id }
 	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }
 	| { type: 'pins.changed'; conversationId: Id }
+	/** An emoji or sticker of the community was added, renamed or deleted. */
+	| { type: 'expressions.changed'; communityId: Id }
 	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }
 	| { type: 'status'; userId: Id; status: UserStatus }
 	| { type: 'connection'; connected: boolean };

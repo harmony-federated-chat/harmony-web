@@ -54,6 +54,17 @@ describe('the community expressions', () => {
 	});
 });
 
+describe('live changes', () => {
+	it('a change by someone else shows in the lists without a reload', async () => {
+		const { app, backend, community, channel } = await start();
+		await backend.createEmoji(community, 'fresh', png());
+		expect(app.pickerEmoji(channel).some((e) => e.name === 'fresh')).toBe(false);
+		app.handleEvent({ type: 'expressions.changed', communityId: community });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(app.pickerEmoji(channel).some((e) => e.name === 'fresh')).toBe(true);
+	});
+});
+
 describe('emoji usage in the app', () => {
 	it('reacting counts as a use, taking it back does not, and the quick reactions follow', async () => {
 		const { app, channel } = await start();
@@ -136,5 +147,16 @@ describe('managing emoji and stickers', () => {
 		const text = new File(['hello'], 'x.png', { type: 'image/png' });
 		expect(await app.createEmoji(community, 'texty', text)).toBe('x.png is not a PNG, GIF or WebP picture.');
 		expect(await app.createSticker(community, 'long', 'x'.repeat(101), png())).toBe('A description is at most 100 characters.');
+	});
+});
+
+describe('the preview line of a message', () => {
+	it('strips the formatting, names the mentioned people and says [sticker] for a sticker', async () => {
+		const { app, community, channel } = await start();
+		const [other] = Object.values(app.users).filter((u) => u.id !== app.meId);
+		const m = (content: string, sticker?: string) => ({ ...app.conversation(channel).messages[0], content, sticker });
+		expect(app.snippetOf(m('**bold** and <@' + other.id + '> <@u-unknown>'))).toBe(`bold and @${app.userName(other.id)} @u-unknown`);
+		expect(app.snippetOf(m('', app.expressions[community].stickers[0].id))).toBe('[sticker]');
+		expect(app.snippetOf(m('word '.repeat(40))).endsWith('...')).toBe(true);
 	});
 });

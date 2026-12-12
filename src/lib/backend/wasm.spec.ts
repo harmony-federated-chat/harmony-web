@@ -241,6 +241,7 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 		DeviceSignIn: { start: async () => Promise.reject(new Error('not faked')) },
 		oneTimeLink: async () => '',
 		qrCode: () => null,
+		markdownPlainText: (text, names) => text.replace(/<@([^>]+)>/g, (_m, f: string) => '@' + (names?.[f] ?? f)),
 		parseMarkdown: (text) => JSON.stringify([{ t: 'paragraph', c: [{ t: 'text', v: text }] }]),
 		exportFileName: (fid) => `export-${fid}.tar.gz`,
 		webAuthnPrfProvider: () => ({ register: async () => ({}), evaluate: async () => new Uint8Array(32) })
@@ -533,6 +534,11 @@ describe('WasmBackend: messaging', () => {
 	it('parses Markdown with the core and shows the text when that fails', async () => {
 		const { b } = await signedIn();
 		expect(b.parseMarkdown('hi')).toEqual([{ t: 'paragraph', c: [{ t: 'text', v: 'hi' }] }]);
+	});
+
+	it('gives the plain text of Markdown with the names of the people mentioned', async () => {
+		const { b } = await signedIn();
+		expect(b.plainText('hi <@bob> <@x>', { bob: 'Bob' })).toBe('hi @Bob @x');
 	});
 
 	it('pages around a message', async () => {

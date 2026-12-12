@@ -187,7 +187,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Icon name="reply" size={14} />
 			<span>
 				Replying to <strong>{replyMsg ? app.userName(replyMsg.authorId) : 'a message'}</strong>
-				{#if replyMsg}<em>{replyMsg.content || (replyMsg.sticker ? '[sticker]' : 'Attachment')}</em>{/if}
+				{#if replyMsg}<em>{app.snippetOf(replyMsg) || 'Attachment'}</em>{/if}
 			</span>
 			<button class="icon-btn" aria-label="Cancel reply" onclick={() => app.setReply(conversationId, undefined)}>
 				<Icon name="x" size={14} />

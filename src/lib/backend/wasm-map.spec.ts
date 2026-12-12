@@ -226,6 +226,7 @@ describe('events', () => {
 	// Desktop `live.rs`: `PinAdded` and `PinRemoved` both become `PinsChanged`.
 	it('a pin changing names the channel', () => {
 		expect(toEvents({ type: 'pinsChanged', channel_id: 'ch1' }, me)).toEqual([{ type: 'pins.changed', conversationId: 'ch1' }]);
+		expect(toEvents({ type: 'expressionsChanged', community_id: 'g1' }, me)).toEqual([{ type: 'expressions.changed', communityId: 'g1' }]);
 	});
 
 	// Desktop `live.rs` `apply_ready`: the presences of the ready dispatch are who is online at start.

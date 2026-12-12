@@ -580,6 +580,11 @@ export class MockBackend implements Backend {
 		}));
 	}
 
+	plainText(text: string, names: Record<Id, string>): string {
+		// A stand-in for the core: the common styles are stripped, mentions are named.
+		return text.replace(/<@([^>\s]+)>/g, (_m, f: string) => '@' + (names[f] ?? f)).replace(/\*\*|__|~~|`/g, '');
+	}
+
 	async listExpressions(communityId: Id): Promise<Expressions> {
 		return this.delay(this.exprOf(communityId));
 	}

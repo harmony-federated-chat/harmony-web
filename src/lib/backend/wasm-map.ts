@@ -241,6 +241,8 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'typing', conversationId: e.channel_id, userId: e.fid }];
 		case 'pinsChanged':
 			return [{ type: 'pins.changed', conversationId: e.channel_id }];
+		case 'expressionsChanged':
+			return [{ type: 'expressions.changed', communityId: e.community_id }];
 		case 'ready':
 			// Who is online at start (desktop `apply_ready`); this account's own status is its own.
 			return e.presences
