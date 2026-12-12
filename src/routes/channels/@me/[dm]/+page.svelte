@@ -3,17 +3,24 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ChatView from '../../../../lib/components/ChatView.svelte';
+	import { dmPath } from '../../../../lib/logic/routes';
 	import { useApp } from '../../../../lib/state/context';
 
 	const app = useApp();
 	const dm = $derived(app.dm(page.params.dm ?? ''));
+	// A draft whose first message went out is the real DM now.
+	$effect(() => {
+		const real = app.draftStarted[page.params.dm ?? ''];
+		if (real) void goto(dmPath(real), { replaceState: true });
+	});
 </script>
 
 {#if dm}
 	{#key dm.id}
-		<ChatView conversationId={dm.id} title={app.dmTitle(dm)} peerId={app.dmPeer(dm)?.id} />
+		<ChatView conversationId={dm.id} title={app.dmTitle(dm)} peerId={app.dmPeer(dm)?.id} draft={!!dm.draft} />
 	{/key}
 {:else}
 	<p class="missing">This conversation does not exist.</p>

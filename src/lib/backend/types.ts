@@ -72,6 +72,8 @@ export interface DirectConversation {
 	name?: string;
 	memberIds: Id[];
 	lastMessageAt: number;
+	/** Not created yet: its first message starts it as a message request. */
+	draft?: boolean;
 }
 
 export interface Attachment {

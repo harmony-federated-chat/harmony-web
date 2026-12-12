@@ -39,6 +39,7 @@ import type { MdContext } from '../logic/markdown';
 import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
 import { NO_PERMS } from '../logic/moderation';
+import { draftPeer, isDraft } from '../logic/dm-draft';
 import { ManageState } from './manage.svelte';
 import { PrefsState } from './prefs.svelte';
 import {
@@ -113,6 +114,10 @@ export class AppState {
 	/** The slash commands of the bots of each community. */
 	commands = $state<Record<Id, BotCommand[]>>({});
 	dms = $state<DirectConversation[]>([]);
+	/** DMs with someone new that start with their first message (`logic/dm-draft.ts`). */
+	drafts = $state<Record<Id, DirectConversation>>({});
+	/** A draft that has started: the DM it became, for the page to move to. */
+	draftStarted = $state<Record<Id, Id>>({});
 	/** Message requests (harmony-chat §3.3.1). */
 	dmRequests = $state<DmRequest[]>([]);
 	/** Device approval: this device's state and the new sign-ins of others. */
@@ -297,7 +302,15 @@ export class AppState {
 	}
 
 	dm(id: Id): DirectConversation | undefined {
-		return this.dms.find((d) => d.id === id);
+		return this.dms.find((d) => d.id === id) ?? this.drafts[id];
+	}
+
+	/** Opens the DM with a person: the existing one, or a draft that the first message starts. */
+	async openDm(userId: Id): Promise<DirectConversation> {
+		const dm = await this.backend.openDirectConversation([userId]);
+		if (dm.draft) this.drafts[dm.id] = dm;
+		else if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
+		return dm;
 	}
 
 	dmTitle(dm: DirectConversation): string {
@@ -373,6 +386,10 @@ export class AppState {
 		this.activeId = conversationId;
 		this.focus();
 		const conv = this.ensure(conversationId);
+		if (isDraft(conversationId)) {
+			conv.loaded = true;
+			return;
+		}
 		if (!conv.loaded && !conv.loading) {
 			conv.loading = true;
 			try {
@@ -422,7 +439,27 @@ export class AppState {
 
 	// --- messages --------------------------------------------------------
 
+	/** The first message of a draft DM: it starts the DM, as a request if they do not know the user. */
+	private async sendFirst(draftId: Id, content: string, files: File[]) {
+		if (files.length > 0) {
+			this.error = 'No attachments until they accept your message.';
+			return;
+		}
+		const text = content.trim();
+		const peer = draftPeer(draftId);
+		if (!text || !peer) return;
+		try {
+			const dm = await this.backend.sendFirstMessage(peer, text);
+			delete this.drafts[draftId];
+			if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
+			this.draftStarted[draftId] = dm.id;
+		} catch (e) {
+			this.error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
 	async send(conversationId: Id, content: string, files: File[] = []): Promise<void> {
+		if (isDraft(conversationId)) return this.sendFirst(conversationId, content, files);
 		const resolved = resolve(content.trim(), this.mentionables(conversationId));
 		const text = expandShortcodes(resolved.text, this.pickerEmoji(conversationId));
 		const mentions = { users: resolved.users, roles: resolved.roles, everyone: resolved.everyone };
@@ -947,6 +984,7 @@ export class AppState {
 	}
 
 	notifyTyping(conversationId: Id) {
+		if (isDraft(conversationId)) return;
 		if (this.throttle.shouldSend(conversationId, Date.now())) void this.backend.sendTyping(conversationId).catch(() => {});
 	}
 

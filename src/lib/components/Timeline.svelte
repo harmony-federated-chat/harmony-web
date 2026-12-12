@@ -9,12 +9,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 	import MessageItem from './MessageItem.svelte';
+	import { split } from '../logic/receipts.svelte';
+	import { formatAgo } from '../logic/text';
 
 	let { conversationId, title }: { conversationId: string; title: string } = $props();
 	const app = useApp();
 
 	const conv = $derived(app.conversation(conversationId));
 	const items = $derived(groupTimeline(conv.messages));
+	/** Who stopped reading under which message (desktop `receipts.rs`, `view_receipts.rs`). */
+	const under = $derived(app.prefs.receipts.under(conversationId, conv.messages, app.me?.id ?? ''));
+	const inCommunity = $derived(!!app.communityOf(conversationId));
 	const byId = $derived(new Map(conv.messages.map((m) => [m.id, m])));
 
 	let scroller: HTMLDivElement | undefined = $state();
@@ -117,6 +122,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							replied={m.replyTo ? byId.get(m.replyTo) : undefined}
 							onjump={jump}
 						/>
+						{@const readers = under.get(m.id)}
+						{#if readers?.length}
+							{@const [shown, more] = split(readers, inCommunity)}
+							<button
+								class="readers"
+								aria-label="Read by {readers.map((r) => app.userName(r.user)).join(', ')}"
+								title={readers.slice(0, 12).map((r) => `${app.userName(r.user)} ${r.at ? 'read ' + formatAgo(app.prefs.now, r.at) : 'read'}`).join('\n')}
+								onclick={() => (app.prefs.readers = { conversationId, messageId: m.id })}
+							>
+								{#each shown as r (r.user)}
+									<Avatar id={r.user} name={app.userName(r.user)} size={16} picture={{ user: r.user }} />
+								{/each}
+								{#if more > 0}<span class="more">+{more}</span>{/if}
+							</button>
+						{/if}
 					{/each}
 				</div>
 			{/if}
@@ -152,6 +172,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.group {
 		margin-top: 0.9rem;
+	}
+	.readers {
+		display: flex;
+		align-items: center;
+		gap: 3px;
+		margin: 2px 1rem 0 auto;
+		padding: 2px 0;
+		border: 0;
+		background: transparent;
+		color: var(--text-faint);
+		font-size: 0.75rem;
 	}
 	.day {
 		display: flex;

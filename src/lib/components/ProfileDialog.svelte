@@ -68,8 +68,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!target) return;
 		busy = true;
 		try {
-			const dm = await app.backend.openDirectConversation([target.userId]);
-			if (!app.dm(dm.id)) app.handleEvent({ type: 'conversation.created', conversation: dm });
+			const dm = await app.openDm(target.userId);
 			app.profileOpen = null;
 			await goto(dmPath(dm.id));
 		} catch (e) {

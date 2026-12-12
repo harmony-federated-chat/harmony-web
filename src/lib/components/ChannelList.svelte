@@ -24,6 +24,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const groups = $derived(manage.groups(communityId));
 	const loose = $derived(groups.find((g) => g.id === NO_CATEGORY)?.channels ?? []);
 	const categories = $derived(groups.filter((g) => g.id !== NO_CATEGORY));
+	const pinnedChannels = $derived(app.prefs.pinnedChannels(communityId));
 
 	// The open channel was deleted (here or by someone else): go to the first one that is left.
 	$effect(() => {
@@ -89,8 +90,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const catBefore = (cat: string) => !!at && 'category' in at && at.category === cat && at.half === 'upper';
 	const catAfter = (cat: string) => !!at && 'category' in at && at.category === cat && at.half === 'lower';
 
-	function menuOf(kind: 'channel' | 'category', id: string, e: Event) {
-		if (!perms.manageChannels) return;
+	function menuOf(kind: 'channel' | 'category' | 'pinned', id: string, e: Event) {
+		// Notifications and pinning are the user's own; the rest needs manage channels.
+		if (kind === 'category' && !perms.manageChannels) return;
 		e.preventDefault();
 		e.stopPropagation();
 		manage.menu = manage.menu?.id === id ? null : { kind, id };
@@ -99,8 +101,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <svelte:window onclick={() => (manage.menu = null)} onkeydown={(e) => e.key === 'Escape' && (manage.menu = null)} />
 
-{#snippet channelMenu(ch: { id: string; name: string }, catId: string)}
+{#snippet channelMenu(ch: { id: string; name: string }, catId: string, pinned: boolean)}
 	<div class="menu" role="menu" aria-label="Channel {ch.name}">
+		<button role="menuitem" onclick={() => app.prefs.openNotifications('channel', ch.id)}>Notifications...</button>
+		{#if pinned}
+			<button role="menuitem" onclick={() => app.prefs.movePinned(communityId, ch.id, 'up')}>Move up</button>
+			<button role="menuitem" onclick={() => app.prefs.movePinned(communityId, ch.id, 'down')}>Move down</button>
+			<button role="menuitem" onclick={() => app.prefs.unpinChannel(communityId, ch.id)}>Unpin</button>
+		{:else if app.prefs.isPinnedChannel(communityId, ch.id)}
+			<button role="menuitem" onclick={() => app.prefs.unpinChannel(communityId, ch.id)}>Unpin</button>
+		{:else}
+			<button role="menuitem" onclick={() => app.prefs.pinChannel(communityId, ch.id)}>Pin to top</button>
+		{/if}
+		{#if perms.manageChannels && !pinned}
 		<button role="menuitem" onclick={() => manage.moveChannel(communityId, ch.id, 'up')}>Move up</button>
 		<button role="menuitem" onclick={() => manage.moveChannel(communityId, ch.id, 'down')}>Move down</button>
 		{#if catId !== NO_CATEGORY}
@@ -114,28 +127,30 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button role="menuitem" onclick={() => manage.openChanPerms(communityId, ch.id, ch.name, false)}>Permissions...</button>
 		{/if}
 		<button role="menuitem" onclick={() => manage.askDeleteChannel(communityId, ch.id)}>Delete channel...</button>
+		{/if}
 	</div>
 {/snippet}
 
-{#snippet channelLink(ch: { id: string; name: string }, catId: string)}
+{#snippet channelLink(ch: { id: string; name: string }, catId: string, pinned: boolean = false)}
 	{@const u = app.unreadFor(ch.id)}
 	{@const active = page.params.channel === ch.id}
 	<div
 		class="row"
-		class:line-before={lineBefore(ch.id)}
-		class:line-after={lineAfter(ch.id)}
+		class:line-before={!pinned && lineBefore(ch.id)}
+		class:line-after={!pinned && lineAfter(ch.id)}
 		role="presentation"
-		draggable={perms.manageChannels}
+		draggable={perms.manageChannels && !pinned}
 		ondragstart={(e) => dragStart(e, { channel: ch.id })}
 		ondragover={(e) => dragOver(e, { channel: ch.id, in: catId })}
 		ondrop={drop}
 		ondragend={endDrag}
-		oncontextmenu={(e) => menuOf('channel', ch.id, e)}
+		oncontextmenu={(e) => menuOf(pinned ? 'pinned' : 'channel', ch.id, e)}
 	>
 		<a
 			class="chan"
 			class:active
 			class:unread={u.unread > 0 && !active}
+			class:muted={app.prefs.isMuted(ch.id)}
 			href={channelPath(communityId, ch.id)}
 			aria-current={active ? 'page' : undefined}
 			aria-label="{ch.name}{u.unread ? `, ${u.unread} unread${u.mentions ? `, ${u.mentions} mentions` : ''}` : ''}"
@@ -147,12 +162,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<span class="badge">{u.mentions}</span>
 			{/if}
 		</a>
-		{#if perms.manageChannels}
-			<button class="icon-btn small more" aria-label="Menu of {ch.name}" aria-haspopup="menu" onclick={(e) => menuOf('channel', ch.id, e)}>…</button>
-		{/if}
+		<button class="icon-btn small more" aria-label="Menu of {ch.name}" aria-haspopup="menu" onclick={(e) => menuOf(pinned ? 'pinned' : 'channel', ch.id, e)}>…</button>
 	</div>
-	{#if manage.menu?.kind === 'channel' && manage.menu.id === ch.id}
-		{@render channelMenu(ch, catId)}
+	{#if manage.menu?.kind === (pinned ? 'pinned' : 'channel') && manage.menu.id === ch.id}
+		{@render channelMenu(ch, catId, pinned)}
 	{/if}
 {/snippet}
 
@@ -182,6 +195,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{/if}
 	</header>
 	<div class="list" role="group" aria-label="Channels">
+		<!-- The user's pinned channels, in their order; they stay in their category too. -->
+		{#if pinnedChannels.length > 0}
+			<div class="pinned-head">Pinned</div>
+			{#each pinnedChannels as ch (ch.id)}
+				{@render channelLink(ch, NO_CATEGORY, true)}
+			{/each}
+		{/if}
 		{#each loose as ch (ch.id)}
 			{@render channelLink(ch, NO_CATEGORY)}
 		{/each}
@@ -331,6 +351,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.chan:hover {
 		background: var(--bg-hover);
 		color: var(--text-muted);
+	}
+	.chan.muted {
+		opacity: 0.55;
+	}
+	.pinned-head {
+		padding: 0.6rem 0.5rem 0.2rem;
+		color: var(--text-faint);
+		font-size: 0.7rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 	}
 	.chan.unread {
 		color: var(--text);

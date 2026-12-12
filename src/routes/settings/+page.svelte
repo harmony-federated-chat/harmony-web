@@ -177,6 +177,31 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 			{#if profileNote}<p class="muted" role="status">{profileNote}</p>{/if}
 
+			<h2>Direct messages</h2>
+			<div class="row">
+				<button class="btn" onclick={() => app.prefs.openInvites()}>Invite to DM</button>
+				<button class="btn" onclick={() => app.prefs.openPrivacy()}>Who can message me</button>
+			</div>
+
+			<h2>Read receipts</h2>
+			<label class="radio">
+				<input type="checkbox" checked={app.prefs.receipts.send} onchange={(e) => app.prefs.setReceipts(e.currentTarget.checked)} />
+				Let others see how far I have read
+			</label>
+			<p class="muted">Turning this off only stops sharing your own position; you still see everyone else's.</p>
+
+			<h2>Notifications</h2>
+			{#if app.prefs.permission === 'unsupported'}
+				<p class="muted">This browser cannot show notifications.</p>
+			{:else if app.prefs.permission === 'granted'}
+				<p class="muted" role="status">Browser notifications are on. A community's or channel's own setting (its menu, "Notifications...") decides which messages notify you. They show only while Harmony is open in a tab.</p>
+			{:else if app.prefs.permission === 'denied'}
+				<p class="muted" role="status">The browser blocks notifications for this site. Allow them in the site settings of the browser.</p>
+			{:else}
+				<p class="muted">Show a browser notification for messages that arrive while this tab is in the background, following your notification settings.</p>
+				<div class="row"><button class="btn" onclick={() => app.prefs.askPermission()}>Turn on browser notifications</button></div>
+			{/if}
+
 			<h2>Sign-in</h2>
 			{#if !acct.info}
 				<p class="muted">Loading…</p>

@@ -98,6 +98,7 @@ import {
 	toWebhook
 } from './wasm-manage';
 import { toDmInvite, toNotifSettings, toPrivacy, toReceiptSettings, toSetting } from './wasm-prefs';
+import { draftOf } from '../logic/dm-draft';
 import { keepPins, layout, pins, spaces } from './wasm-spaces';
 import { parseDoc } from '../logic/markdown';
 
@@ -800,7 +801,17 @@ export class WasmBackend implements Backend {
 
 	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {
 		const me = this.client().fid;
-		return toDm(await this.client().createDm(userIds.filter((u) => u !== me)));
+		const others = userIds.filter((u) => u !== me);
+		if (others.length === 1) {
+			// Someone new: nothing is created until the first message (a request).
+			const found = await this.client().findDm(others[0]);
+			return found ? toDm(found) : draftOf(me, others[0], Date.now());
+		}
+		return toDm(await this.client().createDm(others));
+	}
+
+	async sendFirstMessage(to: Id, content: string): Promise<DirectConversation> {
+		return toDm(await this.client().startDm(to, content));
 	}
 
 	async listDmRequests(): Promise<DmRequest[]> {

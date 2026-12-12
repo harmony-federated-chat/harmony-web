@@ -80,7 +80,7 @@ export class ManageState {
 	renaming = $state<(Form & { community: Id; id: Id; name: string; category: boolean }) | null>(null);
 	deletingChannel = $state<(Form & { community: Id; id: Id; title: string; body: string }) | null>(null);
 	/** The channel or category whose menu is open. */
-	menu = $state<{ kind: 'channel' | 'category'; id: Id } | null>(null);
+	menu = $state<{ kind: 'channel' | 'category' | 'pinned'; id: Id } | null>(null);
 	chanPerms = $state<{ community: Id; editor: ChanPermsEditor } | null>(null);
 	moderate = $state<ModerateState | null>(null);
 	/** Reporting a message: the reason (an index into `REPORT_REASONS`) and a comment. */

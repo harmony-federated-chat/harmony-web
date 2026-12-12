@@ -403,6 +403,8 @@ export interface WasmChat {
 	listMembers(community: string, after?: string | null): Promise<Paged<Member>>;
 	listDms(): Promise<Channel[]>;
 	createDm(recipients: string[]): Promise<Channel>;
+	findDm(peer: string): Promise<Channel | null>;
+	startDm(peer: string, first: string): Promise<Channel>;
 	listDmRequests(): Promise<DmRequest[]>;
 	acceptDmRequest(request: string): Promise<Channel>;
 	listSpaces(): Promise<Space[]>;

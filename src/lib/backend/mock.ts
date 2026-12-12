@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { Backend, Unsubscribe } from './backend';
+import { draftOf } from '../logic/dm-draft';
 import { toggleReaction } from '../logic/reactions';
 import type { UserStatus } from '../logic/status';
 import type {
@@ -1015,12 +1016,23 @@ export class MockBackend implements Backend {
 		this.pinnedChannels[communityId] = [...channels];
 	}
 
+	async sendFirstMessage(to: Id, content: string): Promise<DirectConversation> {
+		const dm: DirectConversation = { id: this.nextId('dm-'), kind: 'dm', memberIds: [ME, to], lastMessageAt: Date.now() };
+		this.dms.push(dm);
+		this.messages.set(dm.id, []);
+		this.emit({ type: 'conversation.created', conversation: dm });
+		await this.sendMessage(dm.id, { content, nonce: 'first' });
+		return this.delay(dm);
+	}
+
 	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {
 		const members = [ME, ...userIds.filter((u) => u !== ME)];
 		const existing = this.dms.find(
 			(d) => d.memberIds.length === members.length && members.every((m) => d.memberIds.includes(m))
 		);
 		if (existing) return this.delay(existing);
+		// Someone new: a draft until the first message.
+		if (members.length === 2) return this.delay(draftOf(ME, members[1], Date.now()));
 		const dm: DirectConversation = {
 			id: this.nextId('dm-'),
 			kind: members.length > 2 ? 'group' : 'dm',

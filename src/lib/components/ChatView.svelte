@@ -18,13 +18,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		title,
 		topic,
 		communityId,
-		peerId
+		peerId,
+		draft = false
 	}: {
 		conversationId: string;
 		title: string;
 		topic?: string;
 		communityId?: string;
 		peerId?: string;
+		/** A DM with someone new: nothing exists until the first message. */
+		draft?: boolean;
 	} = $props();
 	const app = useApp();
 
@@ -59,6 +62,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<h1>{title}</h1>
 			{#if topic}<span class="topic" title={topic}>{topic}</span>{/if}
 			<span class="spacer"></span>
+			{#if !isChannel && !draft}
+				{@const on = app.prefs.receipts.sendsIn(conversationId)}
+				{@const mine = app.prefs.receipts.choice(conversationId) !== undefined}
+				<!-- Press: override the setting for this chat; press again: follow it. -->
+				<button
+					class="btn small"
+					class:primary={mine}
+					title="Whether others in this chat see how far you have read"
+					onclick={() => app.prefs.setDmReceipts(conversationId, mine ? null : !on)}
+				>
+					Read receipts: {on ? 'on' : 'off'}{mine ? ' (this chat)' : ''}
+				</button>
+			{/if}
 			<button
 				class="icon-btn"
 				aria-label="Pinned messages"
