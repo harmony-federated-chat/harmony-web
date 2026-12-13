@@ -19,9 +19,9 @@ export const JUDY = process.env.JUDY_ID!;
 export const NIAJ = process.env.NIAJ_ID!;
 /** A server administrator (a Pocket ID administrator). */
 export const ADMIN = process.env.ADMIN_ID!;
-/** Bob's name as the app shows it: the local part of his address. */
-export const BOB_NAME = process.env.BOB_NAME ?? 'bob';
-export const ALICE_NAME = process.env.ALICE_NAME ?? 'alice';
+/** Bob's name as the app shows it: the display name of his profile (his account's name). */
+export const BOB_NAME = process.env.BOB_NAME ?? 'bob Test';
+export const ALICE_NAME = process.env.ALICE_NAME ?? 'alice Test';
 
 
 /** Signs the browser context in at Pocket ID the way a script can: a one-time access token
