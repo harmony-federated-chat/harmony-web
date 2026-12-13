@@ -6,6 +6,7 @@
  * the senders (microphone, later camera and screen), puts every sender and receiver through the
  * SFrame worker, and plays what arrives. Codecs: Opus and VP8 only (harmony-voice §4.3). */
 
+import { dropExtensions } from './sdp';
 import { scriptTransform, SframeWorker } from './sframe';
 import type { PeerMedia, VoiceIceServer, VoiceKeyUpdate, VoiceTrack, VoiceTrackKind } from './wire';
 
@@ -80,8 +81,12 @@ export class BrowserMedia implements PeerMedia {
 	/** Stops sending a source: the m-line stays (inactive) and the offer no longer carries it. */
 	removeSender(t: RTCRtpTransceiver) {
 		this.kinds.delete(t);
-		void t.sender.replaceTrack(null);
-		t.direction = 'inactive';
+		try {
+			t.stop();
+		} catch {
+			void t.sender.replaceTrack(null);
+			t.direction = 'inactive';
+		}
 	}
 
 	private onTrack(e: RTCTrackEvent) {
@@ -89,7 +94,8 @@ export class BrowserMedia implements PeerMedia {
 		if (!mid) return;
 		const kind = e.track.kind === 'audio' ? 'audio' : 'video';
 		this.sframe.attach(e.receiver, 'recv', kind, mid);
-		const stream = e.streams[0] ?? new MediaStream([e.track]);
+		// One stream per video track (the audio of the same sender plays by its own element).
+		const stream = kind === 'audio' ? (e.streams[0] ?? new MediaStream([e.track])) : new MediaStream([e.track]);
 		if (kind === 'audio') this.play(mid, stream);
 		this.hooks.remote({ mid, kind, track: e.track, stream });
 	}
@@ -121,7 +127,8 @@ export class BrowserMedia implements PeerMedia {
 	}
 
 	async createOffer(iceRestart: boolean) {
-		await this.pc.setLocalDescription(iceRestart ? await this.pc.createOffer({ iceRestart: true }) : undefined);
+		const offer = await this.pc.createOffer({ iceRestart });
+		await this.pc.setLocalDescription({ type: 'offer', sdp: dropExtensions(offer.sdp ?? '') });
 		const sdp = this.pc.localDescription?.sdp ?? '';
 		const tracks: { mid: string; track: VoiceTrackKind }[] = [];
 		for (const [t, track] of this.kinds) if (t.mid) tracks.push({ mid: t.mid, track });

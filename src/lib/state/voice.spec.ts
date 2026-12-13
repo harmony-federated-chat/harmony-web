@@ -36,6 +36,8 @@ class FakeEngine implements VoiceEngine {
 	}
 	async setCamera(on: boolean) {
 		this.calls.push(`camera ${on}`);
+		if (this.me) this.me = { ...this.me, camera: on };
+		this.fire();
 	}
 	async setScreen(on: boolean) {
 		this.calls.push(`screen ${on}`);
@@ -55,8 +57,16 @@ class FakeEngine implements VoiceEngine {
 	status() {
 		return this.media;
 	}
+	videos: VoiceTile[] = [];
+	activeConn: string | null = null;
 	tiles(): VoiceTile[] {
-		return [];
+		return this.videos;
+	}
+	active() {
+		return this.activeConn;
+	}
+	subscribe(choices: { mid: string; layer: string }[]) {
+		this.calls.push('subscribe ' + choices.map((c) => `${c.mid}=${c.layer}`).join(','));
 	}
 	onChange(l: () => void) {
 		this.listeners.add(l);
@@ -175,5 +185,55 @@ describe('VoiceUi', () => {
 		engine.me = { ...engine.me!, server_mute: true };
 		engine.fire();
 		expect(ui.current?.serverMuted).toBe(true);
+	});
+
+	it('turns the camera on and off from the panel', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		await ui.toggleCamera();
+		expect(engine.calls.at(-1)).toBe('camera true');
+		expect(ui.current?.camera).toBe(true);
+		await ui.toggleCamera();
+		expect(engine.calls.at(-1)).toBe('camera false');
+		expect(ui.current?.camera).toBe(false);
+	});
+
+	it('shows the tiles of the call and arranges them: the screen share is the big one', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		const tile = (id: string, kind: 'camera' | 'screen', connectionId: string): VoiceTile => ({ id, fid: id + '@x', kind, local: false, stream: null, connectionId });
+		engine.videos = [tile('3', 'camera', 'cb'), tile('4', 'screen', 'ca')];
+		engine.fire();
+		expect(ui.tiles.map((t) => t.id)).toEqual(['3', '4']);
+		expect(ui.layout).toEqual({ main: '4', others: ['3'] });
+		ui.focus('3');
+		expect(ui.layout.main).toBe('3');
+		ui.focus('3');
+		expect(ui.layout.main).toBe('4');
+	});
+
+	it('subscribes to the layer that fits the size shown, and pauses hidden tiles', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		const tile = (id: string): VoiceTile => ({ id, fid: id + '@x', kind: 'camera', local: false, stream: null, connectionId: 'c' + id });
+		engine.videos = [tile('3'), tile('5')];
+		engine.fire();
+		ui.report('3', 400, true);
+		ui.report('5', 400, true);
+		ui.report('5', 400, false);
+		expect(engine.calls.filter((c) => c.startsWith('subscribe')).at(-1)).toBe('subscribe 3=h,5=off');
+		ui.report('3', 200, true);
+		expect(engine.calls.filter((c) => c.startsWith('subscribe')).at(-1)).toBe('subscribe 3=q,5=off');
+	});
+
+	it('does not repeat a subscription that did not change', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		engine.videos = [{ id: '3', fid: 'a@x', kind: 'camera', local: false, stream: null, connectionId: 'ca' }];
+		engine.fire();
+		ui.report('3', 400, true);
+		const n = engine.calls.filter((c) => c.startsWith('subscribe')).length;
+		ui.report('3', 410, true);
+		expect(engine.calls.filter((c) => c.startsWith('subscribe')).length).toBe(n);
 	});
 });

@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import DmList from '../../lib/components/DmList.svelte';
 	import NavBar from '../../lib/components/NavBar.svelte';
 	import UserPanel from '../../lib/components/UserPanel.svelte';
+	import CallView from '../../lib/components/CallView.svelte';
 	import CallPanel from '../../lib/components/CallPanel.svelte';
 	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
 	import PhoneSearch from '../../lib/components/PhoneSearch.svelte';
@@ -109,6 +110,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 	<div class="content">
 		<ApprovalBanner />
+		<CallView />
 		<main>
 			{@render children()}
 			{#if app.phoneView}

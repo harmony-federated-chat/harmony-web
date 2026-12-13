@@ -5,7 +5,7 @@
  * device is in and its panel (mute, deafen, camera, screen, leave). The media itself is the
  * `VoiceEngine`'s; the state here is read from it whenever it says something changed. */
 
-import { callPhase, phaseText, roomMembers, type CallPhase, type RoomMember } from '../logic/voice';
+import { arrangeTiles, callPhase, layerChoices, phaseText, roomMembers, type CallPhase, type RoomMember, type TileSize } from '../logic/voice';
 import type { VoiceEngine, VoiceTile } from '../voice/types';
 
 export interface Call {
@@ -29,6 +29,11 @@ export class VoiceUi {
 	private tick = $state(0);
 	/** The pictures of the call (camera, screen). */
 	tiles = $state<VoiceTile[]>([]);
+	/** The tile the user focused (big tile, layer `f`). */
+	focusId = $state<string | null>(null);
+	/** What the grid reports of each tile: its width and whether it is on screen. */
+	private sizes: Record<string, TileSize> = {};
+	private lastChoices = '';
 	private engine?: VoiceEngine;
 	private off?: () => void;
 	/** Whether a mute was on before deafening, to restore it. */
@@ -72,6 +77,7 @@ export class VoiceUi {
 			return;
 		}
 		this.tiles = e.tiles();
+		this.resubscribe();
 		const phase = callPhase(e.status());
 		this.current = {
 			...cur,
@@ -84,6 +90,34 @@ export class VoiceUi {
 			camera: own.camera,
 			screen: own.screen
 		};
+	}
+
+	/** The big tile and the thumbnails. */
+	get layout() {
+		const cur = this.current;
+		return arrangeTiles(this.tiles, cur && this.engine ? this.engine.active(cur.channel) : null, this.focusId);
+	}
+
+	/** Focus a tile (it gets the big place and the best layer), or let go of it. */
+	focus(id: string) {
+		this.focusId = this.focusId === id ? null : id;
+		this.resubscribe();
+	}
+
+	/** The grid says how wide a tile is shown and whether it is on screen. */
+	report(id: string, width: number, visible: boolean) {
+		this.sizes[id] = { width, visible };
+		this.resubscribe();
+	}
+
+	private resubscribe() {
+		const e = this.engine;
+		if (!e || !this.current) return;
+		const choices = layerChoices(this.tiles, this.sizes, this.focusId);
+		const key = choices.map((c) => `${c.mid}=${c.layer}`).join(',');
+		if (key === this.lastChoices) return;
+		this.lastChoices = key;
+		if (choices.length > 0) e.subscribe(choices);
 	}
 
 	membersIn(channel: string): RoomMember[] {
@@ -118,6 +152,9 @@ export class VoiceUi {
 		const e = this.engine;
 		this.current = null;
 		this.tiles = [];
+		this.sizes = {};
+		this.lastChoices = '';
+		this.focusId = null;
 		await e?.leave().catch(() => {});
 		this.tick++;
 	}

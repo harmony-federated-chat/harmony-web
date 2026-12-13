@@ -36,6 +36,8 @@ export interface VoiceTile {
 	id: string;
 	fid: string;
 	kind: 'camera' | 'screen';
+	/** The sender's connection (the speaking set and the active speaker name connections). */
+	connectionId: string;
 	local: boolean;
 	stream: MediaStream | null;
 }
@@ -57,6 +59,10 @@ export interface VoiceEngine {
 	own(): RoomState | null;
 	status(): MediaStatus;
 	tiles(): VoiceTile[];
+	/** The room's active speaker (a connection id), for the big tile (§4.6). */
+	active(channel: string): string | null;
+	/** Chooses the simulcast layer of each received video (`q`, `h`, `f` or `off`, §4.5). */
+	subscribe(choices: { mid: string; layer: string }[]): void;
 	/** Called after any of the above may have changed; returns the unsubscribe. */
 	onChange(listener: () => void): () => void;
 }

@@ -262,7 +262,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{#if members.length > 0}
 						<ul class="members" aria-label="{vc.name} participants">
 							{#each members as m (m.connectionId)}
-								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened}>
+								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened} data-camera={m.camera}>
 									<span class="dot" class:speaking={m.speaking}></span>
 									<span class="name">{m.name}</span>
 									{#if m.deafened}<Icon name="headphonesOff" size={13} />{:else if m.muted}<Icon name="micOff" size={13} />{/if}

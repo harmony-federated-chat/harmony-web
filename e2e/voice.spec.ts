@@ -5,8 +5,8 @@
 // with fake microphones and cameras (Chromium's fake devices; the sine "microphone" beeps), each
 // seeing the other in the channel list and hearing audio that decrypted (the receiver counts
 // decrypted frames and the audio level of the inbound stream is above zero).
-import { expect, test, type Page } from '@playwright/test';
-import { KATE, LEO, device } from './helpers';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { KATE, LEO, MIA, NOAH, device } from './helpers';
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */
@@ -17,15 +17,16 @@ async function stats(page: Page) {
 const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
 const room = (page: Page, channel: string) => page.getByRole('list', { name: `${channel} participants` });
 
-test('voice channel: two people hear each other, with E2EE', async ({ browser }) => {
-	test.setTimeout(240_000);
-	const k = await device(browser, KATE);
+/** Kate makes a community with a voice channel, Leo joins it; both join the call. */
+async function twoInCall(browser: Browser, first: string, second: string) {
+	const k = await device(browser, first);
 	await expect(k.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await k.page.getByRole('button', { name: 'Create a community' }).click();
 	await k.page.getByLabel('Community name').fill('Voice');
 	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
 	const home = k.page.url();
+	k.page.on('console', (m) => /voice/i.test(m.text()) && console.log(`[kate] ${m.text()}`));
 
 	// A voice channel, made like any channel.
 	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
@@ -40,11 +41,12 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await k.page.getByRole('button', { name: 'Invite people' }).click();
 	const invite = await k.page.getByLabel('Invite link').inputValue();
 	await k.page.keyboard.press('Escape');
-	const l = await device(browser, LEO);
+	const l = await device(browser, second);
 	await expect(l.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await l.page.goto(invite);
 	await l.page.getByRole('button', { name: 'Accept invite' }).click();
 	await expect(l.page).toHaveURL(home);
+	l.page.on('console', (m) => /voice/i.test(m.text()) && console.log(`[leo] ${m.text()}`));
 	const joinL = l.page.getByRole('button', { name: 'Join voice channel lounge' });
 	await expect(joinL).toBeVisible();
 
@@ -56,6 +58,13 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect(call(l.page)).toContainText('Voice connected');
 	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(2);
 	await expect(room(l.page, 'lounge').getByTestId('voice-member')).toHaveCount(2);
+
+	return { k, l, home, joinK, joinL };
+}
+
+test('voice channel: two people hear each other, with E2EE', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const { k, l, home } = await twoInCall(browser, KATE, LEO);
 
 	// Staying connected while browsing text: the call survives a navigation.
 	await k.page.getByRole('button', { name: 'Direct messages' }).or(k.page.getByRole('link', { name: 'Direct messages' })).first().click();
@@ -83,4 +92,33 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect(room(l.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
 	await l.page.getByRole('button', { name: 'Leave call' }).click();
 	await expect(call(l.page)).toHaveCount(0);
+});
+
+test('camera: both turn the camera on, see each other, and turning it off removes the tile', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const { k, l } = await twoInCall(browser, MIA, NOAH);
+	const video = (p: Page) => p.getByRole('region', { name: 'Call video' }).locator('video');
+
+	await k.page.getByRole('button', { name: 'Turn camera on' }).click();
+	// Leo's page shows Kate's camera: decoded frames of the decrypted stream.
+	await expect(video(l.page)).toHaveCount(1);
+	await expect.poll(() => video(l.page).evaluate((v) => (v as HTMLVideoElement).videoWidth), { timeout: 30_000 }).toBeGreaterThan(0);
+	await expect.poll(async () => (await stats(l.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(5);
+	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"][data-camera="true"]')).toHaveCount(1);
+	// Kate sees her own picture too.
+	await expect(video(k.page)).toHaveCount(1);
+
+	// Leo turns his on: each sees both pictures.
+	await l.page.getByRole('button', { name: 'Turn camera on' }).click();
+	await expect(video(k.page)).toHaveCount(2);
+	await expect(video(l.page)).toHaveCount(2);
+	await expect.poll(async () => (await stats(k.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(5);
+
+	// Off: the tile goes away on the other side and the participant's flag with it.
+	await k.page.getByRole('button', { name: 'Turn camera off' }).click();
+	await expect(video(l.page)).toHaveCount(1);
+	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"][data-camera="true"]')).toHaveCount(1);
+	await k.page.getByRole('button', { name: 'Leave call' }).click();
+	await l.page.getByRole('button', { name: 'Leave call' }).click();
+	await expect(video(l.page)).toHaveCount(0);
 });

@@ -54,3 +54,36 @@ export function callPhase(s: MediaStatus): CallPhase {
 export function phaseText(p: CallPhase): string {
 	return { connecting: 'Connecting...', connected: 'Voice connected', reconnecting: 'Reconnecting...', failed: 'Connection lost' }[p];
 }
+
+export type Layer = 'q' | 'h' | 'f' | 'off';
+
+/** The simulcast layer for a tile by what is shown of it (§4.5): hidden ones are paused,
+ * thumbnails get `q`, tiles `h`, big or focused ones `f`. A screen share has no `q`. */
+export function layerFor(t: { kind: 'camera' | 'screen'; width: number; visible: boolean; focused: boolean }): Layer {
+	if (!t.visible) return 'off';
+	if (t.focused || t.width >= 640) return 'f';
+	if (t.kind === 'camera' && t.width <= 240) return 'q';
+	return 'h';
+}
+
+export interface TileSize {
+	width: number;
+	visible: boolean;
+}
+
+/** The `rtc.subscribe` choice for each received video tile; a tile not reported yet is paused. */
+export function layerChoices(tiles: { id: string; kind: 'camera' | 'screen'; local: boolean }[], sizes: Record<string, TileSize>, focus: string | null): { mid: string; layer: Layer }[] {
+	return tiles
+		.filter((t) => !t.local)
+		.map((t) => {
+			const s = sizes[t.id];
+			return { mid: t.id, layer: layerFor({ kind: t.kind, width: s?.width ?? 0, visible: !!s?.visible, focused: focus === t.id }) };
+		});
+}
+
+/** Speaker view: the big tile is the one the user focused, else a screen share, else the active
+ * speaker's camera, else the first; the rest are thumbnails (§4.6). */
+export function arrangeTiles(tiles: { id: string; kind: 'camera' | 'screen'; connectionId: string }[], active: string | null, focus: string | null): { main: string | null; others: string[] } {
+	const main = tiles.find((t) => t.id === focus) ?? tiles.find((t) => t.kind === 'screen') ?? tiles.find((t) => active && t.connectionId === active) ?? tiles[0];
+	return { main: main?.id ?? null, others: tiles.filter((t) => t !== main).map((t) => t.id) };
+}

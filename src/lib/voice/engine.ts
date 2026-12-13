@@ -6,12 +6,35 @@
  * The room state (who is in, who speaks) is the client library's cache; this class only
  * says when it changed. */
 
-import { BrowserMedia, type Remote } from './browser-media';
+import { BrowserMedia, SIMULCAST, type Remote } from './browser-media';
 import { encodedTransformSupported } from './sframe';
 import type { JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
 import type { VoiceWireEvent, WasmVoice } from './wire';
 
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+/** A camera at 720p, 30 fps; a smaller one sends two layers (§4.5). */
+const CAMERA = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+
+/** Why a camera could not be opened, in words for the user. */
+function cameraError(e: unknown): Error {
+	const name = e instanceof DOMException ? e.name : '';
+	if (name === 'NotAllowedError' || name === 'SecurityError') return new Error('Camera access was refused.');
+	if (name === 'NotFoundError' || name === 'OverconstrainedError') return new Error('No camera was found.');
+	return e instanceof Error ? e : new Error(String(e));
+}
+
+/** A picture this device sends: its track, the transceiver that carries it, a stream to show it. */
+interface Source {
+	track: MediaStreamTrack;
+	stream: MediaStream;
+	transceiver: RTCRtpTransceiver | null;
+}
+
+/** The simulcast layers of a camera: `q`, `h` and `f` from 360 pixels high up, else `q`, `h` (§4.5). */
+function cameraLayers(track: MediaStreamTrack): RTCRtpEncodingParameters[] {
+	const small = (track.getSettings().height ?? 720) <= 360;
+	return small ? [{ rid: 'q', scaleResolutionDownBy: 2, maxBitrate: 150_000 }, { rid: 'h', maxBitrate: 500_000 }] : SIMULCAST;
+}
 
 /** Why the microphone could not be opened, in words for the user. */
 export function micError(e: unknown): Error {
@@ -27,6 +50,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private mic?: MediaStreamTrack;
 	private channel: string | null = null;
 	private remotes = new Map<string, Remote>();
+	private cam?: Source;
 
 	constructor(private chat: WasmVoice) {
 		// For the e2e test and for debugging a call: the counters of the media transform.
@@ -36,6 +60,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 	/** An event of the client library's `onEvent` (`voice*`). */
 	handle(e: VoiceWireEvent) {
 		if (e.type === 'voiceTracks' && this.media && this.channel) this.media.setTracks(this.chat.voiceTracks(this.channel));
+		if (e.type === 'voiceSignalError') console.warn('voice signalling error', e.command, e.code, e.reason);
 		if (e.type === 'voiceDisconnected' && !e.to_channel_id && e.channel_id === this.channel) this.cleanup();
 		this.fire();
 	}
@@ -88,6 +113,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 				);
 				m.setDeafened(opts.selfDeaf);
 				this.media = m;
+				// A new connection after a move or a loss: the camera goes on.
+				if (this.cam) this.cam.transceiver = m.addSender(this.cam.track, 'camera', cameraLayers(this.cam.track));
 				return m;
 			});
 		} catch (e) {
@@ -108,6 +135,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private cleanup() {
 		this.mic?.stop();
 		this.mic = undefined;
+		this.cam?.track.stop();
+		this.cam = undefined;
 		this.media?.close();
 		this.media = undefined;
 		this.remotes.clear();
@@ -120,8 +149,29 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.media?.setDeafened(deaf);
 	}
 
-	async setCamera(_on: boolean) {
-		throw new Error('The camera is not available yet.');
+	async setCamera(on: boolean) {
+		const media = this.media;
+		if (!media) return;
+		if (!on) {
+			const c = this.cam;
+			this.cam = undefined;
+			if (c?.transceiver) media.removeSender(c.transceiver);
+			c?.track.stop();
+			this.fire();
+			return;
+		}
+		if (this.cam) return;
+		let stream: MediaStream;
+		try {
+			stream = await navigator.mediaDevices.getUserMedia({ video: CAMERA });
+		} catch (e) {
+			throw cameraError(e);
+		}
+		const track = stream.getVideoTracks()[0];
+		// The camera was stopped by the system (unplugged): the picture goes.
+		track.onended = () => void this.setCamera(false);
+		this.cam = { track, stream: new MediaStream([track]), transceiver: media.addSender(track, 'camera', cameraLayers(track)) };
+		this.fire();
 	}
 
 	async setScreen(_on: boolean) {
@@ -149,16 +199,38 @@ export class WasmVoiceEngine implements VoiceEngine {
 	}
 
 	tiles(): VoiceTile[] {
-		return [];
+		const own = this.chat.voiceOwn();
+		const out: VoiceTile[] = [];
+		if (own && this.cam) out.push({ id: 'local-camera', fid: own.fid, kind: 'camera', connectionId: own.connection_id, local: true, stream: this.cam.stream });
+		if (!this.channel) return out;
+		const infos = new Map(this.chat.voiceTracks(this.channel).map((t) => [t.mid, t]));
+		for (const r of this.remotes.values()) {
+			const info = infos.get(r.mid);
+			if (r.kind !== 'video' || !info || (info.track !== 'camera' && info.track !== 'screen')) continue;
+			out.push({ id: r.mid, fid: info.fid, kind: info.track, connectionId: info.source, local: false, stream: r.stream });
+		}
+		return out;
+	}
+
+	active(channel: string): string | null {
+		return this.chat.voiceSpeaking(channel)?.active ?? null;
+	}
+
+	subscribe(choices: { mid: string; layer: string }[]) {
+		if (this.channel) this.chat.voiceSubscribe(this.channel, choices);
 	}
 
 	/** For the e2e test: the SFrame worker's counters and the audio level that arrived. */
 	async stats(): Promise<Record<string, number>> {
-		const out: Record<string, number> = { inboundAudioEnergy: 0 };
+		const out: Record<string, number> = { inboundAudioEnergy: 0, inboundVideoFrames: 0, inboundVideoWidth: 0 };
 		if (!this.media) return out;
 		Object.assign(out, await this.media.sframe.stats());
 		(await this.media.pc.getStats()).forEach((s) => {
 			if (s.type === 'inbound-rtp' && s.kind === 'audio') out.inboundAudioEnergy += Number(s.totalAudioEnergy ?? 0);
+			if (s.type === 'inbound-rtp' && s.kind === 'video') {
+				out.inboundVideoFrames = (out.inboundVideoFrames ?? 0) + Number(s.framesDecoded ?? 0);
+				out.inboundVideoWidth = Math.max(out.inboundVideoWidth ?? 0, Number(s.frameWidth ?? 0));
+			}
 		});
 		return out;
 	}

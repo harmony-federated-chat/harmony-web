@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { callPhase, phaseText, roomMembers } from './voice';
+import { arrangeTiles, callPhase, layerFor, layerChoices, phaseText, roomMembers } from './voice';
 import type { RoomState } from '../voice/types';
 
 const st = (fid: string, over: Partial<RoomState> = {}): RoomState => ({
@@ -64,5 +64,61 @@ describe('callPhase', () => {
 		expect(phaseText('connected')).toBe('Voice connected');
 		expect(phaseText('reconnecting')).toBe('Reconnecting...');
 		expect(phaseText('failed')).toBe('Connection lost');
+	});
+});
+
+describe('layerFor', () => {
+	it('pauses what is not visible', () => {
+		expect(layerFor({ kind: 'camera', width: 400, visible: false, focused: false })).toBe('off');
+		expect(layerFor({ kind: 'screen', width: 1200, visible: false, focused: true })).toBe('off');
+	});
+	it('picks the layer by the rendered size: thumbnail q, tile h, focused f', () => {
+		expect(layerFor({ kind: 'camera', width: 160, visible: true, focused: false })).toBe('q');
+		expect(layerFor({ kind: 'camera', width: 240, visible: true, focused: false })).toBe('q');
+		expect(layerFor({ kind: 'camera', width: 420, visible: true, focused: false })).toBe('h');
+		expect(layerFor({ kind: 'camera', width: 900, visible: true, focused: true })).toBe('f');
+		expect(layerFor({ kind: 'camera', width: 700, visible: true, focused: false })).toBe('f');
+	});
+	it('never asks a screen share for q (it has h and f only)', () => {
+		expect(layerFor({ kind: 'screen', width: 100, visible: true, focused: false })).toBe('h');
+		expect(layerFor({ kind: 'screen', width: 900, visible: true, focused: true })).toBe('f');
+	});
+});
+
+describe('layerChoices', () => {
+	it('lists a choice for every remote tile, paused when not reported visible', () => {
+		const tiles = [
+			{ id: '3', kind: 'camera' as const, local: false },
+			{ id: '5', kind: 'camera' as const, local: false },
+			{ id: 'local-camera', kind: 'camera' as const, local: true }
+		];
+		const sizes = { '3': { width: 400, visible: true } };
+		expect(layerChoices(tiles, sizes, 'x')).toEqual([
+			{ mid: '3', layer: 'h' },
+			{ mid: '5', layer: 'off' }
+		]);
+	});
+	it('gives the focused tile f', () => {
+		const tiles = [{ id: '3', kind: 'camera' as const, local: false }];
+		expect(layerChoices(tiles, { '3': { width: 900, visible: true } }, '3')).toEqual([{ mid: '3', layer: 'f' }]);
+	});
+});
+
+describe('arrangeTiles', () => {
+	const t = (id: string, kind: 'camera' | 'screen', connectionId: string) => ({ id, kind, connectionId, fid: id, local: false });
+	it('puts a screen share in the big tile', () => {
+		const r = arrangeTiles([t('a', 'camera', 'ca'), t('s', 'screen', 'cb'), t('b', 'camera', 'cb')], 'ca', null);
+		expect(r).toEqual({ main: 's', others: ['a', 'b'] });
+	});
+	it('else the active speaker, else the first', () => {
+		const tiles = [t('a', 'camera', 'ca'), t('b', 'camera', 'cb')];
+		expect(arrangeTiles(tiles, 'cb', null).main).toBe('b');
+		expect(arrangeTiles(tiles, null, null).main).toBe('a');
+		expect(arrangeTiles([], null, null)).toEqual({ main: null, others: [] });
+	});
+	it('a tile the user focused wins over all', () => {
+		const tiles = [t('a', 'camera', 'ca'), t('s', 'screen', 'cb')];
+		expect(arrangeTiles(tiles, 'cb', 'a').main).toBe('a');
+		expect(arrangeTiles(tiles, 'cb', 'gone').main).toBe('s');
 	});
 });

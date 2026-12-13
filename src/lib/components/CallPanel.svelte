@@ -28,6 +28,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="icon-btn" class:on={call.deafened} aria-pressed={call.deafened} aria-label={call.deafened ? 'Undeafen' : 'Deafen'} title={call.deafened ? 'Undeafen' : 'Deafen'} onclick={() => app.voice.toggleDeafen()}>
 				<Icon name={call.deafened ? 'headphonesOff' : 'headphones'} />
 			</button>
+			<button class="icon-btn" class:on={call.camera} aria-pressed={call.camera} aria-label={call.camera ? 'Turn camera off' : 'Turn camera on'} title={call.camera ? 'Turn camera off' : 'Turn camera on'} onclick={() => app.voice.toggleCamera()}>
+				<Icon name={call.camera ? 'video' : 'videoOff'} />
+			</button>
 			<button class="icon-btn leave" aria-label="Leave call" title="Leave call" onclick={() => app.voice.leave()}>
 				<Icon name="phoneOff" />
 			</button>
