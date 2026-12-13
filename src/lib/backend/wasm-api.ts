@@ -454,6 +454,13 @@ export interface NotificationSetting {
 	muted_until: number | null;
 }
 
+export interface PushSubscription {
+	id: string;
+	session_id: string;
+	endpoint: string;
+	created_at: number;
+}
+
 export interface NotificationSettings {
 	communities: NotificationSetting[];
 	channels: NotificationSetting[];
@@ -513,6 +520,10 @@ export interface WasmChat {
 	listSpaces(): Promise<Space[]>;
 	putSpace(space: Space): Promise<Space>;
 	deleteSpace(key: string): Promise<void>;
+	vapidKey(hostId?: string): Promise<Uint8Array>;
+	registerPushSubscription(endpoint: string, p256dh: string, auth: string, hostId?: string): Promise<PushSubscription>;
+	pushSubscriptions(): Promise<PushSubscription[]>;
+	deletePushSubscription(id: string): Promise<void>;
 	notificationSettings(): Promise<NotificationSettings>;
 	setCommunityNotifications(community: string, update: NotificationUpdate): Promise<NotificationSetting>;
 	setChannelNotifications(channel: string, update: NotificationUpdate): Promise<NotificationSetting>;

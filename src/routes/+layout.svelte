@@ -45,6 +45,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			void goto(community ? channelPath(community, id) : dmPath(id));
 		};
 		window.addEventListener('harmony:open', onOpen);
+		// A click on a push notification, from the service worker: the path to open.
+		const onWorker = (e: MessageEvent) => {
+			if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string') void goto(e.data.url);
+		};
+		navigator.serviceWorker?.addEventListener('message', onWorker);
+		void app.prefs.refreshPush();
 		// The way back from the identity provider finishes the sign-in itself; in a step-up
 		// popup it must not start a second chat client on the same keys.
 		if (parseRoute(location.pathname).kind !== 'callback') void app.init();
@@ -52,6 +58,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			stopPwa();
 			mq.removeEventListener('change', onChange);
 			window.removeEventListener('harmony:open', onOpen);
+			navigator.serviceWorker?.removeEventListener('message', onWorker);
 		};
 	});
 

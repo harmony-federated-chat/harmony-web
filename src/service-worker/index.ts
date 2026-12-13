@@ -7,6 +7,7 @@
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
+import { clickAction, notificationFor } from '../lib/logic/push';
 import { servedFromCache } from '../lib/logic/pwa';
 
 const CACHE = `harmony-shell-${version}`;
@@ -50,4 +51,36 @@ sw.addEventListener('fetch', (event) => {
 	}
 });
 
-// Room for P2: `push` and `notificationclick` handlers go here.
+// Web Push (harmony-chat §2.21): the push carries only its kind and the ids, so the notification
+// names the kind and nothing else. The server already applied mute and "mentions only".
+sw.addEventListener('push', (event) => {
+	let payload: unknown;
+	try {
+		payload = event.data?.json();
+	} catch {
+		// Not JSON: shown as the generic notification.
+	}
+	const n = notificationFor(payload);
+	const url = new URL(n.url.replace(/^\//, ''), sw.registration.scope).pathname;
+	event.waitUntil(
+		sw.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: true, icon: new URL('icons/icon-192.png', sw.registration.scope).href, data: { url } } as NotificationOptions)
+	);
+});
+
+sw.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const url: string = event.notification.data?.url ?? new URL('./', sw.registration.scope).pathname;
+	event.waitUntil(
+		(async () => {
+			const windows = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			const action = clickAction(windows, sw.location.origin);
+			if (action.type === 'open') {
+				await sw.clients.openWindow(url);
+				return;
+			}
+			const client = await windows[action.index].focus();
+			// The open app navigates itself; no reload.
+			client.postMessage({ type: 'OPEN_URL', url });
+		})()
+	);
+});

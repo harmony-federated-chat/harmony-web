@@ -235,6 +235,13 @@ export interface Backend {
 	/** A missing field of \`update\` stays, null clears it. */
 	setNotifications(scope: 'community' | 'channel', id: Id, update: { level?: 'all' | 'mentions' | 'none' | null; muted_until?: number | null }): Promise<{ level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }>;
 
+	// Web Push of this device at the home server (harmony-chat §2.21, §5.20)
+	pushVapidKey(): Promise<Uint8Array>;
+	/** Keys in base64url, as the browser's \`PushSubscription.toJSON()\` has them. */
+	pushRegister(sub: { endpoint: string; p256dh: string; auth: string }): Promise<{ id: string }>;
+	pushList(): Promise<{ id: string; endpoint: string }[]>;
+	pushRemove(id: string): Promise<void>;
+
 	// Server rail and pinned channels (harmony-chat §5.2)
 	loadRail(): Promise<RailEntry[]>;
 	saveRail(entries: RailEntry[]): Promise<void>;

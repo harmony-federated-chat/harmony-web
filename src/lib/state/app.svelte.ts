@@ -35,6 +35,8 @@ import { insertMessage, markFailed, createPending, reconcile, retryPending } fro
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
+import { disablePush } from '../logic/push';
+import { browserPush } from '../logic/push-browser';
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
@@ -303,6 +305,8 @@ export class AppState {
 	}
 
 	async logout() {
+		// While the session still works: delete this device's push registration.
+		await disablePush(browserPush(this.backend)).catch(() => {});
 		await this.backend.logout();
 		this.unsubscribe?.();
 		this.meId = null;

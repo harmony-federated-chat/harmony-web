@@ -1063,6 +1063,30 @@ export class MockBackend implements Backend {
 		return this.delay(next);
 	}
 
+	/** The push subscriptions registered at the (mock) server. */
+	pushSubs: { id: string; endpoint: string }[] = [];
+
+	async pushVapidKey(): Promise<Uint8Array> {
+		// A well-formed uncompressed P-256 point; the mock never pushes.
+		return this.delay(Uint8Array.from([4, ...Array.from({ length: 64 }, (_, i) => i + 1)]));
+	}
+
+	async pushRegister(sub: { endpoint: string }): Promise<{ id: string }> {
+		this.pushSubs = this.pushSubs.filter((s) => s.endpoint !== sub.endpoint);
+		const reg = { id: `push${this.pushSubs.length + 1}`, endpoint: sub.endpoint };
+		this.pushSubs.push(reg);
+		return this.delay({ id: reg.id });
+	}
+
+	async pushList(): Promise<{ id: string; endpoint: string }[]> {
+		return this.delay(structuredClone(this.pushSubs));
+	}
+
+	async pushRemove(id: string): Promise<void> {
+		this.pushSubs = this.pushSubs.filter((s) => s.id !== id);
+		await this.delay(null);
+	}
+
 	private rail: RailEntry[] = [];
 	private pinnedChannels: Record<Id, Id[]> = {};
 

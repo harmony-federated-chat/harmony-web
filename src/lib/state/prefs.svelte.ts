@@ -15,6 +15,8 @@ import { Rail } from '../logic/rail.svelte';
 import { Receipts } from '../logic/receipts.svelte';
 import { mentionsUser } from '../logic/unread';
 import { permission, shouldNotify, type Permission } from '../logic/notify';
+import { disablePush, enablePush, pushStatus, type PushStatus } from '../logic/push';
+import { browserPush } from '../logic/push-browser';
 import type { AppState } from './app.svelte';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -43,6 +45,9 @@ export class PrefsState {
 	now = $state(Date.now());
 	/** Whether the browser lets the app show notifications. */
 	permission = $state<Permission>(permission());
+	/** Whether this device gets pushes while the app is closed (Web Push, §2.21). */
+	push = $state<PushStatus>('off');
+	pushBusy = $state(false);
 
 	/** The notification settings dialog of a community or channel. */
 	notifDialog = $state<{ scope: Scope; id: Id } | null>(null);
@@ -138,6 +143,39 @@ export class PrefsState {
 			await Notification.requestPermission();
 		} finally {
 			this.permission = permission();
+		}
+	}
+
+	/** Reads whether this device is subscribed. */
+	async refreshPush() {
+		try {
+			this.push = await pushStatus(browserPush(this.app.backend));
+		} catch {
+			this.push = 'off';
+		}
+	}
+
+	/** "Enable notifications on this device": the permission, the subscription, the server. Call from a click. */
+	async enablePush() {
+		this.pushBusy = true;
+		try {
+			this.push = await enablePush(browserPush(this.app.backend));
+		} catch (e) {
+			this.app.error = `Could not turn on notifications: ${message(e)}`;
+		} finally {
+			this.permission = permission();
+			this.pushBusy = false;
+			await this.refreshPush();
+		}
+	}
+
+	async disablePush() {
+		this.pushBusy = true;
+		try {
+			await disablePush(browserPush(this.app.backend));
+		} finally {
+			this.pushBusy = false;
+			await this.refreshPush();
 		}
 	}
 

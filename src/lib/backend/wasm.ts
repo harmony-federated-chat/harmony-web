@@ -943,6 +943,23 @@ export class WasmBackend implements Backend {
 		return toSetting(set);
 	}
 
+	async pushVapidKey(): Promise<Uint8Array> {
+		return this.client().vapidKey();
+	}
+
+	async pushRegister(sub: { endpoint: string; p256dh: string; auth: string }): Promise<{ id: string }> {
+		const reg = await this.client().registerPushSubscription(sub.endpoint, sub.p256dh, sub.auth);
+		return { id: reg.id };
+	}
+
+	async pushList(): Promise<{ id: string; endpoint: string }[]> {
+		return (await this.client().pushSubscriptions()).map((s) => ({ id: s.id, endpoint: s.endpoint }));
+	}
+
+	async pushRemove(id: string): Promise<void> {
+		await this.client().deletePushSubscription(id);
+	}
+
 	async loadRail(): Promise<RailEntry[]> {
 		return layout(await this.client().listSpaces());
 	}

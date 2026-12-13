@@ -59,3 +59,66 @@ test('Cache Storage holds only static app assets', async ({ page }) => {
 		expect(p).toMatch(/^\/(_app\/|manifest\.webmanifest|icons\/|fonts\/|brand\/|robots\.txt|$)/);
 	}
 });
+
+// Web Push (P2). Chromium cannot reach a push service in the test, so the page's `pushManager` is
+// replaced by a fake one (no network: subscribe returns a fixed subscription); the service worker
+// is real, and a push is delivered to it with the DevTools protocol (`ServiceWorker.deliverPushMessage`).
+async function fakePushManager(page: Page, log: string[]) {
+	await page.exposeFunction('__pushLog', (what: string) => log.push(what));
+	await page.addInitScript(() => {
+		let sub: object | null = null;
+		const make = () => ({
+			endpoint: 'https://push.example/e2e',
+			toJSON: () => ({ endpoint: 'https://push.example/e2e', keys: { p256dh: 'cA', auth: 'YQ' } }),
+			unsubscribe: async () => {
+				sub = null;
+				(window as unknown as { __pushLog(s: string): void }).__pushLog('unsubscribe');
+				return true;
+			}
+		});
+		const proto = PushManager.prototype as unknown as Record<string, unknown>;
+		proto.getSubscription = async () => sub;
+		proto.subscribe = async (o: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
+			(window as unknown as { __pushLog(s: string): void }).__pushLog(`subscribe ${o.userVisibleOnly} ${o.applicationServerKey.length}`);
+			return (sub = make());
+		};
+	});
+}
+
+test('Settings enables push, the worker shows a push, and signing out unsubscribes', async ({ page, context }) => {
+	const log: string[] = [];
+	const origin = `http://localhost:${process.env.PWA_PORT ?? 4174}`;
+	await context.grantPermissions(['notifications'], { origin });
+	await fakePushManager(page, log);
+	await page.goto('/settings');
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await page.reload();
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+	await expect(page.getByText('Notifications are off for this device')).toBeVisible();
+	await page.getByRole('button', { name: 'Enable notifications on this device' }).click();
+	await expect(page.getByText('Notifications are on for this device')).toBeVisible();
+	expect(log).toContain('subscribe true 65');
+
+	// Deliver a push to the real worker.
+	const cdp = await context.newCDPSession(page);
+	const regs: string[] = [];
+	cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => e.registrations.forEach((r: { registrationId: string }) => regs.push(r.registrationId)));
+	await cdp.send('ServiceWorker.enable');
+	await expect.poll(() => regs.length).toBeGreaterThan(0);
+	await cdp.send('ServiceWorker.deliverPushMessage', {
+		origin: new URL(page.url()).origin,
+		registrationId: regs[0],
+		data: JSON.stringify({ v: 1, kind: 'mention', community_id: 'g1', channel_id: 'c1', text: 'must not show' })
+	});
+	await expect
+		.poll(() =>
+			page.evaluate(async () => {
+				const reg = await navigator.serviceWorker.ready;
+				return (await reg.getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag, url: n.data?.url }));
+			})
+		)
+		.toEqual([{ title: 'You were mentioned', body: 'Open Harmony to read it.', tag: 'c1', url: '/channels/g1/c1' }]);
+
+	await page.getByRole('button', { name: 'Log out' }).click();
+	await expect.poll(() => log).toContain('unsubscribe');
+});

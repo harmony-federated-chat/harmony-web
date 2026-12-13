@@ -209,15 +209,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<p class="muted">Turning this off only stops sharing your own position; you still see everyone else's.</p>
 
 			<h2>Notifications</h2>
-			{#if app.prefs.permission === 'unsupported'}
-				<p class="muted">This browser cannot show notifications.</p>
-			{:else if app.prefs.permission === 'granted'}
-				<p class="muted" role="status">Browser notifications are on. A community's or channel's own setting (its menu, "Notifications...") decides which messages notify you. They show only while Harmony is open in a tab.</p>
-			{:else if app.prefs.permission === 'denied'}
+			{#if app.prefs.push === 'unsupported'}
+				<p class="muted" role="status">This browser cannot show notifications while Harmony is closed.</p>
+			{:else if app.prefs.push === 'blocked'}
 				<p class="muted" role="status">The browser blocks notifications for this site. Allow them in the site settings of the browser.</p>
+			{:else if app.prefs.push === 'on'}
+				<p class="muted" role="status">Notifications are on for this device, also when Harmony is closed. A community's or channel's own setting (its menu, "Notifications...") decides which messages notify you.</p>
+				<div class="row"><button class="btn" disabled={app.prefs.pushBusy} onclick={() => app.prefs.disablePush()}>Turn off notifications on this device</button></div>
 			{:else}
-				<p class="muted">Show a browser notification for messages that arrive while this tab is in the background, following your notification settings.</p>
-				<div class="row"><button class="btn" onclick={() => app.prefs.askPermission()}>Turn on browser notifications</button></div>
+				<p class="muted" role="status">Notifications are off for this device. Turn them on to be notified of messages while Harmony is closed, following your notification settings.</p>
+				<div class="row"><button class="btn" disabled={app.prefs.pushBusy} onclick={() => app.prefs.enablePush()}>Enable notifications on this device</button></div>
 			{/if}
 
 			<h2>Sign-in</h2>
