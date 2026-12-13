@@ -332,7 +332,10 @@ export interface VaultWrapper {
 	created_at: number;
 }
 
+import type { VoiceWireEvent, WasmVoice } from '../voice/wire';
+
 export type ChatEvent =
+	| VoiceWireEvent
 	| { type: 'connected'; resumed: boolean }
 	| { type: 'disconnected'; reason: string }
 	| { type: 'closed'; reason: string }
@@ -497,7 +500,7 @@ export interface RawInvite {
 	[key: string]: unknown;
 }
 
-export interface WasmChat {
+export interface WasmChat extends WasmVoice {
 	readonly fid: string;
 	readonly sessionId: string;
 	close(): void;

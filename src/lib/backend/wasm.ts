@@ -78,6 +78,9 @@ import type {
 	WebhookInfo
 } from './types';
 import type * as W from './wasm-api';
+import { WasmVoiceEngine } from '../voice/engine';
+import type { VoiceEngine } from '../voice/types';
+import type { VoiceWireEvent } from '../voice/wire';
 import type { UserStatus } from '../logic/status';
 import { pushTargets, type PushTarget } from '../logic/push';
 import {
@@ -186,6 +189,7 @@ export class WasmBackend implements Backend {
 	private store?: W.WasmKeyStore;
 	private session?: W.WasmSession;
 	private chat?: W.WasmChat;
+	private voiceEngine?: WasmVoiceEngine;
 	private listeners = new Set<(e: BackendEvent) => void>();
 	/** Events that came before anyone listened (the app subscribes once it has loaded). */
 	private early: BackendEvent[] = [];
@@ -220,6 +224,10 @@ export class WasmBackend implements Backend {
 		return this.store;
 	}
 
+	voice(): VoiceEngine | undefined {
+		return this.voiceEngine;
+	}
+
 	private client(): W.WasmChat {
 		if (!this.chat) throw new Error('Not signed in.');
 		return this.chat;
@@ -229,6 +237,7 @@ export class WasmBackend implements Backend {
 		this.session = session;
 		const me = { fid: session.fid, sessionId: session.sessionId };
 		this.chat = await this.mod.ChatClient.start(await this.keyStore(), session, (event) => {
+			if (event.type.startsWith('voice')) this.voiceEngine?.handle(event as VoiceWireEvent);
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') {
 				this.note(event.message);
 				void this.flagIncoming(event.message);
@@ -244,6 +253,7 @@ export class WasmBackend implements Backend {
 				this.emit(e);
 			}
 		});
+		this.voiceEngine = new WasmVoiceEngine(this.chat);
 		// Signed in with a new-device link: prove its secret, so the device that made it approves us.
 		const secret = this.env.storage.getItem(PAIR_KEY);
 		if (secret) {
@@ -515,7 +525,7 @@ export class WasmBackend implements Backend {
 		}
 	}
 
-	async listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[] }> {
+	async listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[]; voice?: Channel[] }> {
 		return toStructure(await this.view(communityId));
 	}
 
@@ -525,7 +535,8 @@ export class WasmBackend implements Backend {
 		const parent = categoryId ?? (await this.defaultCategory(communityId));
 		const made = await this.client().createChannel(communityId, opts.kind ?? 'text', clean, opts.topic?.trim() || null, parent);
 		this.views.delete(communityId);
-		return toStructure({ community: { id: communityId, name: '' }, channels: [made] }).channels[0] ?? { id: made.id, communityId, categoryId: parent, name: clean, position: 0 };
+		const shown = toStructure({ community: { id: communityId, name: '' }, channels: [made] });
+		return shown.channels[0] ?? shown.voice[0] ?? { id: made.id, communityId, categoryId: parent, name: clean, position: 0 };
 	}
 
 	/** The category new channels go into when none is chosen: the first text channel's. */

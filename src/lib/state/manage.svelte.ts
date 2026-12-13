@@ -29,7 +29,7 @@ import { doneText, type ModTarget } from '../logic/usermenu';
 import { MemberRoles, RolesTab } from '../logic/roles.svelte';
 import type { AppState } from './app.svelte';
 
-export type ChannelKind = 'text' | 'announcement' | 'forum';
+export type ChannelKind = 'text' | 'announcement' | 'forum' | 'voice';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The Moderate screen of one community. */

@@ -130,16 +130,16 @@ function toChannel(c: W.Channel, communityId: string, categories: Set<string>, a
 	return out;
 }
 
-/** The categories of a community and its text channels, in order. Voice channels are left
- * out: voice is not built yet (desktop `map::categories`). */
-export function toStructure(view: W.CommunityView): { categories: Category[]; channels: Channel[] } {
+/** The categories of a community, its text channels and its voice channels, in order. */
+export function toStructure(view: W.CommunityView): { categories: Category[]; channels: Channel[]; voice: Channel[] } {
 	const id = view.community.id;
 	const sorted = [...view.channels].sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.id.localeCompare(b.id));
 	const cats = sorted.filter((c) => c.type === 'category');
 	const known = new Set(cats.map((c) => c.id));
 	return {
 		categories: cats.map((c) => ({ id: c.id, communityId: id, name: c.name ?? 'Category', position: c.position ?? 0 })),
-		channels: sorted.filter((c) => isText(c.type)).map((c) => toChannel(c, id, known, sorted))
+		channels: sorted.filter((c) => isText(c.type)).map((c) => toChannel(c, id, known, sorted)),
+		voice: sorted.filter((c) => c.type === 'voice').map((c) => ({ ...toChannel(c, id, known, sorted), kind: 'voice' as const }))
 	};
 }
 

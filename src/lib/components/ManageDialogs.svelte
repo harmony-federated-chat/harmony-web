@@ -70,7 +70,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const f = m.newChannel;
 		if (!f) return;
 		const ch = await m.attempt(f, () => m.createChannel(f.community, f.name, f.category, f.kind, f.topic));
-		if (ch) void goto(channelPath(f.community, ch.id));
+		// A voice channel is joined from the list, it has no page.
+		if (ch && ch.kind !== 'voice') void goto(channelPath(f.community, ch.id));
 	}
 
 	async function createCategory(e: SubmitEvent) {
@@ -148,7 +149,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<form onsubmit={createChannel}>
 			<p class="muted">In {communityName(f.community)}</p>
 			<div class="kinds" role="group" aria-label="Kind">
-				{#each [['text', 'Text'], ['announcement', 'Announcement'], ['forum', 'Forum']] as const as [k, label]}
+				{#each [['text', 'Text'], ['announcement', 'Announcement'], ['forum', 'Forum'], ...(app.voice.supported ? ([['voice', 'Voice']] as const) : [])] as const as [k, label]}
 					<button type="button" class="btn" class:primary={f.kind === k} aria-pressed={f.kind === k} onclick={() => (f.kind = k)}>{label}</button>
 				{/each}
 			</div>

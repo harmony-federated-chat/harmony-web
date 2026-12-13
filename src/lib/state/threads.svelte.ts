@@ -68,7 +68,7 @@ export class ThreadState {
 	kindOf(channel: Id): 'text' | 'announcement' | 'forum' {
 		for (const s of Object.values(this.app.structure)) {
 			const c = s.channels.find((x) => x.id === channel);
-			if (c) return c.kind ?? 'text';
+			if (c) return !c.kind || c.kind === 'voice' ? 'text' : c.kind;
 		}
 		return 'text';
 	}

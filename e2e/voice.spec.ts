@@ -8,7 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { KATE, LEO, device } from './helpers';
 
-/** The debug hook of the engine (`localStorage['harmony.voice.debug']`): frames decrypted and
+/** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */
 async function stats(page: Page) {
 	return page.evaluate(() => (window as unknown as { __harmonyVoice: { stats(): Promise<Record<string, number>> } }).__harmonyVoice.stats());
@@ -20,7 +20,6 @@ const room = (page: Page, channel: string) => page.getByRole('list', { name: `${
 test('voice channel: two people hear each other, with E2EE', async ({ browser }) => {
 	test.setTimeout(240_000);
 	const k = await device(browser, KATE);
-	await k.context.addInitScript(() => localStorage.setItem('harmony.voice.debug', '1'));
 	await expect(k.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await k.page.getByRole('button', { name: 'Create a community' }).click();
 	await k.page.getByLabel('Community name').fill('Voice');
@@ -42,7 +41,6 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	const invite = await k.page.getByLabel('Invite link').inputValue();
 	await k.page.keyboard.press('Escape');
 	const l = await device(browser, LEO);
-	await l.context.addInitScript(() => localStorage.setItem('harmony.voice.debug', '1'));
 	await expect(l.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await l.page.goto(invite);
 	await l.page.getByRole('button', { name: 'Accept invite' }).click();
@@ -60,8 +58,11 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect(room(l.page, 'lounge').getByTestId('voice-member')).toHaveCount(2);
 
 	// Staying connected while browsing text: the call survives a navigation.
-	await k.page.goto(home);
+	await k.page.getByRole('button', { name: 'Direct messages' }).or(k.page.getByRole('link', { name: 'Direct messages' })).first().click();
+	await expect(k.page).toHaveURL(/\/channels\/@me/);
 	await expect(call(k.page)).toContainText('Voice connected');
+	await k.page.getByRole('navigation', { name: 'Communities' }).getByRole('link', { name: /^Voice/ }).or(k.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: /^Voice/ })).first().click();
+	await expect(k.page.getByRole('button', { name: 'Join voice channel lounge' })).toBeVisible();
 
 	// Audio arrives decrypted on both sides: the fake microphone beeps, and the worker counts
 	// the frames it decrypted; nothing is left undecryptable.

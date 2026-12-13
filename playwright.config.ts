@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { defineConfig, devices } from '@playwright/test';
+import { writeTone } from './e2e/tone';
 
 // Run by scripts/e2e.sh (npm run test:e2e) against a local stack; see there.
 export default defineConfig({
@@ -27,6 +28,7 @@ export default defineConfig({
 					args: [
 						'--use-fake-device-for-media-stream',
 						'--use-fake-ui-for-media-stream',
+						`--use-file-for-fake-audio-capture=${writeTone('test-results/tone.wav')}`,
 						'--auto-select-desktop-capture-source=Entire screen',
 						'--allow-loopback-in-peer-connection'
 					]

@@ -27,7 +27,7 @@ describe('roomMembers', () => {
 		expect(m.map((x) => x.name)).toEqual(['z', 'a', 'b']);
 	});
 	it('shows the speaking ring only for people who are not muted', () => {
-		const m = roomMembers([st('a@x'), st('b@x', { self_mute: true }), st('c@x', { server_mute: true })], ['a@x', 'b@x', 'c@x'], name);
+		const m = roomMembers([st('a@x'), st('b@x', { self_mute: true }), st('c@x', { server_mute: true })], ['conn-a@x', 'conn-b@x', 'conn-c@x'], name);
 		expect(m.map((x) => x.speaking)).toEqual([true, false, false]);
 	});
 	it('says muted for a self or a server mute, deafened for self or server deaf', () => {

@@ -20,7 +20,7 @@ export interface RoomMember {
 	screen: boolean;
 }
 
-/** The participants of one room, in the order they joined. */
+/** The participants of one room, in the order they joined. The speaking list holds connection ids (§2.6). */
 export function roomMembers(states: RoomState[], speaking: string[], nameOf: (fid: string) => string): RoomMember[] {
 	const talking = new Set(speaking);
 	return [...states]
@@ -31,7 +31,7 @@ export function roomMembers(states: RoomState[], speaking: string[], nameOf: (fi
 				fid: s.fid,
 				connectionId: s.connection_id,
 				name: nameOf(s.fid),
-				speaking: talking.has(s.fid) && !muted,
+				speaking: talking.has(s.connection_id) && !muted,
 				muted: s.self_mute || s.server_mute,
 				deafened: s.self_deaf || s.server_deaf,
 				serverMuted: s.server_mute,

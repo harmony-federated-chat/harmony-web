@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import DmList from '../../lib/components/DmList.svelte';
 	import NavBar from '../../lib/components/NavBar.svelte';
 	import UserPanel from '../../lib/components/UserPanel.svelte';
+	import CallPanel from '../../lib/components/CallPanel.svelte';
 	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
 	import PhoneSearch from '../../lib/components/PhoneSearch.svelte';
 	import PhoneThreads from '../../lib/components/PhoneThreads.svelte';
@@ -102,6 +103,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{:else if listed}
 				<ChannelList communityId={listed} onnavigate={() => (app.navOpen = false)} />
 			{/if}
+			<CallPanel />
 			<UserPanel />
 		</div>
 	</div>

@@ -618,7 +618,7 @@ export class MockBackend implements Backend {
 		return this.delay({ categories: c.categories, channels: c.channels });
 	}
 
-	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts: { kind?: 'text' | 'announcement' | 'forum'; topic?: string } = {}): Promise<Channel> {
+	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts: { kind?: 'text' | 'announcement' | 'forum' | 'voice'; topic?: string } = {}): Promise<Channel> {
 		const c = this.community(communityId);
 		const clean = name.trim().toLowerCase().replace(/\s+/g, '-');
 		const ch: Channel = {

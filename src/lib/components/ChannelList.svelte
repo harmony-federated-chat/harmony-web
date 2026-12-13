@@ -250,6 +250,31 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/each}
 			</section>
 		{/each}
+		{#if app.voice.supported && struct?.voice?.length}
+			<section class="voice-chans" aria-label="Voice channels">
+				<div class="cat"><span class="cat-label">Voice channels</span></div>
+				{#each struct.voice as vc (vc.id)}
+					{@const members = app.voice.membersIn(vc.id)}
+					<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" onclick={() => app.voice.join(vc.id)}>
+						<Icon name="speaker" size={16} />
+						<span class="name">{vc.name}</span>
+					</button>
+					{#if members.length > 0}
+						<ul class="members" aria-label="{vc.name} participants">
+							{#each members as m (m.connectionId)}
+								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened}>
+									<span class="dot" class:speaking={m.speaking}></span>
+									<span class="name">{m.name}</span>
+									{#if m.deafened}<Icon name="headphonesOff" size={13} />{:else if m.muted}<Icon name="micOff" size={13} />{/if}
+									{#if m.camera}<Icon name="video" size={13} />{/if}
+									{#if m.screen}<Icon name="screen" size={13} />{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				{/each}
+			</section>
+		{/if}
 		{#if perms.manageChannels}
 			<button class="new-cat" onclick={() => manage.openNewCategory(communityId)}>+ New category</button>
 		{/if}
@@ -444,6 +469,45 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.menu button:hover {
 		background: var(--bg-hover);
+	}
+	.cat-label {
+		padding: 0.15rem 0.3rem;
+		color: var(--text-muted);
+		font-size: 0.72rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+	}
+	button.chan.voice {
+		width: 100%;
+		border: 0;
+		background: none;
+		text-align: left;
+		cursor: pointer;
+	}
+	.members {
+		margin: 0 0 0.3rem;
+		padding: 0 0 0 1.6rem;
+		list-style: none;
+	}
+	.members li {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.15rem 0.3rem;
+		color: var(--text-muted);
+		font-size: 0.85rem;
+	}
+	.dot {
+		width: 1.1rem;
+		height: 1.1rem;
+		flex: none;
+		border-radius: 50%;
+		background: var(--bg-hover);
+		box-shadow: 0 0 0 2px transparent;
+	}
+	.dot.speaking {
+		box-shadow: 0 0 0 2px var(--success);
 	}
 	.new-cat {
 		margin-top: 0.6rem;

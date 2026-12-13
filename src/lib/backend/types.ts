@@ -62,7 +62,7 @@ export interface Channel {
 	topic?: string;
 	position: number;
 	/** `text` when not given. */
-	kind?: 'text' | 'announcement' | 'forum';
+	kind?: 'text' | 'announcement' | 'forum' | 'voice';
 	/** Seconds between a member's messages (0 or absent: off). */
 	slowmode?: number;
 	/** `@everyone` cannot see the channel. */

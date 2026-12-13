@@ -75,6 +75,7 @@ export class VoiceUi {
 		const phase = callPhase(e.status());
 		this.current = {
 			...cur,
+			channel: own.channel_id,
 			phase,
 			text: phaseText(phase),
 			muted: own.self_mute || own.server_mute,

@@ -98,7 +98,7 @@ describe('VoiceUi', () => {
 	it('lists the participants of a channel with the speaking ring, also for rooms not joined', async () => {
 		const { engine, ui } = start();
 		engine.rooms['c2'] = [engine.state('amy@x', 'c2'), engine.state('bob@x', 'c2', { self_mute: true })];
-		engine.talking = ['amy@x'];
+		engine.talking = ['c-amy@x'];
 		engine.fire();
 		const m = ui.membersIn('c2');
 		expect(m.map((x) => [x.name, x.speaking, x.muted])).toEqual([

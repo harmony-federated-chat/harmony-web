@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { UserStatus } from '../logic/status';
+import type { VoiceEngine } from '../voice/types';
 import type { PushTarget } from '../logic/push';
 import type {
 	AccessLink,
@@ -137,8 +138,8 @@ export interface Backend {
 	// Communities
 	listCommunities(): Promise<Community[]>;
 	createCommunity(name: string): Promise<Community>;
-	listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[] }>;
-	createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum'; topic?: string }): Promise<Channel>;
+	listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[]; voice?: Channel[] }>;
+	createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum' | 'voice'; topic?: string }): Promise<Channel>;
 	/** `mentionEveryone`: whether this account may mention `@everyone` and every role there; `perms`: what
 	 * the caller may do here (desktop `ModPerms`). */
 	listMembers(communityId: Id): Promise<MemberList>;
@@ -392,6 +393,9 @@ export interface Backend {
 	setBanner(file: File): Promise<void>;
 	loadStatus(): Promise<UserStatus>;
 	setStatus(status: UserStatus): Promise<UserStatus>;
+
+	/** Voice (harmony-voice): the engine of a browser build with the client library; absent in the mock. */
+	voice?(): VoiceEngine | undefined;
 
 	// Live updates
 	subscribe(listener: (event: BackendEvent) => void): Unsubscribe;

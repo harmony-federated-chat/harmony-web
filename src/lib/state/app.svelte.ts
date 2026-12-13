@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { untrack } from 'svelte';
+import { VoiceUi } from './voice.svelte';
 import type { Backend } from '../backend/backend';
 import type {
 	Attachment,
@@ -109,7 +110,7 @@ export class AppState {
 	meId = $state<Id | null>(null);
 	users = $state<Record<Id, User>>({});
 	communities = $state<Community[]>([]);
-	structure = $state<Record<Id, { categories: Category[]; channels: Channel[] }>>({});
+	structure = $state<Record<Id, { categories: Category[]; channels: Channel[]; voice?: Channel[] }>>({});
 	roster = $state<Record<Id, { roles: Role[]; members: Member[]; mentionEveryone?: boolean; myPersona?: string }>>({});
 	/** The custom emoji and stickers of each community, and whether this account may manage them. */
 	expressions = $state<Record<Id, Expressions>>({});
@@ -124,6 +125,11 @@ export class AppState {
 	personas = new PersonasState(this);
 	/** Threads, forum posts and announcements. */
 	threads = new ThreadState(this);
+	/** Voice channels: the rooms in the channel list and this device's call. */
+	voice = new VoiceUi(
+		() => this.backend?.voice?.(),
+		(fid) => this.userName(fid)
+	);
 	/** The lanes beside the chat, and the extra chats in them. */
 	lanes = new LaneState(this);
 	/** Back and forward, the places opened last, quick search. */
@@ -1453,9 +1459,13 @@ export class AppState {
 		return this.perms[communityId] ?? NO_PERMS;
 	}
 
-	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum'; topic?: string }): Promise<Channel> {
+	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum' | 'voice'; topic?: string }): Promise<Channel> {
 		const before = this.structure[communityId]?.channels.length ?? 0;
 		const ch = await this.backend.createChannel(communityId, name, categoryId, opts);
+		if (ch.kind === 'voice') {
+			await this.loadCommunity(communityId);
+			return ch;
+		}
 		// The event may already have added it.
 		const list = this.structure[communityId];
 		if (list && list.channels.length === before) list.channels.push(ch);
