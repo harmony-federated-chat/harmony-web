@@ -60,7 +60,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.6rem;
 		padding: 0.55rem 0.6rem;
 		border-top: 1px solid var(--border);
-		background: var(--bg-rail);
+		background: var(--bg-sidebar);
 	}
 	.who {
 		display: grid;
