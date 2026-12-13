@@ -344,6 +344,21 @@ const dmCall = (over: Partial<CallInfo> = {}): CallInfo => ({
 	...over
 });
 
+describe('VoiceUi joining', () => {
+	it('keeps the panel when the host says something while the join is not answered yet', async () => {
+		const { engine, ui } = start();
+		const join = engine.join.bind(engine);
+		engine.join = async (channel, opts) => {
+			// A DM call: the host's call events arrive before the join answer, and the cache has no own state yet.
+			engine.fire();
+			expect(ui.current?.channel).toBe(channel);
+			await join(channel, opts);
+		};
+		await ui.join('dm1', true);
+		expect(ui.current?.channel).toBe('dm1');
+	});
+});
+
 describe('VoiceUi incoming calls', () => {
 	it('shows a ring, declines it, then accepts a second call', async () => {
 		const { engine, ui } = start();

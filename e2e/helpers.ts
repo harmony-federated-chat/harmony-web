@@ -21,6 +21,8 @@ export const KATE = process.env.KATE_ID!;
 export const LEO = process.env.LEO_ID!;
 export const MIA = process.env.MIA_ID!;
 export const NOAH = process.env.NOAH_ID!;
+export const OSCAR = process.env.OSCAR_ID!;
+export const PIA = process.env.PIA_ID!;
 /** A server administrator (a Pocket ID administrator). */
 export const ADMIN = process.env.ADMIN_ID!;
 /** Bob's name as the app shows it: the display name of his profile (his account's name). */

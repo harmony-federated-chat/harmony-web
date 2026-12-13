@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// DM calls (V1h) on the real stack: Oscar calls Pia, Pia's client rings, she declines; Oscar
+// calls again, she accepts and both are in the call. The ended calls show in the DM timeline.
+import { expect, test, type Page } from '@playwright/test';
+import { OSCAR, PIA, composer, device, send, timeline } from './helpers';
+
+const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
+const ring = (page: Page) => page.getByRole('alertdialog', { name: 'Incoming call' });
+
+test('a DM call rings, is declined, and a second call is accepted', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const o = await device(browser, OSCAR);
+	await expect(o.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await o.page.getByRole('button', { name: 'Create a community' }).click();
+	await o.page.getByLabel('Community name').fill('Calls');
+	await o.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(o.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	const home = o.page.url();
+	await o.page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await o.page.getByLabel('Invite link').inputValue();
+	await o.page.keyboard.press('Escape');
+	const p = await device(browser, PIA);
+	await expect(p.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await p.page.goto(invite);
+	await p.page.getByRole('button', { name: 'Accept invite' }).click();
+	await expect(p.page).toHaveURL(home);
+
+	// Oscar writes to Pia from the member list; Pia accepts the request.
+	const members = o.page.getByRole('complementary', { name: 'Members' });
+	if (!(await members.isVisible())) await o.page.getByRole('button', { name: 'Toggle member list' }).click();
+	await members.getByRole('button', { name: /^pia Test, .*open profile/ }).click();
+	await o.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+	const lane = o.page.locator('[data-extra]').first();
+	await send(lane, 'hello pia');
+	await expect(lane.getByText('hello pia')).toBeVisible();
+	await o.page.getByRole('button', { name: 'Make main' }).click();
+	await expect(o.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
+	const dmUrl = o.page.url();
+	await p.page.goto('/channels/@me');
+	await p.page.getByRole('button', { name: /Message requests/ }).click();
+	await p.page.getByRole('dialog', { name: 'Message requests' }).getByRole('button', { name: 'Accept' }).click();
+	await expect(p.page).toHaveURL(dmUrl);
+	await expect(timeline(p.page).getByText('hello pia')).toBeVisible();
+	await send(p.page, 'hi back');
+	await expect(timeline(o.page).getByText('hi back')).toBeVisible();
+
+	// The first call: Pia is rung and declines; Oscar stays in it alone.
+	await o.page.getByRole('button', { name: 'Start a call' }).click();
+	await expect(ring(p.page)).toContainText('oscar Test is calling');
+	await ring(p.page).getByRole('button', { name: 'Decline' }).click();
+	await expect(ring(p.page)).toHaveCount(0);
+	await expect(call(o.page)).toBeVisible();
+	await o.page.getByRole('button', { name: 'Leave call' }).click();
+	await expect(call(o.page)).toHaveCount(0);
+	await expect(timeline(o.page).getByText('Call declined')).toBeVisible();
+
+	// The second call: Pia accepts, both connect.
+	await o.page.getByRole('button', { name: 'Start a call' }).click();
+	await expect(ring(p.page)).toContainText('oscar Test is calling');
+	await ring(p.page).getByRole('button', { name: 'Accept' }).click();
+	await expect(ring(p.page)).toHaveCount(0);
+	await expect(call(p.page)).toContainText('Voice connected', { timeout: 60_000 });
+	await expect(call(o.page)).toContainText('Voice connected', { timeout: 60_000 });
+	await p.page.getByRole('button', { name: 'Leave call' }).click();
+	await o.page.getByRole('button', { name: 'Leave call' }).click();
+	await expect(timeline(o.page).getByText('Call, less than a minute')).toBeVisible();
+	await expect(composer(p.page)).toBeVisible();
+	await o.context.close();
+	await p.context.close();
+});

@@ -41,6 +41,8 @@ export class VoiceUi {
 	/** What the grid reports of each tile: its width and whether it is on screen. */
 	private sizes: Record<string, TileSize> = {};
 	private lastChoices = '';
+	/** A join is waiting for the host's answer. */
+	private joining = false;
 	private engine?: VoiceEngine;
 	private off?: () => void;
 	/** Whether a mute was on before deafening, to restore it. */
@@ -141,6 +143,8 @@ export class VoiceUi {
 		if (!cur) return;
 		const own = e.own();
 		if (!own) {
+			// Before the host answers the join, its other events (a call starting) arrive first.
+			if (this.joining) return;
 			this.current = null;
 			this.tiles = [];
 			return;
@@ -222,9 +226,12 @@ export class VoiceUi {
 			if (this.current) await this.leave();
 			this.mutedBeforeDeaf = false;
 			this.current = { channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, serverMuted: false, camera: false, screen: false };
+			this.joining = true;
 			await e.join(channel, { selfMute: false, selfDeaf: false, ...(ring ? { ring: true } : {}) });
+			this.joining = false;
 			this.refresh();
 		} catch (err) {
+			this.joining = false;
 			this.current = null;
 			this.error = message(err);
 		}
