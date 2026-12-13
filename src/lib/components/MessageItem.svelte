@@ -407,8 +407,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.text {
 		margin: 0;
-		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	/* Markdown keeps the line breaks itself; here the template's whitespace would show as a
+	   blank line under every message. Only the raw text of a problem notice needs it. */
+	.text.problem {
+		white-space: pre-wrap;
 	}
 	.edited {
 		font-size: 0.7rem;

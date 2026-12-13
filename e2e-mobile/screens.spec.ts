@@ -153,3 +153,20 @@ test('the composer fits the phone: send button inside, no keyboard hints', async
 	// Enter, Shift+Enter and Ctrl shortcuts mean nothing on a touch keyboard.
 	await expect(page.getByText('Shift+Enter for a new line')).toBeHidden();
 });
+
+test('follow-up messages sit one line apart, without blank lines', async ({ page }) => {
+	await openChannel(page);
+	const box = page.getByRole('textbox', { name: /Message/ });
+	for (const t of ['one', 'two', 'three']) {
+		await box.fill(t);
+		await box.press('Enter');
+	}
+	const log = page.getByRole('log');
+	const rows = ['one', 'two', 'three'].map((t) => log.locator('.msg').filter({ has: page.locator('.md', { hasText: new RegExp(`^\\s*${t}\\s*$`) }) }).last());
+	await expect(rows[2]).toBeVisible();
+	const two = (await rows[1].boundingBox())!;
+	const three = (await rows[2].boundingBox())!;
+	// A one-line follow-up is about one line of text tall (24px plus a little padding).
+	expect(three.y - two.y).toBeLessThan(34);
+	expect(three.height).toBeLessThan(34);
+});
