@@ -38,11 +38,13 @@ export class SframeWorker {
 
 	constructor(
 		private onCatchUp: () => void,
-		private onKeys: () => void
+		private onKeys: () => void,
+		private onUnverified: (mids: string[]) => void = () => {}
 	) {
 		this.worker.onmessage = (e: MessageEvent) => {
-			const m = e.data as { type: string; id?: number; counters?: SframeCounters; ready?: boolean };
+			const m = e.data as { type: string; id?: number; counters?: SframeCounters; ready?: boolean; mids?: string[] };
 			if (m.type === 'catchUp') this.onCatchUp();
+			else if (m.type === 'unverified') this.onUnverified(m.mids ?? []);
 			else if (m.type === 'keys') {
 				this.keysReady = !!m.ready;
 				this.onKeys();

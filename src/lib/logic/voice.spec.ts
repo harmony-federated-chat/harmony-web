@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { arrangeTiles, callPhase, layerFor, layerChoices, phaseText, roomMembers, voiceItems, voiceItemLabel, type VoiceSubject } from './voice';
+import { MismatchCounter, SpeakingMeter, parseChosenDevices, arrangeTiles, callPhase, layerFor, layerChoices, phaseText, roomMembers, voiceItems, voiceItemLabel, type VoiceSubject } from './voice';
 import type { RoomState } from '../voice/types';
 
 const st = (fid: string, over: Partial<RoomState> = {}): RoomState => ({
@@ -148,5 +148,63 @@ describe('voiceItems (moderator actions on someone in a voice room)', () => {
 	});
 	it('turns the lines around once set', () => {
 		expect(voiceItems({ ...base, serverMuted: true, serverDeaf: true, move: false }).map((i) => voiceItemLabel(i, { serverMuted: true, serverDeaf: true }))).toEqual(['Remove server mute', 'Remove server deafen']);
+	});
+});
+
+describe('SpeakingMeter (the own indicator from the microphone level, §2.6)', () => {
+	it('is on above the threshold, and stays on for a moment after the last loud sample', () => {
+		const m = new SpeakingMeter();
+		expect(m.push(0.001, 0)).toBe(false);
+		expect(m.push(0.2, 100)).toBe(true);
+		expect(m.push(0.001, 250)).toBe(true);
+		expect(m.push(0.001, 700)).toBe(false);
+	});
+	it('does not flicker on a single quiet sample between two loud ones', () => {
+		const m = new SpeakingMeter();
+		m.push(0.3, 0);
+		expect(m.push(0, 20)).toBe(true);
+		expect(m.push(0.3, 40)).toBe(true);
+	});
+});
+
+describe('MismatchCounter (§6.5: the SFU swapped streams)', () => {
+	it('marks a track not verified after repeated mismatches, and verified again on a good frame', () => {
+		const c = new MismatchCounter(3);
+		expect(c.mismatch('1')).toBe(false);
+		expect(c.mismatch('1')).toBe(false);
+		expect(c.mismatch('1')).toBe(true);
+		expect(c.bad()).toEqual(['1']);
+		c.ok('1');
+		expect(c.bad()).toEqual([]);
+	});
+	it('counts per track and a good frame resets the run', () => {
+		const c = new MismatchCounter(2);
+		c.mismatch('1');
+		c.ok('1');
+		c.mismatch('1');
+		c.mismatch('2');
+		expect(c.bad()).toEqual([]);
+	});
+});
+
+describe('parseChosenDevices', () => {
+	it('reads the saved choices and ignores anything else', () => {
+		expect(parseChosenDevices('{"mic":"m1","camera":"c1","speaker":"s1"}')).toEqual({ mic: 'm1', camera: 'c1', speaker: 's1' });
+		expect(parseChosenDevices('{"mic":5,"x":1}')).toEqual({ mic: '', camera: '', speaker: '' });
+		expect(parseChosenDevices('not json')).toEqual({ mic: '', camera: '', speaker: '' });
+		expect(parseChosenDevices(null)).toEqual({ mic: '', camera: '', speaker: '' });
+	});
+});
+
+describe('roomMembers: own indicator and unverified', () => {
+	it('shows the own ring from the local level (not when muted)', () => {
+		const m = roomMembers([st('a@x'), st('b@x', { self_mute: true })], [], name, { own: 'conn-a@x', ownSpeaking: true });
+		expect(m.map((x) => x.speaking)).toEqual([true, false]);
+		const n = roomMembers([st('a@x', { self_mute: true })], [], name, { own: 'conn-a@x', ownSpeaking: true });
+		expect(n[0].speaking).toBe(false);
+	});
+	it('marks people whose media failed the source check', () => {
+		const m = roomMembers([st('a@x'), st('b@x')], [], name, { unverified: ['conn-b@x'] });
+		expect(m.map((x) => x.unverified)).toEqual([false, true]);
 	});
 });

@@ -256,16 +256,31 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if app.voice.unsupportedReason}<p class="note" role="note">{app.voice.unsupportedReason}</p>{/if}
 				{#each struct.voice as vc (vc.id)}
 					{@const members = app.voice.membersIn(vc.id)}
-					<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" disabled={!!app.voice.unsupportedReason} onclick={() => app.voice.join(vc.id)}>
-						<Icon name="speaker" size={16} />
-						<span class="name">{vc.name}</span>
-					</button>
+					<div class="row" role="presentation" oncontextmenu={(e) => perms.manageChannels && menuOf('channel', vc.id, e)}>
+						<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" disabled={!!app.voice.unsupportedReason} onclick={() => app.voice.join(vc.id)}>
+							<Icon name="speaker" size={16} />
+							<span class="name">{vc.name}</span>
+						</button>
+						{#if perms.manageChannels}
+							<button class="icon-btn small more" aria-label="Menu of {vc.name}" aria-haspopup="menu" onclick={(e) => menuOf('channel', vc.id, e)}>…</button>
+						{/if}
+					</div>
+					{#if manage.menu?.kind === 'channel' && manage.menu.id === vc.id}
+						<div class="menu" role="menu" aria-label="Voice channel {vc.name}">
+							<button role="menuitem" onclick={() => manage.openRename(communityId, vc.id, vc.name, false)}>Rename...</button>
+							{#if perms.manageRoles}
+								<button role="menuitem" onclick={() => manage.openChanPerms(communityId, vc.id, vc.name, false)}>Permissions...</button>
+							{/if}
+							<button role="menuitem" onclick={() => manage.askDeleteChannel(communityId, vc.id)}>Delete channel...</button>
+						</div>
+					{/if}
 					{#if members.length > 0}
 						<ul class="members" aria-label="{vc.name} participants">
 							{#each members as m (m.connectionId)}
 								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened} data-camera={m.camera} oncontextmenu={(e) => { e.preventDefault(); manage.openUserMenu(m.fid, communityId, e.clientX, e.clientY); }}>
 									<span class="dot" class:speaking={m.speaking}></span>
 									<span class="name">{m.name}</span>
+									{#if m.unverified}<span class="unverified" title="Their media failed the source check (the server may have swapped streams): not verified" aria-label="not verified">not verified</span>{/if}
 									{#if m.deafened}<Icon name="headphonesOff" size={13} />{:else if m.muted}<Icon name="micOff" size={13} />{/if}
 									{#if m.camera}<Icon name="video" size={13} />{/if}
 									{#if m.screen}<Icon name="screen" size={13} />{/if}
@@ -511,6 +526,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border-radius: 50%;
 		background: var(--bg-hover);
 		box-shadow: 0 0 0 2px transparent;
+	}
+	.unverified {
+		color: var(--danger, #e5484d);
+		font-size: 0.7rem;
+		font-weight: 600;
 	}
 	.dot.speaking {
 		box-shadow: 0 0 0 2px var(--success);

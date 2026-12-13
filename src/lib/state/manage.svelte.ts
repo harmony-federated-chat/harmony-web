@@ -239,6 +239,18 @@ export class ManageState {
 			};
 			return;
 		}
+		const voice = s?.voice?.find((c) => c.id === id);
+		if (voice) {
+			this.deletingChannel = {
+				community,
+				id,
+				title: `Delete ${voice.name}?`,
+				body: 'The voice channel is deleted for everyone, and anyone in it is disconnected.',
+				busy: false,
+				error: null
+			};
+			return;
+		}
 		const cat = s?.categories.find((c) => c.id === id);
 		if (!cat) return;
 		const n = s.channels.filter((c) => c.categoryId === id).length;
@@ -255,7 +267,9 @@ export class ManageState {
 	async deleteChannel(community: Id, id: Id) {
 		await this.backend.deleteChannel(id);
 		const s = this.app.structure[community];
-		if (s) {
+		if (s?.voice?.some((c) => c.id === id)) {
+			this.app.structure[community] = { ...s, voice: s.voice.filter((c) => c.id !== id) };
+		} else if (s) {
 			// Shown at once; the host's answer follows with the reload.
 			const next = removeChannel(groupsOf(s), id);
 			const gone = s.categories.some((c) => c.id === id) ? removeCategory(next, id) : next;

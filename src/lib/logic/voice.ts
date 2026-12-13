@@ -18,11 +18,23 @@ export interface RoomMember {
 	serverMuted: boolean;
 	camera: boolean;
 	screen: boolean;
+	/** The SFrame source check failed repeatedly for their media (§6.5): not to be trusted. */
+	unverified: boolean;
+}
+
+/** What only this device knows: its own connection and microphone level (§2.6), and the connections
+ * whose media failed the source check (§6.5). */
+export interface RoomExtras {
+	own?: string;
+	ownSpeaking?: boolean;
+	unverified?: string[];
 }
 
 /** The participants of one room, in the order they joined. The speaking list holds connection ids (§2.6). */
-export function roomMembers(states: RoomState[], speaking: string[], nameOf: (fid: string) => string): RoomMember[] {
+export function roomMembers(states: RoomState[], speaking: string[], nameOf: (fid: string) => string, extra: RoomExtras = {}): RoomMember[] {
 	const talking = new Set(speaking);
+	if (extra.own && extra.ownSpeaking) talking.add(extra.own);
+	const bad = new Set(extra.unverified ?? []);
 	return [...states]
 		.sort((a, b) => a.joined_at - b.joined_at || a.fid.localeCompare(b.fid) || a.connection_id.localeCompare(b.connection_id))
 		.map((s) => {
@@ -36,7 +48,8 @@ export function roomMembers(states: RoomState[], speaking: string[], nameOf: (fi
 				deafened: s.self_deaf || s.server_deaf,
 				serverMuted: s.server_mute,
 				camera: s.camera,
-				screen: s.screen
+				screen: s.screen,
+				unverified: bad.has(s.connection_id)
 			};
 		});
 }
@@ -129,4 +142,58 @@ export function voiceItemLabel(i: VoiceItem, s?: Pick<VoiceSubject, 'serverMuted
 		case 'disconnect':
 			return 'Disconnect from voice';
 	}
+}
+
+/** Whether this device's own microphone is in use, from its level (0 to 1, RMS) over time, as the
+ * own speaking indicator (§2.6): on above a threshold, held a moment so it does not flicker. */
+export class SpeakingMeter {
+	private lastLoud = -Infinity;
+	constructor(
+		private threshold = 0.02,
+		private holdMs = 300
+	) {}
+	push(level: number, now: number): boolean {
+		if (level >= this.threshold) this.lastLoud = now;
+		return now - this.lastLoud <= this.holdMs;
+	}
+}
+
+/** Counts consecutive frames whose source check failed, per track (`mid`): after `limit` in a row
+ * the track is not verified (§6.5, the SFU swapped streams) until a good frame comes. */
+export class MismatchCounter {
+	private runs = new Map<string, number>();
+	constructor(private limit = 5) {}
+	/** One failed frame; true once the track is not verified. */
+	mismatch(mid: string): boolean {
+		const n = (this.runs.get(mid) ?? 0) + 1;
+		this.runs.set(mid, n);
+		return n >= this.limit;
+	}
+	/** A good frame; true if the track was not verified until now. */
+	ok(mid: string): boolean {
+		const was = (this.runs.get(mid) ?? 0) >= this.limit;
+		if (this.runs.has(mid)) this.runs.delete(mid);
+		return was;
+	}
+	bad(): string[] {
+		return [...this.runs].filter(([, n]) => n >= this.limit).map(([m]) => m);
+	}
+}
+
+export interface ChosenDevices {
+	mic: string;
+	camera: string;
+	speaker: string;
+}
+
+/** The device choices saved in local storage; anything unreadable is "the default". */
+export function parseChosenDevices(raw: string | null): ChosenDevices {
+	const out: ChosenDevices = { mic: '', camera: '', speaker: '' };
+	try {
+		const v = JSON.parse(raw ?? '{}') as Record<string, unknown>;
+		for (const k of ['mic', 'camera', 'speaker'] as const) if (typeof v[k] === 'string') out[k] = v[k] as string;
+	} catch {
+		// not saved yet, or damaged
+	}
+	return out;
 }

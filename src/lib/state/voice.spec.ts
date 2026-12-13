@@ -72,6 +72,14 @@ class FakeEngine implements VoiceEngine {
 	async setDevice(kind: string, id: string) {
 		this.calls.push(`device ${kind} ${id}`);
 	}
+	ownTalking = false;
+	bad: string[] = [];
+	localSpeaking() {
+		return this.ownTalking;
+	}
+	unverified() {
+		return this.bad;
+	}
 	videos: VoiceTile[] = [];
 	activeConn: string | null = null;
 	tiles(): VoiceTile[] {
@@ -132,6 +140,16 @@ describe('VoiceUi', () => {
 		]);
 		expect(ui.busy('c2')).toBe(true);
 		expect(ui.busy('c3')).toBe(false);
+	});
+
+	it('shows the own speaking ring from the local microphone level and the unverified mark', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		engine.ownTalking = true;
+		engine.bad = ['c-me@x'];
+		engine.fire();
+		const [me] = ui.membersIn('c1');
+		expect([me.speaking, me.unverified]).toEqual([true, true]);
 	});
 
 	it('toggles mute and deafen; deafening mutes and undeafening restores the earlier mute', async () => {

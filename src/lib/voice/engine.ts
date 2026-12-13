@@ -6,6 +6,7 @@
  * The room state (who is in, who speaks) is the client library's cache; this class only
  * says when it changed. */
 
+import { SpeakingMeter, parseChosenDevices } from '../logic/voice';
 import { BrowserMedia, SIMULCAST, type Remote } from './browser-media';
 import { encodedTransformSupported } from './sframe';
 import type { Devices, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
@@ -25,6 +26,11 @@ function cameraError(e: unknown): Error {
 
 /** A screen at 1080p, 30 fps (60 when the machine can); `contentHint: detail` keeps text sharp. */
 const SCREEN = { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 60 } };
+
+const DEVICES_KEY = 'harmony.voice.devices';
+
+/** The microphone's level is read this often for the own speaking indicator (§2.6). */
+const LEVEL_MS = 80;
 
 /** A picture this device sends: its track, the transceiver that carries it, a stream to show it. */
 interface Source {
@@ -55,7 +61,12 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private remotes = new Map<string, Remote>();
 	private cam?: Source;
 	/** The chosen devices (empty: the browser's default). */
-	private chosen = { mic: '', camera: '', speaker: '' };
+	private chosen = parseChosenDevices(typeof localStorage === 'undefined' ? null : localStorage.getItem(DEVICES_KEY));
+	/** The own speaking indicator: a meter on the microphone's level. */
+	private level?: { ctx: AudioContext; timer: ReturnType<typeof setInterval> };
+	private talking = false;
+	/** Tracks whose media failed the source check (mids). */
+	private badMids: string[] = [];
 	private scr?: { video: Source; audio: Source | null };
 
 	constructor(private chat: WasmVoice) {
@@ -92,11 +103,12 @@ export class WasmVoiceEngine implements VoiceEngine {
 		if (!encodedTransformSupported()) throw new Error(this.unsupported() ?? 'Voice is not available.');
 		let stream: MediaStream;
 		try {
-			stream = await navigator.mediaDevices.getUserMedia({ audio: this.chosen.mic ? { ...AUDIO, deviceId: { exact: this.chosen.mic } } : AUDIO });
+			stream = await this.openMic();
 		} catch (e) {
 			throw micError(e);
 		}
 		this.mic = stream.getAudioTracks()[0];
+		this.watchLevel(this.mic);
 		this.mic.enabled = !(opts.selfMute || opts.selfDeaf);
 		this.channel = channel;
 		try {
@@ -117,7 +129,11 @@ export class WasmVoiceEngine implements VoiceEngine {
 							this.fire();
 						},
 						keys: () => this.fire(),
-						catchUp: () => void this.chat.voiceMediaCatchUp(this.channel ?? channel).catch(() => {})
+						catchUp: () => void this.chat.voiceMediaCatchUp(this.channel ?? channel).catch(() => {}),
+						unverified: (mids) => {
+							this.badMids = mids;
+							this.fire();
+						}
 					},
 					this.mic ?? null
 				);
@@ -140,6 +156,61 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.fire();
 	}
 
+	/** The microphone: the remembered choice, or the default when that device is gone. */
+	private async openMic(): Promise<MediaStream> {
+		const id = this.chosen.mic;
+		if (!id) return navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+		try {
+			return await navigator.mediaDevices.getUserMedia({ audio: { ...AUDIO, deviceId: { exact: id } } });
+		} catch (e) {
+			if (!(e instanceof DOMException && e.name === 'OverconstrainedError')) throw e;
+			return navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+		}
+	}
+
+	/** The camera: the remembered choice, or the default when that device is gone. */
+	private async openCamera(): Promise<MediaStream> {
+		const id = this.chosen.camera;
+		if (!id) return navigator.mediaDevices.getUserMedia({ video: CAMERA });
+		try {
+			return await navigator.mediaDevices.getUserMedia({ video: { ...CAMERA, deviceId: { exact: id } } });
+		} catch (e) {
+			if (!(e instanceof DOMException && e.name === 'OverconstrainedError')) throw e;
+			return navigator.mediaDevices.getUserMedia({ video: CAMERA });
+		}
+	}
+
+	/** Reads the microphone's level for the own indicator, without sending it anywhere. */
+	private watchLevel(track: MediaStreamTrack) {
+		this.stopLevel();
+		if (typeof AudioContext === 'undefined') return;
+		const ctx = new AudioContext();
+		const analyser = ctx.createAnalyser();
+		analyser.fftSize = 512;
+		ctx.createMediaStreamSource(new MediaStream([track])).connect(analyser);
+		const buf = new Float32Array(analyser.fftSize);
+		const meter = new SpeakingMeter();
+		const timer = setInterval(() => {
+			analyser.getFloatTimeDomainData(buf);
+			let sum = 0;
+			for (const v of buf) sum += v * v;
+			const on = track.enabled && meter.push(Math.sqrt(sum / buf.length), Date.now());
+			if (on !== this.talking) {
+				this.talking = on;
+				this.fire();
+			}
+		}, LEVEL_MS);
+		this.level = { ctx, timer };
+	}
+
+	private stopLevel() {
+		if (!this.level) return;
+		clearInterval(this.level.timer);
+		void this.level.ctx.close().catch(() => {});
+		this.level = undefined;
+		this.talking = false;
+	}
+
 	async leave() {
 		const channel = this.channel;
 		this.cleanup();
@@ -148,6 +219,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 	}
 
 	private cleanup() {
+		this.stopLevel();
+		this.badMids = [];
 		this.mic?.stop();
 		this.mic = undefined;
 		this.cam?.track.stop();
@@ -181,7 +254,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 		if (this.cam) return;
 		let stream: MediaStream;
 		try {
-			stream = await navigator.mediaDevices.getUserMedia({ video: this.chosen.camera ? { ...CAMERA, deviceId: { exact: this.chosen.camera } } : CAMERA });
+			stream = await this.openCamera();
 		} catch (e) {
 			throw cameraError(e);
 		}
@@ -258,13 +331,18 @@ export class WasmVoiceEngine implements VoiceEngine {
 	 * restarted, the speaker is the sink of the remote audio. */
 	async setDevice(kind: 'mic' | 'camera' | 'speaker', id: string) {
 		this.chosen[kind] = id;
+		try {
+			localStorage.setItem(DEVICES_KEY, JSON.stringify(this.chosen));
+		} catch {
+			// storage is off: the choice lasts for this page only
+		}
 		if (kind === 'speaker') {
 			await this.media?.setSink(id);
 		} else if (kind === 'mic' && this.mic && this.media) {
 			const was = this.mic.enabled;
 			let stream: MediaStream;
 			try {
-				stream = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...AUDIO, deviceId: { exact: id } } : AUDIO });
+				stream = await this.openMic();
 			} catch (e) {
 				throw micError(e);
 			}
@@ -273,6 +351,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 			await this.media.replaceMic(next);
 			this.mic.stop();
 			this.mic = next;
+			this.watchLevel(next);
 		} else if (kind === 'camera' && this.cam) {
 			await this.setCamera(false);
 			await this.setCamera(true);
@@ -289,6 +368,20 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	speaking(channel: string): string[] {
 		return this.chat.voiceSpeaking(channel)?.speaking ?? [];
+	}
+
+	localSpeaking(): boolean {
+		return this.talking;
+	}
+
+	/** The connections whose media failed the source check (§6.5). */
+	unverified(): string[] {
+		if (!this.channel || this.badMids.length === 0) return [];
+		const bad = new Set(this.badMids);
+		return this.chat
+			.voiceTracks(this.channel)
+			.filter((t) => bad.has(t.mid))
+			.map((t) => t.source);
 	}
 
 	own(): RoomState | null {

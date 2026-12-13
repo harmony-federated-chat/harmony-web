@@ -58,6 +58,16 @@ describe('channel and category dialogs', () => {
 		expect(app.manage.deletingChannel).toBeNull();
 	});
 
+	it('deletes and renames a voice channel, which the structure keeps apart from the text channels', async () => {
+		const { app, c, struct } = await start();
+		const v = { id: 'voice-1', communityId: c, categoryId: null, name: 'lounge', position: 0, kind: 'voice' as const };
+		app.structure[c] = { ...struct(), voice: [v] };
+		app.manage.askDeleteChannel(c, v.id);
+		expect(app.manage.deletingChannel).toMatchObject({ id: v.id, title: 'Delete lounge?', body: 'The voice channel is deleted for everyone, and anyone in it is disconnected.' });
+		await app.manage.deleteChannel(c, v.id);
+		expect((struct().voice ?? []).some((x) => x.id === v.id)).toBe(false);
+	});
+
 	it('deletes a community only once its name is typed exactly', async () => {
 		const { app, c } = await start();
 		const name = app.communities[0].name;

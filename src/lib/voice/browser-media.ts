@@ -25,6 +25,8 @@ export interface MediaHooks {
 	remote(r: Remote): void;
 	keys(): void;
 	catchUp(): void;
+	/** Tracks (mids) whose frames repeatedly failed the source check (§6.5). */
+	unverified(mids: string[]): void;
 }
 
 /** Keeps only the codecs of `mime` (and nothing else) in a transceiver's preferences. */
@@ -60,7 +62,8 @@ export class BrowserMedia implements PeerMedia {
 		this.pc = new RTCPeerConnection(config);
 		this.sframe = new SframeWorker(
 			() => hooks.catchUp(),
-			() => hooks.keys()
+			() => hooks.keys(),
+			(mids) => hooks.unverified(mids)
 		);
 		this.pc.onnegotiationneeded = () => hooks.negotiationNeeded();
 		this.pc.onconnectionstatechange = () => hooks.state(this.pc.connectionState);

@@ -57,6 +57,10 @@ export interface VoiceEngine {
 	/** Channels that have someone in them, for the channel list. */
 	busyRooms(): string[];
 	speaking(channel: string): string[];
+	/** This device's own microphone is in use (its local level, §2.6). */
+	localSpeaking?(): boolean;
+	/** Connections whose media failed the SFrame source check repeatedly (§6.5). */
+	unverified?(): string[];
 	/** This device's own state in its room, or null when not connected. */
 	own(): RoomState | null;
 	status(): MediaStatus;

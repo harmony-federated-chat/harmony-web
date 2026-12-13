@@ -15,7 +15,18 @@
  * the page to catch up (§6.4).
  */
 
+import { MismatchCounter } from '../logic/voice';
 import type { VoiceKeyUpdate, VoiceTrack } from './wire';
+
+/** Tracks whose frames repeatedly fail the source check (§6.5); the page marks them not verified. */
+const mismatches = new MismatchCounter();
+let reported = '';
+function reportUnverified() {
+	const mids = mismatches.bad();
+	if (mids.join() === reported) return;
+	reported = mids.join();
+	postMessage({ type: 'unverified', mids });
+}
 
 interface Context {
 	setKeys(update: unknown, nowMs: number): void;
@@ -113,10 +124,12 @@ async function decryptFrame(ctx: Context, kind: Options['kind'], mid: string, fr
 				const out = ctx.decrypt(codecOf(kind), new Uint8Array(frame.data), source.source, source.fid, source.session_id, Date.now());
 				frame.data = exact(out);
 				counters.decrypted++;
+				if (mismatches.ok(mid)) reportUnverified();
 				return true;
 			} catch (e) {
 				const code = e instanceof Error ? e.message : String(e);
 				if (code !== 'future_epoch' && code !== 'no_key') {
+					if (code === 'source_mismatch' && mismatches.mismatch(mid)) reportUnverified();
 					count(e);
 					return false;
 				}

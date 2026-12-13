@@ -58,7 +58,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<button class="icon-btn focus" aria-label={`${voice.focusId === t.id ? 'Unfocus' : 'Focus'} ${label(t)}`} onclick={() => voice.focus(t.id)}>
 			<Icon name="screen" size={14} />
 		</button>
-		<figcaption>{label(t)}</figcaption>
+		<figcaption>{label(t)}{#if voice.isUnverified(t.connectionId)} <span class="unverified" aria-label="not verified">not verified</span>{/if}</figcaption>
 	</figure>
 {/snippet}
 
@@ -118,6 +118,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		max-height: 40vh;
 		object-fit: contain;
 		background: transparent;
+	}
+	.unverified {
+		color: var(--danger, #e5484d);
+		font-weight: 600;
 	}
 	figcaption {
 		position: absolute;

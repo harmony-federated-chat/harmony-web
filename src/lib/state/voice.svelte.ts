@@ -131,7 +131,19 @@ export class VoiceUi {
 	membersIn(channel: string): RoomMember[] {
 		void this.tick;
 		const e = this.get();
-		return e ? roomMembers(e.room(channel), e.speaking(channel), this.nameOf) : [];
+		if (!e) return [];
+		const own = e.own();
+		return roomMembers(e.room(channel), e.speaking(channel), this.nameOf, {
+			own: own?.channel_id === channel ? own.connection_id : undefined,
+			ownSpeaking: e.localSpeaking?.() ?? false,
+			unverified: e.unverified?.() ?? []
+		});
+	}
+
+	/** The media of this connection failed the source check repeatedly (§6.5). */
+	isUnverified(connectionId: string): boolean {
+		void this.tick;
+		return this.get()?.unverified?.().includes(connectionId) ?? false;
 	}
 
 	busy(channel: string): boolean {
