@@ -37,6 +37,8 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	const a1 = await device(browser, ALICE);
 	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await expect(a1.page).toHaveURL(/\/channels\/@me$/);
+	// The user bar names Alice by her profile's display name, not by her address.
+	await expect(a1.page.locator('button.name', { hasText: ALICE_NAME })).toBeVisible();
 
 	// A community with a channel; Bob joins with an invite.
 	await a1.page.getByRole('button', { name: 'Create a community' }).click();
@@ -69,6 +71,8 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	const aliceMembers = a1.page.getByRole('complementary', { name: 'Members' });
 	if (!(await aliceMembers.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
 	await expect(aliceMembers.getByRole('button', { name: new RegExp(`^${BOB_NAME}, online`) })).toBeVisible();
+	// Alice herself is in the list under her profile name too.
+	await expect(aliceMembers.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, `) })).toBeVisible();
 
 	// A mention is sent as a mention: with Alice looking at her DMs, the community shows a mention
 	// badge (from the server's read state, so the message carried `<@alice>`, not just text).

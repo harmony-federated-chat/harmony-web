@@ -190,9 +190,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border-radius: 10px;
 		background: var(--accent-soft);
 		overflow: hidden;
-		/* The banner is the bottom layer; the avatar is drawn over its lower edge. */
-		position: relative;
-		z-index: 0;
 	}
 	.banner img {
 		width: 100%;
@@ -203,10 +200,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: flex;
 		align-items: flex-end;
 		gap: 0.75rem;
-		margin-top: -2rem;
+		/* Below the banner, not over it (desktop `view_profile.rs`). */
+		margin-top: 0.5rem;
 		padding: 0 0.5rem;
-		position: relative;
-		z-index: 1;
 	}
 	h3,
 	h4,
