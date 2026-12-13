@@ -9,7 +9,7 @@
 # public URL. Users sign in at Pocket ID with one-time access tokens instead of a passkey; the
 # test (e2e/chat.spec.ts) asks Pocket ID's API for them.
 #
-#   scripts/e2e.sh                     (npm run test:e2e)
+#   scripts/e2e.sh [playwright args]   (npm run test:e2e), e.g. scripts/e2e.sh e2e/chat.spec.ts -g "sign-in"
 #
 # HARMONY_CORE_DIR (default ../harmony) is the harmony checkout. E2E_KEEP=1 leaves the stack
 # running; E2E_SKIP_WASM=1 uses the package already in src/lib/wasm. Everything runs in
@@ -152,5 +152,5 @@ echo "ok: the users exist"
 $PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
     -e HARMONY_URL="$base" -e POCKET_ID_URL="http://localhost:$POCKET_ID_PORT" -e POCKET_ID_API_KEY="$api_key" \
     -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CAROL_ID="$carol" -e DAVE_ID="$dave" -e ERIN_ID="$erin" -e FRANK_ID="$frank" -e GRACE_ID="$grace" -e HEIDI_ID="$heidi" -e IVAN_ID="$ivan" -e JUDY_ID="$judy" -e NIAJ_ID="$niaj" -e KATE_ID="$kate" -e LEO_ID="$leo" -e MIA_ID="$mia" -e NOAH_ID="$noah" -e ADMIN_ID="$admin" -e CI=1 \
-    "$PW_IMAGE" npx playwright test ${E2E_ARGS:-}
+    "$PW_IMAGE" npx playwright test ${E2E_ARGS:-} "$@"
 echo "e2e test passed"
