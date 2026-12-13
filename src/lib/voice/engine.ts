@@ -6,10 +6,10 @@
  * The room state (who is in, who speaks) is the client library's cache; this class only
  * says when it changed. */
 
-import { SpeakingMeter, parseChosenDevices } from '../logic/voice';
+import { SpeakingMeter, callEventOf, parseChosenDevices } from '../logic/voice';
 import { BrowserMedia, SIMULCAST, type Remote } from './browser-media';
 import { encodedTransformSupported } from './sframe';
-import type { Devices, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
+import type { CallEvent, CallInfo, Devices, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
 import type { VoiceWireEvent, WasmVoice } from './wire';
 
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -79,7 +79,29 @@ export class WasmVoiceEngine implements VoiceEngine {
 		if (e.type === 'voiceTracks' && this.media && this.channel) this.media.setTracks(this.chat.voiceTracks(this.channel));
 		if (e.type === 'voiceSignalError') console.warn('voice signalling error', e.command, e.code, e.reason);
 		if (e.type === 'voiceDisconnected' && !e.to_channel_id && e.channel_id === this.channel) this.cleanup();
+		const call = callEventOf(e, () => this.dmCalls());
+		if (call) for (const l of this.callListeners) l(call);
 		this.fire();
+	}
+
+	private callListeners = new Set<(e: CallEvent) => void>();
+
+	onCall(l: (e: CallEvent) => void) {
+		this.callListeners.add(l);
+		return () => this.callListeners.delete(l);
+	}
+
+	dmCalls(): CallInfo[] {
+		return this.chat.voiceCalls() as unknown as CallInfo[];
+	}
+
+	async decline(channel: string) {
+		await this.chat.declineCall(channel);
+	}
+
+	async records(channel: string, after?: string) {
+		const page = await this.chat.listCalls(channel, after ?? null, null);
+		return { items: page.items as unknown as CallInfo[], next: page.next };
 	}
 
 	private fire() {
@@ -112,7 +134,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.mic.enabled = !(opts.selfMute || opts.selfDeaf);
 		this.channel = channel;
 		try {
-			await this.chat.joinVoice(channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf, ring: false }, (join) => {
+			await this.chat.joinVoice(channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf, ring: opts.ring ?? false }, (join) => {
 				this.media?.close();
 				this.remotes.clear();
 				const m = new BrowserMedia(

@@ -16,6 +16,10 @@ export interface ShownPush {
 	tag: string;
 	/** The path of the conversation, relative to the app's base. */
 	url: string;
+	/** An incoming call: stays on screen until answered or ended (harmony-voice §3.5). */
+	sticky?: boolean;
+	/** Replaces a notification and closes itself after a moment (the end of a call). */
+	transient?: boolean;
 }
 
 /** The notification for a decrypted push payload; anything not understood opens the app. */
@@ -24,6 +28,9 @@ export function notificationFor(raw: unknown): ShownPush {
 	const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 	const channel = str(p.channel_id);
 	const community = str(p.community_id);
+	const call = str(p.call_id);
+	if (channel && call && p.kind === 'call') return { title: 'Incoming call', body: 'Open Harmony to answer.', tag: `call:${call}`, url: dmPath(channel), sticky: true };
+	if (channel && call && p.kind === 'call_end') return { title: 'Call ended', body: '', tag: `call:${call}`, url: dmPath(channel), transient: true };
 	const title = ({ mention: 'You were mentioned', dm: 'New direct message', message: 'New message' } as Record<string, string>)[String(p.kind)];
 	if (!title || !channel) return { title: 'Harmony', body: 'Open Harmony to see what is new.', tag: 'harmony', url: '/' };
 	return { title, body: 'Open Harmony to read it.', tag: channel, url: community ? channelPath(community, channel) : dmPath(channel) };

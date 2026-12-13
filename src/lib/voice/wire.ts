@@ -104,4 +104,9 @@ export interface WasmVoice {
 	voiceRestartIce(channel: string): Promise<void>;
 	voiceLocalCandidate(channel: string, candidate: string | null, sdpMid: string | null): void;
 	voiceSubscribe(channel: string, choices: { mid: string; layer: string }[]): void;
+	voiceCalls(): Record<string, unknown>[];
+	getCall(channel: string): Promise<Record<string, unknown>>;
+	ringCall(channel: string, fids?: string[] | null): Promise<Record<string, unknown>>;
+	declineCall(channel: string): Promise<void>;
+	listCalls(channel: string, after?: string | null, limit?: number | null): Promise<{ items: Record<string, unknown>[]; next: string | null }>;
 }

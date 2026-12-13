@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { VoiceUi } from './voice.svelte';
-import type { JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from '../voice/types';
+import type { CallEvent, CallInfo, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from '../voice/types';
 
 class FakeEngine implements VoiceEngine {
 	calls: string[] = [];
@@ -18,7 +18,7 @@ class FakeEngine implements VoiceEngine {
 		return channel !== 'nope';
 	}
 	async join(channel: string, opts: JoinOptions) {
-		this.calls.push(`join ${channel} mute=${opts.selfMute} deaf=${opts.selfDeaf}`);
+		this.calls.push(`join ${channel} mute=${opts.selfMute} deaf=${opts.selfDeaf}${opts.ring ? ' ring' : ''}`);
 		if (this.failJoin) throw new Error(this.failJoin);
 		this.me = this.state('me@x', channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf });
 		this.rooms[channel] = [this.me];
@@ -91,6 +91,26 @@ class FakeEngine implements VoiceEngine {
 	subscribe(choices: { mid: string; layer: string }[]) {
 		this.calls.push('subscribe ' + choices.map((c) => `${c.mid}=${c.layer}`).join(','));
 	}
+	live: CallInfo[] = [];
+	ended: CallInfo[] = [];
+	private callListeners = new Set<(e: CallEvent) => void>();
+	dmCalls() {
+		return this.live;
+	}
+	onCall(l: (e: CallEvent) => void) {
+		this.callListeners.add(l);
+		return () => this.callListeners.delete(l);
+	}
+	say(e: CallEvent) {
+		for (const l of this.callListeners) l(e);
+	}
+	async decline(channel: string) {
+		this.calls.push(`decline ${channel}`);
+	}
+	async records(channel: string) {
+		this.calls.push(`records ${channel}`);
+		return { items: this.ended, next: null };
+	}
 	onChange(l: () => void) {
 		this.listeners.add(l);
 		return () => this.listeners.delete(l);
@@ -105,7 +125,7 @@ class FakeEngine implements VoiceEngine {
 
 const start = () => {
 	const engine = new FakeEngine();
-	const ui = new VoiceUi(() => engine, (fid) => fid.split('@')[0]);
+	const ui = new VoiceUi(() => engine, (fid) => fid.split('@')[0], () => 'bob@x');
 	return { engine, ui };
 };
 
@@ -307,5 +327,74 @@ describe('VoiceUi', () => {
 		expect(ui.devices?.mics[0].label).toBe('Mic 1');
 		await ui.chooseDevice('mic', 'm2');
 		expect(engine.calls.at(-1)).toBe('device mic m2');
+	});
+});
+
+const dmCall = (over: Partial<CallInfo> = {}): CallInfo => ({
+	id: 'k1',
+	channel_id: 'dm1',
+	started_by: 'alice@x',
+	started_at: 1_000,
+	ended_at: null,
+	ringing: ['bob@x'],
+	participants: ['alice@x'],
+	joined: ['alice@x'],
+	declined: [],
+	missed: [],
+	...over
+});
+
+describe('VoiceUi incoming calls', () => {
+	it('shows a ring, declines it, then accepts a second call', async () => {
+		const { engine, ui } = start();
+		void ui.supported;
+		engine.say({ type: 'ring', call: dmCall(), muted: false });
+		expect(ui.incoming).toEqual([{ callId: 'k1', channel: 'dm1', from: 'alice@x', muted: false }]);
+		expect(ui.ringing?.from).toBe('alice@x');
+
+		await ui.decline('dm1');
+		expect(engine.calls).toContain('decline dm1');
+		expect(ui.incoming).toEqual([]);
+
+		engine.say({ type: 'ring', call: dmCall({ id: 'k2' }), muted: false });
+		expect(ui.ringing?.callId).toBe('k2');
+		await ui.accept('dm1');
+		expect(engine.calls).toContain('join dm1 mute=false deaf=false');
+		expect(engine.calls.some((c) => c.endsWith(' ring'))).toBe(false);
+		expect(ui.incoming).toEqual([]);
+		expect(ui.current?.channel).toBe('dm1');
+	});
+
+	it('a stop from the host (answered elsewhere, timeout) clears the ring', () => {
+		const { engine, ui } = start();
+		void ui.supported;
+		engine.say({ type: 'ring', call: dmCall(), muted: true });
+		expect(ui.ringing?.muted).toBe(true);
+		engine.say({ type: 'ringStop', channelId: 'dm1', callId: 'k1', reason: 'answered' });
+		expect(ui.ringing).toBeUndefined();
+	});
+
+	it('starting a call joins with ring on, and a join of a voice channel does not ring', async () => {
+		const { engine, ui } = start();
+		await ui.startCall('dm1');
+		expect(engine.calls).toContain('join dm1 mute=false deaf=false ring');
+		await ui.leave();
+		await ui.join('c1');
+		expect(engine.calls).toContain('join c1 mute=false deaf=false');
+	});
+
+	it('knows the live call of a DM and keeps its ended calls as records', async () => {
+		const { engine, ui } = start();
+		void ui.supported;
+		engine.live = [dmCall()];
+		expect(ui.callIn('dm1')?.id).toBe('k1');
+		expect(ui.callIn('other')).toBeUndefined();
+		engine.ended = [dmCall({ id: 'old', ended_at: 5 })];
+		await ui.loadRecords('dm1');
+		expect(ui.recordsIn('dm1').map((c) => c.id)).toEqual(['old']);
+		engine.say({ type: 'changed', name: 'call.end', call: dmCall({ id: 'k1', ended_at: 9, ringing: [] }) });
+		expect(ui.recordsIn('dm1').map((c) => c.id)).toEqual(['k1', 'old']);
+		engine.say({ type: 'changed', name: 'call.end', call: dmCall({ id: 'k1', ended_at: 9, ringing: [] }) });
+		expect(ui.recordsIn('dm1')).toHaveLength(2);
 	});
 });

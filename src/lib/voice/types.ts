@@ -29,7 +29,31 @@ export interface MediaStatus {
 export interface JoinOptions {
 	selfMute: boolean;
 	selfDeaf: boolean;
+	/** Ring the other people of a DM when this join starts the call (harmony-voice §3.2). */
+	ring?: boolean;
 }
+
+/** A DM call, live or ended (harmony-voice §3.1). */
+export interface CallInfo {
+	id: string;
+	channel_id: string;
+	started_by: string;
+	started_at: number;
+	ended_at: number | null;
+	ringing: string[];
+	participants: string[];
+	joined: string[];
+	declined: string[];
+	missed: string[];
+}
+
+/** What the host says about calls (harmony-voice §8.2), as the page's engine passes it on. */
+export type CallEvent =
+	| { type: 'ready'; calls: CallInfo[] }
+	| { type: 'ring'; call: CallInfo; muted: boolean }
+	| { type: 'ringStop'; channelId: string; callId: string; reason: string }
+	| { type: 'changed'; name: string; call: CallInfo }
+	| { type: 'missed'; channelId: string; callId: string; from: string };
 
 /** A picture to show in the call: a person's camera or screen. */
 export interface VoiceTile {
@@ -76,6 +100,14 @@ export interface VoiceEngine {
 	/** The microphones, cameras and speakers of this device, and the chosen ones. */
 	devices(): Promise<Devices>;
 	setDevice(kind: 'mic' | 'camera' | 'speaker', id: string): Promise<void>;
+	/** The live calls of the DMs of this account (a browser build with calls). */
+	dmCalls?(): CallInfo[];
+	/** Call events: rings, their end, changes of a call. */
+	onCall?(listener: (e: CallEvent) => void): () => void;
+	/** Declines a ring (§3.3). */
+	decline?(channel: string): Promise<void>;
+	/** The ended calls of a DM, newest first (§3.4). */
+	records?(channel: string, after?: string): Promise<{ items: CallInfo[]; next: string | null }>;
 	/** Called after any of the above may have changed; returns the unsubscribe. */
 	onChange(listener: () => void): () => void;
 }

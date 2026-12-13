@@ -64,3 +64,22 @@ describe('groupTimeline', () => {
 		expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
 	});
 });
+
+describe('groupTimeline with call records', () => {
+	it('puts a record between the messages by its time and splits the author group', () => {
+		const items = groupTimeline(
+			[msg('1', { createdAt: t(10, 0) }), msg('2', { createdAt: t(10, 6) })],
+			undefined,
+			[{ id: 'k1', timestamp: t(10, 3), text: 'Call, 2 minutes' }]
+		);
+		expect(items.map((i) => i.kind)).toEqual(['day', 'group', 'call', 'group']);
+		const call = items[2];
+		expect(call.kind === 'call' && call.text).toBe('Call, 2 minutes');
+		expect(call.key).toBe('call:k1');
+	});
+
+	it('a record on its own day gets a day separator, and one before the first message sorts first', () => {
+		const items = groupTimeline([msg('1', { createdAt: t(10, 0, 11) })], undefined, [{ id: 'k1', timestamp: t(9, 0, 10), text: 'x' }]);
+		expect(items.map((i) => i.kind)).toEqual(['day', 'call', 'day', 'group']);
+	});
+});

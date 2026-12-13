@@ -68,8 +68,16 @@ sw.addEventListener('push', (event) => {
 	}
 	const n = notificationFor(payload);
 	const url = new URL(n.url.replace(/^\//, ''), appRoot).pathname;
+	const options = { body: n.body, tag: n.tag, renotify: !n.transient, requireInteraction: !!n.sticky, silent: !!n.transient, icon: new URL('icons/icon-192.png', appRoot).href, data: { url } } as NotificationOptions;
 	event.waitUntil(
-		sw.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: true, icon: new URL('icons/icon-192.png', appRoot).href, data: { url } } as NotificationOptions)
+		(async () => {
+			await sw.registration.showNotification(n.title, options);
+			// The end of a call replaces the ringing notification (a push must show something), then goes.
+			if (n.transient) {
+				await new Promise((done) => setTimeout(done, 3000));
+				for (const shown of await sw.registration.getNotifications({ tag: n.tag })) shown.close();
+			}
+		})()
 	);
 });
 

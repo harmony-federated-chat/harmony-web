@@ -5,8 +5,8 @@
  * device is in and its panel (mute, deafen, camera, screen, leave). The media itself is the
  * `VoiceEngine`'s; the state here is read from it whenever it says something changed. */
 
-import { arrangeTiles, callPhase, layerChoices, phaseText, roomMembers, type CallPhase, type RoomMember, type TileSize, type VoiceItem, type VoiceSubject } from '../logic/voice';
-import type { Devices, VoiceEngine, VoiceTile } from '../voice/types';
+import { arrangeTiles, callPhase, layerChoices, phaseText, reduceIncoming, roomMembers, type CallPhase, type Incoming, type RoomMember, type TileSize, type VoiceItem, type VoiceSubject } from '../logic/voice';
+import type { CallEvent, CallInfo, Devices, VoiceEngine, VoiceTile } from '../voice/types';
 
 export interface Call {
 	channel: string;
@@ -31,6 +31,11 @@ export class VoiceUi {
 	tiles = $state<VoiceTile[]>([]);
 	/** The devices of this machine, once asked for (the picker in the call panel). */
 	devices = $state<Devices | null>(null);
+	/** The rings on screen: people calling this account (harmony-voice §3.2). */
+	incoming = $state<Incoming[]>([]);
+	/** The ended calls of DMs that were opened (newest first), for the DM timeline. */
+	private records = $state<Record<string, CallInfo[]>>({});
+	private offCalls?: () => void;
 	/** The tile the user focused (big tile, layer `f`). */
 	focusId = $state<string | null>(null);
 	/** What the grid reports of each tile: its width and whether it is on screen. */
@@ -43,12 +48,67 @@ export class VoiceUi {
 
 	constructor(
 		private engineOf: () => VoiceEngine | undefined,
-		private nameOf: (fid: string) => string
+		private nameOf: (fid: string) => string,
+		private meOf: () => string = () => ''
 	) {}
 
 	/** The backend has voice (a browser build with the client library). */
 	get supported(): boolean {
-		return !!this.engineOf();
+		return !!this.get();
+	}
+
+	private onCall(e: CallEvent) {
+		this.incoming = reduceIncoming(this.incoming, e, this.meOf());
+		if (e.type === 'changed' && e.name === 'call.end') {
+			const list = this.records[e.call.channel_id];
+			// Only DMs whose records were loaded: the others load them when opened.
+			if (list && !list.some((c) => c.id === e.call.id)) this.records[e.call.channel_id] = [e.call, ...list];
+		}
+	}
+
+	/** The ring to show first. */
+	get ringing(): Incoming | undefined {
+		return this.incoming[0];
+	}
+
+	/** The live call of a DM, if there is one. */
+	callIn(channel: string): CallInfo | undefined {
+		void this.tick;
+		return this.get()?.dmCalls?.().find((c) => c.channel_id === channel);
+	}
+
+	/** Starts a call in a DM, ringing the others (§3.2). */
+	async startCall(channel: string) {
+		await this.join(channel, true);
+	}
+
+	/** Answers a ring: joins the call. */
+	async accept(channel: string) {
+		this.incoming = this.incoming.filter((i) => i.channel !== channel);
+		await this.join(channel);
+	}
+
+	async decline(channel: string) {
+		const e = this.get();
+		this.incoming = this.incoming.filter((i) => i.channel !== channel);
+		try {
+			await e?.decline?.(channel);
+		} catch (err) {
+			this.error = message(err);
+		}
+	}
+
+	recordsIn(channel: string): CallInfo[] {
+		return this.records[channel] ?? [];
+	}
+
+	async loadRecords(channel: string) {
+		try {
+			const page = await this.get()?.records?.(channel);
+			if (page) this.records[channel] = page.items;
+		} catch {
+			// Records are a nicety: a host without them shows none.
+		}
 	}
 
 	private get(): VoiceEngine | undefined {
@@ -57,6 +117,8 @@ export class VoiceUi {
 			this.off?.();
 			this.engine = e;
 			this.off = e.onChange(() => this.refresh());
+			this.offCalls?.();
+			this.offCalls = e.onCall?.((ev) => this.onCall(ev));
 		}
 		return e;
 	}
@@ -151,7 +213,7 @@ export class VoiceUi {
 		return (this.get()?.busyRooms() ?? []).includes(channel);
 	}
 
-	async join(channel: string) {
+	async join(channel: string, ring = false) {
 		const e = this.get();
 		if (!e) return;
 		if (this.current?.channel === channel) return;
@@ -160,7 +222,7 @@ export class VoiceUi {
 			if (this.current) await this.leave();
 			this.mutedBeforeDeaf = false;
 			this.current = { channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, serverMuted: false, camera: false, screen: false };
-			await e.join(channel, { selfMute: false, selfDeaf: false });
+			await e.join(channel, { selfMute: false, selfDeaf: false, ...(ring ? { ring: true } : {}) });
 			this.refresh();
 		} catch (err) {
 			this.current = null;

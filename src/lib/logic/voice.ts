@@ -4,7 +4,8 @@
 /** Voice room logic with no browser or client library in it: who is in a room, who is
  * speaking, what the call panel says (harmony-voice §2). */
 
-import type { MediaStatus, RoomState } from '../voice/types';
+import type { CallEvent, CallInfo, MediaStatus, RoomState } from '../voice/types';
+import type { VoiceWireEvent } from '../voice/wire';
 
 export interface RoomMember {
 	fid: string;
@@ -196,4 +197,67 @@ export function parseChosenDevices(raw: string | null): ChosenDevices {
 		// not saved yet, or damaged
 	}
 	return out;
+}
+
+/** A ring this device shows: someone in a DM is calling the account (harmony-voice §3.2). */
+export interface Incoming {
+	callId: string;
+	channel: string;
+	from: string;
+	/** A muted ring shows, without a sound (the DM is muted, or the account is on do-not-disturb). */
+	muted: boolean;
+}
+
+/** The rings on screen after a call event. A ring ends by the host's word (`ringStop`), by the call
+ * ending, or by an update that no longer lists the account as ringing; `ready` (after a reconnect)
+ * adds the calls that ring it now. */
+export function reduceIncoming(list: Incoming[], e: CallEvent, me: string): Incoming[] {
+	switch (e.type) {
+		case 'ring': {
+			const next: Incoming = { callId: e.call.id, channel: e.call.channel_id, from: e.call.started_by, muted: e.muted };
+			return [...list.filter((i) => i.callId !== next.callId), next];
+		}
+		case 'ringStop':
+			return list.filter((i) => i.callId !== e.callId);
+		case 'changed':
+			if (e.name === 'call.end' || !e.call.ringing.includes(me)) return list.filter((i) => i.callId !== e.call.id);
+			return list;
+		case 'ready': {
+			const ringing = e.calls.filter((c) => c.ringing.includes(me));
+			const known = new Map(list.map((i) => [i.callId, i]));
+			return ringing.map((c) => known.get(c.id) ?? { callId: c.id, channel: c.channel_id, from: c.started_by, muted: false });
+		}
+		default:
+			return list;
+	}
+}
+
+/** The line of an ended call in the DM timeline (harmony-voice §3.4). */
+export function callRecordText(call: CallInfo, me: string, nameOf: (fid: string) => string): string {
+	if (call.missed.includes(me)) return `Missed call from ${nameOf(call.started_by)}`;
+	const others = call.joined.filter((f) => f !== call.started_by);
+	if (others.length === 0) return call.started_by === me && call.declined.length > 0 && call.missed.length === 0 ? 'Call declined' : 'Call, no answer';
+	const minutes = Math.floor(((call.ended_at ?? call.started_at) - call.started_at) / 60_000);
+	if (minutes < 1) return 'Call, less than a minute';
+	if (minutes < 60) return `Call, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+	return `Call, ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** The call event of a wire event from the client library, if it is one. `calls` reads the live calls
+ * (the `ready` dispatch lists them). */
+export function callEventOf(e: VoiceWireEvent, calls: () => CallInfo[]): CallEvent | null {
+	switch (e.type) {
+		case 'voiceReady':
+			return { type: 'ready', calls: calls() };
+		case 'callRing':
+			return { type: 'ring', call: e.call as unknown as CallInfo, muted: e.muted };
+		case 'callRingStop':
+			return { type: 'ringStop', channelId: e.channel_id, callId: e.call_id, reason: e.reason };
+		case 'callChanged':
+			return { type: 'changed', name: e.name, call: e.call as unknown as CallInfo };
+		case 'callMissed':
+			return { type: 'missed', channelId: e.channel_id, callId: e.call_id, from: e.from };
+		default:
+			return null;
+	}
 }

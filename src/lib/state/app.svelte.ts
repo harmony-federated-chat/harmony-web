@@ -128,7 +128,8 @@ export class AppState {
 	/** Voice channels: the rooms in the channel list and this device's call. */
 	voice = new VoiceUi(
 		() => this.backend?.voice?.(),
-		(fid) => this.userName(fid)
+		(fid) => this.userName(fid),
+		() => this.meId ?? ''
 	);
 	/** The lanes beside the chat, and the extra chats in them. */
 	lanes = new LaneState(this);

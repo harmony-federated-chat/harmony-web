@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { MismatchCounter, SpeakingMeter, parseChosenDevices, arrangeTiles, callPhase, layerFor, layerChoices, phaseText, roomMembers, voiceItems, voiceItemLabel, type VoiceSubject } from './voice';
-import type { RoomState } from '../voice/types';
+import { MismatchCounter, SpeakingMeter, callEventOf, callRecordText, reduceIncoming, parseChosenDevices, arrangeTiles, callPhase, layerFor, layerChoices, phaseText, roomMembers, voiceItems, voiceItemLabel, type VoiceSubject } from './voice';
+import type { CallInfo, RoomState } from '../voice/types';
 
 const st = (fid: string, over: Partial<RoomState> = {}): RoomState => ({
 	channel_id: 'c1',
@@ -206,5 +206,82 @@ describe('roomMembers: own indicator and unverified', () => {
 	it('marks people whose media failed the source check', () => {
 		const m = roomMembers([st('a@x'), st('b@x')], [], name, { unverified: ['conn-b@x'] });
 		expect(m.map((x) => x.unverified)).toEqual([false, true]);
+	});
+});
+
+const call = (over: Partial<CallInfo> = {}): CallInfo => ({
+	id: 'k1',
+	channel_id: 'dm1',
+	started_by: 'alice@x',
+	started_at: 1_000_000,
+	ended_at: null,
+	ringing: ['bob@x'],
+	participants: ['alice@x'],
+	joined: ['alice@x'],
+	declined: [],
+	missed: [],
+	...over
+});
+
+describe('reduceIncoming', () => {
+	it('a ring shows the call, a stop for it clears it', () => {
+		let list = reduceIncoming([], { type: 'ring', call: call(), muted: false }, 'bob@x');
+		expect(list).toEqual([{ callId: 'k1', channel: 'dm1', from: 'alice@x', muted: false }]);
+		list = reduceIncoming(list, { type: 'ring', call: call(), muted: true }, 'bob@x');
+		expect(list).toEqual([{ callId: 'k1', channel: 'dm1', from: 'alice@x', muted: true }]);
+		list = reduceIncoming(list, { type: 'ringStop', channelId: 'dm1', callId: 'other', reason: 'declined' }, 'bob@x');
+		expect(list).toHaveLength(1);
+		list = reduceIncoming(list, { type: 'ringStop', channelId: 'dm1', callId: 'k1', reason: 'declined' }, 'bob@x');
+		expect(list).toEqual([]);
+	});
+
+	it('an update that no longer rings me, or the end of the call, clears it', () => {
+		const start = reduceIncoming([], { type: 'ring', call: call(), muted: false }, 'bob@x');
+		expect(reduceIncoming(start, { type: 'changed', name: 'call.update', call: call() }, 'bob@x')).toHaveLength(1);
+		expect(reduceIncoming(start, { type: 'changed', name: 'call.update', call: call({ ringing: [] }) }, 'bob@x')).toEqual([]);
+		expect(reduceIncoming(start, { type: 'changed', name: 'call.end', call: call({ ended_at: 5 }) }, 'bob@x')).toEqual([]);
+	});
+
+	it('a second call after a declined one rings again', () => {
+		let list = reduceIncoming([], { type: 'ring', call: call(), muted: false }, 'bob@x');
+		list = reduceIncoming(list, { type: 'ringStop', channelId: 'dm1', callId: 'k1', reason: 'declined' }, 'bob@x');
+		list = reduceIncoming(list, { type: 'ring', call: call({ id: 'k2' }), muted: false }, 'bob@x');
+		expect(list.map((i) => i.callId)).toEqual(['k2']);
+	});
+
+	it('the ready dispatch adds calls that ring me and drops those that do not', () => {
+		const known = reduceIncoming([], { type: 'ring', call: call({ id: 'gone' }), muted: false }, 'bob@x');
+		const list = reduceIncoming(known, { type: 'ready', calls: [call(), call({ id: 'k3', ringing: [] })] }, 'bob@x');
+		expect(list).toEqual([{ callId: 'k1', channel: 'dm1', from: 'alice@x', muted: false }]);
+	});
+});
+
+describe('callRecordText', () => {
+	const name = (f: string) => f.split('@')[0];
+	const min = 60_000;
+	it('names a call I missed, by its caller', () => {
+		expect(callRecordText(call({ ended_at: 1_000_000 + 20_000, ringing: [], missed: ['bob@x'] }), 'bob@x', name)).toBe('Missed call from alice');
+	});
+	it('says how long a call that two joined lasted', () => {
+		const c = call({ ended_at: 1_000_000 + 12 * min, ringing: [], joined: ['alice@x', 'bob@x'] });
+		expect(callRecordText(c, 'bob@x', name)).toBe('Call, 12 minutes');
+		expect(callRecordText({ ...c, ended_at: 1_000_000 + 30_000 }, 'bob@x', name)).toBe('Call, less than a minute');
+		expect(callRecordText({ ...c, ended_at: 1_000_000 + 1 * min }, 'bob@x', name)).toBe('Call, 1 minute');
+		expect(callRecordText({ ...c, ended_at: 1_000_000 + 75 * min }, 'bob@x', name)).toBe('Call, 1 h 15 min');
+	});
+	it('tells the caller about a call nobody answered', () => {
+		expect(callRecordText(call({ ended_at: 1_000_000 + 40_000, ringing: [], missed: ['bob@x'] }), 'alice@x', name)).toBe('Call, no answer');
+		expect(callRecordText(call({ ended_at: 1_000_000 + 40_000, ringing: [], declined: ['bob@x'] }), 'alice@x', name)).toBe('Call declined');
+	});
+});
+
+describe('callEventOf', () => {
+	it('turns the library events into call events and ignores the rest', () => {
+		const live = [call()];
+		expect(callEventOf({ type: 'voiceReady', host: 'h' }, () => live)).toEqual({ type: 'ready', calls: live });
+		expect(callEventOf({ type: 'callRing', host: 'h', call: { id: 'k1' }, muted: true }, () => [])).toEqual({ type: 'ring', call: { id: 'k1' }, muted: true });
+		expect(callEventOf({ type: 'callRingStop', host: 'h', channel_id: 'dm1', call_id: 'k1', reason: 'declined' }, () => [])).toEqual({ type: 'ringStop', channelId: 'dm1', callId: 'k1', reason: 'declined' });
+		expect(callEventOf({ type: 'callChanged', host: 'h', name: 'call.end', call: { id: 'k1' } }, () => [])).toEqual({ type: 'changed', name: 'call.end', call: { id: 'k1' } });
+		expect(callEventOf({ type: 'voiceLost', host: 'h', channel_id: 'c1' }, () => [])).toBeNull();
 	});
 });

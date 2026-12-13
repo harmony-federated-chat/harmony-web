@@ -204,3 +204,19 @@ describe('syncing push when the DM list changes', () => {
 		vi.useRealTimers();
 	});
 });
+
+describe('call pushes', () => {
+	it('a call push rings: it opens the DM, stays until answered and is tagged by the call', () => {
+		expect(notificationFor({ v: 1, kind: 'call', channel_id: 'd 1', call_id: 'k1' })).toEqual({
+			title: 'Incoming call',
+			body: 'Open Harmony to answer.',
+			tag: 'call:k1',
+			url: '/channels/@me/d%201',
+			sticky: true
+		});
+	});
+
+	it('call_end replaces it with a notification that closes itself', () => {
+		expect(notificationFor({ v: 1, kind: 'call_end', channel_id: 'd1', call_id: 'k1' })).toMatchObject({ title: 'Call ended', tag: 'call:k1', transient: true });
+	});
+});

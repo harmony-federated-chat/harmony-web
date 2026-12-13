@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
 	import { groupTimeline } from '../logic/grouping';
+	import { callRecordText } from '../logic/voice';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
 	import MessageItem from './MessageItem.svelte';
@@ -16,7 +17,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 
 	const conv = $derived(app.conversation(conversationId));
-	const items = $derived(groupTimeline(conv.messages));
+	/** Ended calls of a DM, as lines between the messages (harmony-voice §3.4). */
+	const callLines = $derived(
+		!!app.communityOf(conversationId)
+			? []
+			: app.voice.recordsIn(conversationId).map((c) => ({ id: c.id, timestamp: c.started_at, text: callRecordText(c, app.me?.id ?? '', (f) => app.userName(f)) }))
+	);
+	const items = $derived(groupTimeline(conv.messages, undefined, callLines));
+	$effect(() => {
+		const id = conversationId;
+		if (!app.communityOf(id) && app.voice.supported) void app.voice.loadRecords(id);
+	});
 	/** Who stopped reading under which message (desktop `receipts.rs`, `view_receipts.rs`). */
 	const under = $derived(app.prefs.receipts.under(conversationId, conv.messages, app.me?.id ?? ''));
 	const inCommunity = $derived(!!app.communityOf(conversationId));
@@ -113,6 +124,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#each items as item (item.key)}
 			{#if item.kind === 'day'}
 				<div class="day" role="separator"><span>{dayLabel(item.timestamp)}</span></div>
+			{:else if item.kind === 'call'}
+				<div class="callline" role="status"><Icon name="phone" size={14} /> {item.text}</div>
 			{:else}
 				<div class="group">
 					{#each item.messages as m, i (m.id)}
@@ -183,6 +196,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: transparent;
 		color: var(--text-faint);
 		font-size: 0.75rem;
+	}
+	.callline {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 4px 16px;
+		font-size: 0.85em;
+		opacity: 0.75;
 	}
 	.day {
 		display: flex;

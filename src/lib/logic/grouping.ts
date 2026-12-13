@@ -5,7 +5,15 @@ import type { Id, Message } from '../backend/types';
 
 export type TimelineItem =
 	| { kind: 'day'; key: string; timestamp: number }
-	| { kind: 'group'; key: string; authorId: Id; messages: Message[] };
+	| { kind: 'group'; key: string; authorId: Id; messages: Message[] }
+	| { kind: 'call'; key: string; timestamp: number; text: string };
+
+/** An ended call shown in the timeline at its start (harmony-voice §3.4). */
+export interface CallLine {
+	id: string;
+	timestamp: number;
+	text: string;
+}
 
 export const GROUP_GAP_MS = 7 * 60 * 1000;
 
@@ -19,18 +27,31 @@ function dayKey(ts: number): string {
  * group continues while the author, the day and the time gap stay the same
  * and the next message is not a reply.
  */
-export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS): TimelineItem[] {
+export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS, calls: CallLine[] = []): TimelineItem[] {
 	const items: TimelineItem[] = [];
 	let lastDay = '';
-	let current: Extract<TimelineItem, { kind: 'group' }> | null = null;
+	let current = null as Extract<TimelineItem, { kind: 'group' }> | null;
 	let prev: Message | null = null;
-	for (const m of messages) {
-		const day = dayKey(m.createdAt);
-		if (day !== lastDay) {
-			items.push({ kind: 'day', key: 'day:' + day, timestamp: m.createdAt });
-			lastDay = day;
+	const waiting = [...calls].sort((a, b) => a.timestamp - b.timestamp);
+	const day = (ts: number) => {
+		if (dayKey(ts) !== lastDay) {
+			items.push({ kind: 'day', key: 'day:' + dayKey(ts), timestamp: ts });
+			lastDay = dayKey(ts);
 			current = null;
 		}
+	};
+	/** The call lines that began before `ts` (all of them when it is infinite). */
+	const callsBefore = (ts: number) => {
+		while (waiting.length > 0 && waiting[0].timestamp <= ts) {
+			const c = waiting.shift()!;
+			day(c.timestamp);
+			items.push({ kind: 'call', key: 'call:' + c.id, timestamp: c.timestamp, text: c.text });
+			current = null;
+		}
+	};
+	for (const m of messages) {
+		callsBefore(m.createdAt);
+		day(m.createdAt);
 		const continues =
 			current !== null &&
 			prev !== null &&
@@ -45,5 +66,6 @@ export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS): Timeli
 		}
 		prev = m;
 	}
+	callsBefore(Infinity);
 	return items;
 }

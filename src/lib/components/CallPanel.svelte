@@ -16,7 +16,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const devices = $derived(app.voice.devices);
 	/** Phones and some browsers cannot capture the screen. */
 	const canShare = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
-	const name = $derived(call ? (Object.values(app.structure).flatMap((s) => s.voice ?? []).find((c) => c.id === call.channel)?.name ?? 'voice') : '');
+	const name = $derived.by(() => {
+		if (!call) return '';
+		const dm = app.dm(call.channel);
+		if (dm) return app.dmTitle(dm);
+		return Object.values(app.structure).flatMap((s) => s.voice ?? []).find((c) => c.id === call.channel)?.name ?? 'voice';
+	});
 </script>
 
 {#if app.voice.error && !call}

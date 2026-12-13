@@ -62,6 +62,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	);
 	const openThread = $derived(lanes.thread && communityId ? app.threads.list.get(conversationId, lanes.thread) : undefined);
 	const peer = $derived(peerId ? app.users[peerId] : undefined);
+	/** A DM that can be called: the host of the chat has voice. */
+	let callable = $state(false);
+	$effect(() => {
+		const id = conversationId;
+		callable = false;
+		if (communityId || draft || !app.voice.supported) return;
+		void app.voice.canJoin(id).then((ok) => {
+			if (id === conversationId) callable = ok;
+		});
+	});
+	const liveCall = $derived(!communityId && callable ? app.voice.callIn(conversationId) : undefined);
+	const inThisCall = $derived(app.voice.current?.channel === conversationId);
 	const isChannel = $derived(!!communityId);
 	const kind = $derived(isChannel ? app.threads.kindOf(conversationId) : 'text');
 	const ctx = $derived<Ctx>(!isChannel ? 'dm' : kind === 'forum' ? 'forum' : 'text');
@@ -118,6 +130,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</div>
 			{#if topic}<span class="topic" title={topic}>{topic}</span>{/if}
 			<span class="spacer"></span>
+			{#if callable && !isChannel}
+				{#if inThisCall}
+					<span class="incall" role="status">In the call</span>
+				{:else if liveCall}
+					<button class="btn small primary" title="A call is going on in this chat" onclick={() => app.voice.accept(conversationId)}>
+						<Icon name="phone" size={16} /> Join call
+					</button>
+				{:else}
+					<button class="icon-btn" aria-label="Start a call" title="Start a call" onclick={() => app.voice.startCall(conversationId)}>
+						<Icon name="phone" />
+					</button>
+				{/if}
+			{/if}
 			{#if !isChannel && !draft}
 				<button class="btn small" title="Which of your identities this chat shows" onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
 					Show as: {myPersonaName ?? 'Your account'}
@@ -244,6 +269,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		white-space: nowrap;
 		color: var(--text-muted);
 		font-size: 0.85rem;
+	}
+	.incall {
+		font-size: 0.85em;
+		opacity: 0.8;
+		padding: 0 8px;
 	}
 	.spacer {
 		flex: 1;

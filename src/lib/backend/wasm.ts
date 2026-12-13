@@ -237,7 +237,7 @@ export class WasmBackend implements Backend {
 		this.session = session;
 		const me = { fid: session.fid, sessionId: session.sessionId };
 		this.chat = await this.mod.ChatClient.start(await this.keyStore(), session, (event) => {
-			if (event.type.startsWith('voice')) this.voiceEngine?.handle(event as VoiceWireEvent);
+			if (event.type.startsWith('voice') || event.type.startsWith('call')) this.voiceEngine?.handle(event as VoiceWireEvent);
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') {
 				this.note(event.message);
 				void this.flagIncoming(event.message);
