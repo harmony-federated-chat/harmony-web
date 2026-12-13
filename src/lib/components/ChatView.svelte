@@ -144,8 +144,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/if}
 			{/if}
 			{#if !isChannel && !draft}
-				<button class="btn small chatbtn" title="Which of your identities this chat shows" onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
-					<span class="wordy">Show as: </span>{myPersonaName ?? 'Account'}
+				<button class="btn small chatbtn" title="Which of your identities this chat shows" aria-label={`Show as: ${myPersonaName ?? 'Your account'}`} onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
+					<span class="wordy">Show as: </span>{myPersonaName ?? 'Your account'}
 				</button>
 				{@const on = app.prefs.receipts.sendsIn(conversationId)}
 				{@const mine = app.prefs.receipts.choice(conversationId) !== undefined}
@@ -154,6 +154,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					class="btn small chatbtn"
 					class:primary={mine}
 					title="Whether others in this chat see how far you have read"
+					aria-label={`Read receipts: ${on ? 'on' : 'off'}${mine ? ' (this chat)' : ''}`}
 					onclick={() => app.prefs.setDmReceipts(conversationId, mine ? null : !on)}
 				>
 					<span class="wordy">Read </span>receipts: {on ? 'on' : 'off'}<span class="wordy">{mine ? ' (this chat)' : ''}</span>
