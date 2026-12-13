@@ -35,7 +35,7 @@ import { insertMessage, markFailed, createPending, reconcile, retryPending } fro
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
-import { disablePush, pushStatus, syncHostPush } from '../logic/push';
+import { disablePush, dmPushTrigger, pushStatus, syncHostPush } from '../logic/push';
 import { browserHostPush, browserPush } from '../logic/push-browser';
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
@@ -259,6 +259,7 @@ export class AppState {
 		this.communities = communities;
 		await this.prefs.load();
 		this.dms = dms.conversations;
+		this.dmsChanged();
 		this.dmRequests = requests;
 		for (const u of dms.users) this.adopt(u);
 		this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
@@ -303,6 +304,12 @@ export class AppState {
 			this.meId = auth.user.id;
 			await this.loadAll();
 		}
+	}
+
+	/** A DM on a server not yet covered needs its push registration: re-sync when the DM set changes. */
+	private dmTrigger = dmPushTrigger(() => void this.syncPush());
+	private dmsChanged() {
+		this.dmTrigger.dmsChanged(this.dms.filter((d) => !d.draft).map((d) => d.id));
 	}
 
 	/** With push on, keeps one registration per server where something is not muted (a no-op with push off). */
@@ -366,6 +373,7 @@ export class AppState {
 		await Promise.all(this.communities.map((c) => this.loadCommunity(c.id)));
 		const dms = await this.backend.listDirectConversations();
 		this.dms = dms.conversations;
+		this.dmsChanged();
 	}
 
 	async setCommunityPersona(id: Id, pid: string | null): Promise<void> {
@@ -376,6 +384,7 @@ export class AppState {
 	async setDmPersona(id: Id, pid: string | null): Promise<void> {
 		await this.backend.setDmPersona(id, pid);
 		this.dms = (await this.backend.listDirectConversations()).conversations;
+		this.dmsChanged();
 	}
 
 	/** "Show as" of a community or a conversation: asks, then presents the choice there. */
@@ -1337,6 +1346,7 @@ export class AppState {
 				break;
 			case 'conversation.created':
 				if (!this.dms.some((d) => d.id === e.conversation.id)) this.dms = [e.conversation, ...this.dms];
+				this.dmsChanged();
 				for (const id of e.conversation.memberIds) if (!this.users[id]) this.adopt(this.placeholder(id));
 				break;
 			case 'message.edited':

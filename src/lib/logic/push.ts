@@ -167,3 +167,23 @@ export async function syncHostPush(d: HostPushDeps, targets: readonly PushTarget
 	for (const scope of remove) await d.drop(scope).catch(() => {});
 	for (const scope of add) await d.ensure(byScope.get(scope)!).catch(() => {});
 }
+
+/**
+ * Re-syncs push when the set of DMs changes (a DM on a new server needs its registration right
+ * away). Bursts are debounced; the first list is skipped (the sync after loading covers it).
+ */
+export function dmPushTrigger(run: () => void, delayMs = 1000) {
+	let seen: string | null = null;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return {
+		dmsChanged(ids: readonly string[]) {
+			const key = [...ids].sort().join('\n');
+			const first = seen === null;
+			const same = key === seen;
+			seen = key;
+			if (first || same) return;
+			clearTimeout(timer);
+			timer = setTimeout(run, delayMs);
+		}
+	};
+}

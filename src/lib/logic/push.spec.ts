@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it, vi } from 'vitest';
-import { clickAction, diffScopes, disablePush, enablePush, notificationFor, pushScope, pushTargets, statusOf, syncHostPush, type PushDeps, type PushKeys } from './push';
+import { clickAction, dmPushTrigger, diffScopes, disablePush, enablePush, notificationFor, pushScope, pushTargets, statusOf, syncHostPush, type PushDeps, type PushKeys } from './push';
 
 describe('the notification a push shows', () => {
 	it('names the kind and nothing else, and opens the channel', () => {
@@ -182,5 +182,25 @@ describe('push on every server', () => {
 		calls.length = 0;
 		await syncHostPush(d, []);
 		expect(calls).toEqual(['drop push/gone/']);
+	});
+});
+
+describe('syncing push when the DM list changes', () => {
+	it('syncs once, debounced, when a DM is added or removed; not for an unchanged list', () => {
+		vi.useFakeTimers();
+		const run = vi.fn();
+		const t = dmPushTrigger(run, 100);
+		t.dmsChanged(['d1']); // the first list is covered by the sync after loading
+		t.dmsChanged(['d1']);
+		vi.advanceTimersByTime(500);
+		expect(run).not.toHaveBeenCalled();
+		t.dmsChanged(['d1', 'd2']);
+		t.dmsChanged(['d2', 'd1', 'd3']);
+		vi.advanceTimersByTime(500);
+		expect(run).toHaveBeenCalledTimes(1);
+		t.dmsChanged(['d2', 'd3']);
+		vi.advanceTimersByTime(500);
+		expect(run).toHaveBeenCalledTimes(2);
+		vi.useRealTimers();
 	});
 });
