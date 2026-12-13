@@ -78,6 +78,11 @@ services:
       - label=disable
     volumes:
       - $web/build:/usr/share/harmony/web:ro
+  # The tests sign in a dozen browsers a minute with one-time tokens, from one address: Pocket ID's
+  # rate limit answers 429 to the redeem call of later sign-ins (the voice tests, run last).
+  pocket-id:
+    environment:
+      DISABLE_RATE_LIMITING: "true"
 EOT
 compose() { $COMPOSE -p "$PROJECT" -f "$core/compose.yaml" -f "$work/override.yaml" --env-file "$envfile" "$@"; }
 

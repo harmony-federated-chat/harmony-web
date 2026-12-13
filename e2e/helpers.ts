@@ -39,7 +39,7 @@ export async function idpSignIn(context: BrowserContext, user: string) {
 	expect(res.ok, `one-time access token: ${res.status}`).toBe(true);
 	const { token } = (await res.json()) as { token: string };
 	const redeemed = await context.request.post(`${pocketId}/api/one-time-access-token/${token}`);
-	expect(redeemed.ok()).toBe(true);
+	expect(redeemed.ok(), `redeem the access token of ${user}: ${redeemed.status()} ${(await redeemed.text()).slice(0, 200)}`).toBe(true);
 }
 
 /** A new browser (its own storage: a new device) signed in to the app. */
