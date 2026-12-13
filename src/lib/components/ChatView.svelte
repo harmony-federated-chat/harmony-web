@@ -144,19 +144,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/if}
 			{/if}
 			{#if !isChannel && !draft}
-				<button class="btn small" title="Which of your identities this chat shows" onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
-					Show as: {myPersonaName ?? 'Your account'}
+				<button class="btn small chatbtn" title="Which of your identities this chat shows" onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
+					<span class="wordy">Show as: </span>{myPersonaName ?? 'Account'}
 				</button>
 				{@const on = app.prefs.receipts.sendsIn(conversationId)}
 				{@const mine = app.prefs.receipts.choice(conversationId) !== undefined}
 				<!-- Press: override the setting for this chat; press again: follow it. -->
 				<button
-					class="btn small"
+					class="btn small chatbtn"
 					class:primary={mine}
 					title="Whether others in this chat see how far you have read"
 					onclick={() => app.prefs.setDmReceipts(conversationId, mine ? null : !on)}
 				>
-					Read receipts: {on ? 'on' : 'off'}{mine ? ' (this chat)' : ''}
+					<span class="wordy">Read </span>receipts: {on ? 'on' : 'off'}<span class="wordy">{mine ? ' (this chat)' : ''}</span>
 				</button>
 			{/if}
 			{#if isChannel && kind !== 'forum'}
@@ -255,6 +255,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0;
 		font-size: 1.05rem;
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	/* The buttons keep their size; the title gives way, and the wordy buttons lose their wording. */
+	header > :global(.btn),
+	header > :global(.icon-btn) {
+		flex: none;
+		white-space: nowrap;
 	}
 	.hash {
 		color: var(--text-faint);
@@ -287,6 +295,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
+		flex: 0 1 auto;
+	}
+	@media (max-width: 900px) {
+		.wordy {
+			display: none;
+		}
+	}
+	/* A phone has no room for the two per-chat text buttons beside the call button. */
+	@media (max-width: 520px) {
+		.chatbtn {
+			display: none;
+		}
 	}
 	.threadscreen {
 		position: absolute;

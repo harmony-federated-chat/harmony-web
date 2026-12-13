@@ -170,3 +170,21 @@ test('follow-up messages sit one line apart, without blank lines', async ({ page
 	expect(three.y - two.y).toBeLessThan(34);
 	expect(three.height).toBeLessThan(34);
 });
+
+test('a DM header fits a phone screen: the title shrinks, the buttons stay inside', async ({ page }) => {
+	await page.goto('/channels/@me');
+	await expect(tabs(page)).toBeVisible();
+	await tab(page, 'Messages').click();
+	await page.getByRole('group', { name: 'Direct messages' }).getByRole('link').first().click();
+	await expect(page.getByRole('log')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible();
+	const header = page.locator('.chat .main > header');
+	await expect(header).toBeVisible();
+	expect(await header.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
+	for (const b of await header.getByRole('button').all()) {
+		if (!(await b.isVisible())) continue;
+		const box = (await b.boundingBox())!;
+		expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+	}
+	await noOverflow(page);
+});

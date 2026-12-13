@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { Backend, Unsubscribe } from './backend';
+import type { VoiceEngine } from '../voice/types';
 import { draftOf } from '../logic/dm-draft';
 import { toggleReaction } from '../logic/reactions';
 import type { UserStatus } from '../logic/status';
@@ -156,7 +157,29 @@ const ALL_PERMS: ModPerms = {
 	manageThreads: true, postAnnouncements: true
 };
 
+/** Voice for the mock: calls can be started (the button shows) but nothing connects. */
+const mockVoice = {
+	available: async () => true,
+	onChange: () => () => {},
+	room: () => [],
+	busyRooms: () => [],
+	speaking: () => [],
+	own: () => null,
+	status: () => ({ state: 'new', keysReady: false }),
+	tiles: () => [],
+	active: () => null,
+	dmCalls: () => [],
+	records: async () => ({ items: [], next: null }),
+	join: async () => {
+		throw new Error('The mock has no media.');
+	}
+} as unknown as VoiceEngine;
+
 export class MockBackend implements Backend {
+	voice(): VoiceEngine {
+		return mockVoice;
+	}
+
 	private latency: number;
 	private listeners = new Set<(e: BackendEvent) => void>();
 	private users = new Map<Id, User>(USERS.map((u) => [u.id, { ...u }]));
