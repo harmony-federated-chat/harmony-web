@@ -213,6 +213,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin-top: 0.5rem;
 		font-size: 0.85rem;
 	}
+	/* The name is set in the serif, like the desktop's profile. */
+	.head h3 {
+		font-family: var(--h-font-serif);
+		font-weight: 500;
+		font-size: 1.35rem;
+	}
 	.muted {
 		color: var(--text-muted);
 		font-size: 0.85rem;
