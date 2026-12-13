@@ -31,6 +31,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	provideApp(app);
 
 	onMount(() => {
+		// The mock build lets the browser tests reach the state (opening a profile directly).
+		if (import.meta.env.VITE_BACKEND === 'mock') (window as unknown as { __app: AppState }).__app = app;
 		app.applyTheme();
 		const stopPwa = app.pwa.start();
 		const mq = matchMedia('(prefers-color-scheme: dark)');

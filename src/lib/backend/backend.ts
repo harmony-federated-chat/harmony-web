@@ -372,6 +372,9 @@ export interface Backend {
 
 	// Profiles and status
 	profileOf(user: Id, scope: ProfileScope): Promise<ProfileView>;
+	/** The display name of an account's profile (its provider's server, also a remote one), or
+	 * `null` when it has none or cannot be asked. Asked once per person. */
+	displayNameOf(user: Id): Promise<string | null>;
 	myProfile(): Promise<{ bio?: string; hasBanner: boolean }>;
 	setBio(bio: string): Promise<void>;
 	setAvatar(file: File): Promise<void>;

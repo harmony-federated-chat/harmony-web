@@ -134,6 +134,8 @@ export interface BrowserEnv {
 	fetch: typeof fetch;
 }
 
+/** How long a profile is kept before it is asked for again. */
+const PROFILE_TTL_MS = 5 * 60_000;
 const LOGIN_KEY = 'harmony.login';
 /** The secret of a pasted new-device link, proven once the sign-in is done (§4.2.7). */
 const PAIR_KEY = 'harmony.pair';
@@ -196,6 +198,8 @@ export class WasmBackend implements Backend {
 	 * client library wants the channel and the thread. */
 	private threadChan = new Map<Id, Id>();
 	private pictures = new Map<string, Promise<Blob | null>>();
+	/** The profiles asked for, one request per person (also in flight); a failure is forgotten. */
+	private profiles = new Map<string, { at: number; asked: Promise<W.Profile | null> }>();
 	/** Content rules by channel, for sending and reading. */
 	private guard: ContentGuard;
 
@@ -1080,6 +1084,24 @@ export class WasmBackend implements Backend {
 		await (pinned ? chat.pinMessage(conversationId, messageId) : chat.unpinMessage(conversationId, messageId));
 	}
 
+	/** The profile of `fid`, kept for a few minutes; `null` when it cannot be asked. */
+	private profile(fid: string): Promise<W.Profile | null> {
+		const kept = this.profiles.get(fid);
+		if (kept && Date.now() - kept.at < PROFILE_TTL_MS) return kept.asked;
+		const asked = this.client()
+			.getProfile(fid)
+			.catch((): null => {
+				this.profiles.delete(fid);
+				return null;
+			});
+		this.profiles.set(fid, { at: Date.now(), asked });
+		return asked;
+	}
+
+	async displayNameOf(user: Id): Promise<string | null> {
+		return (await this.profile(user))?.display_name?.trim() || null;
+	}
+
 	async loadPicture(ref: PictureRef): Promise<Blob | null> {
 		const chat = this.client();
 		const key = JSON.stringify(ref);
@@ -1089,7 +1111,8 @@ export class WasmBackend implements Backend {
 				if ('user' in ref) {
 					// A persona's own picture is named: its owner's profile is not asked.
 					if (ref.image) return chat.downloadActorImage(ref.user, ref.image);
-					const profile = await chat.getProfile(ref.user);
+					const profile = await this.profile(ref.user);
+					if (!profile) throw new Error('profile unavailable');
 					const id = ref.image ?? (ref.kind === 'banner' ? profile.banner : profile.avatar);
 					return id ? chat.downloadActorImage(ref.user, id) : null;
 				}
@@ -1559,6 +1582,7 @@ export class WasmBackend implements Backend {
 
 	private forgetPictures(user: Id) {
 		for (const key of [...this.pictures.keys()]) if (key.includes(JSON.stringify(user))) this.pictures.delete(key);
+		this.profiles.delete(user);
 	}
 
 	async loadStatus(): Promise<UserStatus> {

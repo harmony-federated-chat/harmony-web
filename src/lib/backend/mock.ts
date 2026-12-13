@@ -99,6 +99,9 @@ function mulberry32(seed: number) {
 	};
 }
 
+/** The one person of the mock with a profile picture and banner. */
+const PICTURED = 'u-cy';
+
 const USERS: User[] = [
 	{ id: ME, handle: 'mira@harmony.example', displayName: 'Mira Voss', presence: 'online', statusText: 'Tinkering' },
 	{ id: 'u-ada', handle: 'ada@harmony.example', displayName: 'Ada Lindqvist', presence: 'online' },
@@ -1195,8 +1198,14 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
-	async loadPicture(_ref: PictureRef): Promise<Blob | null> {
-		return null;
+	async loadPicture(ref: PictureRef): Promise<Blob | null> {
+		// One person has a banner and an avatar, to see the profile page and the avatars with pictures.
+		if (!('user' in ref) || ref.user !== PICTURED) return null;
+		const svg =
+			ref.kind === 'banner'
+				? '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120"><defs><linearGradient id="g"><stop offset="0" stop-color="#e0649a"/><stop offset="1" stop-color="#f4c542"/></linearGradient></defs><rect width="400" height="120" fill="url(#g)"/></svg>'
+				: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#1f9d6b"/><circle cx="32" cy="26" r="12" fill="#fff"/></svg>';
+		return new Blob([svg], { type: 'image/svg+xml' });
 	}
 
 	async listCommands(_communityId: Id): Promise<BotCommand[]> {
@@ -1576,13 +1585,17 @@ export class MockBackend implements Backend {
 			user: u,
 			root: u.handle,
 			server: u.handle.split('@')[1] ?? '',
-			hasBanner: false,
-			hasAvatar: false,
+			hasBanner: user === PICTURED,
+			hasAvatar: user === PICTURED,
 			...(user === ME && this.bio ? { bio: this.bio } : {}),
 			mutual,
 			roles: here ? here.roles.filter((r) => member?.roleIds.includes(r.id)) : [],
 			...(member ? { joined: 1_700_000_000_000 } : {})
 		});
+	}
+
+	async displayNameOf(_user: Id): Promise<string | null> {
+		return null;
 	}
 
 	async myProfile(): Promise<{ bio?: string; hasBanner: boolean }> {

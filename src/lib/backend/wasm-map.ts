@@ -38,6 +38,7 @@ export const userOf = (fid: string, name?: string | null): User => ({
 	id: fid,
 	handle: fid,
 	displayName: name?.trim() || localPart(fid),
+	...(name?.trim() ? { named: true } : {}),
 	presence: 'offline'
 });
 

@@ -239,7 +239,7 @@ export class AppState {
 	}
 
 	private async signedIn(user: User) {
-		this.users[user.id] = user;
+		this.adopt(user);
 		this.meId = user.id;
 		this.emojiUsage = EmojiUsage.parse(readPref(USAGE_KEY + user.id));
 		this.usageTick++;
@@ -258,7 +258,7 @@ export class AppState {
 		await this.prefs.load();
 		this.dms = dms.conversations;
 		this.dmRequests = requests;
-		for (const u of dms.users) this.users[u.id] = u;
+		for (const u of dms.users) this.adopt(u);
 		this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
 		void this.loadOwnStatus();
 		this.personas.startRenewal();
@@ -284,7 +284,7 @@ export class AppState {
 		if (members.perms) this.perms[id] = members.perms;
 		await this.loadExpressions(id);
 		this.commands[id] = commands;
-		for (const u of members.users) this.users[u.id] = u;
+		for (const u of members.users) this.adopt(u);
 	}
 
 	async login(returnTo?: string) {
@@ -296,7 +296,7 @@ export class AppState {
 	async completeSignIn() {
 		const auth = await this.backend.getAuthStatus();
 		if (auth.user) {
-			this.users[auth.user.id] = auth.user;
+			this.adopt(auth.user);
 			this.meId = auth.user.id;
 			await this.loadAll();
 		}
@@ -405,6 +405,37 @@ export class AppState {
 		if (!this.communities.some((x) => x.id === c.id)) this.communities = [...this.communities, c];
 		this.prefs.syncRail();
 		return c;
+	}
+
+	/** Profile display names found so far (the nick of a community still comes first). */
+	private profileNames: Record<Id, string> = {};
+	private nameAsked = new Set<Id>();
+
+	/** Keeps a person, named by their profile unless a community nick names them, and asks
+	 * for that profile once (desktop: community nick > profile name > local part). */
+	adopt(user: User) {
+		const known = this.profileNames[user.id];
+		this.users[user.id] = known && !user.named ? { ...user, displayName: known } : user;
+		this.wantName(user.id);
+	}
+
+	/** Knows the authors of messages that no list names (someone who left, a remote person). */
+	learnAuthors(messages: { authorId: Id }[]) {
+		for (const m of messages) if (!this.users[m.authorId]) this.adopt(this.placeholder(m.authorId));
+	}
+
+	private wantName(id: Id) {
+		if (this.nameAsked.has(id)) return;
+		this.nameAsked.add(id);
+		this.backend.displayNameOf(id).then(
+			(name) => {
+				if (!name) return;
+				this.profileNames[id] = name;
+				const u = this.users[id];
+				if (u && !u.named) u.displayName = name;
+			},
+			() => this.nameAsked.delete(id)
+		);
 	}
 
 	userName(id: Id): string {
@@ -516,6 +547,7 @@ export class AppState {
 			try {
 				const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE });
 				// Events may have arrived while loading; merge instead of replace.
+				this.learnAuthors(page.messages);
 				conv.messages = mergeOlder(conv.messages, page.messages);
 				conv.hasMore = page.hasMore;
 				conv.hasNewer = false;
@@ -572,7 +604,8 @@ export class AppState {
 				limit: PAGE_SIZE,
 				before: oldestLoadedId(conv.messages)
 			});
-			conv.messages = mergeOlder(conv.messages, page.messages);
+			this.learnAuthors(page.messages);
+				conv.messages = mergeOlder(conv.messages, page.messages);
 			conv.hasMore = page.hasMore;
 		} finally {
 			conv.loading = false;
@@ -1207,6 +1240,7 @@ export class AppState {
 				const m = e.message;
 				this.typing.clear(m.conversationId, m.authorId);
 				const conv = this.conversations[m.conversationId];
+				this.learnAuthors([m]);
 				this.refreshExpressionsFor(m);
 				if (m.inThread) this.threads.onMessage(m, this.isWatched(m.conversationId));
 				// After a jump the loaded page is not at the end: a newer message would leave a gap.
@@ -1287,7 +1321,7 @@ export class AppState {
 				break;
 			case 'conversation.created':
 				if (!this.dms.some((d) => d.id === e.conversation.id)) this.dms = [e.conversation, ...this.dms];
-				for (const id of e.conversation.memberIds) this.users[id] ??= this.placeholder(id);
+				for (const id of e.conversation.memberIds) if (!this.users[id]) this.adopt(this.placeholder(id));
 				break;
 			case 'message.edited':
 				this.applyEdit(e.conversationId, e.messageId, e.content);

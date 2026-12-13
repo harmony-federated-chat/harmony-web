@@ -174,6 +174,8 @@ describe('people and DMs', () => {
 	it('names an unknown person by the local part of the address', () => {
 		expect(localPart(BOB)).toBe('bob');
 		expect(userOf(BOB)).toEqual({ id: BOB, handle: BOB, displayName: 'bob', presence: 'offline' });
+		// A nick is kept apart from a name that only stands in for one.
+		expect(userOf(BOB, 'Bobby')).toMatchObject({ displayName: 'Bobby', named: true });
 	});
 
 	it('maps a DM and a group DM', () => {

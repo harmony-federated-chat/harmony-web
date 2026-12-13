@@ -967,6 +967,43 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		expect(p.note).toBeUndefined();
 	});
 
+	it('a profile page names the person by their profile when they have no nick here', async () => {
+		const { b } = await signedIn({
+			getProfile: async (fid) => ({ fid, display_name: 'Bob B', avatar: null, bot: false, bio: null, banner: null, created_at: null }),
+			getMember: async (_c, fid) => ({ fid, nick: null, roles: [], joined_at: 7 })
+		});
+		expect((await b.profileOf(BOB, { communityId: 'g1' })).user.displayName).toBe('Bob B');
+	});
+
+	it('display names come from the profile, asked once per person; a failure is silent and asked again later', async () => {
+		let asked = 0;
+		let fail = true;
+		const { b } = await signedIn({
+			getProfile: async (fid) => {
+				asked++;
+				if (fid === 'eve@far.example' && fail) throw new Error('down');
+				return { fid, display_name: fid === BOB ? ' Bob B ' : null, avatar: null, bot: false, bio: null, banner: null, created_at: null };
+			}
+		});
+		const [a, c] = await Promise.all([b.displayNameOf(BOB), b.displayNameOf(BOB)]);
+		expect([a, c]).toEqual(['Bob B', 'Bob B']);
+		expect(await b.displayNameOf(BOB)).toBe('Bob B');
+		expect(asked).toBe(1);
+		expect(await b.displayNameOf(ME)).toBeNull();
+		expect(await b.displayNameOf('eve@far.example')).toBeNull();
+		fail = false;
+		expect(await b.displayNameOf('eve@far.example')).toBeNull();
+		expect(asked).toBe(4);
+	});
+
+	it('a picture reuses the profile asked for the name', async () => {
+		const { b, f } = await signedIn();
+		await b.displayNameOf(BOB);
+		const before = f.log.length;
+		expect((await b.loadPicture({ user: BOB }))?.size).toBe(1);
+		expect(f.log.slice(before)).toEqual([`downloadActorImage ${BOB} img-bob`]);
+	});
+
 	it('a profile page of someone whose server cannot be asked says so', async () => {
 		const { b } = await signedIn({
 			getProfile: async () => {

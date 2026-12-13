@@ -12,6 +12,8 @@ export interface User {
 	/** Federated handle, e.g. "alice@example.org". */
 	handle: string;
 	displayName: string;
+	/** The name is a community nick, which a profile's display name does not replace. */
+	named?: boolean;
 	presence: Presence;
 	statusText?: string;
 	/** Custom status and activity (spec §2.19). */
