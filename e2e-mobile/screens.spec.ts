@@ -128,3 +128,28 @@ test('the composer stays above the keyboard (the viewport shrinks)', async ({ pa
 	await page.setViewportSize({ width, height });
 	await expect(tabs(page)).toBeVisible();
 });
+
+test('the pinned messages lane shows its header above the list', async ({ page }) => {
+	await openChannel(page);
+	await page.getByRole('button', { name: 'Pinned messages', exact: true }).click();
+	const heading = page.getByRole('heading', { name: 'Pinned messages', level: 2 });
+	await expect(heading).toBeVisible();
+	const first = page.locator('aside.pins li').first();
+	await expect(first).toBeVisible();
+	const h = (await heading.boundingBox())!;
+	const li = (await first.boundingBox())!;
+	// The list starts below the lane header, never on top of it.
+	expect(li.y).toBeGreaterThanOrEqual(h.y + h.height);
+	await expect(page.locator('aside.pins')).not.toContainText('menu that appears when you point');
+});
+
+test('the composer fits the phone: send button inside, no keyboard hints', async ({ page }) => {
+	await openChannel(page);
+	const row = page.locator('.composer .row');
+	const send = page.getByRole('button', { name: 'Send message' });
+	const r = (await row.boundingBox())!;
+	const b = (await send.boundingBox())!;
+	expect(b.x + b.width).toBeLessThanOrEqual(r.x + r.width);
+	// Enter, Shift+Enter and Ctrl shortcuts mean nothing on a touch keyboard.
+	await expect(page.getByText('Shift+Enter for a new line')).toBeHidden();
+});

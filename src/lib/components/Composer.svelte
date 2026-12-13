@@ -323,6 +323,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font-size: 0.7rem;
 		color: var(--text-muted);
 	}
+	/* Keyboard shortcuts mean nothing on a touch screen. */
+	@media (hover: none) and (pointer: coarse) {
+		.hint {
+			display: none;
+		}
+	}
 	.composer {
 		flex: none;
 		padding: 0 1rem 0.25rem;
@@ -341,6 +347,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	textarea {
 		flex: 1;
+		/* Firefox gives a textarea a min-content width (cols=20); without this the buttons are
+		   pushed out of the row on a phone. */
+		min-width: 0;
 		min-height: 1.6rem;
 		max-height: 200px;
 		padding: 0.25rem 0.3rem;

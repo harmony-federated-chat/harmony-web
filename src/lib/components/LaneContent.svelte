@@ -45,6 +45,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.content :global(.pins),
 	.content :global(.members) {
+		/* On narrow screens the panels position themselves over the chat; in a lane they stay in
+		   the lane's flow, below its header. */
+		position: static;
 		width: 100%;
 		border-left: 0;
 		box-sizing: border-box;
