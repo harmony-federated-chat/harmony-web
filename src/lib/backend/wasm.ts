@@ -79,6 +79,7 @@ import type {
 } from './types';
 import type * as W from './wasm-api';
 import type { UserStatus } from '../logic/status';
+import { pushTargets, type PushTarget } from '../logic/push';
 import {
 	toCommunity,
 	toDm,
@@ -943,13 +944,19 @@ export class WasmBackend implements Backend {
 		return toSetting(set);
 	}
 
-	async pushVapidKey(): Promise<Uint8Array> {
-		return this.client().vapidKey();
+	async pushVapidKey(anchor?: string): Promise<Uint8Array> {
+		return this.client().vapidKey(anchor);
 	}
 
-	async pushRegister(sub: { endpoint: string; p256dh: string; auth: string }): Promise<{ id: string }> {
-		const reg = await this.client().registerPushSubscription(sub.endpoint, sub.p256dh, sub.auth);
+	async pushRegister(sub: { endpoint: string; p256dh: string; auth: string }, anchor?: string): Promise<{ id: string }> {
+		const reg = await this.client().registerPushSubscription(sub.endpoint, sub.p256dh, sub.auth, anchor);
 		return { id: reg.id };
+	}
+
+	async pushTargets(): Promise<PushTarget[]> {
+		const home = this.client().fid.split('@').pop() ?? '';
+		const [spaces, settings] = await Promise.all([this.client().listSpaces(), this.loadNotificationSettings()]);
+		return pushTargets(home, spaces, settings, Date.now());
 	}
 
 	async pushList(): Promise<{ id: string; endpoint: string }[]> {

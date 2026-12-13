@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { UserStatus } from '../logic/status';
+import type { PushTarget } from '../logic/push';
 import type {
 	AccessLink,
 	AccountInfo,
@@ -236,9 +237,12 @@ export interface Backend {
 	setNotifications(scope: 'community' | 'channel', id: Id, update: { level?: 'all' | 'mentions' | 'none' | null; muted_until?: number | null }): Promise<{ level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }>;
 
 	// Web Push of this device at the home server (harmony-chat §2.21, §5.20)
-	pushVapidKey(): Promise<Uint8Array>;
-	/** Keys in base64url, as the browser's \`PushSubscription.toJSON()\` has them. */
-	pushRegister(sub: { endpoint: string; p256dh: string; auth: string }): Promise<{ id: string }>;
+	/** The VAPID key of the home server, or of the server that keeps community or DM \`anchor\`. */
+	pushVapidKey(anchor?: string): Promise<Uint8Array>;
+	/** Keys in base64url, as the browser's \`PushSubscription.toJSON()\` has them; at the home server or that of \`anchor\`. */
+	pushRegister(sub: { endpoint: string; p256dh: string; auth: string }, anchor?: string): Promise<{ id: string }>;
+	/** The servers other than home where this account wants pushes (not muted). */
+	pushTargets(): Promise<PushTarget[]>;
 	pushList(): Promise<{ id: string; endpoint: string }[]>;
 	pushRemove(id: string): Promise<void>;
 

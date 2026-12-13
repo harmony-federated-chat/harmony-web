@@ -35,8 +35,8 @@ import { insertMessage, markFailed, createPending, reconcile, retryPending } fro
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
-import { disablePush } from '../logic/push';
-import { browserPush } from '../logic/push-browser';
+import { disablePush, pushStatus, syncHostPush } from '../logic/push';
+import { browserHostPush, browserPush } from '../logic/push-browser';
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
@@ -272,6 +272,7 @@ export class AppState {
 		}
 		this.unsubscribe?.();
 		this.unsubscribe = this.backend.subscribe((e) => this.handleEvent(e));
+		void this.syncPush();
 	}
 
 	async loadCommunity(id: Id): Promise<void> {
@@ -304,8 +305,19 @@ export class AppState {
 		}
 	}
 
+	/** With push on, keeps one registration per server where something is not muted (a no-op with push off). */
+	async syncPush() {
+		try {
+			if ((await pushStatus(browserPush(this.backend))) !== 'on') return;
+			await syncHostPush(browserHostPush(this.backend), await this.backend.pushTargets());
+		} catch {
+			// Retried at the next change.
+		}
+	}
+
 	async logout() {
 		// While the session still works: delete this device's push registration.
+		await syncHostPush(browserHostPush(this.backend), []).catch(() => {});
 		await disablePush(browserPush(this.backend)).catch(() => {});
 		await this.backend.logout();
 		this.unsubscribe?.();
@@ -1336,11 +1348,13 @@ export class AppState {
 					this.communities = [...this.communities, e.community];
 					this.prefs.syncRail();
 					void this.loadCommunity(e.community.id).catch(() => {});
+					void this.syncPush();
 				}
 				break;
 			case 'community.removed':
 				this.communities = this.communities.filter((c) => c.id !== e.communityId);
 				this.prefs.syncRail();
+				void this.syncPush();
 				break;
 			case 'community.changed':
 				void this.loadCommunity(e.communityId).catch(() => {});
@@ -1358,6 +1372,7 @@ export class AppState {
 				break;
 			case 'notif.changed':
 				this.prefs.notif.apply({ scope: e.scope, id: e.id, setting: { level: e.level, mutedUntil: e.mutedUntil } });
+				void this.syncPush();
 				break;
 			case 'receipt':
 				this.prefs.receipts.apply(e.conversationId, e.userId, e.upTo, e.at);

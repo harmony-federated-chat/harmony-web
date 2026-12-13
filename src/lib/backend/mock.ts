@@ -5,6 +5,7 @@ import type { Backend, Unsubscribe } from './backend';
 import { draftOf } from '../logic/dm-draft';
 import { toggleReaction } from '../logic/reactions';
 import type { UserStatus } from '../logic/status';
+import type { PushTarget } from '../logic/push';
 import type {
 	AccessLink,
 	CustomEmoji,
@@ -1066,12 +1067,17 @@ export class MockBackend implements Backend {
 	/** The push subscriptions registered at the (mock) server. */
 	pushSubs: { id: string; endpoint: string }[] = [];
 
-	async pushVapidKey(): Promise<Uint8Array> {
+	/** The mock account also has a community on a second server. */
+	async pushTargets(): Promise<PushTarget[]> {
+		return this.delay([{ host: 'b.mock.test', anchor: 'mock-b' }]);
+	}
+
+	async pushVapidKey(_anchor?: string): Promise<Uint8Array> {
 		// A well-formed uncompressed P-256 point; the mock never pushes.
 		return this.delay(Uint8Array.from([4, ...Array.from({ length: 64 }, (_, i) => i + 1)]));
 	}
 
-	async pushRegister(sub: { endpoint: string }): Promise<{ id: string }> {
+	async pushRegister(sub: { endpoint: string }, _anchor?: string): Promise<{ id: string }> {
 		this.pushSubs = this.pushSubs.filter((s) => s.endpoint !== sub.endpoint);
 		const reg = { id: `push${this.pushSubs.length + 1}`, endpoint: sub.endpoint };
 		this.pushSubs.push(reg);

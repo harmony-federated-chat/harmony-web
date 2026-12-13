@@ -101,3 +101,69 @@ export async function disablePush(d: PushDeps): Promise<void> {
 	}
 	await d.unsubscribe().catch(() => {});
 }
+
+// One registration per other server. A browser gives one push subscription per service-worker
+// registration, bound to one VAPID key, so the home server keeps the root registration and every
+// other server gets its own registration of the same worker, under its own scope (spec §2.21.1:
+// each host sends the push itself).
+
+/** The scope (relative to the app's base) of the extra worker registration for a server. */
+export function pushScope(host: string): string {
+	const slug = host.toLowerCase().replace(/[^a-z0-9.-]/g, (c) => `_${c.charCodeAt(0).toString(16)}`);
+	return `push/${slug}/`;
+}
+
+export interface PushSpace {
+	host: string;
+	kind: 'community' | 'dm' | 'folder';
+	id: string;
+}
+
+/** A server to register at; `anchor` is a community or DM on it (the core routes by it). */
+export interface PushTarget {
+	host: string;
+	anchor: string;
+}
+
+type Setting = { level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null };
+
+const muted = (s: Setting | undefined, now: number) => !!s && (s.level === 'none' || (s.mutedUntil !== null && s.mutedUntil > now));
+
+/** The servers other than home where something is not muted: pushes are wanted from them. */
+export function pushTargets(
+	home: string,
+	spaces: readonly PushSpace[],
+	settings: { communities: Record<string, Setting>; channels: Record<string, Setting> },
+	now: number
+): PushTarget[] {
+	const out = new Map<string, PushTarget>();
+	for (const s of spaces) {
+		if (s.kind === 'folder' || s.host.toLowerCase() === home.toLowerCase()) continue;
+		const key = s.host.toLowerCase();
+		if (out.has(key)) continue;
+		if (muted(s.kind === 'community' ? settings.communities[s.id] : settings.channels[s.id], now)) continue;
+		out.set(key, { host: s.host, anchor: s.id });
+	}
+	return [...out.values()];
+}
+
+export function diffScopes(desired: readonly string[], existing: readonly string[]): { add: string[]; remove: string[] } {
+	return { add: desired.filter((s) => !existing.includes(s)), remove: existing.filter((s) => !desired.includes(s)) };
+}
+
+export interface HostPushDeps {
+	/** The scopes of the extra registrations this browser holds. */
+	existing(): Promise<string[]>;
+	/** Registers the worker under the server's scope, subscribes with its key and registers at it. */
+	ensure(target: PushTarget): Promise<void>;
+	/** Deletes the server-side registration, unsubscribes and unregisters the scope. */
+	drop(scope: string): Promise<void>;
+}
+
+/** Makes the extra registrations match `targets` (an empty list removes them all). */
+export async function syncHostPush(d: HostPushDeps, targets: readonly PushTarget[]): Promise<void> {
+	const byScope = new Map(targets.map((t) => [pushScope(t.host), t]));
+	const { add, remove } = diffScopes([...byScope.keys()], await d.existing());
+	for (const scope of remove) await d.drop(scope).catch(() => {});
+	for (const scope of add) await d.ensure(byScope.get(scope)!).catch(() => {});
+}

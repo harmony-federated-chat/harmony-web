@@ -66,21 +66,27 @@ test('Cache Storage holds only static app assets', async ({ page }) => {
 async function fakePushManager(page: Page, log: string[]) {
 	await page.exposeFunction('__pushLog', (what: string) => log.push(what));
 	await page.addInitScript(() => {
-		let sub: object | null = null;
-		const make = () => ({
-			endpoint: 'https://push.example/e2e',
-			toJSON: () => ({ endpoint: 'https://push.example/e2e', keys: { p256dh: 'cA', auth: 'YQ' } }),
+		// One subscription per service-worker registration (each has its own PushManager).
+		const subs = new Map<unknown, object | null>();
+		let n = 0;
+		const make = (self: unknown) => ({
+			endpoint: `https://push.example/e2e-${++n}`,
+			toJSON: () => ({ endpoint: `https://push.example/e2e-${n}`, keys: { p256dh: 'cA', auth: 'YQ' } }),
 			unsubscribe: async () => {
-				sub = null;
+				subs.set(self, null);
 				(window as unknown as { __pushLog(s: string): void }).__pushLog('unsubscribe');
 				return true;
 			}
 		});
 		const proto = PushManager.prototype as unknown as Record<string, unknown>;
-		proto.getSubscription = async () => sub;
-		proto.subscribe = async (o: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
+		proto.getSubscription = async function (this: unknown) {
+			return subs.get(this) ?? null;
+		};
+		proto.subscribe = async function (this: unknown, o: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) {
 			(window as unknown as { __pushLog(s: string): void }).__pushLog(`subscribe ${o.userVisibleOnly} ${o.applicationServerKey.length}`);
-			return (sub = make());
+			const sub = make(this);
+			subs.set(this, sub);
+			return sub;
 		};
 	});
 }
@@ -102,7 +108,11 @@ test('Settings enables push, the worker shows a push, and signing out unsubscrib
 	// Deliver a push to the real worker.
 	const cdp = await context.newCDPSession(page);
 	const regs: string[] = [];
-	cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => e.registrations.forEach((r: { registrationId: string }) => regs.push(r.registrationId)));
+	cdp.on('ServiceWorker.workerRegistrationUpdated', (e) =>
+		e.registrations.forEach((r: { registrationId: string; scopeURL: string }) => {
+			if (r.scopeURL === `${origin}/`) regs.push(r.registrationId);
+		})
+	);
 	await cdp.send('ServiceWorker.enable');
 	await expect.poll(() => regs.length).toBeGreaterThan(0);
 	await cdp.send('ServiceWorker.deliverPushMessage', {
@@ -121,4 +131,26 @@ test('Settings enables push, the worker shows a push, and signing out unsubscrib
 
 	await page.getByRole('button', { name: 'Log out' }).click();
 	await expect.poll(() => log).toContain('unsubscribe');
+});
+
+test('push is registered at every server the account is on, one worker registration each, and sign-out removes them', async ({ page, context }) => {
+	const log: string[] = [];
+	const origin = `http://localhost:${process.env.PWA_PORT ?? 4174}`;
+	await context.grantPermissions(['notifications'], { origin });
+	await fakePushManager(page, log);
+	await page.goto('/settings');
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await page.reload();
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+	const scopes = () => page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname).sort());
+	expect(await scopes()).toEqual(['/']);
+	await page.getByRole('button', { name: 'Enable notifications on this device' }).click();
+	await expect(page.getByText('Notifications are on for this device')).toBeVisible();
+	// The mock account also has a community on b.mock.test: its own registration and subscription.
+	await expect.poll(scopes).toEqual(['/', '/push/b.mock.test/']);
+	await expect.poll(() => log.filter((l) => l.startsWith('subscribe')).length).toBe(2);
+
+	await page.getByRole('button', { name: 'Log out' }).click();
+	await expect.poll(() => log.filter((l) => l === 'unsubscribe').length).toBe(2);
+	await expect.poll(scopes).toEqual(['/']);
 });

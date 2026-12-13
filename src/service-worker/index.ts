@@ -10,24 +10,30 @@ import { self as sw } from '$app/service-worker';
 import { clickAction, notificationFor } from '../lib/logic/push';
 import { servedFromCache } from '../lib/logic/pwa';
 
+// The app's own root: where this script lives, whatever the scope it is registered under.
+const appRoot = new URL('./', sw.location.href).href;
 const CACHE = `harmony-shell-${version}`;
 // Every page path is answered with the same single-page shell, so the one cached `/` stands in for all.
-const SHELL = new URL('./', sw.registration.scope).pathname;
+const SHELL = new URL('./', appRoot).pathname;
 // The manifest paths are relative to the base path; the worker's scope is that base.
-const ASSETS = new Set<string>([...immutable, ...assets].map((a) => new URL(a.path, sw.registration.scope).pathname));
+const ASSETS = new Set<string>([...immutable, ...assets].map((a) => new URL(a.path, appRoot).pathname));
 // In `vite dev` there is no build output: the worker then stays out of the way.
 const active = immutable.length > 0;
+// Besides the root registration (the offline app), the same script is registered under
+// `push/<server>/` only to hold that server's push subscription: no caching, no fetch handling.
+const root = sw.registration.scope === appRoot;
 
 sw.addEventListener('install', (event) => {
 	// No skipWaiting here: a new version waits until the page asks (a 'SKIP_WAITING' message), so
 	// the app never swaps its code under an open session.
-	if (!active) return;
+	if (!active || !root) return;
 	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...ASSETS])));
 });
 
 sw.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
+			if (!root) return;
 			for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
 			await sw.clients.claim();
 		})()
@@ -35,11 +41,11 @@ sw.addEventListener('activate', (event) => {
 });
 
 sw.addEventListener('message', (event) => {
-	if (event.data?.type === 'SKIP_WAITING') void sw.skipWaiting();
+	if (root && event.data?.type === 'SKIP_WAITING') void sw.skipWaiting();
 });
 
 sw.addEventListener('fetch', (event) => {
-	if (!active) return;
+	if (!active || !root) return;
 	const req = event.request;
 	if (req.method !== 'GET') return;
 	if (req.mode === 'navigate') {
@@ -61,15 +67,15 @@ sw.addEventListener('push', (event) => {
 		// Not JSON: shown as the generic notification.
 	}
 	const n = notificationFor(payload);
-	const url = new URL(n.url.replace(/^\//, ''), sw.registration.scope).pathname;
+	const url = new URL(n.url.replace(/^\//, ''), appRoot).pathname;
 	event.waitUntil(
-		sw.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: true, icon: new URL('icons/icon-192.png', sw.registration.scope).href, data: { url } } as NotificationOptions)
+		sw.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: true, icon: new URL('icons/icon-192.png', appRoot).href, data: { url } } as NotificationOptions)
 	);
 });
 
 sw.addEventListener('notificationclick', (event) => {
 	event.notification.close();
-	const url: string = event.notification.data?.url ?? new URL('./', sw.registration.scope).pathname;
+	const url: string = event.notification.data?.url ?? new URL('./', appRoot).pathname;
 	event.waitUntil(
 		(async () => {
 			const windows = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });

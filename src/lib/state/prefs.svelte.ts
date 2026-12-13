@@ -15,8 +15,8 @@ import { Rail } from '../logic/rail.svelte';
 import { Receipts } from '../logic/receipts.svelte';
 import { mentionsUser } from '../logic/unread';
 import { permission, shouldNotify, type Permission } from '../logic/notify';
-import { disablePush, enablePush, pushStatus, type PushStatus } from '../logic/push';
-import { browserPush } from '../logic/push-browser';
+import { disablePush, enablePush, pushStatus, syncHostPush, type PushStatus } from '../logic/push';
+import { browserHostPush, browserPush } from '../logic/push-browser';
 import type { AppState } from './app.svelte';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -160,6 +160,7 @@ export class PrefsState {
 		this.pushBusy = true;
 		try {
 			this.push = await enablePush(browserPush(this.app.backend));
+			if (this.push === 'on') await this.app.syncPush();
 		} catch (e) {
 			this.app.error = `Could not turn on notifications: ${message(e)}`;
 		} finally {
@@ -172,6 +173,7 @@ export class PrefsState {
 	async disablePush() {
 		this.pushBusy = true;
 		try {
+			await syncHostPush(browserHostPush(this.app.backend), []).catch(() => {});
 			await disablePush(browserPush(this.app.backend));
 		} finally {
 			this.pushBusy = false;

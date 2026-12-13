@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it, vi } from 'vitest';
-import { clickAction, disablePush, enablePush, notificationFor, statusOf, type PushDeps, type PushKeys } from './push';
+import { clickAction, diffScopes, disablePush, enablePush, notificationFor, pushScope, pushTargets, statusOf, syncHostPush, type PushDeps, type PushKeys } from './push';
 
 describe('the notification a push shows', () => {
 	it('names the kind and nothing else, and opens the channel', () => {
@@ -127,5 +127,60 @@ describe('turning notifications off (and signing out)', () => {
 		await disablePush(d);
 		expect(d.list).not.toHaveBeenCalled();
 		expect(d.unsubscribe).not.toHaveBeenCalled();
+	});
+});
+
+describe('push on every server', () => {
+	const none = { communities: {}, channels: {} };
+	it('names the scope of a server stably and URL-safe', () => {
+		expect(pushScope('b.localhost:8443')).toBe('push/b.localhost_3a8443/');
+		expect(pushScope('B.Localhost:8443')).toBe(pushScope('b.localhost:8443'));
+		expect(pushScope('x.example')).toBe('push/x.example/');
+	});
+
+	it('targets every other server the account has a community or DM on', () => {
+		const spaces = [
+			{ host: 'a.test', kind: 'community' as const, id: 'c0' },
+			{ host: 'b.test', kind: 'community' as const, id: 'c1' },
+			{ host: 'b.test', kind: 'dm' as const, id: 'd1' },
+			{ host: 'C.test', kind: 'dm' as const, id: 'd2' },
+			{ host: 'b.test', kind: 'folder' as const, id: 'f' }
+		];
+		expect(pushTargets('a.test', spaces, none, 0)).toEqual([
+			{ host: 'b.test', anchor: 'c1' },
+			{ host: 'C.test', anchor: 'd2' }
+		]);
+	});
+
+	it('skips a server where everything is muted, and anchors on an unmuted space', () => {
+		const spaces = [
+			{ host: 'b.test', kind: 'community' as const, id: 'c1' },
+			{ host: 'b.test', kind: 'dm' as const, id: 'd1' },
+			{ host: 'c.test', kind: 'community' as const, id: 'c2' }
+		];
+		const s = {
+			communities: { c1: { level: 'none' as const, mutedUntil: null }, c2: { level: null, mutedUntil: 500 } },
+			channels: {}
+		};
+		expect(pushTargets('a.test', spaces, s, 100)).toEqual([{ host: 'b.test', anchor: 'd1' }]);
+		expect(pushTargets('a.test', spaces, s, 600).map((t) => t.host)).toEqual(['b.test', 'c.test']);
+	});
+
+	it('diffs desired against existing scopes', () => {
+		expect(diffScopes(['push/a/', 'push/b/'], ['push/b/', 'push/c/'])).toEqual({ add: ['push/a/'], remove: ['push/c/'] });
+	});
+
+	it('syncs: adds missing registrations and drops stale ones', async () => {
+		const calls: string[] = [];
+		const d = {
+			existing: async () => ['push/gone/'],
+			ensure: async (t: { host: string }) => void calls.push(`ensure ${t.host}`),
+			drop: async (scope: string) => void calls.push(`drop ${scope}`)
+		};
+		await syncHostPush(d, [{ host: 'new', anchor: 'c' }]);
+		expect(calls.sort()).toEqual(['drop push/gone/', 'ensure new']);
+		calls.length = 0;
+		await syncHostPush(d, []);
+		expect(calls).toEqual(['drop push/gone/']);
 	});
 });

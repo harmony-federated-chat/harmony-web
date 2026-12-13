@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The page's side of Web Push: the browser adapter of `PushDeps` (not imported by the service worker).
-import type { PushDeps, PushKeys } from './push';
+import { pushScope, type HostPushDeps, type PushDeps, type PushKeys, type PushTarget } from './push';
 
 /** What the browser adapter needs of the backend (the home server's push endpoints, §5.20). */
 export interface PushBackend {
-	pushVapidKey(): Promise<Uint8Array>;
-	pushRegister(sub: PushKeys): Promise<{ id: string }>;
+	pushVapidKey(anchor?: string): Promise<Uint8Array>;
+	pushRegister(sub: PushKeys, anchor?: string): Promise<{ id: string }>;
 	pushList(): Promise<{ id: string; endpoint: string }[]>;
 	pushRemove(id: string): Promise<void>;
 }
@@ -42,5 +42,69 @@ export function browserPush(backend: PushBackend): PushDeps {
 		register: (sub) => backend.pushRegister(sub),
 		list: () => backend.pushList(),
 		remove: (id) => backend.pushRemove(id)
+	};
+}
+
+const PREFIX = 'push/';
+// The app's root scope: that of the registration that controls the page, which is not one of ours.
+async function appRoot(): Promise<string> {
+	const regs = await navigator.serviceWorker.getRegistrations();
+	const root = regs.filter((r) => location.href.startsWith(r.scope) && !r.scope.includes('/push/')).sort((a, b) => a.scope.length - b.scope.length)[0];
+	if (!root) throw new Error('The offline app is not active in this browser.');
+	return root.scope;
+}
+
+/** The registrations of the worker under the per-server scopes (not the app's root one). */
+async function extraRegistrations(): Promise<ServiceWorkerRegistration[]> {
+	const base = await appRoot();
+	return (await navigator.serviceWorker.getRegistrations()).filter((r) => r.scope.startsWith(base + PREFIX));
+}
+
+/**
+ * Push at the servers other than home: one more registration of the same worker script per
+ * server, under its own scope (it does no offline work there, see the worker), subscribed with
+ * that server's key and registered at it.
+ */
+export function browserHostPush(backend: PushBackend): HostPushDeps {
+	const scopeOf = (r: ServiceWorkerRegistration, base: string) => r.scope.slice(base.length);
+	const manager = (r: ServiceWorkerRegistration) => r.pushManager;
+	const keysOf = (sub: globalThis.PushSubscription): PushKeys => {
+		const j = sub.toJSON();
+		return { endpoint: sub.endpoint, p256dh: j.keys?.p256dh ?? '', auth: j.keys?.auth ?? '' };
+	};
+	return {
+		existing: async () => {
+			const base = await appRoot();
+			return (await extraRegistrations()).map((r) => scopeOf(r, base));
+		},
+		ensure: async (t: PushTarget) => {
+			const base = await appRoot();
+			const root = await navigator.serviceWorker.getRegistration(base);
+			const script = root?.active?.scriptURL ?? root?.waiting?.scriptURL ?? root?.installing?.scriptURL;
+			if (!script) throw new Error('The offline app is not active in this browser.');
+			const reg = await navigator.serviceWorker.register(script, { scope: base + pushScope(t.host) });
+			// A subscription needs an active worker.
+			if (!reg.active) {
+				const w = reg.installing ?? reg.waiting;
+				if (w) await new Promise<void>((ok) => (w.state === 'activated' ? ok() : w.addEventListener('statechange', () => w.state === 'activated' && ok())));
+			}
+			const sub = (await manager(reg).getSubscription()) ?? (await manager(reg).subscribe({ userVisibleOnly: true, applicationServerKey: (await backend.pushVapidKey(t.anchor)) as BufferSource }));
+			await backend.pushRegister(keysOf(sub), t.anchor);
+		},
+		drop: async (scope: string) => {
+			const base = await appRoot();
+			const reg = (await extraRegistrations()).find((r) => scopeOf(r, base) === scope);
+			if (!reg) return;
+			const sub = await manager(reg).getSubscription();
+			if (sub) {
+				try {
+					for (const s of await backend.pushList()) if (s.endpoint === sub.endpoint) await backend.pushRemove(s.id);
+				} catch {
+					// Offline or signed out already: the server drops it with the session.
+				}
+				await sub.unsubscribe().catch(() => {});
+			}
+			await reg.unregister();
+		}
 	};
 }
