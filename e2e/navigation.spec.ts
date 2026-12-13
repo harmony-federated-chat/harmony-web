@@ -103,7 +103,7 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 	// --- A DM opened from the member list beside the channel; the member list stays rightmost.
 	await links(g.page).getByRole('link', { name: /^general/ }).click();
 	const members = lane(g.page, 'Members');
-	await members.getByRole('button', { name: /^frank, .*open profile/ }).click();
+	await members.getByRole('button', { name: /^frank\b.*open profile/ }).click();
 	await g.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
 	const beside = g.page.locator('[data-extra]').first();
 	await expect(beside).toBeVisible();
