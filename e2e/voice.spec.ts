@@ -94,7 +94,7 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect(call(l.page)).toHaveCount(0);
 });
 
-test('camera: both turn the camera on, see each other, and turning it off removes the tile', async ({ browser }) => {
+test('camera and screen share: pictures with simulcast and E2EE, tiles come and go', async ({ browser }) => {
 	test.setTimeout(240_000);
 	const { k, l } = await twoInCall(browser, MIA, NOAH);
 	const video = (p: Page) => p.getByRole('region', { name: 'Call video' }).locator('video');
@@ -118,6 +118,40 @@ test('camera: both turn the camera on, see each other, and turning it off remove
 	await k.page.getByRole('button', { name: 'Turn camera off' }).click();
 	await expect(video(l.page)).toHaveCount(1);
 	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"][data-camera="true"]')).toHaveCount(1);
+
+	// Screen share (a canvas and a tone stand in for the screen and its audio: Chromium's capture
+	// picker cannot be driven in headless mode): the tile is the big one, with its audio.
+	await k.page.evaluate(() => {
+		navigator.mediaDevices.getDisplayMedia = async () => {
+			const canvas = document.createElement('canvas');
+			canvas.width = 1280;
+			canvas.height = 720;
+			const g = canvas.getContext('2d')!;
+			let n = 0;
+			setInterval(() => {
+				g.fillStyle = `hsl(${(n += 7) % 360} 80% 50%)`;
+				g.fillRect(0, 0, canvas.width, canvas.height);
+			}, 33);
+			const stream = canvas.captureStream(30);
+			const audio = new AudioContext();
+			const osc = audio.createOscillator();
+			const dest = audio.createMediaStreamDestination();
+			osc.connect(dest);
+			osc.start();
+			stream.addTrack(dest.stream.getAudioTracks()[0]);
+			return stream;
+		};
+	});
+	const before = (await stats(l.page)).inboundVideoFrames;
+	await k.page.getByRole('button', { name: 'Share your screen' }).click();
+	await expect(l.page.getByRole('figure').filter({ hasText: '(screen)' })).toHaveCount(1);
+	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"]').filter({ has: l.page.locator('svg') })).not.toHaveCount(0);
+	await expect.poll(async () => (await stats(l.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(before + 5);
+	// Two audio streams arrive from Kate: the microphone and the screen's audio.
+	await expect.poll(async () => (await stats(l.page)).inboundAudioStreams, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+	await k.page.getByRole('button', { name: 'Stop sharing' }).click();
+	await expect(l.page.getByRole('figure').filter({ hasText: '(screen)' })).toHaveCount(0);
+
 	await k.page.getByRole('button', { name: 'Leave call' }).click();
 	await l.page.getByRole('button', { name: 'Leave call' }).click();
 	await expect(video(l.page)).toHaveCount(0);

@@ -45,7 +45,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				resize.disconnect();
 				see.disconnect();
 				document.removeEventListener('visibilitychange', send);
-				voice.report(id, 0, false);
 			}
 		};
 	}
@@ -66,7 +65,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {#if voice.current && voice.tiles.length > 0}
 	<section class="view" aria-label="Call video">
 		{#if main}
-			<div class="stage">{@render tile(main, true)}</div>
+			<!-- A new picture in the big place is a new element: it reports its own size. -->
+			<div class="stage">{#key main.id}{@render tile(main, true)}{/key}</div>
 		{/if}
 		{#if layout.others.length > 0}
 			<div class="strip">

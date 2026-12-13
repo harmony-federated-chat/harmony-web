@@ -23,6 +23,9 @@ function cameraError(e: unknown): Error {
 	return e instanceof Error ? e : new Error(String(e));
 }
 
+/** A screen at 1080p, 30 fps (60 when the machine can); `contentHint: detail` keeps text sharp. */
+const SCREEN = { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 60 } };
+
 /** A picture this device sends: its track, the transceiver that carries it, a stream to show it. */
 interface Source {
 	track: MediaStreamTrack;
@@ -51,6 +54,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private channel: string | null = null;
 	private remotes = new Map<string, Remote>();
 	private cam?: Source;
+	private scr?: { video: Source; audio: Source | null };
 
 	constructor(private chat: WasmVoice) {
 		// For the e2e test and for debugging a call: the counters of the media transform.
@@ -113,8 +117,12 @@ export class WasmVoiceEngine implements VoiceEngine {
 				);
 				m.setDeafened(opts.selfDeaf);
 				this.media = m;
-				// A new connection after a move or a loss: the camera goes on.
+				// A new connection after a move or a loss: the pictures go on.
 				if (this.cam) this.cam.transceiver = m.addSender(this.cam.track, 'camera', cameraLayers(this.cam.track));
+				if (this.scr) {
+					this.scr.video.transceiver = this.addScreen(m, this.scr.video.track);
+					if (this.scr.audio) this.scr.audio.transceiver = m.addSender(this.scr.audio.track, 'screen_audio');
+				}
 				return m;
 			});
 		} catch (e) {
@@ -137,6 +145,9 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.mic = undefined;
 		this.cam?.track.stop();
 		this.cam = undefined;
+		this.scr?.video.track.stop();
+		this.scr?.audio?.track.stop();
+		this.scr = undefined;
 		this.media?.close();
 		this.media = undefined;
 		this.remotes.clear();
@@ -174,8 +185,48 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.fire();
 	}
 
-	async setScreen(_on: boolean) {
-		throw new Error('Screen sharing is not available yet.');
+	/** The screen's picture: one layer at up to 6 Mbit/s, losing frames before sharpness (§4.5). */
+	private addScreen(m: BrowserMedia, track: MediaStreamTrack): RTCRtpTransceiver {
+		const t = m.addSender(track, 'screen', [{ rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 1_500_000 }, { rid: 'f', maxBitrate: 6_000_000 }]);
+		const params = t.sender.getParameters() as RTCRtpSendParameters & { degradationPreference?: string };
+		params.degradationPreference = 'maintain-resolution';
+		void t.sender.setParameters(params).catch(() => {});
+		return t;
+	}
+
+	async setScreen(on: boolean) {
+		const media = this.media;
+		if (!media) return;
+		if (!on) {
+			const s = this.scr;
+			this.scr = undefined;
+			for (const x of [s?.video, s?.audio ?? undefined]) {
+				if (x?.transceiver) media.removeSender(x.transceiver);
+				x?.track.stop();
+			}
+			this.fire();
+			return;
+		}
+		if (this.scr) return;
+		let stream: MediaStream;
+		try {
+			stream = await navigator.mediaDevices.getDisplayMedia({ video: SCREEN, audio: true });
+		} catch (e) {
+			// The picker was closed: nothing to say.
+			if (e instanceof DOMException && e.name === 'NotAllowedError') return;
+			throw e instanceof Error ? e : new Error(String(e));
+		}
+		const video = stream.getVideoTracks()[0];
+		video.contentHint = 'detail';
+		// The browser's own "stop sharing" button.
+		video.onended = () => void this.setScreen(false);
+		const audio = stream.getAudioTracks()[0];
+		this.scr = {
+			video: { track: video, stream: new MediaStream([video]), transceiver: this.addScreen(media, video) },
+			// Tab or system audio, where the browser offers it.
+			audio: audio ? { track: audio, stream: new MediaStream([audio]), transceiver: media.addSender(audio, 'screen_audio') } : null
+		};
+		this.fire();
 	}
 
 	room(channel: string): RoomState[] {
@@ -202,6 +253,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 		const own = this.chat.voiceOwn();
 		const out: VoiceTile[] = [];
 		if (own && this.cam) out.push({ id: 'local-camera', fid: own.fid, kind: 'camera', connectionId: own.connection_id, local: true, stream: this.cam.stream });
+		if (own && this.scr) out.push({ id: 'local-screen', fid: own.fid, kind: 'screen', connectionId: own.connection_id, local: true, stream: this.scr.video.stream });
 		if (!this.channel) return out;
 		const infos = new Map(this.chat.voiceTracks(this.channel).map((t) => [t.mid, t]));
 		for (const r of this.remotes.values()) {
@@ -222,11 +274,15 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	/** For the e2e test: the SFrame worker's counters and the audio level that arrived. */
 	async stats(): Promise<Record<string, number>> {
-		const out: Record<string, number> = { inboundAudioEnergy: 0, inboundVideoFrames: 0, inboundVideoWidth: 0 };
+		const out: Record<string, number> = { inboundAudioEnergy: 0, inboundAudioStreams: 0, inboundVideoFrames: 0, inboundVideoWidth: 0 };
 		if (!this.media) return out;
 		Object.assign(out, await this.media.sframe.stats());
 		(await this.media.pc.getStats()).forEach((s) => {
-			if (s.type === 'inbound-rtp' && s.kind === 'audio') out.inboundAudioEnergy += Number(s.totalAudioEnergy ?? 0);
+			if (s.type === 'inbound-rtp' && s.kind === 'audio') {
+				out.inboundAudioEnergy += Number(s.totalAudioEnergy ?? 0);
+				if (Number(s.packetsReceived ?? 0) > 0) out.inboundAudioStreams = (out.inboundAudioStreams ?? 0) + 1;
+			}
+			if (s.type === 'outbound-rtp' && s.kind === 'video') out.outboundVideoFrames = (out.outboundVideoFrames ?? 0) + Number(s.framesEncoded ?? 0);
 			if (s.type === 'inbound-rtp' && s.kind === 'video') {
 				out.inboundVideoFrames = (out.inboundVideoFrames ?? 0) + Number(s.framesDecoded ?? 0);
 				out.inboundVideoWidth = Math.max(out.inboundVideoWidth ?? 0, Number(s.frameWidth ?? 0));

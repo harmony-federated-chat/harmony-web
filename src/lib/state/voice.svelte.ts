@@ -77,6 +77,7 @@ export class VoiceUi {
 			return;
 		}
 		this.tiles = e.tiles();
+		for (const id of Object.keys(this.sizes)) if (!this.tiles.some((t) => t.id === id)) delete this.sizes[id];
 		this.resubscribe();
 		const phase = callPhase(e.status());
 		this.current = {

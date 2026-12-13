@@ -8,6 +8,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const call = $derived(app.voice.current);
+	/** Phones and some browsers cannot capture the screen. */
+	const canShare = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 	const name = $derived(call ? (Object.values(app.structure).flatMap((s) => s.voice ?? []).find((c) => c.id === call.channel)?.name ?? 'voice') : '');
 </script>
 
@@ -31,6 +33,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="icon-btn" class:on={call.camera} aria-pressed={call.camera} aria-label={call.camera ? 'Turn camera off' : 'Turn camera on'} title={call.camera ? 'Turn camera off' : 'Turn camera on'} onclick={() => app.voice.toggleCamera()}>
 				<Icon name={call.camera ? 'video' : 'videoOff'} />
 			</button>
+			{#if canShare}
+				<button class="icon-btn" class:on={call.screen} aria-pressed={call.screen} aria-label={call.screen ? 'Stop sharing' : 'Share your screen'} title={call.screen ? 'Stop sharing' : 'Share your screen'} onclick={() => app.voice.toggleScreen()}>
+					<Icon name="screen" />
+				</button>
+			{/if}
 			<button class="icon-btn leave" aria-label="Leave call" title="Leave call" onclick={() => app.voice.leave()}>
 				<Icon name="phoneOff" />
 			</button>
