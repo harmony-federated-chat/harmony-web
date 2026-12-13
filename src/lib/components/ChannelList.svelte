@@ -528,7 +528,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		box-shadow: 0 0 0 2px transparent;
 	}
 	.unverified {
-		color: var(--danger, #e5484d);
+		color: var(--danger);
 		font-size: 0.7rem;
 		font-weight: 600;
 	}

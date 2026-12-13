@@ -120,7 +120,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: transparent;
 	}
 	.unverified {
-		color: var(--danger, #e5484d);
+		color: var(--danger);
 		font-weight: 600;
 	}
 	figcaption {
