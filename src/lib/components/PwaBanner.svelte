@@ -40,11 +40,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.update {
 		top: auto;
 		bottom: calc(env(safe-area-inset-bottom, 0) + 72px);
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 	}
 	button {
 		padding: 4px 10px;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		cursor: pointer;
 		min-height: 32px;
 	}

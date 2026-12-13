@@ -78,7 +78,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: center;
 		gap: 16px;
 		padding: 10px 14px;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-raised);
 	}
 	.notice.suspicious {

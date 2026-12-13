@@ -131,7 +131,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		min-height: 48px;
 		padding: 0.5rem 0.6rem;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: transparent;
 		color: var(--text);
 		text-align: left;

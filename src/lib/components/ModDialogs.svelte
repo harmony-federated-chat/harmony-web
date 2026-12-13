@@ -154,9 +154,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 2px;
 		padding: 6px;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-sidebar);
-		box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+		box-shadow: var(--shadow);
 	}
 	.menu small {
 		padding: 2px 8px;
@@ -166,7 +166,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.menu button {
 		padding: 5px 10px;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: none;
 		color: var(--text);
 		text-align: left;
@@ -212,7 +212,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: center;
 		gap: 0.75rem;
 		padding: 0.6rem 1rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-sidebar);
 		border: 1px solid var(--border);
 		z-index: 70;

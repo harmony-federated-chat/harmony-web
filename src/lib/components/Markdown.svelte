@@ -146,14 +146,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	code.inline {
 		font-family: var(--mono, monospace);
-		background: var(--bg-code, rgb(127 127 127 / 0.2));
-		border-radius: 4px;
+		background: var(--bg-code);
+		border-radius: var(--h-radius-xs);
 		padding: 0 3px;
 	}
 	.chip {
 		color: var(--accent, inherit);
 		background: color-mix(in srgb, var(--accent, currentColor) 20%, transparent);
-		border-radius: 4px;
+		border-radius: var(--h-radius-xs);
 		padding: 0 2px;
 	}
 	.chip.strong {
@@ -167,8 +167,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.spoiler.hidden {
 		all: unset;
 		cursor: pointer;
-		border-radius: 4px;
-		background: var(--bg-selected, #444);
+		border-radius: var(--h-radius-xs);
+		background: var(--bg-selected);
 		color: transparent;
 		user-select: none;
 	}
@@ -176,8 +176,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		outline: 2px solid var(--accent, currentColor);
 	}
 	.spoiler.revealed {
-		background: color-mix(in srgb, var(--bg-selected, #444) 60%, transparent);
-		border-radius: 4px;
+		background: color-mix(in srgb, var(--bg-selected) 60%, transparent);
+		border-radius: var(--h-radius-xs);
 	}
 	.custom-emoji,
 	.emoji-blank {
@@ -195,8 +195,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.code {
 		margin: 2px 0;
 		padding: 6px 10px 8px;
-		border-radius: 6px;
-		background: var(--bg-code, rgb(127 127 127 / 0.2));
+		border-radius: var(--h-radius-sm);
+		background: var(--bg-code);
 		white-space: normal;
 	}
 	.code-head {

@@ -134,7 +134,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 12px;
 		max-width: min(560px, calc(100vw - 32px));
 		padding: 10px 14px;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-raised, var(--bg-sidebar));
 		color: var(--text);
 		box-shadow: var(--shadow);

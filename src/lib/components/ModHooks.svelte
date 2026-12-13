@@ -87,7 +87,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.made {
 		margin: 0.8rem 0;
 		padding: 0.75rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-hover);
 	}
 	.row {
@@ -99,7 +99,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex: 1;
 	}
 	.warn {
-		color: var(--warning, #c90);
+		color: var(--warning);
 		margin: 0.3rem 0;
 	}
 	ul {
@@ -115,7 +115,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: center;
 		gap: 0.5rem;
 		padding: 0.5rem 0.75rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-hover);
 	}
 	.grow {

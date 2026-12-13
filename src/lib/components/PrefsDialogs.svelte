@@ -230,7 +230,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.4rem;
 		padding: 0.4rem 0.6rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: transparent;
 		color: var(--text);
 		text-align: left;
@@ -261,7 +261,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: flex-start;
 		gap: 10px;
 		padding: 0.6rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-hover);
 	}
 	.card.col {

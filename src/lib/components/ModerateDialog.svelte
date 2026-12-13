@@ -69,7 +69,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	nav button {
 		padding: 0.45rem 0.7rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: none;
 		color: var(--text);
 		text-align: left;

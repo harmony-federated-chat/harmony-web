@@ -141,7 +141,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.notice {
 		padding: 0.4rem 0.7rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-hover);
 	}
 	.cols {
@@ -180,7 +180,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.5rem;
 		padding: 0.4rem 0.5rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: none;
 		color: var(--text);
 		text-align: left;

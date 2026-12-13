@@ -132,7 +132,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		place-items: center;
 		width: 56px;
 		height: 56px;
-		border-radius: 16px;
+		border-radius: var(--h-radius-xl);
 		background: var(--accent);
 		color: var(--accent-text);
 		font-size: 1.7rem;

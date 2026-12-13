@@ -57,7 +57,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		padding: 0.75rem;
 	}
 	dialog::backdrop {
-		background: rgb(0 0 0 / 0.6);
+		background: var(--scrim);
 	}
 	header,
 	footer {
@@ -77,6 +77,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0.5rem auto;
 	}
 	.err {
-		color: var(--danger, #e5484d);
+		color: var(--danger);
 	}
 </style>

@@ -194,7 +194,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin-top: 0.75rem;
 		padding: 1rem 1.25rem;
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--h-radius-lg);
 		background: var(--bg-raised);
 	}
 	.inner {
@@ -237,7 +237,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: center;
 		gap: 0.6rem;
 		padding: 0.4rem 0.5rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		text-align: left;
 	}
 	.user.sel {

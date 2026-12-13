@@ -78,7 +78,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 8px 8px 0;
 		padding: 8px 10px;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: var(--bg-raised);
 		color: var(--text);
 		font-weight: 700;
@@ -98,7 +98,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: center;
 		gap: 0.6rem;
 		padding: 0.4rem 0.5rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		color: var(--text-muted);
 		text-decoration: none;
 	}
@@ -130,8 +130,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		min-width: 18px;
 		padding: 0 5px;
 		border-radius: 9px;
-		background: var(--danger);
-		color: #fff;
+		background: var(--cta);
+		color: var(--cta-text);
 		font-size: 0.7rem;
 		font-weight: 700;
 		line-height: 18px;

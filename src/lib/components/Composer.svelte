@@ -293,7 +293,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0 0 0.25rem;
 		padding: 0.25rem;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-raised);
 	}
 	.mentions button {
@@ -303,7 +303,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: none;
 		color: inherit;
 		padding: 0.25rem 0.5rem;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		cursor: pointer;
 	}
 	.mentions button.sel {
@@ -333,7 +333,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.25rem;
 		padding: 0.35rem 0.5rem;
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--h-radius-lg);
 		background: var(--bg-raised);
 	}
 	.row:focus-within {
@@ -393,7 +393,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.4rem;
 		padding: 0.1rem 0.3rem 0.1rem 0.6rem;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-raised);
 		font-size: 0.82rem;
 	}

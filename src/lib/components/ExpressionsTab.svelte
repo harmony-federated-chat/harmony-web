@@ -148,7 +148,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.tabs button {
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		padding: 0.25rem 0.7rem;
 		background: none;
 		color: inherit;

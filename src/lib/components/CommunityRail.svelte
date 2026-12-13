@@ -351,11 +351,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--danger);
 	}
 	.ok {
-		color: var(--ok, #3ba55d);
+		color: var(--ok);
 	}
 	.notice {
 		padding: 0.6rem 0.8rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-hover);
 		font-size: 0.85rem;
 	}
@@ -375,7 +375,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: grid;
 		place-items: center;
 		flex: none;
-		border-radius: 16px;
+		border-radius: var(--h-radius-xl);
 	}
 	.slot.over {
 		outline: 2px dashed var(--accent);
@@ -391,7 +391,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.item.folder {
 		background: var(--folder, var(--bg-raised));
-		color: #fff;
+		color: var(--h-rail-icon-hover);
 	}
 	.members {
 		display: flex;
@@ -423,7 +423,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.menu button {
 		padding: 6px 12px;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: transparent;
 		color: var(--text);
 		text-align: left;
@@ -469,7 +469,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border: 0;
 		border-radius: 50%;
 		background: hsl(var(--hue, 200) 38% 34%);
-		color: #fff;
+		color: var(--h-rail-icon-hover);
 		font-weight: 700;
 		text-decoration: none;
 		transition:
@@ -478,7 +478,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.item:hover,
 	.item.active {
-		border-radius: 16px;
+		border-radius: var(--h-radius-xl);
 	}
 	.item.active::before {
 		content: '';
@@ -506,8 +506,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		padding: 0 5px;
 		border-radius: 9px;
 		border: 2px solid var(--bg-rail);
-		background: var(--danger);
-		color: #fff;
+		background: var(--cta);
+		color: var(--cta-text);
 		font-size: 0.7rem;
 		font-weight: 700;
 		line-height: 14px;

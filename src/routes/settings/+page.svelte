@@ -149,6 +149,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <div class="page">
 	<nav aria-label="Settings sections">
+		<span class="brand" role="img" aria-label="Harmony">
+			<img class="on-dark" src="/brand/lockup.svg" alt="" />
+			<img class="on-light" src="/brand/lockup-light.svg" alt="" />
+		</span>
 		<a class="back" href="/channels/@me"><Icon name="chevron" size={14} /> Back to chat</a>
 		{#each [['account', 'Account'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in'], ['bots', 'Bots'], ...(acct.info?.isAdmin ? [['admin', 'Administration']] : [])] as [id, label]}
 			<button
@@ -506,7 +510,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	nav button {
 		padding: 0.5rem 0.75rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: none;
 		color: var(--text-muted);
 		text-align: left;
@@ -541,6 +545,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		max-width: 44rem;
 		padding: 2rem 2rem 4rem;
 	}
+	.brand {
+		display: block;
+		padding: 0 0.5rem 0.75rem;
+	}
+	.brand img {
+		display: block;
+		width: 8.5rem;
+		height: auto;
+	}
+	:global(:root[data-theme='light']) .on-dark,
+	:global(:root:not([data-theme='light'])) .on-light {
+		display: none;
+	}
 	h1 {
 		margin-top: 0;
 		font-size: 1.5rem;
@@ -556,7 +573,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 1rem;
 		padding: 1rem 1.25rem;
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--h-radius-lg);
 		background: var(--bg-raised);
 	}
 	.account {
@@ -638,7 +655,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.tag {
 		margin-left: 0.5rem;
 		padding: 0.1rem 0.5rem;
-		border-radius: 999px;
+		border-radius: var(--h-radius-full);
 		background: var(--accent-soft);
 		color: var(--accent);
 		font-size: 0.72rem;
@@ -649,7 +666,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.5rem;
 		padding: 1rem 1.25rem;
 		border: 1px solid var(--border);
-		border-radius: 12px;
+		border-radius: var(--h-radius-lg);
 	}
 	legend {
 		padding: 0 0.4rem;
@@ -669,6 +686,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	@media (max-width: 760px) {
 		.page {
 			grid-template-columns: 1fr;
+		}
+		.brand {
+			display: none;
 		}
 		nav {
 			flex-direction: row;

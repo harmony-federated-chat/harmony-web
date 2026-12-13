@@ -320,10 +320,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: block;
 		max-width: min(24rem, 100%);
 		max-height: 18rem;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 	}
 	.err {
-		color: var(--danger, #e5484d);
+		color: var(--danger);
 		font-size: 0.8rem;
 	}
 	.btn.small {
@@ -441,7 +441,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.35rem;
 		margin: 0.25rem 0;
 		padding: 0.15rem 0.5rem;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		font-size: 0.8rem;
 		color: var(--text-muted);
 		text-decoration: none;
@@ -474,7 +474,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		max-width: 100%;
 		padding: 0.35rem 0.6rem;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-raised);
 		font-size: 0.85rem;
 	}
@@ -493,7 +493,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.3rem;
 		padding: 0.1rem 0.5rem;
 		border: 1px solid var(--border);
-		border-radius: 999px;
+		border-radius: var(--h-radius-full);
 		background: var(--bg-raised);
 		font-size: 0.82rem;
 	}
@@ -539,7 +539,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.1rem;
 		padding: 0.15rem;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: var(--bg-raised);
 		box-shadow: var(--shadow);
 		z-index: 2;

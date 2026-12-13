@@ -56,6 +56,6 @@ test('Cache Storage holds only static app assets', async ({ page }) => {
 	expect(entries).toContain('/manifest.webmanifest');
 	for (const p of entries) {
 		expect(p).not.toMatch(/^\/(api|auth|media|_matrix|ws)\b/);
-		expect(p).toMatch(/^\/(_app\/|manifest\.webmanifest|icons\/|robots\.txt|$)/);
+		expect(p).toMatch(/^\/(_app\/|manifest\.webmanifest|icons\/|fonts\/|brand\/|robots\.txt|$)/);
 	}
 });

@@ -121,7 +121,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.chip {
 		padding: 0.25rem 0.65rem;
 		border: 1px solid var(--border);
-		border-radius: 999px;
+		border-radius: var(--h-radius-full);
 		font-size: 0.85rem;
 		cursor: pointer;
 	}

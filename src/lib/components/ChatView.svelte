@@ -298,7 +298,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		inset: 0;
 		z-index: 19;
 		border: 0;
-		background: rgba(0, 0, 0, 0.45);
+		background: var(--scrim);
 	}
 	.panel {
 		position: absolute;

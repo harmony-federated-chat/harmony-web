@@ -260,7 +260,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		list-style: none;
 		background: var(--bg-raised);
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		box-shadow: var(--shadow);
 	}
 	.menu button {

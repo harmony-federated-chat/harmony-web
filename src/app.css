@@ -1,57 +1,97 @@
 /* SPDX-FileCopyrightText: 2026 Harmony contributors */
 /* SPDX-License-Identifier: Apache-2.0 OR MIT */
 
+@import './lib/design/tokens.css';
+
+@font-face {
+	font-family: 'Inter';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/Inter-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Inter';
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/fonts/Inter-SemiBold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Inter';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/Inter-Bold.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Newsreader';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/Newsreader-Regular.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Newsreader';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/Newsreader-Medium.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Newsreader';
+	font-style: italic;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/Newsreader-Italic.woff2') format('woff2');
+}
+
+/* The web's own variable names, mapped onto the Harmony design tokens (--h-*, synced from
+   harmony-design by scripts/sync-design-tokens.mjs). The tokens switch with [data-theme]. */
+:root {
+	--bg-rail: var(--h-bg-rail);
+	--bg-sidebar: var(--h-bg-sidebar);
+	--bg-main: var(--h-bg-main);
+	--bg-raised: var(--h-bg-raised);
+	--bg-hover: var(--h-bg-hover);
+	--bg-selected: var(--h-bg-selected);
+	--bg-input: var(--h-bg-panel);
+	--bg-code: var(--h-bg-code);
+	--border: var(--h-border);
+	--border-strong: var(--h-border-strong);
+	--text: var(--h-text);
+	--text-muted: var(--h-text-muted);
+	--text-faint: var(--h-text-faint);
+	--accent: var(--h-accent);
+	--accent-strong: var(--h-accent-hover);
+	--accent-text: var(--h-text-on-accent);
+	--accent-soft: var(--h-accent-subtle);
+	--cta: var(--h-cta);
+	--cta-text: var(--h-text-on-cta);
+	--danger: var(--h-danger);
+	--danger-text: var(--h-text-on-danger);
+	--warn: var(--h-warning);
+	--warning: var(--h-warning);
+	--ok: var(--h-success);
+	--success: var(--h-success);
+	--mention-bg: var(--h-mention-bg);
+	--online: var(--h-presence-online);
+	--idle: var(--h-presence-idle);
+	--dnd: var(--h-presence-dnd);
+	--offline: var(--h-presence-offline);
+	--scrim: var(--h-scrim);
+	--shadow: var(--h-shadow-2);
+	--font-serif: var(--h-font-serif);
+	--mono: var(--h-font-mono);
+}
+
 :root,
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--bg-rail: #0d1014;
-	--bg-sidebar: #151920;
-	--bg-main: #1b2028;
-	--bg-raised: #232933;
-	--bg-hover: #2a313c;
-	--bg-input: #11151b;
-	--border: #2b323d;
-	--text: #e6e9ee;
-	--text-muted: #9aa4b2;
-	--text-faint: #6b7686;
-	--accent: #3fc1a5;
-	--accent-strong: #2ea68c;
-	--accent-text: #06231c;
-	--accent-soft: rgba(63, 193, 165, 0.16);
-	--danger: #ef6a6a;
-	--warn: #e9b44c;
-	--mention-bg: rgba(233, 180, 76, 0.14);
-	--online: #3fc17a;
-	--idle: #e9b44c;
-	--dnd: #ef6a6a;
-	--offline: #6b7686;
-	--shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
 
 :root[data-theme='light'] {
 	color-scheme: light;
-	--bg-rail: #e3e7ed;
-	--bg-sidebar: #eef1f5;
-	--bg-main: #fbfcfd;
-	--bg-raised: #ffffff;
-	--bg-hover: #e8ecf1;
-	--bg-input: #eef1f5;
-	--border: #d5dbe3;
-	--text: #1c2330;
-	--text-muted: #566274;
-	--text-faint: #7d8896;
-	--accent: #178a73;
-	--accent-strong: #11705e;
-	--accent-text: #ffffff;
-	--accent-soft: rgba(23, 138, 115, 0.12);
-	--danger: #c93c3c;
-	--warn: #a9741a;
-	--mention-bg: rgba(233, 180, 76, 0.22);
-	--online: #1f9d5c;
-	--idle: #c48a14;
-	--dnd: #c93c3c;
-	--offline: #9aa4b2;
-	--shadow: 0 8px 28px rgba(28, 35, 48, 0.18);
 }
 
 * {
@@ -67,10 +107,16 @@ body {
 body {
 	background: var(--bg-main);
 	color: var(--text);
-	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
-	font-size: 15px;
+	font-family: var(--h-font-sans);
+	font-size: var(--h-text-body-size);
 	line-height: 1.45;
 	-webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+	font-family: var(--h-font-serif);
+	font-weight: 500;
 }
 
 button,
@@ -112,7 +158,7 @@ a {
 	justify-content: center;
 	gap: 0.4rem;
 	padding: 0.5rem 1rem;
-	border-radius: 8px;
+	border-radius: var(--h-radius-md);
 	border: 1px solid var(--border);
 	background: var(--bg-raised);
 	text-decoration: none;
@@ -144,7 +190,7 @@ a {
 	height: 2rem;
 	padding: 0;
 	border: 0;
-	border-radius: 6px;
+	border-radius: var(--h-radius-sm);
 	background: transparent;
 	color: var(--text-muted);
 }
@@ -168,7 +214,7 @@ a {
 .input {
 	width: 100%;
 	padding: 0.55rem 0.7rem;
-	border-radius: 8px;
+	border-radius: var(--h-radius-md);
 	border: 1px solid var(--border);
 	background: var(--bg-input);
 }

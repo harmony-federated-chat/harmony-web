@@ -158,7 +158,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.tabs button:not(.icon-btn) {
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		padding: 0.25rem 0.7rem;
 		background: none;
 		color: inherit;
@@ -190,7 +190,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		justify-content: center;
 		height: 2rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: none;
 		cursor: pointer;
 	}
@@ -214,7 +214,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 2px;
 		padding: 4px;
 		border: 0;
-		border-radius: 8px;
+		border-radius: var(--h-radius-md);
 		background: none;
 		color: var(--text-muted);
 		cursor: pointer;

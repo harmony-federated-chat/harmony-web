@@ -215,7 +215,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.chip {
 		padding: 0.2rem 0.6rem;
 		border: 1px solid var(--border);
-		border-radius: 999px;
+		border-radius: var(--h-radius-full);
 		background: none;
 		color: var(--text);
 		font-size: 0.8rem;
@@ -256,7 +256,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.seg button.on.deny {
 		background: var(--danger);
-		color: #fff;
+		color: var(--danger-text);
 	}
 	.actions {
 		display: flex;

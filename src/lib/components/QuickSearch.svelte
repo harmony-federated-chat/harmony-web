@@ -99,7 +99,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		width: 100%;
 		padding: 0.4rem 0.6rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: none;
 		color: var(--text);
 		font: inherit;

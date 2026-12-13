@@ -46,7 +46,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		width: min(60rem, calc(100vw - 2rem));
 	}
 	dialog::backdrop {
-		background: rgba(0, 0, 0, 0.55);
+		background: var(--scrim);
 	}
 	header {
 		display: flex;

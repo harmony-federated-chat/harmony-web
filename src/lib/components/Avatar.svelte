@@ -48,7 +48,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		height: var(--size);
 		border-radius: 50%;
 		background: hsl(var(--hue) 45% 38%);
-		color: #fff;
+		color: var(--h-rail-icon-hover);
 		font-weight: 700;
 		font-size: calc(var(--size) * 0.38);
 		user-select: none;

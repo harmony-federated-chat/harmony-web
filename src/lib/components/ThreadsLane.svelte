@@ -160,7 +160,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		width: 100%;
 		padding: 0.45rem 0.55rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: none;
 		color: var(--text);
 		font: inherit;
@@ -210,7 +210,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0.4rem 0.5rem;
 		padding: 0.5rem 0.7rem;
 		border-left: 3px solid var(--accent);
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: var(--bg-hover);
 		font-size: 0.9rem;
 		overflow-wrap: anywhere;

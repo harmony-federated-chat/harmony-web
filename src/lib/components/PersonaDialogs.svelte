@@ -118,7 +118,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.4rem;
 		padding: 0.4rem 0.6rem;
 		border: 0;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: transparent;
 		color: var(--text);
 		text-align: left;
@@ -137,7 +137,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.secret {
 		display: block;
 		padding: 0.8rem;
-		border-radius: 6px;
+		border-radius: var(--h-radius-sm);
 		background: var(--bg-hover);
 		overflow-wrap: anywhere;
 	}
