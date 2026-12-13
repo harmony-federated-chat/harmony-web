@@ -154,5 +154,5 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | SFrame E2EE of media | harmony-sframe (V1f) | done | `voice/sframe-worker.ts` (RTCRtpScriptTransform, falls back to encoded insertable streams); no keys: nothing is sent. After repeated `source_mismatch` the person is marked "not verified" (list and tile caption, §6.5; desktop: `EngineEvent::Verification` counted by `MismatchCounter`). |
 | Moderator actions (server mute/deafen, move, disconnect) | `view_voice.rs` member menu (V1j) | done | In the member menu (right-click on a member or on a person in a voice room) by the `MUTE_MEMBERS`/`DEAFEN_MEMBERS`/`MOVE_MEMBERS` permissions. Desktop: done (V1j). |
 | Browsers without encoded transforms | | done | A note in the voice section; joining is disabled (a call could not be encrypted). |
-| DM calls, ringing | | gap | V1h (server) then the page. |
+| DM and group-DM calls, ringing, call records | `calls.rs`, `callnotify.rs`, `ringer.rs` (V1j2) | done | Call / Join call in the DM header, `IncomingCall` with Accept/Decline and a ring tone (silent for muted rings), call lines in the DM timeline; the service worker shows `call` and closes it on `call_end` (V1h). Desktop: freedesktop notification withdrawn on ring stop/end; Windows toast still to come (V1k). |
 
