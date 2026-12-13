@@ -302,10 +302,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			display: none;
 		}
 	}
-	/* A phone has no room for the two per-chat text buttons beside the call button. */
+	/* A phone has no room for the two per-chat buttons beside the title and the call button:
+	   the header wraps them onto a second row instead of hiding them. */
 	@media (max-width: 520px) {
-		.chatbtn {
-			display: none;
+		header {
+			flex-wrap: wrap;
+			height: auto;
+			min-height: 52px;
+			row-gap: 0.3rem;
+			padding: 0.45rem 1rem;
 		}
 	}
 	.threadscreen {

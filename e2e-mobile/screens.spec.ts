@@ -178,6 +178,9 @@ test('a DM header fits a phone screen: the title shrinks, the buttons stay insid
 	await page.getByRole('group', { name: 'Direct messages' }).getByRole('link').first().click();
 	await expect(page.getByRole('log')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible();
+	// The per-chat settings stay reachable on a phone.
+	await expect(page.getByRole('button', { name: /receipts:/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /Account|Show as/ })).toBeVisible();
 	const header = page.locator('.chat .main > header');
 	await expect(header).toBeVisible();
 	expect(await header.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
