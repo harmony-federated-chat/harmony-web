@@ -26,6 +26,8 @@ fi
 COMPOSE=${COMPOSE:-$PODMAN compose}
 HARMONY_PORT=${E2E_HARMONY_PORT:-20020}
 POCKET_ID_PORT=${E2E_POCKET_ID_PORT:-20021}
+VOICE_PORT=${E2E_VOICE_PORT:-20022}
+IMAGE=${E2E_IMAGE:-localhost/harmony-server:web-e2e}
 PROJECT=${E2E_PROJECT:-harmony-web-e2e}
 NODE_IMAGE=${NODE_IMAGE:-docker.io/library/node:26-bookworm-slim}
 PW_VERSION=$(sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' package.json)
@@ -45,8 +47,12 @@ if [ -z "${E2E_SKIP_WASM:-}" ]; then
     # The code highlighter, a module of its own that the app fetches on the first code block.
     rm -rf src/lib/wasm-highlight && mkdir -p src/lib/wasm-highlight
     cp -r "$core/crates/harmony-highlight-wasm/pkg/." src/lib/wasm-highlight/
+    # The SFrame module of the voice media transform worker.
+    rm -rf src/lib/wasm-sframe && mkdir -p src/lib/wasm-sframe
+    cp -r "$core/crates/harmony-sframe-wasm/pkg/." src/lib/wasm-sframe/
 fi
 [ -f src/lib/wasm/harmony_wasm.js ] || { echo "no harmony-wasm package in src/lib/wasm" >&2; exit 1; }
+[ -f src/lib/wasm-sframe/harmony_sframe_wasm.js ] || { echo "no harmony-sframe-wasm package in src/lib/wasm-sframe" >&2; exit 1; }
 [ -f src/lib/wasm-highlight/harmony_highlight_wasm.js ] || { echo "no harmony-highlight-wasm package in src/lib/wasm-highlight" >&2; exit 1; }
 node_run "$NODE_IMAGE" sh -ec 'npm ci --no-audit --no-fund --silent; npm run build >/dev/null'
 echo "ok: the app is built with harmony-wasm"
@@ -59,13 +65,14 @@ POCKET_ID_API_KEY=$(openssl rand -hex 32)
 ADMIN_EMAIL=admin@example.org
 HARMONY_PORT=$HARMONY_PORT
 POCKET_ID_PORT=$POCKET_ID_PORT
+HARMONY_VOICE_MEDIA_PORT=$VOICE_PORT
 POCKET_ID_APP_URL=http://localhost:$POCKET_ID_PORT
 EOT
 # The server serves this build/ (the image's own web client is replaced).
 cat > "$work/override.yaml" <<EOT
 services:
   harmony:
-    image: localhost/harmony-server:web-e2e
+    image: $IMAGE
     # The build directory is also mounted, relabelled, into the build and test containers.
     security_opt:
       - label=disable
@@ -97,7 +104,7 @@ pid_api() { curl -fsS --max-time 5 -H "X-API-KEY: $api_key" "http://localhost:$P
 compose down -v --remove-orphans >/dev/null 2>&1 || true
 # podman-compose cannot pass the web client as a build context, so the image is built here.
 $PODMAN build -q --format docker --build-context websrc="$web" \
-    -t localhost/harmony-server:web-e2e -f "$core/Containerfile" "$core" >/dev/null
+    -t $IMAGE -f "$core/Containerfile" "$core" >/dev/null
 compose up -d
 deadline=$((SECONDS + TIMEOUT))
 until [ "$(fetch "$base/readyz" 2>/dev/null || true)" = ready ]; do
@@ -132,14 +139,16 @@ heidi=$(user heidi)
 ivan=$(user ivan)
 judy=$(user judy)
 niaj=$(user niaj)
+kate=$(user kate)
+leo=$(user leo)
 # A Pocket ID administrator is a server administrator of Harmony.
 admin=$(user ops admin)
 echo "ok: the users exist"
 
-[ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob CAROL_ID=$carol DAVE_ID=$dave ERIN_ID=$erin FRANK_ID=$frank GRACE_ID=$grace HEIDI_ID=$heidi IVAN_ID=$ivan JUDY_ID=$judy NIAJ_ID=$niaj ADMIN_ID=$admin"; E2E_KEEP=1; exit 0; }
+[ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob CAROL_ID=$carol DAVE_ID=$dave ERIN_ID=$erin FRANK_ID=$frank GRACE_ID=$grace HEIDI_ID=$heidi IVAN_ID=$ivan JUDY_ID=$judy NIAJ_ID=$niaj KATE_ID=$kate LEO_ID=$leo ADMIN_ID=$admin"; E2E_KEEP=1; exit 0; }
 
 $PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
     -e HARMONY_URL="$base" -e POCKET_ID_URL="http://localhost:$POCKET_ID_PORT" -e POCKET_ID_API_KEY="$api_key" \
-    -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CAROL_ID="$carol" -e DAVE_ID="$dave" -e ERIN_ID="$erin" -e FRANK_ID="$frank" -e GRACE_ID="$grace" -e HEIDI_ID="$heidi" -e IVAN_ID="$ivan" -e JUDY_ID="$judy" -e NIAJ_ID="$niaj" -e ADMIN_ID="$admin" -e CI=1 \
+    -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CAROL_ID="$carol" -e DAVE_ID="$dave" -e ERIN_ID="$erin" -e FRANK_ID="$frank" -e GRACE_ID="$grace" -e HEIDI_ID="$heidi" -e IVAN_ID="$ivan" -e JUDY_ID="$judy" -e NIAJ_ID="$niaj" -e KATE_ID="$kate" -e LEO_ID="$leo" -e ADMIN_ID="$admin" -e CI=1 \
     "$PW_IMAGE" npx playwright test ${E2E_ARGS:-}
 echo "e2e test passed"

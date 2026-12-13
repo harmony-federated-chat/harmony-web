@@ -8,6 +8,7 @@ build/
 # The WebAssembly package built from the harmony repository (scripts/build-wasm.sh).
 src/lib/wasm/
 src/lib/wasm-highlight/
+src/lib/wasm-sframe/
 # Playwright's results (scripts/e2e.sh).
 test-results/
 playwright-report/

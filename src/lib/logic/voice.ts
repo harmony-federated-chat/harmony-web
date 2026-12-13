@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+/** Voice room logic with no browser or client library in it: who is in a room, who is
+ * speaking, what the call panel says (harmony-voice §2). */
+
+import type { MediaStatus, RoomState } from '../voice/types';
+
+export interface RoomMember {
+	fid: string;
+	connectionId: string;
+	name: string;
+	/** Speaking ring: the host says they speak, and they are not muted. */
+	speaking: boolean;
+	muted: boolean;
+	deafened: boolean;
+	/** Muted by a moderator (not by themselves). */
+	serverMuted: boolean;
+	camera: boolean;
+	screen: boolean;
+}
+
+/** The participants of one room, in the order they joined. */
+export function roomMembers(states: RoomState[], speaking: string[], nameOf: (fid: string) => string): RoomMember[] {
+	const talking = new Set(speaking);
+	return [...states]
+		.sort((a, b) => a.joined_at - b.joined_at || a.fid.localeCompare(b.fid) || a.connection_id.localeCompare(b.connection_id))
+		.map((s) => {
+			const muted = s.self_mute || s.server_mute || s.self_deaf || s.server_deaf;
+			return {
+				fid: s.fid,
+				connectionId: s.connection_id,
+				name: nameOf(s.fid),
+				speaking: talking.has(s.fid) && !muted,
+				muted: s.self_mute || s.server_mute,
+				deafened: s.self_deaf || s.server_deaf,
+				serverMuted: s.server_mute,
+				camera: s.camera,
+				screen: s.screen
+			};
+		});
+}
+
+export type CallPhase = 'connecting' | 'connected' | 'reconnecting' | 'failed';
+
+/** The connection as the panel shows it: media flows once the transport is up and the SFrame
+ * keys of the room arrived (without keys nothing is sent or readable, harmony-voice §6.4). */
+export function callPhase(s: MediaStatus): CallPhase {
+	if (s.state === 'failed' || s.state === 'closed') return 'failed';
+	if (s.state === 'disconnected') return 'reconnecting';
+	return s.state === 'connected' && s.keysReady ? 'connected' : 'connecting';
+}
+
+export function phaseText(p: CallPhase): string {
+	return { connecting: 'Connecting...', connected: 'Voice connected', reconnecting: 'Reconnecting...', failed: 'Connection lost' }[p];
+}

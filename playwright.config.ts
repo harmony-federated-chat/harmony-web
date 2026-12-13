@@ -16,5 +16,23 @@ export default defineConfig({
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure'
 	},
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }]
+	projects: [
+		{
+			name: 'chromium',
+			use: {
+				...devices['Desktop Chrome'],
+				// Voice (e2e/voice.spec.ts): a fake microphone, camera and screen, and WebRTC to the
+				// stack's loopback address.
+				launchOptions: {
+					args: [
+						'--use-fake-device-for-media-stream',
+						'--use-fake-ui-for-media-stream',
+						'--auto-select-desktop-capture-source=Entire screen',
+						'--allow-loopback-in-peer-connection'
+					]
+				},
+				permissions: ['microphone', 'camera']
+			}
+		}
+	]
 });
