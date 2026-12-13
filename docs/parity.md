@@ -82,7 +82,7 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 |---|---|---|---|
 | Community rail | `list_communities`, `view/rail.rs` | done | |
 | Rail arrangement, folders | `load_rail`, `save_rail`, `rail.rs` | done | Folders in the rail (`logic/rail.svelte.ts`, tests ported from `rail.rs`; `backend/wasm-spaces.ts`, tests from `real/rail.rs`): drag a community onto another to make a folder, onto a folder or a member to put it in, a folder onto anything to move it, the empty space below to take a community out; the context menu (right click or Shift+F10) has Notifications..., New folder, Add to, Remove from folder, Rename..., colours, Move up/down and Dissolve folder. Stored in the home server's space list (`listSpaces`/`putSpace`/`deleteSpace` in harmony-wasm), arrangements from other devices arrive live (`spacesUpdated`, shown 250 ms after the last change). An open folder shows its communities in a column under it (the desktop's extra column does not fit the 72 px rail); Esc closes it. e2e: a folder named and surviving a reload. |
-| Channel list with categories | `community_detail`, `view/navigation.rs` | done | `toStructure` follows `map::categories` (voice left out). |
+| Channel list with categories | `community_detail`, `view/navigation.rs` | done | `toStructure` follows `map::categories`; voice channels are in their own "Voice channels" section (see Voice). |
 | Pinned channels | `load_pinned_channels`, `save_pinned_channels` | done | "Pinned" section above the channels (`logic/pins.ts`, tests ported from `pins.rs`): "Pin to top" / "Unpin" in a channel's menu (for everyone), Move up/down inside the section. Saved on the community's space (`pinned`), live from other devices. e2e: pinned, unpinned, a reload. |
 | Member list | `community_detail`, `view/members.rs` | done | `listMembers` added to harmony-wasm; names, roles and presence (see Presence). |
 | Create a community | `create_community` | done | |
@@ -142,3 +142,17 @@ needs that method added there first (one `chat_methods!` entry in the harmony re
 | Settings screen | `view/settings.rs` | done | Sections in the desktop's order: Account, Sessions, Security (key backup), Appearance, Approve a sign-in, Bots, and Administration (administrators only). |
 | Theme | `theme.rs` | done | |
 | Keyboard shortcuts in the composer | `compose_keys.rs` | done | Enter / Shift+Enter, Ctrl/Cmd+B/I/E (`logic/compose-keys.ts`, tests ported), Escape, `@name` suggestions (people, roles, `@everyone` where allowed) and `/command` suggestions (bots' commands, `command_candidates_in`) with Enter/Tab/arrows. Ctrl+Backspace/Delete: the browser's textarea already deletes a word, or only the selection when text is selected, which is what the desktop does, so nothing is added. |
+
+## Voice and video (harmony-voice, V1g)
+
+| Feature | Desktop reference | Web | Note |
+|---|---|---|---|
+| Voice channels in the list, participants, speaking rings | `view/voice.rs` (V1j) | done | "Voice channels" section in `ChannelList` with the participants of each room and a ring for speakers (`logic/voice.ts`, `state/voice.svelte.ts`); click to join, the call goes on while browsing text. Desktop: **gap until V1j** (desktop voice). |
+| Call panel: mute, deafen, camera, screen share, leave, state | | done | `CallPanel` above the user panel; states connecting, connected, reconnecting, connection lost. Desktop: gap until V1j. |
+| Video grid, speaker view, layer choice by tile size, hidden tiles paused | | done | `CallView` (`arrangeTiles`, `layerFor`): big tile is a focused tile, else a screen share, else the active speaker; `rtc.subscribe` by shown width, off when not on screen or the page is hidden. Desktop: gap until V1j/V1i. |
+| Camera (VP8 simulcast q/h/f), screen share (getDisplayMedia, h/f, screen audio), devices | | done | `voice/engine.ts`, `voice/browser-media.ts`; pickers for microphone, camera and speaker in the call panel (not remembered across reloads). Desktop: gap until V1i/V1j. |
+| SFrame E2EE of media | harmony-sframe (V1f) | done | `voice/sframe-worker.ts` (RTCRtpScriptTransform, falls back to encoded insertable streams); no keys: nothing is sent. "Not verified" marking of media (§6.5) is not shown yet. |
+| Moderator actions (server mute/deafen, move, disconnect) | | done | In the member menu (right-click on a member or on a person in a voice room) by the `MUTE_MEMBERS`/`DEAFEN_MEMBERS`/`MOVE_MEMBERS` permissions. Desktop: gap until V1j. |
+| Browsers without encoded transforms | | done | A note in the voice section; joining is disabled (a call could not be encrypted). |
+| DM calls, ringing | | gap | V1h (server) then the page. |
+

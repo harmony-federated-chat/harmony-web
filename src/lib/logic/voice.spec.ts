@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { arrangeTiles, callPhase, layerFor, layerChoices, phaseText, roomMembers } from './voice';
+import { arrangeTiles, callPhase, layerFor, layerChoices, phaseText, roomMembers, voiceItems, voiceItemLabel, type VoiceSubject } from './voice';
 import type { RoomState } from '../voice/types';
 
 const st = (fid: string, over: Partial<RoomState> = {}): RoomState => ({
@@ -120,5 +120,33 @@ describe('arrangeTiles', () => {
 		const tiles = [t('a', 'camera', 'ca'), t('s', 'screen', 'cb')];
 		expect(arrangeTiles(tiles, 'cb', 'a').main).toBe('a');
 		expect(arrangeTiles(tiles, 'cb', 'gone').main).toBe('s');
+	});
+});
+
+describe('voiceItems (moderator actions on someone in a voice room)', () => {
+	const base: VoiceSubject = {
+		inRoom: 'c1',
+		isMe: false,
+		mute: true,
+		deafen: true,
+		move: true,
+		serverMuted: false,
+		serverDeaf: false,
+		others: [
+			{ id: 'c2', name: 'music' },
+			{ id: 'c3', name: 'games' }
+		]
+	};
+	it('offers nothing for someone not in a room, for oneself, or without the permissions', () => {
+		expect(voiceItems({ ...base, inRoom: null })).toEqual([]);
+		expect(voiceItems({ ...base, isMe: true })).toEqual([]);
+		expect(voiceItems({ ...base, mute: false, deafen: false, move: false })).toEqual([]);
+	});
+	it('offers mute, deafen, move to each other channel and disconnect by permission', () => {
+		expect(voiceItems(base).map((i) => voiceItemLabel(i, base))).toEqual(['Server mute', 'Server deafen', 'Move to music', 'Move to games', 'Disconnect from voice']);
+		expect(voiceItems({ ...base, mute: false, move: false }).map((i) => voiceItemLabel(i, base))).toEqual(['Server deafen']);
+	});
+	it('turns the lines around once set', () => {
+		expect(voiceItems({ ...base, serverMuted: true, serverDeaf: true, move: false }).map((i) => voiceItemLabel(i, { serverMuted: true, serverDeaf: true }))).toEqual(['Remove server mute', 'Remove server deafen']);
 	});
 });

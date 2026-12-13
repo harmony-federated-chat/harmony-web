@@ -87,3 +87,46 @@ export function arrangeTiles(tiles: { id: string; kind: 'camera' | 'screen'; con
 	const main = tiles.find((t) => t.id === focus) ?? tiles.find((t) => t.kind === 'screen') ?? tiles.find((t) => active && t.connectionId === active) ?? tiles[0];
 	return { main: main?.id ?? null, others: tiles.filter((t) => t !== main).map((t) => t.id) };
 }
+
+/** Someone in a voice room, and what the user may do to them (harmony-voice §2.5). */
+export interface VoiceSubject {
+	/** The room they are in, null when not in one. */
+	inRoom: string | null;
+	isMe: boolean;
+	/** `MUTE_MEMBERS`, `DEAFEN_MEMBERS`, `MOVE_MEMBERS`. */
+	mute: boolean;
+	deafen: boolean;
+	move: boolean;
+	serverMuted: boolean;
+	serverDeaf: boolean;
+	/** The community's other voice channels. */
+	others: { id: string; name: string }[];
+}
+
+export type VoiceItem = { kind: 'mute' | 'deafen' | 'disconnect' } | { kind: 'move'; to: string; name: string };
+
+export function voiceItems(s: VoiceSubject): VoiceItem[] {
+	if (!s.inRoom || s.isMe) return [];
+	const out: VoiceItem[] = [];
+	if (s.mute) out.push({ kind: 'mute' });
+	if (s.deafen) out.push({ kind: 'deafen' });
+	if (s.move) {
+		for (const o of s.others) if (o.id !== s.inRoom) out.push({ kind: 'move', to: o.id, name: o.name });
+		out.push({ kind: 'disconnect' });
+	}
+	return out;
+}
+
+/** The menu line; the mute and deafen lines say what they will do. */
+export function voiceItemLabel(i: VoiceItem, s?: Pick<VoiceSubject, 'serverMuted' | 'serverDeaf'>): string {
+	switch (i.kind) {
+		case 'mute':
+			return s?.serverMuted ? 'Remove server mute' : 'Server mute';
+		case 'deafen':
+			return s?.serverDeaf ? 'Remove server deafen' : 'Server deafen';
+		case 'move':
+			return `Move to ${i.name}`;
+		case 'disconnect':
+			return 'Disconnect from voice';
+	}
+}

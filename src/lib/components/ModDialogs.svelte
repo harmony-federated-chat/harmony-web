@@ -11,6 +11,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { REPORT_REASONS } from '../logic/modtabs.svelte';
 	import { NO_PERMS } from '../logic/moderation';
 	import { confirmWords, itemLabel, items, subjectOf, type Item } from '../logic/usermenu';
+	import { voiceItemLabel, voiceItems, type VoiceItem } from '../logic/voice';
 	import Dialog from './Dialog.svelte';
 
 	const app = useApp();
@@ -33,9 +34,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			})
 		);
 	});
+	/** Moderator lines for someone in a voice room of this community (server mute, move, disconnect). */
+	const voiceSubject = $derived.by(() => {
+		if (!menu?.community || !app.me) return null;
+		return app.voice.subjectOf(menu.user, app.me.id, app.structure[menu.community]?.voice ?? [], app.permsOf(menu.community));
+	});
+	const voiceLines = $derived(voiceSubject ? voiceItems(voiceSubject) : []);
+	async function pickVoice(item: VoiceItem) {
+		const mm = m.userMenu;
+		const s = voiceSubject;
+		m.userMenu = null;
+		if (mm && s) await app.voice.moderate(s, item, mm.user);
+	}
 	// Keeps the menu inside the window.
 	const left = $derived(menu ? Math.max(8, Math.min(menu.x, (typeof window === 'undefined' ? 1000 : window.innerWidth) - 200)) : 0);
-	const top = $derived(menu ? Math.max(8, Math.min(menu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - (lines.length + 1) * 32 - 16)) : 0);
+	const top = $derived(menu ? Math.max(8, Math.min(menu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - (lines.length + voiceLines.length + 1) * 32 - 16)) : 0);
 
 	async function pick(item: Item) {
 		const mm = m.userMenu;
@@ -92,6 +105,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<small>{app.userName(menu.user)}</small>
 			{#each lines as it (it.kind + (it.kind === 'timeout' ? it.seconds : ''))}
 				<button role="menuitem" class:danger={it.kind === 'kick' || it.kind === 'ban'} onclick={() => pick(it)}>{itemLabel(it)}</button>
+			{/each}
+			{#each voiceLines as it (it.kind + (it.kind === 'move' ? it.to : ''))}
+				<button role="menuitem" class:danger={it.kind === 'disconnect'} onclick={() => pickVoice(it)}>{voiceItemLabel(it, voiceSubject!)}</button>
 			{/each}
 		</div>
 	</div>

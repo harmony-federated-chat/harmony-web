@@ -5,8 +5,8 @@
  * device is in and its panel (mute, deafen, camera, screen, leave). The media itself is the
  * `VoiceEngine`'s; the state here is read from it whenever it says something changed. */
 
-import { arrangeTiles, callPhase, layerChoices, phaseText, roomMembers, type CallPhase, type RoomMember, type TileSize } from '../logic/voice';
-import type { VoiceEngine, VoiceTile } from '../voice/types';
+import { arrangeTiles, callPhase, layerChoices, phaseText, roomMembers, type CallPhase, type RoomMember, type TileSize, type VoiceItem, type VoiceSubject } from '../logic/voice';
+import type { Devices, VoiceEngine, VoiceTile } from '../voice/types';
 
 export interface Call {
 	channel: string;
@@ -29,6 +29,8 @@ export class VoiceUi {
 	private tick = $state(0);
 	/** The pictures of the call (camera, screen). */
 	tiles = $state<VoiceTile[]>([]);
+	/** The devices of this machine, once asked for (the picker in the call panel). */
+	devices = $state<Devices | null>(null);
 	/** The tile the user focused (big tile, layer `f`). */
 	focusId = $state<string | null>(null);
 	/** What the grid reports of each tile: its width and whether it is on screen. */
@@ -57,6 +59,11 @@ export class VoiceUi {
 			this.off = e.onChange(() => this.refresh());
 		}
 		return e;
+	}
+
+	/** Why voice cannot be used in this browser, null when it can. */
+	get unsupportedReason(): string | null {
+		return this.get()?.unsupported?.() ?? null;
 	}
 
 	async canJoin(channel: string): Promise<boolean> {
@@ -206,6 +213,61 @@ export class VoiceUi {
 		try {
 			await this.engine.setScreen(!cur.screen);
 			this.refresh();
+		} catch (err) {
+			this.error = message(err);
+		}
+	}
+
+	/** Who `fid` is in the voice rooms of a community, and what `perms` let the user do to them. */
+	subjectOf(fid: string, me: string, voiceChannels: { id: string; name: string }[], perms: { muteMembers?: boolean; deafenMembers?: boolean; moveMembers?: boolean }): VoiceSubject {
+		void this.tick;
+		const e = this.get();
+		const here = voiceChannels.find((c) => e?.room(c.id).some((s) => s.fid === fid));
+		const state = here ? e?.room(here.id).find((s) => s.fid === fid) : undefined;
+		return {
+			inRoom: here?.id ?? null,
+			isMe: fid === me,
+			mute: !!perms.muteMembers,
+			deafen: !!perms.deafenMembers,
+			move: !!perms.moveMembers,
+			serverMuted: !!state?.server_mute,
+			serverDeaf: !!state?.server_deaf,
+			others: voiceChannels
+		};
+	}
+
+	/** Runs a moderator line of the member menu. */
+	async moderate(s: VoiceSubject, item: VoiceItem, fid: string) {
+		const e = this.get();
+		if (!e || !s.inRoom) return;
+		try {
+			switch (item.kind) {
+				case 'mute':
+					await e.moderate(s.inRoom, fid, { server_mute: !s.serverMuted });
+					break;
+				case 'deafen':
+					await e.moderate(s.inRoom, fid, { server_deaf: !s.serverDeaf });
+					break;
+				case 'move':
+					await e.move(s.inRoom, fid, item.to);
+					break;
+				case 'disconnect':
+					await e.disconnect(s.inRoom, fid);
+					break;
+			}
+		} catch (err) {
+			this.error = message(err);
+		}
+	}
+
+	async loadDevices() {
+		this.devices = (await this.get()?.devices()) ?? null;
+	}
+
+	async chooseDevice(kind: 'mic' | 'camera' | 'speaker', id: string) {
+		try {
+			await this.get()?.setDevice(kind, id);
+			await this.loadDevices();
 		} catch (err) {
 			this.error = message(err);
 		}

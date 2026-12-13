@@ -78,6 +78,11 @@ export class BrowserMedia implements PeerMedia {
 		return t;
 	}
 
+	/** Another microphone: the sender keeps its transceiver and takes the new track. */
+	async replaceMic(track: MediaStreamTrack) {
+		for (const [t, kind] of this.kinds) if (kind === 'audio') await t.sender.replaceTrack(track);
+	}
+
 	/** Stops sending a source: the m-line stays (inactive) and the offer no longer carries it. */
 	removeSender(t: RTCRtpTransceiver) {
 		this.kinds.delete(t);

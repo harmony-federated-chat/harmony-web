@@ -45,6 +45,8 @@ export interface VoiceTile {
 export interface VoiceEngine {
 	/** The host that holds `channel` lists voice (harmony-voice §1). */
 	available(channel: string): Promise<boolean>;
+	/** Why this browser cannot join a call (no encoded media transforms: it could not encrypt), else null. */
+	unsupported?(): string | null;
 	join(channel: string, opts: JoinOptions): Promise<void>;
 	leave(): Promise<void>;
 	setSelf(channel: string, mute: boolean, deaf: boolean): Promise<void>;
@@ -63,6 +65,26 @@ export interface VoiceEngine {
 	active(channel: string): string | null;
 	/** Chooses the simulcast layer of each received video (`q`, `h`, `f` or `off`, §4.5). */
 	subscribe(choices: { mid: string; layer: string }[]): void;
+	/** A moderator's actions on a participant of a room (§2.5). */
+	moderate(channel: string, fid: string, patch: { server_mute?: boolean; server_deaf?: boolean }): Promise<void>;
+	move(channel: string, fid: string, to: string): Promise<void>;
+	disconnect(channel: string, fid: string): Promise<void>;
+	/** The microphones, cameras and speakers of this device, and the chosen ones. */
+	devices(): Promise<Devices>;
+	setDevice(kind: 'mic' | 'camera' | 'speaker', id: string): Promise<void>;
 	/** Called after any of the above may have changed; returns the unsubscribe. */
 	onChange(listener: () => void): () => void;
+}
+
+export interface DeviceInfo {
+	id: string;
+	label: string;
+}
+export interface Devices {
+	mics: DeviceInfo[];
+	cameras: DeviceInfo[];
+	speakers: DeviceInfo[];
+	mic: string;
+	camera: string;
+	speaker: string;
 }

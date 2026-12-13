@@ -472,6 +472,10 @@ export interface ModPerms {
 	manageThreads: boolean;
 	/** May write in announcement channels (`POST_ANNOUNCEMENTS`). */
 	postAnnouncements: boolean;
+	/** Voice: `MUTE_MEMBERS`, `DEAFEN_MEMBERS`, `MOVE_MEMBERS` (absent in a mock). */
+	muteMembers?: boolean;
+	deafenMembers?: boolean;
+	moveMembers?: boolean;
 }
 
 /** A role with its permission bits (desktop `RoleInfo`). `color` is `[r, g, b]`. */

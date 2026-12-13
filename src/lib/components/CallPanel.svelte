@@ -8,6 +8,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const call = $derived(app.voice.current);
+	let pickerOpen = $state(false);
+	async function togglePicker() {
+		pickerOpen = !pickerOpen;
+		if (pickerOpen) await app.voice.loadDevices();
+	}
+	const devices = $derived(app.voice.devices);
 	/** Phones and some browsers cannot capture the screen. */
 	const canShare = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 	const name = $derived(call ? (Object.values(app.structure).flatMap((s) => s.voice ?? []).find((c) => c.id === call.channel)?.name ?? 'voice') : '');
@@ -23,6 +29,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<span class="where">{name}</span>
 		</div>
 		{#if app.voice.error}<p class="error" role="alert">{app.voice.error}</p>{/if}
+		{#if pickerOpen && devices}
+			<div class="picker" role="group" aria-label="Devices">
+				{#each [['mic', 'Microphone', devices.mics, devices.mic], ['camera', 'Camera', devices.cameras, devices.camera], ['speaker', 'Speaker', devices.speakers, devices.speaker]] as const as [kind, label, list, chosen] (kind)}
+					{#if list.length > 0}
+						<label>
+							{label}
+							<select value={chosen} onchange={(e) => app.voice.chooseDevice(kind, e.currentTarget.value)}>
+								<option value="">Default</option>
+								{#each list as d (d.id)}<option value={d.id}>{d.label}</option>{/each}
+							</select>
+						</label>
+					{/if}
+				{/each}
+			</div>
+		{/if}
 		<div class="buttons">
 			<button class="icon-btn" class:on={call.muted} aria-pressed={call.muted} aria-label={call.muted ? 'Unmute' : 'Mute'} title={call.serverMuted ? 'A moderator muted you' : call.muted ? 'Unmute' : 'Mute'} onclick={() => app.voice.toggleMute()}>
 				<Icon name={call.muted ? 'micOff' : 'mic'} />
@@ -38,6 +59,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<Icon name="screen" />
 				</button>
 			{/if}
+			<button class="icon-btn" class:on={pickerOpen} aria-pressed={pickerOpen} aria-label="Audio and video devices" title="Audio and video devices" onclick={togglePicker}>
+				<Icon name="settings" />
+			</button>
 			<button class="icon-btn leave" aria-label="Leave call" title="Leave call" onclick={() => app.voice.leave()}>
 				<Icon name="phoneOff" />
 			</button>
@@ -81,6 +105,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.icon-btn.on {
 		background: var(--accent-soft);
+	}
+	.picker {
+		display: grid;
+		gap: 0.3rem;
+		margin-top: 0.4rem;
+	}
+	.picker label {
+		display: grid;
+		color: var(--text-muted);
+		font-size: 0.75rem;
+	}
+	.picker select {
+		min-width: 0;
+		padding: 0.2rem;
+		border: 1px solid var(--border);
+		border-radius: var(--h-radius-xs);
+		background: var(--bg-raised);
+		color: var(--text);
 	}
 	.leave {
 		margin-left: auto;

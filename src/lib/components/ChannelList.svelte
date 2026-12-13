@@ -253,16 +253,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if app.voice.supported && struct?.voice?.length}
 			<section class="voice-chans" aria-label="Voice channels">
 				<div class="cat"><span class="cat-label">Voice channels</span></div>
+				{#if app.voice.unsupportedReason}<p class="note" role="note">{app.voice.unsupportedReason}</p>{/if}
 				{#each struct.voice as vc (vc.id)}
 					{@const members = app.voice.membersIn(vc.id)}
-					<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" onclick={() => app.voice.join(vc.id)}>
+					<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" disabled={!!app.voice.unsupportedReason} onclick={() => app.voice.join(vc.id)}>
 						<Icon name="speaker" size={16} />
 						<span class="name">{vc.name}</span>
 					</button>
 					{#if members.length > 0}
 						<ul class="members" aria-label="{vc.name} participants">
 							{#each members as m (m.connectionId)}
-								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened} data-camera={m.camera}>
+								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened} data-camera={m.camera} oncontextmenu={(e) => { e.preventDefault(); manage.openUserMenu(m.fid, communityId, e.clientX, e.clientY); }}>
 									<span class="dot" class:speaking={m.speaking}></span>
 									<span class="name">{m.name}</span>
 									{#if m.deafened}<Icon name="headphonesOff" size={13} />{:else if m.muted}<Icon name="micOff" size={13} />{/if}
@@ -484,6 +485,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: none;
 		text-align: left;
 		cursor: pointer;
+	}
+	.note {
+		margin: 0.2rem 0.3rem;
+		color: var(--text-faint);
+		font-size: 0.78rem;
 	}
 	.members {
 		margin: 0 0 0.3rem;

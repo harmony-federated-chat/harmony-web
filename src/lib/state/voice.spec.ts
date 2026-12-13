@@ -57,6 +57,21 @@ class FakeEngine implements VoiceEngine {
 	status() {
 		return this.media;
 	}
+	async moderate(channel: string, fid: string, patch: { server_mute?: boolean; server_deaf?: boolean }) {
+		this.calls.push(`moderate ${channel} ${fid} ${JSON.stringify(patch)}`);
+	}
+	async move(channel: string, fid: string, to: string) {
+		this.calls.push(`move ${channel} ${fid} ${to}`);
+	}
+	async disconnect(channel: string, fid: string) {
+		this.calls.push(`disconnect ${channel} ${fid}`);
+	}
+	async devices() {
+		return { mics: [{ id: 'm1', label: 'Mic 1' }], cameras: [], speakers: [], mic: 'm1', camera: '', speaker: '' };
+	}
+	async setDevice(kind: string, id: string) {
+		this.calls.push(`device ${kind} ${id}`);
+	}
 	videos: VoiceTile[] = [];
 	activeConn: string | null = null;
 	tiles(): VoiceTile[] {
@@ -235,5 +250,44 @@ describe('VoiceUi', () => {
 		const n = engine.calls.filter((c) => c.startsWith('subscribe')).length;
 		ui.report('3', 410, true);
 		expect(engine.calls.filter((c) => c.startsWith('subscribe')).length).toBe(n);
+	});
+
+	it('finds the room a member is in and offers the moderator lines by permission', async () => {
+		const { engine, ui } = start();
+		engine.rooms['c2'] = [engine.state('amy@x', 'c2', { server_mute: true })];
+		engine.fire();
+		const voiceChannels = [
+			{ id: 'c1', name: 'lounge' },
+			{ id: 'c2', name: 'music' }
+		];
+		const s = ui.subjectOf('amy@x', 'me@x', voiceChannels, { muteMembers: true, deafenMembers: false, moveMembers: true });
+		expect(s).toMatchObject({ inRoom: 'c2', isMe: false, mute: true, deafen: false, move: true, serverMuted: true, serverDeaf: false });
+		expect(s.others.map((o) => o.id)).toEqual(['c1', 'c2']);
+		expect(ui.subjectOf('bob@x', 'me@x', voiceChannels, { muteMembers: true }).inRoom).toBeNull();
+	});
+
+	it('runs a moderator line: mute toggles, move, disconnect', async () => {
+		const { engine, ui } = start();
+		engine.rooms['c2'] = [engine.state('amy@x', 'c2')];
+		engine.fire();
+		const s = ui.subjectOf('amy@x', 'me@x', [{ id: 'c2', name: 'music' }], { muteMembers: true, deafenMembers: true, moveMembers: true });
+		await ui.moderate(s, { kind: 'mute' }, 'amy@x');
+		await ui.moderate(s, { kind: 'deafen' }, 'amy@x');
+		await ui.moderate(s, { kind: 'move', to: 'c1', name: 'lounge' }, 'amy@x');
+		await ui.moderate(s, { kind: 'disconnect' }, 'amy@x');
+		expect(engine.calls.slice(-4)).toEqual([
+			'moderate c2 amy@x {"server_mute":true}',
+			'moderate c2 amy@x {"server_deaf":true}',
+			'move c2 amy@x c1',
+			'disconnect c2 amy@x'
+		]);
+	});
+
+	it('lists devices and passes a choice on', async () => {
+		const { engine, ui } = start();
+		await ui.loadDevices();
+		expect(ui.devices?.mics[0].label).toBe('Mic 1');
+		await ui.chooseDevice('mic', 'm2');
+		expect(engine.calls.at(-1)).toBe('device mic m2');
 	});
 });

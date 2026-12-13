@@ -8,7 +8,7 @@
 
 import { BrowserMedia, SIMULCAST, type Remote } from './browser-media';
 import { encodedTransformSupported } from './sframe';
-import type { JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
+import type { Devices, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
 import type { VoiceWireEvent, WasmVoice } from './wire';
 
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -54,6 +54,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private channel: string | null = null;
 	private remotes = new Map<string, Remote>();
 	private cam?: Source;
+	/** The chosen devices (empty: the browser's default). */
+	private chosen = { mic: '', camera: '', speaker: '' };
 	private scr?: { video: Source; audio: Source | null };
 
 	constructor(private chat: WasmVoice) {
@@ -78,15 +80,19 @@ export class WasmVoiceEngine implements VoiceEngine {
 		return () => this.listeners.delete(l);
 	}
 
+	unsupported(): string | null {
+		return encodedTransformSupported() ? null : 'This browser cannot encrypt calls (it has no encoded media transforms), so voice is not available in it. Use a current Chrome, Edge, Firefox or Safari.';
+	}
+
 	async available(channel: string) {
 		return encodedTransformSupported() && (await this.chat.voiceAvailable(channel));
 	}
 
 	async join(channel: string, opts: JoinOptions) {
-		if (!encodedTransformSupported()) throw new Error('This browser cannot encrypt calls (it has no encoded media transforms), so it cannot join voice.');
+		if (!encodedTransformSupported()) throw new Error(this.unsupported() ?? 'Voice is not available.');
 		let stream: MediaStream;
 		try {
-			stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+			stream = await navigator.mediaDevices.getUserMedia({ audio: this.chosen.mic ? { ...AUDIO, deviceId: { exact: this.chosen.mic } } : AUDIO });
 		} catch (e) {
 			throw micError(e);
 		}
@@ -116,6 +122,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 					this.mic ?? null
 				);
 				m.setDeafened(opts.selfDeaf);
+				if (this.chosen.speaker) void m.setSink(this.chosen.speaker);
 				this.media = m;
 				// A new connection after a move or a loss: the pictures go on.
 				if (this.cam) this.cam.transceiver = m.addSender(this.cam.track, 'camera', cameraLayers(this.cam.track));
@@ -174,7 +181,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 		if (this.cam) return;
 		let stream: MediaStream;
 		try {
-			stream = await navigator.mediaDevices.getUserMedia({ video: CAMERA });
+			stream = await navigator.mediaDevices.getUserMedia({ video: this.chosen.camera ? { ...CAMERA, deviceId: { exact: this.chosen.camera } } : CAMERA });
 		} catch (e) {
 			throw cameraError(e);
 		}
@@ -227,6 +234,49 @@ export class WasmVoiceEngine implements VoiceEngine {
 			audio: audio ? { track: audio, stream: new MediaStream([audio]), transceiver: media.addSender(audio, 'screen_audio') } : null
 		};
 		this.fire();
+	}
+
+	async moderate(channel: string, fid: string, patch: { server_mute?: boolean; server_deaf?: boolean }) {
+		await this.chat.moderateVoice(channel, fid, patch);
+	}
+
+	async move(channel: string, fid: string, to: string) {
+		await this.chat.moveVoiceMember(channel, fid, to);
+	}
+
+	async disconnect(channel: string, fid: string) {
+		await this.chat.disconnectVoiceMember(channel, fid);
+	}
+
+	async devices(): Promise<Devices> {
+		const all = await navigator.mediaDevices.enumerateDevices().catch(() => [] as MediaDeviceInfo[]);
+		const pick = (kind: MediaDeviceKind) => all.filter((d) => d.kind === kind && d.deviceId).map((d, i) => ({ id: d.deviceId, label: d.label || `${kind === 'audioinput' ? 'Microphone' : kind === 'videoinput' ? 'Camera' : 'Speaker'} ${i + 1}` }));
+		return { mics: pick('audioinput'), cameras: pick('videoinput'), speakers: pick('audiooutput'), ...this.chosen };
+	}
+
+	/** Switches a device: the microphone's track is replaced in its sender, the camera is
+	 * restarted, the speaker is the sink of the remote audio. */
+	async setDevice(kind: 'mic' | 'camera' | 'speaker', id: string) {
+		this.chosen[kind] = id;
+		if (kind === 'speaker') {
+			await this.media?.setSink(id);
+		} else if (kind === 'mic' && this.mic && this.media) {
+			const was = this.mic.enabled;
+			let stream: MediaStream;
+			try {
+				stream = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...AUDIO, deviceId: { exact: id } } : AUDIO });
+			} catch (e) {
+				throw micError(e);
+			}
+			const next = stream.getAudioTracks()[0];
+			next.enabled = was;
+			await this.media.replaceMic(next);
+			this.mic.stop();
+			this.mic = next;
+		} else if (kind === 'camera' && this.cam) {
+			await this.setCamera(false);
+			await this.setCamera(true);
+		}
 	}
 
 	room(channel: string): RoomState[] {

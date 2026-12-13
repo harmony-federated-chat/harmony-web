@@ -32,7 +32,7 @@ export function modPerms(view: W.CommunityView): ModPerms {
 	for (const r of view.roles ?? []) if (r.id === view.community.id || me.roles.includes(r.id)) bits |= num(r.permissions);
 	const owner = view.community.owner === me.fid;
 	if (owner || (bits & ADMINISTRATOR) !== 0n) {
-		return { ...(Object.fromEntries(Object.keys(none).map((k) => [k, true])) as unknown as ModPerms), owner };
+		return { ...(Object.fromEntries(Object.keys(none).map((k) => [k, true])) as unknown as ModPerms), muteMembers: true, deafenMembers: true, moveMembers: true, owner };
 	}
 	const has = (n: number) => (bits & bit(n)) !== 0n;
 	return {
@@ -55,7 +55,10 @@ export function modPerms(view: W.CommunityView): ModPerms {
 		createThreads: has(26),
 		sendInThreads: has(27),
 		manageThreads: has(28),
-		postAnnouncements: has(29)
+		postAnnouncements: has(29),
+		muteMembers: has(21),
+		deafenMembers: has(22),
+		moveMembers: has(23)
 	};
 }
 
