@@ -71,7 +71,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	constructor(private chat: WasmVoice) {
 		// For the e2e test and for debugging a call: the counters of the media transform.
-		if (typeof window !== 'undefined') (window as unknown as { __harmonyVoice: unknown }).__harmonyVoice = { stats: () => this.stats() };
+		if (typeof window !== 'undefined') (window as unknown as { __harmonyVoice: unknown }).__harmonyVoice = { stats: () => this.stats(), debug: () => this.debug() };
 	}
 
 	/** An event of the client library's `onEvent` (`voice*`). */
@@ -413,6 +413,12 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	subscribe(choices: { mid: string; layer: string }[]) {
 		if (this.channel) this.chat.voiceSubscribe(this.channel, choices);
+	}
+
+	/** For the e2e test, when a join is slow: where the connection is (transport, ICE, keys). */
+	debug(): Record<string, unknown> {
+		const pc = this.media?.pc;
+		return { channel: this.channel, connection: pc?.connectionState, ice: pc?.iceConnectionState, gathering: pc?.iceGatheringState, signaling: pc?.signalingState, keysReady: this.media?.sframe.keysReady, tracks: this.channel ? this.chat.voiceTracks(this.channel).length : 0 };
 	}
 
 	/** For the e2e test: the SFrame worker's counters and the audio level that arrived. */

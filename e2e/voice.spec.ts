@@ -14,6 +14,20 @@ async function stats(page: Page) {
 	return page.evaluate(() => (window as unknown as { __harmonyVoice: { stats(): Promise<Record<string, number>> } }).__harmonyVoice.stats());
 }
 
+/** The call panel says connected; when it does not within 30 s, says where the join is stuck (the
+ * rare slow join: transport, ICE or keys), so a flake leaves a cause, not just a timeout. */
+async function connected(page: Page, who: string) {
+	const started = Date.now();
+	try {
+		await expect(call(page)).toContainText('Voice connected');
+	} catch (e) {
+		const state = await page.evaluate(() => (window as unknown as { __harmonyVoice: { debug(): unknown } }).__harmonyVoice.debug()).catch(() => 'no debug');
+		console.log(`[${who}] not connected after ${Date.now() - started} ms: ${JSON.stringify(state)}`);
+		throw e;
+	}
+	console.log(`[${who}] connected after ${Date.now() - started} ms`);
+}
+
 const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
 const room = (page: Page, channel: string) => page.getByRole('list', { name: `${channel} participants` });
 
@@ -52,10 +66,10 @@ async function twoInCall(browser: Browser, first: string, second: string) {
 
 	// Kate joins; Leo sees her in the list before joining himself.
 	await joinK.click();
-	await expect(call(k.page)).toContainText('Voice connected');
+	await connected(k.page, 'kate');
 	await expect(room(l.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
 	await joinL.click();
-	await expect(call(l.page)).toContainText('Voice connected');
+	await connected(l.page, 'leo');
 	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(2);
 	await expect(room(l.page, 'lounge').getByTestId('voice-member')).toHaveCount(2);
 
@@ -94,6 +108,8 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect.poll(async () => await mic.locator('option').count()).toBeGreaterThan(1);
 	const before = (await stats(k.page)).sendEncrypted;
 	await mic.selectOption({ index: 1 });
+	// The choice is remembered for the next call and the next visit.
+	await expect.poll(() => k.page.evaluate(() => localStorage.getItem('harmony.voice.devices'))).toMatch(/"mic":"[^"]+"/);
 	await expect(call(k.page)).toContainText('Voice connected');
 	await expect.poll(async () => (await stats(k.page)).sendEncrypted, { timeout: 30_000 }).toBeGreaterThan(before + 20);
 	await k.page.getByRole('button', { name: 'Unmute', exact: true }).click();
