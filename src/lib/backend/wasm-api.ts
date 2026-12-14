@@ -510,6 +510,8 @@ export interface WasmChat extends WasmVoice {
 	createCommunity(name: string): Promise<CommunityView>;
 	createInvite(community: string, invite?: unknown): Promise<{ code: string }>;
 	acceptInvite(code: string): Promise<Record<string, unknown>>;
+	previewInviteOn(domain: string, code: string): Promise<Record<string, unknown>>;
+	acceptInviteOn(domain: string, code: string): Promise<Record<string, unknown>>;
 	acceptDmInvite(domain: string, code: string): Promise<Channel>;
 	listMembers(community: string, after?: string | null): Promise<Paged<Member>>;
 	listDms(): Promise<Channel[]>;

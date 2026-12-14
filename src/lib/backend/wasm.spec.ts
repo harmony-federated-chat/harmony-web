@@ -193,6 +193,14 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			return new Uint8Array([8]);
 		},
 		createInvite: async () => ({ code: 'abc' }),
+		previewInviteOn: async (domain, code) => {
+			log.push(`previewInviteOn ${domain} ${code}`);
+			return { kind: 'community', community: { id: 'fx', name: 'Elsewhere', member_count: 3 }, inviter: { fid: 'zed@a.example', display_name: 'Zed' } };
+		},
+		acceptInviteOn: async (domain, code) => {
+			log.push(`acceptInviteOn ${domain} ${code}`);
+			return { community: { id: 'fx', name: 'Elsewhere', host: domain } };
+		},
 		approveDevice: async (s, proof) => {
 			proofs.push(proof);
 			log.push(`approveDevice ${s}`);
@@ -454,6 +462,30 @@ describe('WasmBackend: chat', () => {
 	it('makes invite codes', async () => {
 		const { b } = await signedIn();
 		expect(await b.createInvite('g1')).toBe('abc');
+	});
+
+	it('names the host of a community in its invite link, not the page the person is on', async () => {
+		const { b, f } = await signedIn();
+		(f.chatRef() as unknown as { getCommunity: (id: string) => Promise<unknown> }).getCommunity = async (id) => ({
+			community: { id, name: 'Elsewhere', host: id === 'fx' ? 'a.example:8443' : 'chat.example' },
+			channels: [],
+			roles: []
+		});
+		await b.listChannels('g1');
+		await b.listChannels('fx');
+		expect(b.inviteLink('g1', 'abc')).toBe(`${ORIGIN}/invite/abc`);
+		expect(b.inviteLink('fx', 'abc')).toBe('https://a.example:8443/invite/abc');
+	});
+
+	it('previews and joins an invite of another server on that server', async () => {
+		const { b, f } = await signedIn();
+		expect(await b.getInvite('k9', 'a.example:8443')).toEqual({
+			code: 'k9', kind: 'community', communityName: 'Elsewhere', memberCount: 3, inviterName: 'Zed'
+		});
+		const joined = await b.acceptInvite('k9', 'a.example:8443');
+		expect(joined.id).toBe('fx');
+		expect(f.log).toContain('previewInviteOn a.example:8443 k9');
+		expect(f.log).toContain('acceptInviteOn a.example:8443 k9');
 	});
 
 	it('hands mapped events to subscribers, keeping those that came before the first', async () => {

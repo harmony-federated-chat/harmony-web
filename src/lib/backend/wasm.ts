@@ -824,15 +824,34 @@ export class WasmBackend implements Backend {
 		return (await this.client().createInvite(communityId, {})).code;
 	}
 
-	/** The public preview of an invite on this server (harmony-chat §5.7). */
-	async getInvite(code: string): Promise<InvitePreview | null> {
-		const res = await this.env.fetch(`${this.env.origin}/.p2/harmony-chat/v0/invites/${encodeURIComponent(code)}`);
-		if (!res.ok) return null;
-		const p = (await res.json()) as {
+	/** The server a link to `communityId` names: this one's own origin, or `https://<host>` for a
+	 * community another server hosts (desktop `invite_link`). */
+	inviteLink(communityId: Id, code: string): string {
+		const home = this.client().fid.split('@')[1] ?? '';
+		const host = this.views.get(communityId)?.community.host;
+		const base = host && host.toLowerCase() !== home.toLowerCase() ? `https://${host}` : this.env.origin;
+		return `${base}/invite/${encodeURIComponent(code)}`;
+	}
+
+	/** The public preview of an invite on this server (harmony-chat §5.7), or on `host`. */
+	async getInvite(code: string, host?: string | null): Promise<InvitePreview | null> {
+		type Preview = {
 			kind?: string;
 			community?: { name?: string; member_count?: number };
 			inviter?: { fid?: string; display_name?: string };
 		};
+		let p: Preview;
+		if (host && !this.isHome(host)) {
+			try {
+				p = (await this.client().previewInviteOn(host, code)) as Preview;
+			} catch {
+				return null;
+			}
+		} else {
+			const res = await this.env.fetch(`${this.env.origin}/.p2/harmony-chat/v0/invites/${encodeURIComponent(code)}`);
+			if (!res.ok) return null;
+			p = (await res.json()) as Preview;
+		}
 		return {
 			code,
 			kind: p.kind === 'dm' ? 'dm' : 'community',
@@ -846,8 +865,15 @@ export class WasmBackend implements Backend {
 		return toDm(await this.client().acceptDmInvite(this.client().fid.split('@').pop() ?? '', code));
 	}
 
-	async acceptInvite(code: string): Promise<Community> {
-		const joined = (await this.client().acceptInvite(code)) as { community: W.Community };
+	private isHome(host: string): boolean {
+		return host.toLowerCase() === (this.client().fid.split('@')[1] ?? '').toLowerCase();
+	}
+
+	async acceptInvite(code: string, host?: string | null): Promise<Community> {
+		const other = host && !this.isHome(host) ? host : null;
+		const chat = this.client();
+		const joined = (await (other ? chat.acceptInviteOn(other, code) : chat.acceptInvite(code))) as { community: W.Community };
+		if (other) await this.view(joined.community.id).catch(() => undefined);
 		return toCommunity(joined.community);
 	}
 
@@ -1219,8 +1245,8 @@ export class WasmBackend implements Backend {
 		return this.client().setDmPersona(this.chan(conversationId), pid).catch((e) => Promise.reject(friendly(e)));
 	}
 
-	async joinInviteAs(code: string, persona: string | null): Promise<Community> {
-		const community = await this.acceptInvite(code);
+	async joinInviteAs(code: string, persona: string | null, host?: string | null): Promise<Community> {
+		const community = await this.acceptInvite(code, host);
 		if (persona) await this.setCommunityPersona(community.id, persona);
 		return community;
 	}

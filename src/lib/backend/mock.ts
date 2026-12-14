@@ -974,7 +974,11 @@ export class MockBackend implements Backend {
 		return this.delay(code);
 	}
 
-	async getInvite(code: string): Promise<InvitePreview | null> {
+	inviteLink(_communityId: Id, code: string): string {
+		return `${location.origin}/invite/${code}`;
+	}
+
+	async getInvite(code: string, _host?: string | null): Promise<InvitePreview | null> {
 		const id = this.invites.get(code) ?? (code === 'demo' ? 'co-cafe' : undefined);
 		if (!id) return this.delay(null);
 		const c = this.community(id);
@@ -986,7 +990,7 @@ export class MockBackend implements Backend {
 		});
 	}
 
-	async acceptInvite(code: string): Promise<Community> {
+	async acceptInvite(code: string, _host?: string | null): Promise<Community> {
 		const id = this.invites.get(code) ?? (code === 'demo' ? 'co-cafe' : undefined);
 		if (!id) throw new Error('Invite not found');
 		return this.delay(this.community(id).community);
@@ -1331,8 +1335,8 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
-	async joinInviteAs(code: string, persona: string | null): Promise<Community> {
-		const c = await this.acceptInvite(code);
+	async joinInviteAs(code: string, persona: string | null, host?: string | null): Promise<Community> {
+		const c = await this.acceptInvite(code, host);
 		if (persona) this.communityPersonas.set(c.id, persona);
 		return c;
 	}

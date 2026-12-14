@@ -41,7 +41,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	async function openInvite() {
 		const code = await app.backend.createInvite(communityId);
-		inviteLink = `${location.origin}/invite/${code}`;
+		inviteLink = app.backend.inviteLink(communityId, code);
 		copied = false;
 		inviteOpen = true;
 	}

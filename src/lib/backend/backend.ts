@@ -195,8 +195,11 @@ export interface Backend {
 	/** Looks at a community (or none): the server then sends who of its members is online. */
 	focus(communityId: Id | null): Promise<void>;
 	createInvite(communityId: Id): Promise<string>;
-	getInvite(code: string): Promise<InvitePreview | null>;
-	acceptInvite(code: string): Promise<Community>;
+	/** The link that opens an invite: on the community's own server (not necessarily this one). */
+	inviteLink(communityId: Id, code: string): string;
+	/** `host`: the server of the invite, when it is not the home server. */
+	getInvite(code: string, host?: string | null): Promise<InvitePreview | null>;
+	acceptInvite(code: string, host?: string | null): Promise<Community>;
 	/** Accepts a personal invite link: the chat with the person who made it. */
 	acceptDmInvite(code: string): Promise<DirectConversation>;
 
@@ -378,7 +381,7 @@ export interface Backend {
 	setCommunityPersona(communityId: Id, pid: string | null): Promise<void>;
 	setDmPersona(conversationId: Id, pid: string | null): Promise<void>;
 	/** Joins with an invite and presents `persona` there. */
-	joinInviteAs(code: string, persona: string | null): Promise<Community>;
+	joinInviteAs(code: string, persona: string | null, host?: string | null): Promise<Community>;
 	createCommunityAs(name: string, host: string | null, persona: string | null): Promise<Community>;
 	openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation>;
 

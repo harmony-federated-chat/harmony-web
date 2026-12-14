@@ -407,10 +407,10 @@ export class AppState {
 	}
 
 	/** Joins with an invite as the identity the person chooses; `undefined` when they closed the choice. */
-	async joinInviteChoosing(code: string): Promise<Community | undefined> {
+	async joinInviteChoosing(code: string, host: string | null = null): Promise<Community | undefined> {
 		const chosen: Chosen | undefined = await this.personas.ask({ kind: 'join', code });
 		if (!chosen) return undefined;
-		const c = await this.backend.joinInviteAs(code, chosen.persona);
+		const c = await this.backend.joinInviteAs(code, chosen.persona, host);
 		return this.communityJoined(c);
 	}
 
