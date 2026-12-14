@@ -102,13 +102,21 @@ export class BrowserMedia implements PeerMedia {
 		if (!mid) return;
 		const kind = e.track.kind === 'audio' ? 'audio' : 'video';
 		this.sframe.attach(e.receiver, 'recv', kind, mid);
-		// One stream per video track (the audio of the same sender plays by its own element).
-		const stream = kind === 'audio' ? (e.streams[0] ?? new MediaStream([e.track])) : new MediaStream([e.track]);
+		// One stream per track: the SFU names all tracks of a sender with one stream id, so
+		// `e.streams[0]` would put its microphone and screen audio in one stream, and each audio
+		// element would play both (Chromium plays only the first audio track of a stream).
+		const stream = new MediaStream([e.track]);
 		if (kind === 'audio') this.play(mid, stream);
 		this.hooks.remote({ mid, kind, track: e.track, stream });
 	}
 
 	private play(mid: string, stream: MediaStream) {
+		// A new track on a reused mid (a share started again): the old element goes.
+		const old = this.audioEls.get(mid);
+		if (old) {
+			old.srcObject = null;
+			old.remove();
+		}
 		const el = document.createElement('audio');
 		el.autoplay = true;
 		el.srcObject = stream;
@@ -118,6 +126,13 @@ export class BrowserMedia implements PeerMedia {
 		if (this.sinkId) void (el as HTMLAudioElement & { setSinkId?(id: string): Promise<void> }).setSinkId?.(this.sinkId).catch(() => {});
 		void el.play().catch(() => {});
 		this.audioEls.set(mid, el);
+		// The sender stopped the track (a share ended): its element goes too.
+		stream.getTracks()[0]?.addEventListener('ended', () => {
+			if (this.audioEls.get(mid) !== el) return;
+			el.srcObject = null;
+			el.remove();
+			this.audioEls.delete(mid);
+		});
 	}
 
 	setDeafened(on: boolean) {
