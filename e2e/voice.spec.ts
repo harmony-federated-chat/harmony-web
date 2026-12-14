@@ -213,7 +213,7 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 	await expect(stage(l.page).locator('video')).toHaveCount(1);
 
 	// Leo goes to the text channel: the stage gives way to the chat and a preview floats over it.
-	await l.page.goto(home);
+	await l.page.locator(`a[href="${new URL(home).pathname}"]`).click();
 	await expect(stage(l.page)).toHaveCount(0);
 	await expect(preview(l.page)).toBeVisible();
 	await expect(preview(l.page).locator('video')).toHaveCount(1);
@@ -233,7 +233,7 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 	await expect(preview(l.page)).toHaveCount(0);
 
 	// Leaving the call ends the preview.
-	await l.page.goto(home);
+	await l.page.locator(`a[href="${new URL(home).pathname}"]`).click();
 	await expect(preview(l.page)).toBeVisible();
 	await l.page.getByRole('button', { name: 'Leave call' }).click();
 	await expect(preview(l.page)).toHaveCount(0);
