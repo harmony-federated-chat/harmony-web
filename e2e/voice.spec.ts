@@ -244,3 +244,42 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 	await call(l.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(preview(l.page)).toHaveCount(0);
 });
+
+test('reloading the page in a call: joining again works at once, the room shows the person once (V1p)', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const k = await device(browser, LEO);
+	const t00 = Date.now();
+	const log = (s: string) => console.log(`[leo +${Date.now() - t00}] ${s.slice(0, 400)}`);
+	k.page.on('console', (m) => log(`${m.type()} ${m.text()}`));
+	const watch = (p: Page) => p.on('websocket', (ws) => {
+		log(`ws open ${ws.url()}`);
+		ws.on('framesent', (f) => log(`ws > ${String(f.payload)}`));
+		ws.on('framereceived', (f) => log(`ws < ${String(f.payload)}`));
+		ws.on('close', () => log('ws close'));
+	});
+	watch(k.page);
+	await expect(k.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await k.page.getByRole('button', { name: 'Create a community' }).click();
+	await k.page.getByLabel('Community name').fill('Reload');
+	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	const dialog = k.page.getByRole('dialog', { name: 'New channel' });
+	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
+	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');
+	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	const join = k.page.getByRole('button', { name: 'Join voice channel lounge' });
+	await join.click();
+	await connected(k.page, 'leo');
+	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
+
+	// The reload drops the socket; the host still has the old connection for a while.
+	await k.page.reload();
+	await expect(join).toBeVisible();
+	const t0 = Date.now();
+	await join.click();
+	await connected(k.page, 'leo again');
+	console.log(`[leo] rejoined ${Date.now() - t0} ms after the reload`);
+	expect(Date.now() - t0).toBeLessThan(5_000);
+	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
+});

@@ -9,6 +9,7 @@
 import { SpeakingMeter, callEventOf, parseChosenDevices } from '../logic/voice';
 import { BrowserMedia, SIMULCAST, type Remote } from './browser-media';
 import { encodedTransformSupported } from './sframe';
+import { endsOurCall } from './disconnect';
 import type { CallEvent, CallInfo, Devices, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
 import type { VoiceWireEvent, WasmVoice } from './wire';
 
@@ -58,6 +59,9 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private media?: BrowserMedia;
 	private mic?: MediaStreamTrack;
 	private channel: string | null = null;
+	/** The host's id of this page's connection in the call, and whether the join is under way. */
+	private connection: string | null = null;
+	private joining = false;
 	private remotes = new Map<string, Remote>();
 	private cam?: Source;
 	/** The chosen devices (empty: the browser's default). */
@@ -78,7 +82,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 	handle(e: VoiceWireEvent) {
 		if (e.type === 'voiceTracks' && this.media && this.channel) this.media.setTracks(this.chat.voiceTracks(this.channel));
 		if (e.type === 'voiceSignalError') console.warn('voice signalling error', e.command, e.code, e.reason);
-		if (e.type === 'voiceDisconnected' && !e.to_channel_id && e.channel_id === this.channel) this.cleanup();
+		if (e.type === 'voiceDisconnected' && endsOurCall(e, { channel: this.channel, connection: this.connection, joining: this.joining })) this.cleanup();
 		const call = callEventOf(e, () => this.dmCalls());
 		if (call) for (const l of this.callListeners) l(call);
 		this.fire();
@@ -133,8 +137,10 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.watchLevel(this.mic);
 		this.mic.enabled = !(opts.selfMute || opts.selfDeaf);
 		this.channel = channel;
+		this.joining = true;
 		try {
 			await this.chat.joinVoice(channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf, ring: opts.ring ?? false }, (join) => {
+				this.connection = join.state.connection_id;
 				this.media?.close();
 				this.remotes.clear();
 				const m = new BrowserMedia(
@@ -173,6 +179,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 		} catch (e) {
 			this.cleanup();
 			throw e;
+		} finally {
+			this.joining = false;
 		}
 		this.media?.setTracks(this.chat.voiceTracks(channel));
 		this.fire();
@@ -254,6 +262,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.media = undefined;
 		this.remotes.clear();
 		this.channel = null;
+		this.connection = null;
 	}
 
 	async setSelf(channel: string, mute: boolean, deaf: boolean) {
