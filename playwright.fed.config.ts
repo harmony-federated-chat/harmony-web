@@ -43,7 +43,8 @@ export default defineConfig({
 						// The test SFUs offer only 127.0.0.1, which Firefox skips unless told otherwise.
 						'media.peerconnection.ice.loopback': true,
 						'media.autoplay.default': 0,
-						'media.autoplay.block-webaudio': false
+						'media.autoplay.block-webaudio': false,
+						'media.autoplay.blocking_policy': 0
 					}
 				}
 			}

@@ -87,10 +87,21 @@ async function rtp(page: Page) {
 
 /** The loudest level (dB) of `freq` Hz in what the page's audio elements play, over `ms`. */
 async function played(page: Page, freq: number, ms: number) {
+	// -300: the audio context did not start; -400: the measurement itself hung.
+	const hung = new Promise<number>((r) => setTimeout(() => r(-400), ms + 10_000));
+	return Promise.race([hung, measure(page, freq, ms)]);
+}
+
+function measure(page: Page, freq: number, ms: number) {
 	return page.evaluate(
 		async ({ freq, ms }) => {
 			const ctx = new AudioContext();
-			await ctx.resume();
+			// Firefox may leave resume() pending (no user gesture): never wait for it longer than 1 s.
+			await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1000))]);
+			if (ctx.state !== 'running') {
+				await new Promise((r) => setTimeout(r, ms));
+				return -300;
+			}
 			const analyser = ctx.createAnalyser();
 			analyser.fftSize = 8192;
 			for (const a of document.querySelectorAll('audio')) {
@@ -107,7 +118,7 @@ async function played(page: Page, freq: number, ms: number) {
 				const bin = Math.round((freq * analyser.fftSize) / ctx.sampleRate);
 				best = Math.max(best, bins[bin], bins[bin - 1], bins[bin + 1]);
 			}
-			await ctx.close();
+			void ctx.close();
 			return best;
 		},
 		{ freq, ms }
@@ -178,8 +189,21 @@ test('screen shares between a desktop user of b and a web user of a', async ({ b
 	}
 	writeFileSync(`${dir}/shares-done`, '1');
 
-	// The other way: our screen (a canvas: the bars bob checks, noise in the middle, 30 fps).
+	// The other way: our screen (a canvas: the bars bob checks, noise in the middle, 30 fps) and
+	// its sound, a 440 Hz tone (an oscillator, or the fake microphone where no audio context runs).
+	// The microphone stays on: a muted sender's screen sound is not forwarded either (§2.2).
 	await k.page.evaluate(() => {
+		const tone = async () => {
+			const ctx = new AudioContext();
+			await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1000))]);
+			if (ctx.state !== 'running') return (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0];
+			const osc = ctx.createOscillator();
+			osc.frequency.value = 440;
+			const out = ctx.createMediaStreamDestination();
+			osc.connect(out);
+			osc.start();
+			return out.stream.getAudioTracks()[0];
+		};
 		navigator.mediaDevices.getDisplayMedia = async () => {
 			const canvas = document.createElement('canvas');
 			canvas.width = 1280;
@@ -201,7 +225,9 @@ test('screen shares between a desktop user of b and a web user of a', async ({ b
 			};
 			draw();
 			setInterval(draw, 33);
-			return canvas.captureStream(30);
+			const stream = canvas.captureStream(30);
+			stream.addTrack(await tone());
+			return stream;
 		};
 	});
 	await k.page.getByRole('button', { name: 'Share your screen' }).click();
@@ -218,6 +244,13 @@ test('screen shares between a desktop user of b and a web user of a', async ({ b
 		expect.soft(r.frames, `round ${r.round}: frames shown`).toBeGreaterThan(seconds * 25);
 		expect.soft(r.maxGap, `round ${r.round}: the longest stall`).toBeLessThan(250);
 		expect.soft(r.jumps, `round ${r.round}: jumps forward`).toBe(0);
-		expect.soft(r.audioDb, `round ${r.round}: the screen's 1000 Hz tone is played`).toBeGreaterThan(-60);
+		// Without an audio device (headless Firefox in the container) no audio context runs (-300):
+		// then the screen's sound must at least arrive and be decoded, in an element of its own.
+		if (r.audioDb === -300) {
+			const energy = Number(Object.entries(r.after.stats).find(([k]) => k.startsWith('in:screen_audio:'))?.[1]?.totalAudioEnergy ?? 0);
+			expect.soft(energy, `round ${r.round}: the screen's sound is decoded`).toBeGreaterThan(0.01);
+			expect.soft(r.after.elements.some((e) => !e.paused && e.kinds[0] === 'screen_audio'), `round ${r.round}: the screen's sound plays`).toBe(true);
+		} else expect.soft(r.audioDb, `round ${r.round}: the screen's 1000 Hz tone is played`).toBeGreaterThan(-60);
+		for (const el of r.after.elements) expect.soft(el.kinds, `round ${r.round}: one track per audio element`).toHaveLength(1);
 	}
 });
