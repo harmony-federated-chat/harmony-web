@@ -6,7 +6,7 @@
 // seeing the other in the channel list and hearing audio that decrypted (the receiver counts
 // decrypted frames and the audio level of the inbound stream is above zero).
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { KATE, LEO, MIA, NOAH, device } from './helpers';
+import { KATE, LEO, MIA, NOAH, OSCAR, PIA, device } from './helpers';
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */
@@ -133,7 +133,7 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 test('camera and screen share: pictures with simulcast and E2EE, tiles come and go', async ({ browser }) => {
 	test.setTimeout(240_000);
 	const { k, l } = await twoInCall(browser, MIA, NOAH);
-	const video = (p: Page) => p.getByRole('region', { name: 'Call video' }).locator('video');
+	const video = (p: Page) => p.getByTestId('voice-stage').locator('video');
 
 	await k.page.getByRole('button', { name: 'Turn camera on' }).click();
 	// Leo's page shows Kate's camera: decoded frames of the decrypted stream.
@@ -191,4 +191,50 @@ test('camera and screen share: pictures with simulcast and E2EE, tiles come and 
 	await k.page.getByRole('button', { name: 'Leave call' }).click();
 	await l.page.getByRole('button', { name: 'Leave call' }).click();
 	await expect(video(l.page)).toHaveCount(0);
+});
+
+test('voice view: opens in place of the chat, a floating preview elsewhere returns to it', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const { k, l, home } = await twoInCall(browser, OSCAR, PIA);
+	const stage = (p: Page) => p.getByTestId('voice-stage');
+	const preview = (p: Page) => p.getByTestId('voice-preview');
+
+	// Joining opened the channel's own view, with controls and an avatar for each person.
+	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	await expect(k.page).not.toHaveURL(home);
+	await expect(stage(k.page)).toBeVisible();
+	await expect(k.page.getByRole('region', { name: 'Voice call' })).toBeVisible();
+	await expect(stage(k.page).getByTestId('stage-main')).toHaveAttribute('data-kind', 'avatar');
+	await expect(preview(k.page)).toHaveCount(0);
+
+	// Kate's camera: Leo sees it big in the view.
+	await k.page.getByRole('button', { name: 'Turn camera on' }).click();
+	await expect(stage(l.page).getByTestId('stage-main')).toHaveAttribute('data-kind', 'camera');
+	await expect(stage(l.page).locator('video')).toHaveCount(1);
+
+	// Leo goes to the text channel: the stage gives way to the chat and a preview floats over it.
+	await l.page.goto(home);
+	await expect(stage(l.page)).toHaveCount(0);
+	await expect(preview(l.page)).toBeVisible();
+	await expect(preview(l.page).locator('video')).toHaveCount(1);
+	// Moving it by dragging does not return to the call.
+	const box = (await preview(l.page).boundingBox())!;
+	await l.page.mouse.move(box.x + 20, box.y + 20);
+	await l.page.mouse.down();
+	await l.page.mouse.move(box.x - 120, box.y + 100, { steps: 5 });
+	await l.page.mouse.up();
+	await expect(preview(l.page)).toBeVisible();
+	await expect(stage(l.page)).toHaveCount(0);
+	expect((await preview(l.page).boundingBox())!.x).toBeLessThan(box.x - 50);
+
+	// Clicking it opens the call's view again, and the preview goes.
+	await preview(l.page).click();
+	await expect(stage(l.page)).toBeVisible();
+	await expect(preview(l.page)).toHaveCount(0);
+
+	// Leaving the call ends the preview.
+	await l.page.goto(home);
+	await expect(preview(l.page)).toBeVisible();
+	await l.page.getByRole('button', { name: 'Leave call' }).click();
+	await expect(preview(l.page)).toHaveCount(0);
 });

@@ -229,7 +229,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		opacity: 1;
 	}
 	.controls {
-		display: flex;
+		/* The sidebar's call panel has the same buttons; here only where it is a drawer. */
+		display: none;
 		justify-content: center;
 		gap: 0.5rem;
 		flex: none;
@@ -237,6 +238,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.main:fullscreen {
 		padding: 0;
 		background: var(--bg-sidebar);
+	}
+	@media (max-width: 760px) {
+		.controls {
+			display: flex;
+			justify-content: center;
+			gap: 0.5rem;
+		}
 	}
 	@media (max-width: 520px) {
 		.tile:not(.big) {

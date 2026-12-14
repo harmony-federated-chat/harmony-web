@@ -36,7 +36,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect(() => {
 		const open = page.params.channel;
 		if (!open || page.params.community !== communityId || !struct?.channels.length) return;
-		if (struct.channels.some((c) => c.id === open)) return;
+		if (struct.channels.some((c) => c.id === open) || struct.voice?.some((c) => c.id === open)) return;
 		const first = groups.flatMap((g) => g.channels)[0];
 		if (first) void goto(channelPath(communityId, first.id), { replaceState: true });
 	});
