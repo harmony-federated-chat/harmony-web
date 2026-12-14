@@ -1474,8 +1474,8 @@ export class AppState {
 	}
 
 	/** Accepts a personal invite link: the chat with the inviter opens. */
-	async joinDmInvite(code: string): Promise<DirectConversation> {
-		const dm = await this.backend.acceptDmInvite(code);
+	async joinDmInvite(code: string, host?: string | null): Promise<DirectConversation> {
+		const dm = await this.backend.acceptDmInvite(code, host);
 		if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
 		return dm;
 	}

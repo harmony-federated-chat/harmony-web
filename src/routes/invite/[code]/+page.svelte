@@ -29,7 +29,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		busy = true;
 		error = '';
 		try {
-			const dm = await app.joinDmInvite(code);
+			const dm = await app.joinDmInvite(code, host);
 			await goto(dmPath(dm.id));
 		} catch {
 			error = 'Could not start the chat. The link may have been revoked.';

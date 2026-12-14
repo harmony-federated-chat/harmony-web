@@ -197,6 +197,10 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			log.push(`previewInviteOn ${domain} ${code}`);
 			return { kind: 'community', community: { id: 'fx', name: 'Elsewhere', member_count: 3 }, inviter: { fid: 'zed@a.example', display_name: 'Zed' } };
 		},
+		acceptDmInvite: async (domain, code) => {
+			log.push(`acceptDmInvite ${domain} ${code}`);
+			return { id: 'dx', type: 'dm', recipients: ['zed@a.example'] };
+		},
 		acceptInviteOn: async (domain, code) => {
 			log.push(`acceptInviteOn ${domain} ${code}`);
 			return { community: { id: 'fx', name: 'Elsewhere', host: domain } };
@@ -486,6 +490,14 @@ describe('WasmBackend: chat', () => {
 		expect(joined.id).toBe('fx');
 		expect(f.log).toContain('previewInviteOn a.example:8443 k9');
 		expect(f.log).toContain('acceptInviteOn a.example:8443 k9');
+	});
+
+	it('accepts a personal invite on its own server: the home one, or the one the link names', async () => {
+		const { b, f } = await signedIn();
+		expect((await b.acceptDmInvite('d7')).id).toBe('dx');
+		expect((await b.acceptDmInvite('d8', 'a.example:8443')).id).toBe('dx');
+		expect(f.log).toContain('acceptDmInvite chat.example d7');
+		expect(f.log).toContain('acceptDmInvite a.example:8443 d8');
 	});
 
 	it('hands mapped events to subscribers, keeping those that came before the first', async () => {

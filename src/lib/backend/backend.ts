@@ -200,8 +200,8 @@ export interface Backend {
 	/** `host`: the server of the invite, when it is not the home server. */
 	getInvite(code: string, host?: string | null): Promise<InvitePreview | null>;
 	acceptInvite(code: string, host?: string | null): Promise<Community>;
-	/** Accepts a personal invite link: the chat with the person who made it. */
-	acceptDmInvite(code: string): Promise<DirectConversation>;
+	/** Accepts a personal invite link: the chat with the person who made it (`host`: their server, when not the home one). */
+	acceptDmInvite(code: string, host?: string | null): Promise<DirectConversation>;
 
 	// Direct conversations
 	listDirectConversations(): Promise<{ conversations: DirectConversation[]; users: User[] }>;
