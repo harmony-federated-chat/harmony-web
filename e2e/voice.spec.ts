@@ -6,7 +6,7 @@
 // seeing the other in the channel list and hearing audio that decrypted (the receiver counts
 // decrypted frames and the audio level of the inbound stream is above zero).
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { KATE, LEO, MIA, NOAH, OSCAR, PIA, device } from './helpers';
+import { KATE, LEO, MIA, NOAH, QUINN, RUBY, device } from './helpers';
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */
@@ -195,7 +195,7 @@ test('camera and screen share: pictures with simulcast and E2EE, tiles come and 
 
 test('voice view: opens in place of the chat, a floating preview elsewhere returns to it', async ({ browser }) => {
 	test.setTimeout(240_000);
-	const { k, l, home } = await twoInCall(browser, OSCAR, PIA);
+	const { k, l, home } = await twoInCall(browser, QUINN, RUBY);
 	const stage = (p: Page) => p.getByTestId('voice-stage');
 	const preview = (p: Page) => p.getByTestId('voice-preview');
 
