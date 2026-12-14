@@ -25,6 +25,7 @@ export const OSCAR = process.env.OSCAR_ID!;
 export const PIA = process.env.PIA_ID!;
 export const QUINN = process.env.QUINN_ID!;
 export const RUBY = process.env.RUBY_ID!;
+export const SAM = process.env.SAM_ID!;
 /** A server administrator (a Pocket ID administrator). */
 export const ADMIN = process.env.ADMIN_ID!;
 /** Bob's name as the app shows it: the display name of his profile (his account's name). */

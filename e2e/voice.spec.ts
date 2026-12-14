@@ -6,7 +6,7 @@
 // seeing the other in the channel list and hearing audio that decrypted (the receiver counts
 // decrypted frames and the audio level of the inbound stream is above zero).
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { KATE, LEO, MIA, NOAH, QUINN, RUBY, device } from './helpers';
+import { KATE, LEO, MIA, NOAH, QUINN, RUBY, SAM, device } from './helpers';
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */
@@ -247,8 +247,8 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 
 test('reloading the page in a call: joining again works at once, the room shows the person once (V1p)', async ({ browser }) => {
 	test.setTimeout(240_000);
-	// Leo already belongs to the community of the tests above, so the start page is not the DMs.
-	const k = await device(browser, LEO);
+	const k = await device(browser, SAM);
+	await expect(k.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await k.page.getByRole('button', { name: 'Create a community' }).click();
 	await k.page.getByLabel('Community name').fill('Reload');
 	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
@@ -260,7 +260,7 @@ test('reloading the page in a call: joining again works at once, the room shows 
 	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 	const join = k.page.getByRole('button', { name: 'Join voice channel lounge' });
 	await join.click();
-	await connected(k.page, 'leo');
+	await connected(k.page, 'sam');
 	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
 
 	// The reload drops the socket; the host still has the old connection for a while.
@@ -268,8 +268,8 @@ test('reloading the page in a call: joining again works at once, the room shows 
 	await expect(join).toBeVisible();
 	const t0 = Date.now();
 	await join.click();
-	await connected(k.page, 'leo again');
-	console.log(`[leo] rejoined ${Date.now() - t0} ms after the reload`);
+	await connected(k.page, 'sam again');
+	console.log(`[sam] rejoined ${Date.now() - t0} ms after the reload`);
 	expect(Date.now() - t0).toBeLessThan(5_000);
 	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
 });
