@@ -7,7 +7,7 @@
 // the invite link, bob writes `bob-in` once he hears us, we write `web-done` once we decrypted him.
 import { expect, test } from '@playwright/test';
 import { writeFileSync, existsSync } from 'node:fs';
-import { bothHear, community, connected, room } from './helpers';
+import { bothHear, call, community, connected, room } from './helpers';
 
 const dir = process.env.MIXED_DIR;
 
@@ -23,5 +23,5 @@ test('a web user of a and a desktop user of b hear each other in one room', asyn
 	// Bob's audio (a 660 Hz tone, SFrame) arrives decrypted.
 	await bothHear(k.page);
 	writeFileSync(`${dir}/web-done`, '1');
-	await k.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(k.page).getByRole('button', { name: 'Leave call' }).click();
 });

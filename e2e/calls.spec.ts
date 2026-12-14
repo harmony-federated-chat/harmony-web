@@ -52,7 +52,7 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	await ring(p.page).getByRole('button', { name: 'Decline' }).click();
 	await expect(ring(p.page)).toHaveCount(0);
 	await expect(call(o.page)).toBeVisible();
-	await o.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(call(o.page)).toHaveCount(0);
 	await expect(timeline(o.page).getByText('Call declined')).toBeVisible();
 
@@ -63,8 +63,8 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	await expect(ring(p.page)).toHaveCount(0);
 	await expect(call(p.page)).toContainText('Voice connected', { timeout: 60_000 });
 	await expect(call(o.page)).toContainText('Voice connected', { timeout: 60_000 });
-	await p.page.getByRole('button', { name: 'Leave call' }).click();
-	await o.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(p.page).getByRole('button', { name: 'Leave call' }).click();
+	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(timeline(o.page).getByText('Call, less than a minute')).toBeVisible();
 	await expect(composer(p.page)).toBeVisible();
 	await o.context.close();

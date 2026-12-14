@@ -99,7 +99,7 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"][data-speaking="true"]').first()).toBeVisible({ timeout: 30_000 });
 
 	// Mute shows for the other side; leaving empties the room.
-	await k.page.getByRole('button', { name: 'Mute', exact: true }).click();
+	await call(k.page).getByRole('button', { name: 'Mute', exact: true }).click();
 	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"][data-muted="true"]')).toHaveCount(1);
 
 	// Devices: the picker lists the fake microphone, and switching it keeps the call and its audio.
@@ -112,7 +112,7 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect.poll(() => k.page.evaluate(() => localStorage.getItem('harmony.voice.devices'))).toMatch(/"mic":"[^"]+"/);
 	await expect(call(k.page)).toContainText('Voice connected');
 	await expect.poll(async () => (await stats(k.page)).sendEncrypted, { timeout: 30_000 }).toBeGreaterThan(before + 20);
-	await k.page.getByRole('button', { name: 'Unmute', exact: true }).click();
+	await call(k.page).getByRole('button', { name: 'Unmute', exact: true }).click();
 
 	// Moderation: Kate owns the community: she server-mutes Leo, then disconnects him.
 	const leo = room(k.page, 'lounge').getByTestId('voice-member').filter({ hasText: 'leo' });
@@ -126,7 +126,7 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect(call(l.page)).toHaveCount(0);
 	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
 
-	await k.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(k.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(call(k.page)).toHaveCount(0);
 });
 
@@ -135,7 +135,7 @@ test('camera and screen share: pictures with simulcast and E2EE, tiles come and 
 	const { k, l } = await twoInCall(browser, MIA, NOAH);
 	const video = (p: Page) => p.getByTestId('voice-stage').locator('video');
 
-	await k.page.getByRole('button', { name: 'Turn camera on' }).click();
+	await call(k.page).getByRole('button', { name: 'Turn camera on' }).click();
 	// Leo's page shows Kate's camera: decoded frames of the decrypted stream.
 	await expect(video(l.page)).toHaveCount(1);
 	await expect.poll(() => video(l.page).evaluate((v) => (v as HTMLVideoElement).videoWidth), { timeout: 30_000 }).toBeGreaterThan(0);
@@ -145,13 +145,13 @@ test('camera and screen share: pictures with simulcast and E2EE, tiles come and 
 	await expect(video(k.page)).toHaveCount(1);
 
 	// Leo turns his on: each sees both pictures.
-	await l.page.getByRole('button', { name: 'Turn camera on' }).click();
+	await call(l.page).getByRole('button', { name: 'Turn camera on' }).click();
 	await expect(video(k.page)).toHaveCount(2);
 	await expect(video(l.page)).toHaveCount(2);
 	await expect.poll(async () => (await stats(k.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(5);
 
 	// Off: the tile goes away on the other side and the participant's flag with it.
-	await k.page.getByRole('button', { name: 'Turn camera off' }).click();
+	await call(k.page).getByRole('button', { name: 'Turn camera off' }).click();
 	await expect(video(l.page)).toHaveCount(1);
 	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"][data-camera="true"]')).toHaveCount(1);
 
@@ -179,17 +179,17 @@ test('camera and screen share: pictures with simulcast and E2EE, tiles come and 
 		};
 	});
 	const before = (await stats(l.page)).inboundVideoFrames;
-	await k.page.getByRole('button', { name: 'Share your screen' }).click();
+	await call(k.page).getByRole('button', { name: 'Share your screen' }).click();
 	await expect(l.page.getByRole('figure').filter({ hasText: '(screen)' })).toHaveCount(1);
 	await expect(room(l.page, 'lounge').locator('[data-testid="voice-member"]').filter({ has: l.page.locator('svg') })).not.toHaveCount(0);
 	await expect.poll(async () => (await stats(l.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(before + 5);
 	// Two audio streams arrive from Kate: the microphone and the screen's audio.
 	await expect.poll(async () => (await stats(l.page)).inboundAudioStreams, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
-	await k.page.getByRole('button', { name: 'Stop sharing' }).click();
+	await call(k.page).getByRole('button', { name: 'Stop sharing' }).click();
 	await expect(l.page.getByRole('figure').filter({ hasText: '(screen)' })).toHaveCount(0);
 
-	await k.page.getByRole('button', { name: 'Leave call' }).click();
-	await l.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(k.page).getByRole('button', { name: 'Leave call' }).click();
+	await call(l.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(video(l.page)).toHaveCount(0);
 });
 
@@ -206,9 +206,15 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 	await expect(k.page.getByRole('region', { name: 'Voice call' })).toBeVisible();
 	await expect(stage(k.page).getByTestId('stage-main')).toHaveAttribute('data-kind', 'avatar');
 	await expect(preview(k.page)).toHaveCount(0);
+	// The controls are in the view too, at this width (not only in the sidebar).
+	const bar = stage(k.page).getByRole('group', { name: 'Call controls' });
+	await bar.getByRole('button', { name: 'Mute', exact: true }).click();
+	await expect(call(k.page).getByRole('button', { name: 'Unmute', exact: true })).toBeVisible();
+	await bar.getByRole('button', { name: 'Unmute', exact: true }).click();
+	await expect(call(k.page).getByRole('button', { name: 'Mute', exact: true })).toBeVisible();
 
 	// Kate's camera: Leo sees it big in the view.
-	await k.page.getByRole('button', { name: 'Turn camera on' }).click();
+	await call(k.page).getByRole('button', { name: 'Turn camera on' }).click();
 	await expect(stage(l.page).getByTestId('stage-main')).toHaveAttribute('data-kind', 'camera');
 	await expect(stage(l.page).locator('video')).toHaveCount(1);
 
@@ -235,6 +241,6 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 	// Leaving the call ends the preview.
 	await l.page.locator(`a[href="${new URL(home).pathname}"]`).click();
 	await expect(preview(l.page)).toBeVisible();
-	await l.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(l.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(preview(l.page)).toHaveCount(0);
 });

@@ -114,5 +114,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		video {
 			max-height: 72px;
 		}
+		/* The label would cover most of a 96 px picture. */
+		.cap {
+			display: none;
+		}
 	}
 </style>

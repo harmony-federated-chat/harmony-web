@@ -37,7 +37,7 @@ test('a DM call across the servers rings, is declined, and a second call is acce
 	await expect(ring(p.page)).toContainText('bruno Test is calling');
 	await ring(p.page).getByRole('button', { name: 'Decline' }).click();
 	await expect(ring(p.page)).toHaveCount(0);
-	await o.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(timeline(o.page).getByText('Call declined')).toBeVisible();
 
 	// The second: she accepts; both connect and hear each other, decrypted.
@@ -47,8 +47,8 @@ test('a DM call across the servers rings, is declined, and a second call is acce
 	await connected(p.page, 'arne (a)');
 	await connected(o.page, 'bruno (b)');
 	await bothHear(o.page, p.page);
-	await p.page.getByRole('button', { name: 'Leave call' }).click();
-	await o.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(p.page).getByRole('button', { name: 'Leave call' }).click();
+	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(call(o.page)).toHaveCount(0);
 	await expect(timeline(o.page).getByText('Call, less than a minute')).toBeVisible();
 });

@@ -26,26 +26,26 @@ test('a user of b joins a voice channel of a community on a: audio, camera and s
 	await bothHear(k.page, l.page);
 
 	// Cameras both ways.
-	await k.page.getByRole('button', { name: 'Turn camera on' }).click();
+	await call(k.page).getByRole('button', { name: 'Turn camera on' }).click();
 	await expect(video(l.page)).toHaveCount(1);
 	await expect.poll(() => video(l.page).evaluate((v) => (v as HTMLVideoElement).videoWidth), { timeout: 30_000 }).toBeGreaterThan(0);
-	await l.page.getByRole('button', { name: 'Turn camera on' }).click();
+	await call(l.page).getByRole('button', { name: 'Turn camera on' }).click();
 	await expect(video(k.page)).toHaveCount(2);
 	await expect.poll(async () => (await stats(k.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(5);
-	await k.page.getByRole('button', { name: 'Turn camera off' }).click();
-	await l.page.getByRole('button', { name: 'Turn camera off' }).click();
+	await call(k.page).getByRole('button', { name: 'Turn camera off' }).click();
+	await call(l.page).getByRole('button', { name: 'Turn camera off' }).click();
 
 	// Screen share of the foreign member (a canvas stands in for the screen).
 	await fakeScreen(k.page);
 	const before = (await stats(l.page)).inboundVideoFrames;
-	await k.page.getByRole('button', { name: 'Share your screen' }).click();
+	await call(k.page).getByRole('button', { name: 'Share your screen' }).click();
 	await expect(l.page.getByRole('figure').filter({ hasText: '(screen)' })).toHaveCount(1);
 	await expect.poll(async () => (await stats(l.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(before + 5);
-	await k.page.getByRole('button', { name: 'Stop sharing' }).click();
+	await call(k.page).getByRole('button', { name: 'Stop sharing' }).click();
 	await expect(l.page.getByRole('figure').filter({ hasText: '(screen)' })).toHaveCount(0);
 
-	await k.page.getByRole('button', { name: 'Leave call' }).click();
-	await l.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(k.page).getByRole('button', { name: 'Leave call' }).click();
+	await call(l.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(call(k.page)).toHaveCount(0);
 });
 
@@ -84,15 +84,15 @@ test('cutting the gateway sockets mid-call: the call goes on and the app resumes
 		await killGateways(side.context);
 		await expect.poll(async () => (await stats(side.page)).decrypted, { timeout: 30_000 }).toBeGreaterThan(before + 20);
 		await expect(call(side.page), who).toContainText('Voice connected');
-		const mute = other.page.getByRole('button', { name: 'Mute', exact: true });
+		const mute = call(other.page).getByRole('button', { name: 'Mute', exact: true });
 		await mute.click();
 		await expect(room(side.page, 'lounge').locator('[data-testid="voice-member"][data-muted="true"]'), `${who} sees the mute after the resume`).toHaveCount(1, { timeout: 60_000 });
-		await other.page.getByRole('button', { name: 'Unmute', exact: true }).click();
+		await call(other.page).getByRole('button', { name: 'Unmute', exact: true }).click();
 		await expect(room(side.page, 'lounge').locator('[data-testid="voice-member"][data-muted="true"]')).toHaveCount(0, { timeout: 60_000 });
 		await expect(room(other.page, 'lounge').getByTestId('voice-member')).toHaveCount(2);
 	}
-	await k.page.getByRole('button', { name: 'Leave call' }).click();
-	await l.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(k.page).getByRole('button', { name: 'Leave call' }).click();
+	await call(l.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(room(l.page, 'lounge').getByTestId('voice-member')).toHaveCount(0);
 });
 
@@ -116,10 +116,10 @@ for (const [name, hook, protocol] of [
 			if (protocol === 'tcp') expect(local.every((c) => c.relayProtocol === 'tcp')).toBe(true);
 		}
 		await bothHear(k.page, l.page);
-		await k.page.getByRole('button', { name: 'Turn camera on' }).click();
+		await call(k.page).getByRole('button', { name: 'Turn camera on' }).click();
 		await expect(video(l.page)).toHaveCount(1);
 		await expect.poll(async () => (await stats(l.page)).inboundVideoFrames, { timeout: 30_000 }).toBeGreaterThan(5);
-		await k.page.getByRole('button', { name: 'Leave call' }).click();
-		await l.page.getByRole('button', { name: 'Leave call' }).click();
+		await call(k.page).getByRole('button', { name: 'Leave call' }).click();
+		await call(l.page).getByRole('button', { name: 'Leave call' }).click();
 	});
 }
