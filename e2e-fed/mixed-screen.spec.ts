@@ -12,7 +12,7 @@
 //    video); bob checks every picture he decodes and writes `bob-watched`; then `web-done`.
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { community, connected, room } from './helpers';
+import { call, community, connected, room } from './helpers';
 
 const dir = process.env.MIXED_DIR;
 const rounds = Number(process.env.MIXED_ROUNDS ?? 5);
@@ -23,8 +23,29 @@ const screen = (page: Page) => page.getByRole('figure').filter({ hasText: '(scre
 /** Starts watching the screen tile's video: every presented frame's time and the bar's position. */
 async function watch(page: Page) {
 	await page.evaluate(() => {
-		const w = window as unknown as { __watch: { at: number[]; bar: number[] } };
-		w.__watch = { at: [], bar: [] };
+		const w = window as unknown as { __watch: { at: number[]; bar: number[]; meta: number[][]; samples: unknown[] } };
+		w.__watch = { at: [], bar: [], meta: [], samples: [] };
+		// Diagnostics: the screen's receive stats and the SFrame counters every 50 ms for 6 s.
+		const hv = (window as unknown as { __harmonyVoice: { stats(): Promise<Record<string, number>>; pc(): RTCPeerConnection | null } }).__harmonyVoice;
+		const t0 = performance.now();
+		let last = '';
+		const sample = async () => {
+			if (performance.now() - t0 > 6000) return;
+			const pc = hv.pc();
+			const row: Record<string, number | string> = {};
+			if (pc)
+				(await pc.getStats()).forEach((x) => {
+					if (x.type === 'inbound-rtp' && x.kind === 'video')
+						for (const k of ['ssrc', 'mid', 'packetsReceived', 'framesReceived', 'framesDecoded', 'keyFramesDecoded', 'framesDropped', 'pliCount', 'nackCount', 'packetsLost', 'jitterBufferDelay', 'jitterBufferEmittedCount']) if (x[k] !== undefined) row[`${k}`] = x[k];
+				});
+			const sf = await hv.stats();
+			for (const k of ['decrypted', 'dropped', 'noKey', 'futureEpoch', 'mismatch', 'other']) if (sf[k] !== undefined) row[`sf.${k}`] = sf[k];
+			const key = JSON.stringify(row);
+			if (key !== last) w.__watch.samples.push({ t: Math.round(performance.now() - t0), ...row });
+			last = key;
+			setTimeout(sample, 50);
+		};
+		void sample();
 		const canvas = document.createElement('canvas');
 		canvas.width = 480;
 		canvas.height = 1;
@@ -32,8 +53,10 @@ async function watch(page: Page) {
 		const each = () => {
 			const v = [...document.querySelectorAll('figure video')].find((e) => e.closest('figure')?.textContent?.includes('(screen)')) as HTMLVideoElement | undefined;
 			if (!v) return void setTimeout(each, 20);
-			v.requestVideoFrameCallback(() => {
+			v.requestVideoFrameCallback((_now, m) => {
 				w.__watch.at.push(performance.now());
+				const md = m as unknown as { presentedFrames: number; mediaTime: number; rtpTimestamp?: number; receiveTime?: number };
+				w.__watch.meta.push([Math.round(performance.now() - t0), md.presentedFrames, Math.round(md.mediaTime * 1000), md.rtpTimestamp ?? -1, md.receiveTime === undefined ? -1 : Math.round(md.receiveTime - t0)]);
 				// The moving block is in the bottom eighth: its left edge, in source pixels.
 				let bar = -1;
 				if (v.videoWidth > 0) {
@@ -164,7 +187,7 @@ test('screen shares between a desktop user of b and a web user of a', async ({ b
 		const audioDb = await played(k.page, 1000, seconds * 1000);
 		const after = await rtp(k.page);
 		const watched = await k.page.evaluate((start) => {
-			const w = (window as unknown as { __watch: { at: number[]; bar: number[] } }).__watch;
+			const w = (window as unknown as { __watch: { at: number[]; bar: number[]; meta: number[][]; samples: unknown[] } }).__watch;
 			const at = w.at.filter((t) => t >= start);
 			const bar = w.bar.slice(w.at.length - at.length);
 			let maxGap = 0;
@@ -176,8 +199,16 @@ test('screen shares between a desktop user of b and a web user of a', async ({ b
 			}
 			// The bar moves 4 px a frame: a step of more than 4 frames is a jump.
 			let jumps = 0;
-			for (let i = 1; i < bar.length; i++) if (bar[i] >= 0 && bar[i - 1] >= 0 && bar[i] - bar[i - 1] > 16) jumps++;
-			return { frames: at.length, maxGap: Math.round(maxGap), gaps, jumps, bars: bar.filter((b) => b >= 0).length };
+			const off = w.at.length - at.length;
+			const where: unknown[] = [];
+			for (let i = 1; i < bar.length; i++)
+				if (bar[i] >= 0 && bar[i - 1] >= 0 && bar[i] - bar[i - 1] > 16) {
+					jumps++;
+					// [t, presentedFrames, mediaTime ms, rtpTimestamp, receiveTime] around the jump.
+					where.push({ i, bars: bar.slice(Math.max(0, i - 3), i + 3), meta: w.meta.slice(off + Math.max(0, i - 3), off + i + 3) });
+				}
+			const diag = { firstFrames: w.meta.slice(0, 12), firstBars: w.bar.slice(0, 12), where, samples: w.samples };
+			return { frames: at.length, maxGap: Math.round(maxGap), gaps, jumps, bars: bar.filter((b) => b >= 0).length, diag };
 		}, start);
 		const r = { round: n, firstMs: Math.round(first), ...watched, audioDb: Math.round(audioDb), after };
 		console.log(`[mixed-screen ${browserName}] ${JSON.stringify(r)}`);
@@ -191,7 +222,7 @@ test('screen shares between a desktop user of b and a web user of a', async ({ b
 
 	// The other way: our screen (a canvas: the bars bob checks, noise in the middle, 30 fps) and
 	// its sound, a 440 Hz tone (an oscillator, or the fake microphone where no audio context runs).
-	// The microphone stays on: a muted sender's screen sound is not forwarded either (§2.2).
+	// The microphone is muted: self mute silences only the microphone, the screen's sound goes on (§2.2).
 	await k.page.evaluate(() => {
 		const tone = async () => {
 			const ctx = new AudioContext();
@@ -230,14 +261,16 @@ test('screen shares between a desktop user of b and a web user of a', async ({ b
 			return stream;
 		};
 	});
-	await k.page.getByRole('button', { name: 'Share your screen' }).click();
+	await call(k.page).getByRole('button', { name: 'Mute', exact: true }).click();
+	await expect(call(k.page).getByRole('button', { name: 'Unmute', exact: true })).toBeVisible();
+	await call(k.page).getByRole('button', { name: 'Share your screen' }).click();
 	writeFileSync(`${dir}/web-share-on`, '1');
 	const bob = JSON.parse(await file('bob-watched', seconds * 1000 + 120_000)) as Record<string, unknown>;
 	const sent = await rtp(k.page);
 	console.log(`[mixed-screen ${browserName}] web to desktop: bob ${JSON.stringify(bob)} web ${JSON.stringify(sent.stats)}`);
 	writeFileSync(`${dir}/result-${browserName}-to-desktop.json`, JSON.stringify({ bob, web: sent.stats }));
 	writeFileSync(`${dir}/web-done`, '1');
-	await k.page.getByRole('button', { name: 'Leave call' }).click();
+	await call(k.page).getByRole('button', { name: 'Leave call' }).click();
 	for (const r of results) {
 		expect.soft(r.firstMs, `round ${r.round}: the first picture`).toBeGreaterThanOrEqual(0);
 		expect.soft(r.firstMs, `round ${r.round}: the first picture`).toBeLessThan(1000);
