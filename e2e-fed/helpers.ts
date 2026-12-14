@@ -106,7 +106,7 @@ export async function device(browser: Browser, name: string, init?: Hook): Promi
 
 export const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
 export const room = (page: Page, channel: string) => page.getByRole('list', { name: `${channel} participants` });
-export const video = (page: Page) => page.getByRole('region', { name: 'Call video' }).locator('video');
+export const video = (page: Page) => page.getByTestId('voice-stage').locator('video');
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and dropped by the
  * SFrame worker, and the inbound audio of the peer connection. */
