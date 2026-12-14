@@ -247,18 +247,8 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 
 test('reloading the page in a call: joining again works at once, the room shows the person once (V1p)', async ({ browser }) => {
 	test.setTimeout(240_000);
+	// Leo already belongs to the community of the tests above, so the start page is not the DMs.
 	const k = await device(browser, LEO);
-	const t00 = Date.now();
-	const log = (s: string) => console.log(`[leo +${Date.now() - t00}] ${s.slice(0, 400)}`);
-	k.page.on('console', (m) => log(`${m.type()} ${m.text()}`));
-	const watch = (p: Page) => p.on('websocket', (ws) => {
-		log(`ws open ${ws.url()}`);
-		ws.on('framesent', (f) => log(`ws > ${String(f.payload)}`));
-		ws.on('framereceived', (f) => log(`ws < ${String(f.payload)}`));
-		ws.on('close', () => log('ws close'));
-	});
-	watch(k.page);
-	await expect(k.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await k.page.getByRole('button', { name: 'Create a community' }).click();
 	await k.page.getByLabel('Community name').fill('Reload');
 	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
