@@ -148,6 +148,20 @@ describe('VoiceUi', () => {
 		expect(ui.current?.text).toBe('Voice connected');
 	});
 
+	// Conformance C-8: a device that is not in the roster yet has no epoch secret; the client says
+	// "Connecting..." (not "Voice connected") until it has the key, even when the transport is up.
+	it('stays on connecting while the transport is up but the epoch secret has not arrived (C-8)', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		engine.media = { state: 'connected', keysReady: false };
+		engine.fire();
+		expect(ui.current?.phase).toBe('connecting');
+		expect(ui.current?.text).toBe('Connecting...');
+		engine.media = { state: 'connected', keysReady: true };
+		engine.fire();
+		expect(ui.current?.text).toBe('Voice connected');
+	});
+
 	it('lists the participants of a channel with the speaking ring, also for rooms not joined', async () => {
 		const { engine, ui } = start();
 		engine.rooms['c2'] = [engine.state('amy@x', 'c2'), engine.state('bob@x', 'c2', { self_mute: true })];

@@ -16,6 +16,7 @@
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
 		"test:e2e": "scripts/e2e.sh",
+		"test:e2e-fed": "scripts/e2e-fed.sh",
 		"test:e2e-mobile": "scripts/e2e-mobile.sh",
 		"test:e2e-pwa": "scripts/e2e-pwa.sh"
 	},

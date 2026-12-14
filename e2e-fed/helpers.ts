@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// What the federated end-to-end tests share (scripts/e2e-fed.sh): users of two servers, a browser
+// signed in at a user's own server, and the voice debug hooks.
+import { expect, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
+
+const gateways = new WeakMap<BrowserContext, WebSocketRoute[]>();
+
+/** Cuts every gateway socket of the browser (the app's own, to the home server and to the hosts of
+ * its communities), as a dropped connection or a server restart would. The app resumes by itself. */
+export async function killGateways(context: BrowserContext) {
+	const open = gateways.get(context)!;
+	for (const ws of open.splice(0)) await ws.close({ code: 1006, reason: 'cut by the test' }).catch(() => {});
+}
+
+
+const users = JSON.parse(process.env.FED_USERS!) as Record<string, { id: string; stack: 'a' | 'b' }>;
+const port = process.env.FED_PORT!;
+const pocket = { a: process.env.FED_POCKET_A!, b: process.env.FED_POCKET_B! };
+const keys = { a: process.env.FED_KEY_A!, b: process.env.FED_KEY_B! };
+export const turnPort = process.env.FED_TURN_PORT!;
+
+/** The origin of a server (`a` or `b`): where its web app is served. */
+export const origin = (stack: 'a' | 'b') => `https://${stack}.localhost:${port}`;
+
+/** Signs the browser context in at the user's own Pocket ID with a one-time access token. */
+async function idpSignIn(context: BrowserContext, name: string) {
+	const { id, stack } = users[name];
+	const res = await fetch(`${pocket[stack]}/api/users/${id}/one-time-access-token`, {
+		method: 'POST',
+		headers: { 'X-API-KEY': keys[stack], 'content-type': 'application/json' },
+		body: '{"ttl":"5m"}'
+	});
+	expect(res.ok, `one-time access token: ${res.status}`).toBe(true);
+	const { token } = (await res.json()) as { token: string };
+	const redeemed = await context.request.post(`${pocket[stack]}/api/one-time-access-token/${token}`);
+	expect(redeemed.ok(), `redeem the token of ${name}: ${redeemed.status()}`).toBe(true);
+}
+
+/** Test-only hook (an init script, so no code of the app is changed): every RTCPeerConnection the
+ * page makes is kept in `window.__pcs` with its configuration in `window.__ice`; `relay` forces
+ * `iceTransportPolicy: "relay"` (only TURN candidates); `tcp` keeps only the TURN URLs over TCP. */
+export type Hook = { relay?: boolean; tcp?: boolean };
+function rtcHook(opts: { relay?: boolean; tcp?: boolean }) {
+	const w = window as unknown as { RTCPeerConnection: typeof RTCPeerConnection; __pcs: RTCPeerConnection[]; __ice: RTCIceServer[][] };
+	w.__pcs = [];
+	w.__ice = [];
+	const Orig = w.RTCPeerConnection;
+	w.RTCPeerConnection = new Proxy(Orig, {
+		construct(target, args: [RTCConfiguration?]) {
+			const config: RTCConfiguration = { ...(args[0] ?? {}) };
+			if (opts.relay) config.iceTransportPolicy = 'relay';
+			if (opts.tcp) {
+				config.iceServers = (config.iceServers ?? []).map((s) => ({
+					...s,
+					urls: ([] as string[]).concat(s.urls).filter((u) => /transport=tcp/.test(u))
+				}));
+			}
+			w.__ice.push(config.iceServers ?? []);
+			const pc = Reflect.construct(target, [config, ...args.slice(1)]) as RTCPeerConnection;
+			w.__pcs.push(pc);
+			return pc;
+		}
+	});
+}
+
+/** The ICE servers the page's peer connections were made with. */
+export const iceServers = (page: Page) => page.evaluate(() => (window as unknown as { __ice: RTCIceServer[][] }).__ice.flat());
+
+/** The local candidates the page's latest peer connection gathered: with the relay policy all of
+ * them are TURN allocations (`relay`), with the protocol they were allocated over. (The selected
+ * pair's own candidate may be reported as `prflx` once the SFU answers from the relayed address.) */
+export async function localCandidates(page: Page) {
+	return page.evaluate(async () => {
+		const pcs = (window as unknown as { __pcs: RTCPeerConnection[] }).__pcs;
+		const report = await pcs[pcs.length - 1].getStats();
+		const out: { type: string; relayProtocol?: string }[] = [];
+		report.forEach((r) => {
+			if (r.type === 'local-candidate') out.push({ type: r.candidateType, relayProtocol: r.relayProtocol });
+		});
+		return out;
+	});
+}
+
+/** A new browser (its own storage: a new device) with `name` signed in to the web app of their
+ * home server. `init` scripts run in every page before the app (test-only hooks). */
+export async function device(browser: Browser, name: string, init?: Hook): Promise<{ context: BrowserContext; page: Page }> {
+	const context = await browser.newContext({ ignoreHTTPSErrors: true });
+	// The gateway sockets pass through the test, which can cut them (killGateways).
+	const open: WebSocketRoute[] = [];
+	gateways.set(context, open);
+	await context.routeWebSocket(/\/\.p2\/core\/v1\/gateway/, (ws) => {
+		const server = ws.connectToServer();
+		open.push(ws, server);
+	});
+	if (init) await context.addInitScript(rtcHook, init);
+	await idpSignIn(context, name);
+	const page = await context.newPage();
+	page.on('pageerror', (e) => console.log(`[${name} page error] ${e.message}`));
+	await page.goto(`${origin(users[name].stack)}/`);
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	return { context, page };
+}
+
+export const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
+export const room = (page: Page, channel: string) => page.getByRole('list', { name: `${channel} participants` });
+export const video = (page: Page) => page.getByRole('region', { name: 'Call video' }).locator('video');
+
+/** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and dropped by the
+ * SFrame worker, and the inbound audio of the peer connection. */
+export async function stats(page: Page) {
+	return page.evaluate(() => (window as unknown as { __harmonyVoice: { stats(): Promise<Record<string, number>> } }).__harmonyVoice.stats());
+}
+
+export async function connected(page: Page, who: string) {
+	const started = Date.now();
+	try {
+		await expect(call(page)).toContainText('Voice connected', { timeout: 60_000 });
+	} catch (e) {
+		const state = await page.evaluate(() => (window as unknown as { __harmonyVoice: { debug(): unknown } }).__harmonyVoice.debug()).catch(() => 'no debug');
+		console.log(`[${who}] not connected after ${Date.now() - started} ms: ${JSON.stringify(state)}`);
+		throw e;
+	}
+}
+
+/** Both pages hear each other: decrypted frames and audio energy on each side. */
+export async function bothHear(...pages: Page[]) {
+	for (const p of pages) {
+		await expect.poll(async () => (await stats(p)).decrypted, { timeout: 30_000 }).toBeGreaterThan(20);
+		await expect.poll(async () => (await stats(p)).inboundAudioEnergy, { timeout: 30_000 }).toBeGreaterThan(0);
+		expect((await stats(p)).sendEncrypted).toBeGreaterThan(20);
+	}
+}
+
+/** `host` (a name of a user of the other server) creates a community on `on`'s server with a
+ * voice channel "lounge" and `guest` (a user of that server) joins it with the invite link. */
+export async function community(browser: Browser, host: string, guest?: string, init?: Hook) {
+	const hostStack = users[host].stack;
+	const guestStack = guest ? users[guest].stack : hostStack;
+	const k = await device(browser, host, init);
+	await k.page.getByRole('button', { name: 'Create a community' }).click();
+	await k.page.getByLabel('Community name').fill('Fed voice');
+	if (guestStack !== hostStack) {
+		// Created on the guest's server: the host is a foreign user there.
+		await k.page.getByRole('button', { name: 'Another server' }).click();
+		await k.page.getByLabel('Domain').fill(`${guestStack}.localhost:${port}`);
+		await k.page.getByRole('button', { name: 'Check', exact: true }).click();
+		await expect(k.page.getByRole('status').filter({ hasText: 'This server accepts it.' })).toBeVisible();
+	}
+	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	const home = k.page.url();
+	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	const dialog = k.page.getByRole('dialog', { name: 'New channel' });
+	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
+	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');
+	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	const joinK = k.page.getByRole('button', { name: 'Join voice channel lounge' });
+	await expect(joinK).toBeVisible();
+	await k.page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await k.page.getByLabel('Invite link').inputValue();
+	await k.page.keyboard.press('Escape');
+	if (!guest) return { k, l: undefined as never, home, joinK, joinL: undefined as never, invite };
+	const l = await device(browser, guest, init);
+	// The link names the creator's own origin (the app's location); the guest opens the code at their
+	// own server, which is also where the community is hosted.
+	await l.page.goto(`${origin(guestStack)}/invite/${invite.split('/invite/')[1]}`);
+	await l.page.getByRole('button', { name: 'Accept invite' }).click();
+	await expect(l.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	const joinL = l.page.getByRole('button', { name: 'Join voice channel lounge' });
+	await expect(joinL).toBeVisible();
+	return { k, l, home, joinK, joinL, invite };
+}
