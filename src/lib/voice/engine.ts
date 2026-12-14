@@ -75,7 +75,12 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	constructor(private chat: WasmVoice) {
 		// For the e2e test and for debugging a call: the counters of the media transform.
-		if (typeof window !== 'undefined') (window as unknown as { __harmonyVoice: unknown }).__harmonyVoice = { stats: () => this.stats(), debug: () => this.debug() };
+		if (typeof window !== 'undefined') (window as unknown as { __harmonyVoice: unknown }).__harmonyVoice = {
+				stats: () => this.stats(),
+				debug: () => this.debug(),
+				tracks: () => (this.channel ? this.chat.voiceTracks(this.channel) : []),
+				pc: () => this.media?.pc ?? null
+			};
 	}
 
 	/** An event of the client library's `onEvent` (`voice*`). */

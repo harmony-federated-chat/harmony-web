@@ -28,6 +28,25 @@ export default defineConfig({
 				},
 				permissions: ['microphone', 'camera']
 			}
+		},
+		{
+			// Firefox receives too (V1n): only the mixed screen-share spec runs here (--project firefox).
+			name: 'firefox',
+			testMatch: /mixed-screen\.spec\.ts/,
+			use: {
+				...devices['Desktop Firefox'],
+				launchOptions: {
+					firefoxUserPrefs: {
+						'media.navigator.streams.fake': true,
+						'media.navigator.permission.disabled': true,
+						'media.navigator.audio.fake_frequency': 440,
+						// The test SFUs offer only 127.0.0.1, which Firefox skips unless told otherwise.
+						'media.peerconnection.ice.loopback': true,
+						'media.autoplay.default': 0,
+						'media.autoplay.block-webaudio': false
+					}
+				}
+			}
 		}
 	]
 });
