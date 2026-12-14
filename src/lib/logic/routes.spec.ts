@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { channelPath, dmPath, inviteSignupPath, parseRoute, ME } from './routes';
+import { channelPath, dmPath, invitePath, inviteSignupPath, parseInvite, parseRoute, ME } from './routes';
 
 describe('routes', () => {
 	it('builds paths', () => {
@@ -35,5 +35,22 @@ describe('routes', () => {
 		expect(inviteSignupPath('/invite/abc%20d')).toBe('/invite/abc%20d/signup');
 		expect(inviteSignupPath('/channels/@me')).toBeNull();
 		expect(inviteSignupPath(null)).toBeNull();
+	});
+});
+
+describe('invites typed or pasted into "Join with an invite"', () => {
+	const home = ['b.localhost:8443', 'b.localhost'];
+	it('takes a bare code or a link of the home server as the home server\'s', () => {
+		expect(parseInvite(' k3j ', home)).toEqual({ code: 'k3j', host: null });
+		expect(parseInvite('https://b.localhost:8443/invite/k3j', home)).toEqual({ code: 'k3j', host: null });
+	});
+	it('names the server of a link to another server', () => {
+		expect(parseInvite('https://a.localhost:8443/invite/zz9/', home)).toEqual({ code: 'zz9', host: 'a.localhost:8443' });
+		// Plain HTTP: the port is not part of the name.
+		expect(parseInvite('http://A.test:8080/invite/zz9?x=1', home)).toEqual({ code: 'zz9', host: 'a.test' });
+	});
+	it('puts the server into the invite page path', () => {
+		expect(invitePath('k 3', null)).toBe('/invite/k%203');
+		expect(invitePath('zz9', 'a.localhost:8443')).toBe('/invite/zz9?host=a.localhost%3A8443');
 	});
 });

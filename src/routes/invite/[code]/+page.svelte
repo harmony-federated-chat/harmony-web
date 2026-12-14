@@ -12,14 +12,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const code = $derived(page.params.code ?? '');
+	/** The server of an invite of another server (`?host=`), when the person is signed in at this one. */
+	const host = $derived(page.url.searchParams.get('host'));
 	let invite = $state<InvitePreview | null | undefined>(undefined);
 	let busy = $state(false);
 	let error = $state('');
 
 	$effect(() => {
 		const c = code;
+		const h = host;
 		invite = undefined;
-		void app.backend.getInvite(c).then((i: InvitePreview | null) => (invite = i));
+		void app.backend.getInvite(c, h).then((i: InvitePreview | null) => (invite = i));
 	});
 
 	async function chat() {
@@ -39,7 +42,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		busy = true;
 		error = '';
 		try {
-			const c = await app.joinInviteChoosing(code);
+			const c = await app.joinInviteChoosing(code, host);
 			if (!c) return;
 			const ch = app.structure[c.id]?.channels[0];
 			await goto(ch ? channelPath(c.id, ch.id) : `/channels/${c.id}`);

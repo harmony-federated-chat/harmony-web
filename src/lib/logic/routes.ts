@@ -46,3 +46,29 @@ export function inviteSignupPath(next: string | null): string | null {
 	const route = next ? parseRoute(next) : null;
 	return route?.kind === 'invite' ? `/invite/${enc(route.code)}/signup` : null;
 }
+
+/** What a person types or pastes to join: a bare code, or a link `https://<server>/invite/<code>`.
+ * `host` names the server of the link when it is none of `homeHosts` (the home server's domain and
+ * the host of the page); a bare code is the home server's. As the desktop's `parse_invite`. */
+export function parseInvite(input: string, homeHosts: string[]): { code: string; host: string | null } {
+	const text = input.trim();
+	const m = /\/invite\/([^/?#\s]+)/.exec(text);
+	if (!m) return { code: text, host: null };
+	const code = decodeURIComponent(m[1]);
+	let url: URL;
+	try {
+		url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+	} catch {
+		return { code, host: null };
+	}
+	const authority = url.host.toLowerCase();
+	const name = url.hostname.toLowerCase();
+	if (homeHosts.some((h) => h.toLowerCase() === authority || h.toLowerCase() === name)) return { code, host: null };
+	// A server reached over HTTPS names itself with its port; a plain-HTTP development server does not.
+	return { code, host: url.protocol === 'https:' ? authority : name };
+}
+
+/** The page of an invite, on this app, for the invite of `host` (`null`: the home server). */
+export function invitePath(code: string, host: string | null): string {
+	return `/invite/${enc(code)}${host ? `?host=${encodeURIComponent(host)}` : ''}`;
+}

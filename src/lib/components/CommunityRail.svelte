@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { useApp } from '../state/context';
-	import { channelPath, dmPath } from '../logic/routes';
+	import { channelPath, dmPath, invitePath, parseInvite } from '../logic/routes';
 	import { hueFor, initials } from '../logic/members';
 	import Icon from './Icon.svelte';
 	import Dialog from './Dialog.svelte';
@@ -93,22 +93,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let joining = $state(false);
 	let inviteInput = $state('');
 
-	/** The code of an invite link (`…/invite/<code>`) or a bare code. */
-	function inviteCode(input: string): string {
-		const text = input.trim();
-		const m = /\/invite\/([^/?#\s]+)/.exec(text);
-		return m ? decodeURIComponent(m[1]) : text;
-	}
-
 	function join(e: SubmitEvent) {
 		e.preventDefault();
-		const code = inviteCode(inviteInput);
+		const { code, host } = parseInvite(inviteInput, [page.url.host, page.url.hostname]);
 		if (!code) return;
 		joining = false;
 		inviteInput = '';
 		onnavigate?.();
 		// A client-side navigation: the app is already loaded.
-		void goto(`/invite/${encodeURIComponent(code)}`);
+		void goto(invitePath(code, host));
 	}
 
 	const inDm = $derived(page.url.pathname.startsWith('/channels/@me'));
