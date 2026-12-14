@@ -134,42 +134,47 @@ export async function bothHear(...pages: Page[]) {
 	}
 }
 
-/** `host` (a name of a user of the other server) creates a community on `on`'s server with a
- * voice channel "lounge" and `guest` (a user of that server) joins it with the invite link. */
+/** A community "Fed voice" with a voice channel "lounge", and the people in it as two devices. With a
+ * `guest` of the other server, `guest` creates the community on their own server and `host` (a
+ * foreign user there) joins it by pasting the invite link into "Join with an invite" on their own
+ * server's app; `k` is `host`'s device, `l` the guest's. Without a guest, `host` creates it alone. */
 export async function community(browser: Browser, host: string, guest?: string, init?: Hook) {
-	const hostStack = users[host].stack;
-	const guestStack = guest ? users[guest].stack : hostStack;
-	const k = await device(browser, host, init);
-	await k.page.getByRole('button', { name: 'Create a community' }).click();
-	await k.page.getByLabel('Community name').fill('Fed voice');
-	if (guestStack !== hostStack) {
-		// Created on the guest's server: the host is a foreign user there.
-		await k.page.getByRole('button', { name: 'Another server' }).click();
-		await k.page.getByLabel('Domain').fill(`${guestStack}.localhost:${port}`);
-		await k.page.getByRole('button', { name: 'Check', exact: true }).click();
-		await expect(k.page.getByRole('status').filter({ hasText: 'This server accepts it.' })).toBeVisible();
-	}
-	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
-	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
-	const home = k.page.url();
-	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
-	const dialog = k.page.getByRole('dialog', { name: 'New channel' });
+	const foreign = !!guest && users[guest].stack !== users[host].stack;
+	const maker = foreign ? guest! : host;
+	const m = await device(browser, maker, init);
+	await m.page.getByRole('button', { name: 'Create a community' }).click();
+	await m.page.getByLabel('Community name').fill('Fed voice');
+	await m.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(m.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	const home = m.page.url();
+	await m.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	const dialog = m.page.getByRole('dialog', { name: 'New channel' });
 	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');
 	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-	const joinK = k.page.getByRole('button', { name: 'Join voice channel lounge' });
-	await expect(joinK).toBeVisible();
-	await k.page.getByRole('button', { name: 'Invite people' }).click();
-	const invite = await k.page.getByLabel('Invite link').inputValue();
-	await k.page.keyboard.press('Escape');
-	if (!guest) return { k, l: undefined as never, home, joinK, joinL: undefined as never, invite };
-	const l = await device(browser, guest, init);
-	// The link names the creator's own origin (the app's location); the guest opens the code at their
-	// own server, which is also where the community is hosted.
-	await l.page.goto(`${origin(guestStack)}/invite/${invite.split('/invite/')[1]}`);
-	await l.page.getByRole('button', { name: 'Accept invite' }).click();
-	await expect(l.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
-	const joinL = l.page.getByRole('button', { name: 'Join voice channel lounge' });
-	await expect(joinL).toBeVisible();
-	return { k, l, home, joinK, joinL, invite };
+	const joinM = m.page.getByRole('button', { name: 'Join voice channel lounge' });
+	await expect(joinM).toBeVisible();
+	await m.page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await m.page.getByLabel('Invite link').inputValue();
+	// The link names the community's own server, not the page it was made on.
+	expect(invite.startsWith(origin(users[maker].stack))).toBe(true);
+	await m.page.keyboard.press('Escape');
+	if (!guest) return { k: m, l: undefined as never, home, joinK: joinM, joinL: undefined as never, invite };
+	const other = await device(browser, foreign ? host : guest, init);
+	if (foreign) {
+		// Signed in at b, the person pastes the link of a community of a.
+		await other.page.getByRole('button', { name: 'Join with an invite' }).click();
+		await other.page.getByLabel('Invite link or code').fill(invite);
+		await other.page.getByRole('button', { name: 'Continue' }).click();
+		await expect(other.page.getByRole('heading', { name: 'Fed voice' })).toBeVisible();
+	} else {
+		await other.page.goto(`${origin(users[guest].stack)}/invite/${invite.split('/invite/')[1]}`);
+	}
+	await other.page.getByRole('button', { name: 'Accept invite' }).click();
+	await expect(other.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	const joinO = other.page.getByRole('button', { name: 'Join voice channel lounge' });
+	await expect(joinO).toBeVisible();
+	return foreign
+		? { k: other, l: m, home, joinK: joinO, joinL: joinM, invite }
+		: { k: m, l: other, home, joinK: joinM, joinL: joinO, invite };
 }
