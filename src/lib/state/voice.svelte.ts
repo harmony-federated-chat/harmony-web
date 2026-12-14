@@ -166,6 +166,22 @@ export class VoiceUi {
 		};
 	}
 
+	/** The room's active speaker (a connection id), for the stage and the preview. */
+	get activeSpeaker(): string | null {
+		void this.tick;
+		const cur = this.current;
+		return cur && this.engine ? this.engine.active(cur.channel) : null;
+	}
+
+	/** This device's connection in the call, null when not in one. */
+	get ownConnection(): string | null {
+		void this.tick;
+		return this.engine?.own()?.connection_id ?? null;
+	}
+
+	/** The floating preview's place (top-left, in its area) once the user dragged it. */
+	previewPos = $state<{ x: number; y: number } | null>(null);
+
 	/** The big tile and the thumbnails. */
 	get layout() {
 		const cur = this.current;

@@ -4,14 +4,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { page } from '$app/state';
+	import VoiceStage from '../../../../lib/components/VoiceStage.svelte';
 	import ChatView from '../../../../lib/components/ChatView.svelte';
 	import { useApp } from '../../../../lib/state/context';
 
 	const app = useApp();
 	const channel = $derived(app.channel(page.params.community ?? '', page.params.channel ?? ''));
+	const voiceChannel = $derived(app.structure[page.params.community ?? '']?.voice?.find((c) => c.id === page.params.channel));
 </script>
 
-{#if channel}
+{#if voiceChannel}
+	<VoiceStage channel={voiceChannel.id} title={voiceChannel.name} />
+{:else if channel}
 	{#key channel.id}
 		<ChatView
 			conversationId={channel.id}

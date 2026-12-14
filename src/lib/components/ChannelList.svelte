@@ -14,6 +14,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	let { communityId, onnavigate }: { communityId: string; onnavigate?: () => void } = $props();
 	const app = useApp();
+	/** A voice channel opens its own view, and joins the call. */
+	function openVoice(id: string) {
+		void goto(channelPath(communityId, id));
+		onnavigate?.();
+		void app.voice.join(id);
+	}
 	const manage = app.manage;
 
 	const community = $derived(app.community(communityId));
@@ -257,7 +263,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#each struct.voice as vc (vc.id)}
 					{@const members = app.voice.membersIn(vc.id)}
 					<div class="row" role="presentation" oncontextmenu={(e) => perms.manageChannels && menuOf('channel', vc.id, e)}>
-						<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" disabled={!!app.voice.unsupportedReason} onclick={() => app.voice.join(vc.id)}>
+						<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" disabled={!!app.voice.unsupportedReason} onclick={() => openVoice(vc.id)}>
 							<Icon name="speaker" size={16} />
 							<span class="name">{vc.name}</span>
 						</button>

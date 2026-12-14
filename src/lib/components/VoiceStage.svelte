@@ -1,0 +1,251 @@
+<!--
+SPDX-FileCopyrightText: 2026 Harmony contributors
+SPDX-License-Identifier: Apache-2.0 OR MIT
+-->
+<script lang="ts">
+	import { useApp } from '../state/context';
+	import { stageItems, type StageTile } from '../logic/voiceview';
+	import { show, watch } from '../voice/tile-actions';
+	import Avatar from './Avatar.svelte';
+	import Icon from './Icon.svelte';
+
+	/** The view of one call: a voice channel's page, or a DM's page (`?call=1`). */
+	let { channel, title, back }: { channel: string; title: string; back?: { label: string; href: string } } = $props();
+	const app = useApp();
+	const voice = app.voice;
+	const call = $derived(voice.current?.channel === channel ? voice.current : null);
+	const tilesById = $derived(new Map(voice.tiles.map((t) => [t.id, t])));
+	const members = $derived(voice.membersIn(channel));
+	const memberOf = (connectionId: string) => members.find((m) => m.connectionId === connectionId);
+	const items = $derived(call ? stageItems(voice.tiles, members, voice.activeSpeaker, voice.focusId) : { main: null, others: [] });
+	const canShare = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+
+	let mainEl = $state<HTMLElement | null>(null);
+	let fullscreen = $state(false);
+	$effect(() => {
+		const sync = () => (fullscreen = !!document.fullscreenElement && document.fullscreenElement === mainEl);
+		document.addEventListener('fullscreenchange', sync);
+		return () => document.removeEventListener('fullscreenchange', sync);
+	});
+	function toggleFullscreen() {
+		if (document.fullscreenElement) void document.exitFullscreen();
+		else void mainEl?.requestFullscreen?.().catch(() => {});
+	}
+
+	const label = (t: StageTile) => {
+		const tile = tilesById.get(t.id);
+		const name = memberOf(t.connectionId)?.name ?? app.userName(t.fid);
+		return `${name}${t.kind === 'screen' ? ' (screen)' : ''}${tile?.local || (t.kind === 'avatar' && t.connectionId === own) ? ' (you)' : ''}`;
+	};
+	const own = $derived(voice.ownConnection);
+	const report = (id: string, w: number, v: boolean) => voice.report(id, w, v);
+</script>
+
+{#snippet tile(t: StageTile, big: boolean)}
+	{@const real = tilesById.get(t.id)}
+	{@const m = memberOf(t.connectionId)}
+	<figure class="tile" class:big class:screen={t.kind === 'screen'} class:speaking={m?.speaking} data-testid={big ? 'stage-main' : 'stage-other'} data-kind={t.kind}>
+		{#if real}
+			<video use:show={real.stream} use:watch={{ id: t.id, report }} muted playsinline autoplay></video>
+		{:else}
+			<div class="avatar"><Avatar id={t.fid} name={m?.name ?? app.userName(t.fid)} size={big ? 96 : 48} /></div>
+		{/if}
+		{#if real}
+			<button class="icon-btn focus" aria-label={`${voice.focusId === t.id ? 'Unfocus' : 'Focus'} ${label(t)}`} onclick={() => voice.focus(t.id)}>
+				<Icon name="screen" size={14} />
+			</button>
+		{:else if !big}
+			<button class="whole" aria-label={`Focus ${label(t)}`} onclick={() => voice.focus(t.id)}></button>
+		{/if}
+		{#if big}
+			<button class="icon-btn full" aria-label={fullscreen ? 'Leave full screen' : 'Full screen'} title={fullscreen ? 'Leave full screen' : 'Full screen'} onclick={toggleFullscreen}>
+				<Icon name={fullscreen ? 'shrink' : 'expand'} size={16} />
+			</button>
+		{/if}
+		<figcaption>{label(t)}{#if m && voice.isUnverified(m.connectionId)} <span class="unverified" aria-label="not verified">not verified</span>{/if}</figcaption>
+	</figure>
+{/snippet}
+
+<section class="stage" aria-label={`Voice channel ${title}`} data-testid="voice-stage">
+	<header>
+		<h2>{title}</h2>
+		{#if back}<a href={back.href}>{back.label}</a>{/if}
+		{#if call}<span class="state">{call.text}</span>{/if}
+	</header>
+	{#if !call}
+		<div class="join">
+			<p>You are not in this call.</p>
+			<button class="primary" onclick={() => voice.join(channel)}>Join {title}</button>
+			{#if voice.error}<p class="error" role="alert">{voice.error}</p>{/if}
+		</div>
+	{:else}
+		<div class="main" bind:this={mainEl}>{#if items.main}{#key items.main.id}{@render tile(items.main, true)}{/key}{/if}</div>
+		{#if items.others.length > 0}
+			<div class="strip" aria-label="Participants">
+				{#each items.others as t (t.id)}{@render tile(t, false)}{/each}
+			</div>
+		{/if}
+		<div class="controls" role="group" aria-label="Call controls">
+			<button class="icon-btn" class:on={call.muted} aria-pressed={call.muted} aria-label={call.muted ? 'Unmute' : 'Mute'} onclick={() => voice.toggleMute()}>
+				<Icon name={call.muted ? 'micOff' : 'mic'} />
+			</button>
+			<button class="icon-btn" class:on={call.deafened} aria-pressed={call.deafened} aria-label={call.deafened ? 'Undeafen' : 'Deafen'} onclick={() => voice.toggleDeafen()}>
+				<Icon name={call.deafened ? 'headphonesOff' : 'headphones'} />
+			</button>
+			<button class="icon-btn" class:on={call.camera} aria-pressed={call.camera} aria-label={call.camera ? 'Turn camera off' : 'Turn camera on'} onclick={() => voice.toggleCamera()}>
+				<Icon name={call.camera ? 'video' : 'videoOff'} />
+			</button>
+			{#if canShare}
+				<button class="icon-btn" class:on={call.screen} aria-pressed={call.screen} aria-label={call.screen ? 'Stop sharing' : 'Share your screen'} onclick={() => voice.toggleScreen()}>
+					<Icon name="screen" />
+				</button>
+			{/if}
+			<button class="icon-btn leave" aria-label="Leave call" onclick={() => voice.leave()}>
+				<Icon name="phoneOff" />
+			</button>
+		</div>
+	{/if}
+</section>
+
+<style>
+	.stage {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		gap: 0.5rem;
+		padding: 0.5rem;
+		background: var(--bg-main);
+	}
+	header {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+	}
+	h2 {
+		margin: 0;
+		font-size: 1rem;
+	}
+	.state {
+		color: var(--text-muted);
+		font-size: 0.8rem;
+	}
+	.join {
+		margin: auto;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.main {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+	}
+	.tile {
+		position: relative;
+		margin: 0;
+		overflow: hidden;
+		border-radius: var(--h-radius-sm);
+		background: var(--bg-hover);
+	}
+	.tile.big {
+		flex: 1;
+		min-width: 0;
+		min-height: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.tile.big video {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	.tile:not(.big) {
+		width: 160px;
+		height: 90px;
+		flex: none;
+	}
+	.tile:not(.big) video {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	.tile.speaking {
+		outline: 2px solid var(--ok);
+	}
+	.avatar {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		height: 100%;
+	}
+	.strip {
+		display: flex;
+		gap: 0.4rem;
+		overflow-x: auto;
+		flex: none;
+	}
+	.whole {
+		position: absolute;
+		inset: 0;
+		border: 0;
+		background: transparent;
+		cursor: pointer;
+	}
+	.unverified {
+		color: var(--danger);
+		font-weight: 600;
+	}
+	figcaption {
+		position: absolute;
+		left: 0.3rem;
+		bottom: 0.3rem;
+		padding: 0 0.4rem;
+		border-radius: var(--h-radius-xs);
+		background: var(--bg-raised);
+		color: var(--text);
+		font-size: 0.75rem;
+	}
+	.focus,
+	.full {
+		position: absolute;
+		top: 0.2rem;
+		opacity: 0;
+	}
+	.focus {
+		right: 0.2rem;
+	}
+	.full {
+		right: 2rem;
+	}
+	.tile:hover .focus,
+	.tile:hover .full,
+	.focus:focus-visible,
+	.full:focus-visible {
+		opacity: 1;
+	}
+	.controls {
+		display: flex;
+		justify-content: center;
+		gap: 0.5rem;
+		flex: none;
+	}
+	.main:fullscreen {
+		padding: 0;
+		background: var(--bg-sidebar);
+	}
+	@media (max-width: 520px) {
+		.tile:not(.big) {
+			width: 96px;
+			height: 54px;
+		}
+		.focus,
+		.full {
+			opacity: 1;
+		}
+	}
+</style>

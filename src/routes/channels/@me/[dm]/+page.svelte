@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import VoiceStage from '../../../../lib/components/VoiceStage.svelte';
 	import ChatView from '../../../../lib/components/ChatView.svelte';
 	import { dmPath } from '../../../../lib/logic/routes';
 	import { useApp } from '../../../../lib/state/context';
@@ -18,7 +19,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-{#if dm}
+{#if dm && page.url.searchParams.has('call')}
+	<VoiceStage channel={dm.id} title={app.dmTitle(dm)} back={{ label: 'Back to chat', href: dmPath(dm.id) }} />
+{:else if dm}
 	{#key dm.id}
 		<ChatView conversationId={dm.id} title={app.dmTitle(dm)} peerId={app.dmPeer(dm)?.id} draft={!!dm.draft} />
 	{/key}
