@@ -35,6 +35,8 @@ export function watch(node: HTMLElement, p: { id: string; report: (id: string, w
 			resize.disconnect();
 			see.disconnect();
 			document.removeEventListener('visibilitychange', send);
+			// No longer drawn: the call stops forwarding it (§4.5).
+			p.report(p.id, 0, false);
 		}
 	};
 }

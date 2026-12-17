@@ -32,6 +32,7 @@ export const scriptTransform = (): boolean => typeof RTCRtpScriptTransform !== '
 export class SframeWorker {
 	private worker = new Worker(new URL('./sframe-worker.ts', import.meta.url), { type: 'module' });
 	private asked = 0;
+	private taken = new WeakSet<object>();
 	private waiting = new Map<number, (c: SframeCounters) => void>();
 	/** The worker has the keys of at least one epoch. */
 	keysReady = false;
@@ -70,6 +71,9 @@ export class SframeWorker {
 			(rtp as unknown as Transformable).transform = new RTCRtpScriptTransform(this.worker, options);
 			return;
 		}
+		// A receiver's streams can be taken once; its track event fires again when a mid is reused.
+		if (this.taken.has(rtp)) return;
+		this.taken.add(rtp);
 		const streams = (rtp as unknown as Transformable).createEncodedStreams!();
 		this.worker.postMessage({ type: 'streams', options, readable: streams.readable, writable: streams.writable }, [streams.readable, streams.writable]);
 	}

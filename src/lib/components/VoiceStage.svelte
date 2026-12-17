@@ -75,7 +75,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if !call}
 		<div class="join">
 			<p>You are not in this call.</p>
-			<button class="primary" onclick={() => voice.join(channel)}>Join {title}</button>
+			<button class="primary" disabled={!!voice.unsupportedReason} onclick={() => (app.dm(channel) ? voice.startCall(channel) : voice.join(channel))}>Join {title}</button>
 			{#if voice.error}<p class="error" role="alert">{voice.error}</p>{/if}
 		</div>
 	{:else}

@@ -70,6 +70,8 @@ export class VoiceUi {
 
 	/** The ring to show first. */
 	get ringing(): Incoming | undefined {
+		// Reading the ring is what listens for rings, on every page the ring is shown on.
+		void this.get();
 		return this.incoming[0];
 	}
 
@@ -238,6 +240,11 @@ export class VoiceUi {
 		if (!e) return;
 		if (this.current?.channel === channel) return;
 		this.error = null;
+		const why = e.unsupported?.() ?? null;
+		if (why) {
+			this.error = why;
+			return;
+		}
 		try {
 			if (this.current) await this.leave();
 			this.mutedBeforeDeaf = false;

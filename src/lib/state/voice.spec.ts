@@ -12,6 +12,7 @@ class FakeEngine implements VoiceEngine {
 	me: RoomState | null = null;
 	media: MediaStatus = { state: 'new', keysReady: false };
 	failJoin: string | null = null;
+	unsupported: () => string | null = () => null;
 	private listeners = new Set<() => void>();
 	async available(channel: string) {
 		this.calls.push(`available ${channel}`);
@@ -425,5 +426,23 @@ describe('VoiceUi incoming calls', () => {
 		expect(ui.recordsIn('dm1').map((c) => c.id)).toEqual(['k1', 'old']);
 		engine.say({ type: 'changed', name: 'call.end', call: dmCall({ id: 'k1', ended_at: 9, ringing: [] }) });
 		expect(ui.recordsIn('dm1')).toHaveLength(2);
+	});
+});
+
+describe('VoiceUi rings and unsupported browsers (V1r6)', () => {
+	it('listens for rings once the ring is read, without any other voice call', () => {
+		const { engine, ui } = start();
+		void ui.ringing;
+		engine.say({ type: 'ring', call: dmCall(), muted: false });
+		expect(ui.ringing?.callId).toBe('k1');
+	});
+
+	it('does not join where the browser cannot encrypt calls', async () => {
+		const { engine, ui } = start();
+		engine.unsupported = () => 'No encoded transforms.';
+		await ui.join('c1');
+		expect(engine.calls.some((c) => c.startsWith('join'))).toBe(false);
+		expect(ui.error).toBe('No encoded transforms.');
+		expect(ui.current).toBeNull();
 	});
 });

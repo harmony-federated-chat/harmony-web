@@ -6,8 +6,9 @@
  * old connection when it joins, and must not drop its new call because of it). */
 export function endsOurCall(
 	e: { channel_id: string; connection_id: string; to_channel_id: string | null },
-	own: { channel: string | null; connection: string | null; joining: boolean }
+	own: { channel: string | null; connection: string | null }
 ): boolean {
 	if (e.to_channel_id || e.channel_id !== own.channel) return false;
-	return !own.joining && e.connection_id === own.connection;
+	// The id is only set once the host told us ours (the join callback), so before that nothing matches.
+	return own.connection !== null && e.connection_id === own.connection;
 }

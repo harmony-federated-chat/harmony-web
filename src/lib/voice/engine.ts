@@ -61,7 +61,10 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private channel: string | null = null;
 	/** The host's id of this page's connection in the call, and whether the join is under way. */
 	private connection: string | null = null;
-	private joining = false;
+	/** The join under way (core's `joinVoice`), so a leave or another join waits for it. */
+	private pendingJoin: Promise<unknown> | null = null;
+	/** A camera or screen prompt is open (a second click does nothing meanwhile). */
+	private asking = { camera: false, screen: false };
 	private remotes = new Map<string, Remote>();
 	private cam?: Source;
 	/** The chosen devices (empty: the browser's default). */
@@ -87,7 +90,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 	handle(e: VoiceWireEvent) {
 		if (e.type === 'voiceTracks' && this.media && this.channel) this.media.setTracks(this.chat.voiceTracks(this.channel));
 		if (e.type === 'voiceSignalError') console.warn('voice signalling error', e.command, e.code, e.reason);
-		if (e.type === 'voiceDisconnected' && endsOurCall(e, { channel: this.channel, connection: this.connection, joining: this.joining })) this.cleanup();
+		if (e.type === 'voiceDisconnected' && endsOurCall(e, { channel: this.channel, connection: this.connection })) this.cleanup();
 		const call = callEventOf(e, () => this.dmCalls());
 		if (call) for (const l of this.callListeners) l(call);
 		this.fire();
@@ -132,6 +135,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	async join(channel: string, opts: JoinOptions) {
 		if (!encodedTransformSupported()) throw new Error(this.unsupported() ?? 'Voice is not available.');
+		// Another join is still under way (the user switched rooms): let it settle, then leave it.
+		if (this.pendingJoin) await this.leave();
 		let stream: MediaStream;
 		try {
 			stream = await this.openMic();
@@ -142,52 +147,58 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.watchLevel(this.mic);
 		this.mic.enabled = !(opts.selfMute || opts.selfDeaf);
 		this.channel = channel;
-		this.joining = true;
-		try {
-			await this.chat.joinVoice(channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf, ring: opts.ring ?? false }, (join) => {
-				this.connection = join.state.connection_id;
-				this.media?.close();
-				this.remotes.clear();
-				const m = new BrowserMedia(
-					join.ice_servers,
-					{
-						negotiationNeeded: () => void this.chat.voiceNegotiationNeeded(this.channel ?? channel),
-						state: (s) => {
-							void this.chat.voiceMediaState(this.channel ?? channel, s);
-							this.fire();
-						},
-						candidate: (c, mid) => this.chat.voiceLocalCandidate(this.channel ?? channel, c, mid),
-						remote: (r) => {
-							this.remotes.set(r.mid, r);
-							this.fire();
-						},
-						keys: () => this.fire(),
-						catchUp: () => void this.chat.voiceMediaCatchUp(this.channel ?? channel).catch(() => {}),
-						unverified: (mids) => {
-							this.badMids = mids;
-							this.fire();
-						}
+		this.connection = null;
+		const joining = this.chat.joinVoice(channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf, ring: opts.ring ?? false }, (join) => {
+			// Core calls this again after a loss or a moderator move, with the room it is in now.
+			this.channel = join.state.channel_id;
+			this.connection = join.state.connection_id;
+			// The state core joined with is what the panel shows: the microphone and speakers follow it.
+			if (this.mic) this.mic.enabled = !(join.state.self_mute || join.state.self_deaf);
+			this.media?.close();
+			this.remotes.clear();
+			const m = new BrowserMedia(
+				join.ice_servers,
+				{
+					negotiationNeeded: () => void this.chat.voiceNegotiationNeeded(this.channel ?? channel),
+					state: (s) => {
+						void this.chat.voiceMediaState(this.channel ?? channel, s);
+						this.fire();
 					},
-					this.mic ?? null
-				);
-				m.setDeafened(opts.selfDeaf);
-				if (this.chosen.speaker) void m.setSink(this.chosen.speaker);
-				this.media = m;
-				// A new connection after a move or a loss: the pictures go on.
-				if (this.cam) this.cam.transceiver = m.addSender(this.cam.track, 'camera', cameraLayers(this.cam.track));
-				if (this.scr) {
-					this.scr.video.transceiver = this.addScreen(m, this.scr.video.track);
-					if (this.scr.audio) this.scr.audio.transceiver = m.addSender(this.scr.audio.track, 'screen_audio');
-				}
-				return m;
+					candidate: (c, mid) => this.chat.voiceLocalCandidate(this.channel ?? channel, c, mid),
+					remote: (r) => {
+						this.remotes.set(r.mid, r);
+						this.fire();
+					},
+					keys: () => this.fire(),
+					catchUp: () => void this.chat.voiceMediaCatchUp(this.channel ?? channel).catch(() => {}),
+					unverified: (mids) => {
+						this.badMids = mids;
+						this.fire();
+					}
+				},
+				this.mic ?? null
+			);
+			m.setDeafened(join.state.self_deaf);
+			if (this.chosen.speaker) void m.setSink(this.chosen.speaker);
+			this.media = m;
+			// A new connection after a move or a loss: the pictures go on.
+			if (this.cam) this.cam.transceiver = m.addSender(this.cam.track, 'camera', cameraLayers(this.cam.track));
+			if (this.scr) {
+				this.scr.video.transceiver = this.addScreen(m, this.scr.video.track);
+				if (this.scr.audio) this.scr.audio.transceiver = m.addSender(this.scr.audio.track, 'screen_audio');
+			}
+			return m;
 			});
+		this.pendingJoin = joining;
+		try {
+			await joining;
 		} catch (e) {
 			this.cleanup();
 			throw e;
 		} finally {
-			this.joining = false;
+			this.pendingJoin = null;
 		}
-		this.media?.setTracks(this.chat.voiceTracks(channel));
+		this.media?.setTracks(this.chat.voiceTracks(this.channel ?? channel));
 		this.fire();
 	}
 
@@ -247,6 +258,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 	}
 
 	async leave() {
+		await this.pendingJoin?.catch(() => {});
 		const channel = this.channel;
 		this.cleanup();
 		if (channel) await this.chat.leaveVoice(channel);
@@ -287,14 +299,22 @@ export class WasmVoiceEngine implements VoiceEngine {
 			this.fire();
 			return;
 		}
-		if (this.cam) return;
+		if (this.cam || this.asking.camera) return;
+		this.asking.camera = true;
 		let stream: MediaStream;
 		try {
 			stream = await this.openCamera();
 		} catch (e) {
 			throw cameraError(e);
+		} finally {
+			this.asking.camera = false;
 		}
 		const track = stream.getVideoTracks()[0];
+		// The call ended or was rebuilt while the prompt was open: this picture has nowhere to go.
+		if (this.media !== media) {
+			for (const t of stream.getTracks()) t.stop();
+			return;
+		}
 		// The camera was stopped by the system (unplugged): the picture goes.
 		track.onended = () => void this.setCamera(false);
 		this.cam = { track, stream: new MediaStream([track]), transceiver: media.addSender(track, 'camera', cameraLayers(track)) };
@@ -323,7 +343,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 			this.fire();
 			return;
 		}
-		if (this.scr) return;
+		if (this.scr || this.asking.screen) return;
+		this.asking.screen = true;
 		let stream: MediaStream;
 		try {
 			stream = await navigator.mediaDevices.getDisplayMedia({ video: SCREEN, audio: true });
@@ -331,6 +352,12 @@ export class WasmVoiceEngine implements VoiceEngine {
 			// The picker was closed: nothing to say.
 			if (e instanceof DOMException && e.name === 'NotAllowedError') return;
 			throw e instanceof Error ? e : new Error(String(e));
+		} finally {
+			this.asking.screen = false;
+		}
+		if (this.media !== media) {
+			for (const t of stream.getTracks()) t.stop();
+			return;
 		}
 		const video = stream.getVideoTracks()[0];
 		video.contentHint = 'detail';
