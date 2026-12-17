@@ -46,6 +46,9 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	await send(p.page, 'hi back');
 	await expect(timeline(o.page).getByText('hi back')).toBeVisible();
 
+	// Pia is on the DM home page (no chat, no voice code touched yet): the ring still reaches her.
+	await p.page.goto('/channels/@me');
+	await expect(p.page).toHaveURL(/\/channels\/@me\/?$/);
 	// The first call: Pia is rung and declines; Oscar stays in it alone.
 	await o.page.getByRole('button', { name: 'Start a call' }).click();
 	await expect(ring(p.page)).toContainText('oscar Test is calling');
