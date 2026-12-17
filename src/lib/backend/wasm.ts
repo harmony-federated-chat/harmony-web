@@ -841,9 +841,11 @@ export class WasmBackend implements Backend {
 			inviter?: { fid?: string; display_name?: string };
 		};
 		let p: Preview;
-		if (host && !this.isHome(host)) {
+		const foreign = host && !this.isHome(host) ? host : undefined;
+		if (foreign) {
 			try {
-				p = (await this.client().previewInviteOn(host, code)) as Preview;
+				// Anonymous in core: no FSAT, no connection to that server until Accept.
+				p = (await this.client().previewInviteOn(foreign, code)) as Preview;
 			} catch {
 				return null;
 			}
@@ -857,7 +859,8 @@ export class WasmBackend implements Backend {
 			kind: p.kind === 'dm' ? 'dm' : 'community',
 			communityName: p.community?.name ?? '',
 			memberCount: p.community?.member_count ?? 0,
-			inviterName: p.inviter?.display_name || (p.inviter?.fid ? userOf(p.inviter.fid).displayName : 'Someone')
+			inviterName: p.inviter?.display_name || (p.inviter?.fid ? userOf(p.inviter.fid).displayName : 'Someone'),
+			...(foreign ? { host: foreign } : {})
 		};
 	}
 

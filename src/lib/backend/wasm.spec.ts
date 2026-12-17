@@ -484,8 +484,10 @@ describe('WasmBackend: chat', () => {
 	it('previews and joins an invite of another server on that server', async () => {
 		const { b, f } = await signedIn();
 		expect(await b.getInvite('k9', 'a.example:8443')).toEqual({
-			code: 'k9', kind: 'community', communityName: 'Elsewhere', memberCount: 3, inviterName: 'Zed'
+			code: 'k9', kind: 'community', communityName: 'Elsewhere', memberCount: 3, inviterName: 'Zed', host: 'a.example:8443'
 		});
+		// Looking at the link joins nothing and opens no connection to that server.
+		expect(f.log.filter((l) => /nvite|connectHost/.test(l))).toEqual(['previewInviteOn a.example:8443 k9']);
 		const joined = await b.acceptInvite('k9', 'a.example:8443');
 		expect(joined.id).toBe('fx');
 		expect(f.log).toContain('previewInviteOn a.example:8443 k9');

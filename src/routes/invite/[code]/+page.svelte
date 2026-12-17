@@ -68,6 +68,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Avatar id={invite.code} name={invite.inviterName} size={72} />
 			<h1>{invite.inviterName}</h1>
 			<p class="count">invites you to chat</p>
+			{#if invite.host}<p class="count" data-testid="invite-host">on {invite.host}</p>{/if}
 			<button class="btn primary" onclick={chat} disabled={busy}>Start the chat</button>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{:else}
@@ -75,6 +76,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<p>{invite.inviterName} invited you to join</p>
 			<h1>{invite.communityName}</h1>
 			<p class="count">{invite.memberCount} members</p>
+			{#if invite.host}<p class="count" data-testid="invite-host">on {invite.host}</p>{/if}
 			<button class="btn primary" onclick={join} disabled={busy}>Accept invite</button>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{/if}

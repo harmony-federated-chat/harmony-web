@@ -271,6 +271,8 @@ export interface InvitePreview {
 	communityName: string;
 	memberCount: number;
 	inviterName: string;
+	/** The server the invite is on, when it is not the person's own. */
+	host?: string;
 }
 
 export interface AuthStatus {
