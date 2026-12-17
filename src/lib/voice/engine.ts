@@ -188,7 +188,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 				if (this.scr.audio) this.scr.audio.transceiver = m.addSender(this.scr.audio.track, 'screen_audio');
 			}
 			return m;
-			});
+		});
 		this.pendingJoin = joining;
 		try {
 			await joining;
