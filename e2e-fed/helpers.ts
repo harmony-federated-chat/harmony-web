@@ -5,13 +5,23 @@
 // signed in at a user's own server, and the voice debug hooks.
 import { expect, type Browser, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
 
-const gateways = new WeakMap<BrowserContext, WebSocketRoute[]>();
+type Gateways = { open: WebSocketRoute[]; sockets: number; resumes: number; identifies: number };
+const gateways = new WeakMap<BrowserContext, Gateways>();
+
+/** How many gateway sockets the browser opened so far, and how many of them started with a Resume
+ * (opcode 5) or a fresh Identify (opcode 2). */
+export const gatewayStats = (context: BrowserContext) => {
+	const { sockets, resumes, identifies } = gateways.get(context)!;
+	return { sockets, resumes, identifies };
+};
 
 /** Cuts every gateway socket of the browser (the app's own, to the home server and to the hosts of
- * its communities), as a dropped connection or a server restart would. The app resumes by itself. */
+ * its communities), as a dropped connection or a server restart would. Both ends are closed with
+ * 4000 (an unknown error, which the client answers with a resume; 1006 may not be sent by a
+ * WebSocket, so closing with it would throw and leave the server's socket open). The app resumes
+ * by itself: `gatewayStats` counts the new sockets and their Resume frames. */
 export async function killGateways(context: BrowserContext) {
-	const open = gateways.get(context)!;
-	for (const ws of open.splice(0)) await ws.close({ code: 1006, reason: 'cut by the test' }).catch(() => {});
+	for (const ws of gateways.get(context)!.open.splice(0)) await ws.close({ code: 4000, reason: 'cut by the test' });
 }
 
 
@@ -88,11 +98,28 @@ export async function localCandidates(page: Page) {
 export async function device(browser: Browser, name: string, init?: Hook): Promise<{ context: BrowserContext; page: Page }> {
 	const context = await browser.newContext({ ignoreHTTPSErrors: true });
 	// The gateway sockets pass through the test, which can cut them (killGateways).
-	const open: WebSocketRoute[] = [];
-	gateways.set(context, open);
+	const g: Gateways = { open: [], sockets: 0, resumes: 0, identifies: 0 };
+	gateways.set(context, g);
 	await context.routeWebSocket(/\/\.p2\/core\/v1\/gateway/, (ws) => {
 		const server = ws.connectToServer();
-		open.push(ws, server);
+		g.open.push(ws, server);
+		g.sockets++;
+		// The client's first frame after Hello is its Resume (5) or Identify (2); forward everything.
+		ws.onMessage((m) => {
+			if (typeof m === 'string') {
+				try {
+					const op = (JSON.parse(m) as { op?: number }).op;
+					if (op === 5) g.resumes++;
+					if (op === 2) g.identifies++;
+				} catch {
+					// not JSON: not ours
+				}
+			}
+			server.send(m);
+		});
+		server.onMessage((m) => ws.send(m));
+		ws.onClose((code, reason) => server.close({ code, reason }).catch(() => {}));
+		server.onClose((code, reason) => ws.close({ code, reason }).catch(() => {}));
 	});
 	if (init) await context.addInitScript(rtcHook, init);
 	await idpSignIn(context, name);

@@ -4,7 +4,7 @@
 // Voice in the web app across two servers (V1l): a user of server b is in a voice channel of a
 // community that server a hosts, with SFrame on, TURN credentials from a, and the real SFU of a.
 import { expect, test, type Page } from '@playwright/test';
-import { bothHear, call, community, connected, iceServers, killGateways, localCandidates, room, stats, turnPort, video } from './helpers';
+import { bothHear, call, community, connected, gatewayStats, iceServers, killGateways, localCandidates, room, stats, turnPort, video } from './helpers';
 
 test('a user of b joins a voice channel of a community on a: audio, camera and screen share, TURN from a', async ({ browser }) => {
 	test.setTimeout(300_000);
@@ -18,8 +18,11 @@ test('a user of b joins a voice channel of a community on a: audio, camera and s
 	await expect(room(l.page, 'lounge').getByTestId('voice-member')).toHaveCount(2);
 
 	// The foreign member got the room's TURN credentials from a (its coturn), not from his home.
+	// (b's own TURN settings name `localhost` and another secret, see scripts/e2e-fed.sh.)
 	const servers = await iceServers(k.page);
-	expect(servers.flatMap((s) => ([] as string[]).concat(s.urls)).some((u) => u.startsWith(`turn:127.0.0.1:${turnPort}`))).toBe(true);
+	const urls = servers.flatMap((s) => ([] as string[]).concat(s.urls));
+	expect(urls.some((u) => u.startsWith(`turn:127.0.0.1:${turnPort}`)), JSON.stringify(urls)).toBe(true);
+	expect(urls.some((u) => u.includes('localhost')), JSON.stringify(urls)).toBe(false);
 	expect(servers.some((s) => s.username && s.credential)).toBe(true);
 
 	// Audio both ways, decrypted.
@@ -81,7 +84,12 @@ test('cutting the gateway sockets mid-call: the call goes on and the app resumes
 	// resumes: events of the room arrive again (the other side's mute shows) and the call is intact.
 	for (const [who, side, other] of [['foreign (b)', k, l], ['host (a)', l, k]] as const) {
 		const before = (await stats(side.page)).decrypted;
+		const was = gatewayStats(side.context);
 		await killGateways(side.context);
+		// The app opens new gateway sockets and resumes its sessions (it does not identify afresh).
+		await expect.poll(() => gatewayStats(side.context).resumes, { message: `${who} resumes`, timeout: 60_000 }).toBeGreaterThan(was.resumes);
+		expect(gatewayStats(side.context).sockets).toBeGreaterThan(was.sockets);
+		expect(gatewayStats(side.context).identifies).toBe(was.identifies);
 		await expect.poll(async () => (await stats(side.page)).decrypted, { timeout: 30_000 }).toBeGreaterThan(before + 20);
 		await expect(call(side.page), who).toContainText('Voice connected');
 		const mute = call(other.page).getByRole('button', { name: 'Mute', exact: true });
@@ -97,8 +105,8 @@ test('cutting the gateway sockets mid-call: the call goes on and the app resumes
 });
 
 for (const [name, hook, protocol] of [
-	['relay only (UDP blocked): the media goes through the coturn over UDP', { relay: true }, 'udp'],
-	['relay only over TCP: the media goes through the coturn over TCP', { relay: true, tcp: true }, 'tcp']
+	['relay only over UDP: the media goes through the coturn over UDP', { relay: true }, 'udp'],
+	['relay only over TCP (UDP blocked, the TCP-only TURN URLs): the media goes through the coturn over TCP', { relay: true, tcp: true }, 'tcp']
 ] as const) {
 	test(`TURN: ${name}`, async ({ browser }) => {
 		test.setTimeout(300_000);

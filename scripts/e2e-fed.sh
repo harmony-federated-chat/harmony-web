@@ -42,6 +42,10 @@ export FED_SFU_A_PORT=$SA FED_SFU_B_PORT=$SB
 export FED_CREATION_FOREIGN=everyone FED_POCKET_NO_RATE_LIMIT=true
 export FED_TURN_SECRET=$TURN_SECRET FED_TURN_PORT=$TP FED_TURN_MIN_PORT=$RP FED_TURN_MAX_PORT=$((RP + 30))
 export FED_TURN_URLS="turn:127.0.0.1:$TP?transport=udp,turn:127.0.0.1:$TP?transport=tcp"
+# Server b gets other TURN settings (another host name for the same coturn, another secret), so a
+# test can tell whose credentials a client got: only a's work on the coturn.
+export FED_TURN_SECRET_B=$(openssl rand -hex 16)
+export FED_TURN_URLS_B="turn:localhost:$TP?transport=udp,turn:localhost:$TP?transport=tcp"
 export FED_EXTRA_COMPOSE=$core/deploy/federation/coturn.yaml
 export WEB_DIR=$web
 fed() { "$core/scripts/fed.sh" "$@"; }
