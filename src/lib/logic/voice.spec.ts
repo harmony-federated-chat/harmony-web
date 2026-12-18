@@ -254,6 +254,13 @@ describe('reduceIncoming', () => {
 		const list = reduceIncoming(known, { type: 'ready', calls: [call(), call({ id: 'k3', ringing: [] })] }, 'bob@x');
 		expect(list).toEqual([{ callId: 'k1', channel: 'dm1', from: 'alice@x', muted: false }]);
 	});
+
+	it('a ring restored by ready stays silent when the host says it is muted', () => {
+		const list = reduceIncoming([], { type: 'ready', calls: [call({ muted: true })] }, 'bob@x');
+		expect(list).toEqual([{ callId: 'k1', channel: 'dm1', from: 'alice@x', muted: true }]);
+		const loud = reduceIncoming(list, { type: 'ready', calls: [call({ muted: false })] }, 'bob@x');
+		expect(loud[0].muted).toBe(false);
+	});
 });
 
 describe('callRecordText', () => {

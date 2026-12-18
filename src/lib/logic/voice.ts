@@ -225,7 +225,13 @@ export function reduceIncoming(list: Incoming[], e: CallEvent, me: string): Inco
 		case 'ready': {
 			const ringing = e.calls.filter((c) => c.ringing.includes(me));
 			const known = new Map(list.map((i) => [i.callId, i]));
-			return ringing.map((c) => known.get(c.id) ?? { callId: c.id, channel: c.channel_id, from: c.started_by, muted: false });
+			// The host's word on `muted` wins; an older host sends none, then what was known stays.
+			return ringing.map((c) => ({
+				callId: c.id,
+				channel: c.channel_id,
+				from: c.started_by,
+				muted: c.muted ?? known.get(c.id)?.muted ?? false
+			}));
 		}
 		default:
 			return list;

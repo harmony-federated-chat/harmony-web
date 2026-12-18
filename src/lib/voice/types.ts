@@ -45,6 +45,8 @@ export interface CallInfo {
 	joined: string[];
 	declined: string[];
 	missed: string[];
+	/** Only in the `ready` dispatch: the ring is silent for this account (§8.2). */
+	muted?: boolean;
 }
 
 /** What the host says about calls (harmony-voice §8.2), as the page's engine passes it on. */
