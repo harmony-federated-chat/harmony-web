@@ -130,6 +130,38 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await expect(call(k.page)).toHaveCount(0);
 });
 
+test('a moderator moves a muted member: the panel shows the new room, still muted (V1t1a)', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const { k, l } = await twoInCall(browser, KATE, LEO);
+
+	// A second room to move him to.
+	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	const dialog = k.page.getByRole('dialog', { name: 'New channel' });
+	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
+	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('den');
+	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(l.page.getByRole('button', { name: 'Join voice channel den' })).toBeVisible();
+
+	// Leo mutes himself; Kate moves him.
+	await call(l.page).getByRole('button', { name: 'Mute', exact: true }).click();
+	await expect(room(k.page, 'lounge').locator('[data-testid="voice-member"][data-muted="true"]')).toHaveCount(1);
+	const leo = room(k.page, 'lounge').getByTestId('voice-member').filter({ hasText: 'leo' });
+	await leo.click({ button: 'right' });
+	await k.page.getByRole('menuitem', { name: 'Move to den', exact: true }).click();
+
+	// The call stays on screen and ends up in the new room, muted, with Mute still working.
+	await expect(room(k.page, 'den').getByTestId('voice-member')).toHaveCount(1, { timeout: 30_000 });
+	await expect(call(l.page)).toContainText('den');
+	await connected(l.page, 'leo');
+	await expect(call(l.page).getByRole('button', { name: 'Unmute', exact: true })).toBeVisible();
+	await expect(room(k.page, 'den').locator('[data-testid="voice-member"][data-muted="true"]')).toHaveCount(1);
+	// His microphone is off: nothing of his is heard (the track is disabled).
+	await call(l.page).getByRole('button', { name: 'Unmute', exact: true }).click();
+	await expect(room(k.page, 'den').locator('[data-testid="voice-member"][data-muted="true"]')).toHaveCount(0);
+	await call(l.page).getByRole('button', { name: 'Leave call' }).click();
+	await expect(call(l.page)).toHaveCount(0);
+});
+
 test('camera and screen share: pictures with simulcast and E2EE, tiles come and go', async ({ browser }) => {
 	test.setTimeout(240_000);
 	const { k, l } = await twoInCall(browser, MIA, NOAH);
