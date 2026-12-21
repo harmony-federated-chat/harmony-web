@@ -10,7 +10,7 @@ import { SpeakingMeter, callEventOf, parseChosenDevices } from '../logic/voice';
 import { BrowserMedia, SIMULCAST, type Remote } from './browser-media';
 import { encodedTransformSupported } from './sframe';
 import { endsOurCall } from './disconnect';
-import type { CallEvent, CallInfo, Devices, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
+import type { CallEvent, CallInfo, Devices, EngineCall, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from './types';
 import type { VoiceWireEvent, WasmVoice } from './wire';
 
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -63,6 +63,15 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private connection: string | null = null;
 	/** The join under way (core's `joinVoice`), so a leave or another join waits for it. */
 	private pendingJoin: Promise<unknown> | null = null;
+	/** Bumped by every join and leave: a join whose microphone prompt closes after that is stale. */
+	private joinGen = 0;
+	/** The user's own mute and deafen as applied to the microphone and speakers. Only the user
+	 * changes them (a join, `setSelf`), never a state the host reports: a rejoin or a move must
+	 * not turn a muted microphone on. */
+	private selfMute = false;
+	private selfDeaf = false;
+	/** Counts `setSelf` calls: only the newest one's answer is applied. */
+	private selfSeq = 0;
 	/** A camera or screen prompt is open (a second click does nothing meanwhile). */
 	private asking = { camera: false, screen: false };
 	private remotes = new Map<string, Remote>();
@@ -90,7 +99,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 	handle(e: VoiceWireEvent) {
 		if (e.type === 'voiceTracks' && this.media && this.channel) this.media.setTracks(this.chat.voiceTracks(this.channel));
 		if (e.type === 'voiceSignalError') console.warn('voice signalling error', e.command, e.code, e.reason);
-		if (e.type === 'voiceDisconnected' && endsOurCall(e, { channel: this.channel, connection: this.connection })) this.cleanup();
+		// Core says the call is over (it gave up, also after a move whose join failed) once it has no call.
+		if (e.type === 'voiceDisconnected' && (endsOurCall(e, { channel: this.channel, connection: this.connection }) || this.gaveUp())) this.cleanup();
 		const call = callEventOf(e, () => this.dmCalls());
 		if (call) for (const l of this.callListeners) l(call);
 		this.fire();
@@ -137,23 +147,33 @@ export class WasmVoiceEngine implements VoiceEngine {
 		if (!encodedTransformSupported()) throw new Error(this.unsupported() ?? 'Voice is not available.');
 		// Another join is still under way (the user switched rooms): let it settle, then leave it.
 		if (this.pendingJoin) await this.leave();
+		const gen = ++this.joinGen;
 		let stream: MediaStream;
 		try {
 			stream = await this.openMic();
 		} catch (e) {
+			// Left, or another room chosen, while the prompt was open: nothing to report.
+			if (gen !== this.joinGen) return;
 			throw micError(e);
+		}
+		if (gen !== this.joinGen) {
+			for (const t of stream.getTracks()) t.stop();
+			return;
 		}
 		this.mic = stream.getAudioTracks()[0];
 		this.watchLevel(this.mic);
-		this.mic.enabled = !(opts.selfMute || opts.selfDeaf);
+		this.selfMute = opts.selfMute;
+		this.selfDeaf = opts.selfDeaf;
+		this.mic.enabled = !(this.selfMute || this.selfDeaf);
 		this.channel = channel;
 		this.connection = null;
 		const joining = this.chat.joinVoice(channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf, ring: opts.ring ?? false }, (join) => {
 			// Core calls this again after a loss or a moderator move, with the room it is in now.
 			this.channel = join.state.channel_id;
 			this.connection = join.state.connection_id;
-			// The state core joined with is what the panel shows: the microphone and speakers follow it.
-			if (this.mic) this.mic.enabled = !(join.state.self_mute || join.state.self_deaf);
+			// Core joined with the user's current mute and deafen. The microphone follows the user's own
+			// choice, never what the host reports.
+			if (this.mic) this.mic.enabled = !(this.selfMute || this.selfDeaf);
 			this.media?.close();
 			this.remotes.clear();
 			const m = new BrowserMedia(
@@ -178,7 +198,7 @@ export class WasmVoiceEngine implements VoiceEngine {
 				},
 				this.mic ?? null
 			);
-			m.setDeafened(join.state.self_deaf);
+			m.setDeafened(this.selfDeaf);
 			if (this.chosen.speaker) void m.setSink(this.chosen.speaker);
 			this.media = m;
 			// A new connection after a move or a loss: the pictures go on.
@@ -257,9 +277,16 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.talking = false;
 	}
 
+	/** The client library has no call any more, and none is being joined: the call is over. */
+	private gaveUp(): boolean {
+		return !!this.channel && !this.pendingJoin && !this.chat.voiceCall();
+	}
+
 	async leave() {
+		this.joinGen++;
 		await this.pendingJoin?.catch(() => {});
-		const channel = this.channel;
+		// During a move core's call names the room moved to, which may not have made its media yet.
+		const channel = this.chat.voiceCall()?.channel_id ?? this.channel;
 		this.cleanup();
 		if (channel) await this.chat.leaveVoice(channel);
 		this.fire();
@@ -283,9 +310,27 @@ export class WasmVoiceEngine implements VoiceEngine {
 	}
 
 	async setSelf(channel: string, mute: boolean, deaf: boolean) {
-		await this.chat.setVoiceSelf(channel, mute, deaf);
-		if (this.mic) this.mic.enabled = !(mute || deaf);
-		this.media?.setDeafened(deaf);
+		const seq = ++this.selfSeq;
+		// Muting and deafening take effect at once; undoing them waits for the host's answer, and a
+		// request that fails leaves the microphone off.
+		this.selfMute ||= mute;
+		this.selfDeaf ||= deaf;
+		this.applySelf();
+		try {
+			await this.chat.setVoiceSelf(channel, mute, deaf);
+		} finally {
+			this.fire();
+		}
+		if (seq !== this.selfSeq) return;
+		this.selfMute = mute;
+		this.selfDeaf = deaf;
+		this.applySelf();
+		this.fire();
+	}
+
+	private applySelf() {
+		if (this.mic) this.mic.enabled = !(this.selfMute || this.selfDeaf);
+		this.media?.setDeafened(this.selfDeaf);
 	}
 
 	async setCamera(on: boolean) {
@@ -449,6 +494,11 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	own(): RoomState | null {
 		return this.chat.voiceOwn();
+	}
+
+	call(): EngineCall | null {
+		const c = this.chat.voiceCall();
+		return c ? { channel: c.channel_id, reconnecting: c.reconnecting, selfMute: this.selfMute, selfDeaf: this.selfDeaf } : null;
 	}
 
 	status(): MediaStatus {

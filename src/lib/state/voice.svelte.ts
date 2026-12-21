@@ -43,6 +43,8 @@ export class VoiceUi {
 	private lastChoices = '';
 	/** A join is waiting for the host's answer. */
 	private joining = false;
+	/** Bumped by every join and leave: a join that finishes after another one, or a leave, is stale. */
+	private joinSeq = 0;
 	private engine?: VoiceEngine;
 	private off?: () => void;
 	/** Whether a mute was on before deafening, to restore it. */
@@ -144,7 +146,10 @@ export class VoiceUi {
 		const cur = this.current;
 		if (!cur) return;
 		const own = e.own();
-		if (!own) {
+		// The call stays on screen while the client library joins again (reconnecting): it goes when
+		// the call does. An engine without a call state follows its connection.
+		const call = e.call?.() ?? null;
+		if (!own && !call) {
 			// Before the host answers the join, its other events (a call starting) arrive first.
 			if (this.joining) return;
 			this.current = null;
@@ -154,17 +159,17 @@ export class VoiceUi {
 		this.tiles = e.tiles();
 		for (const id of Object.keys(this.sizes)) if (!this.tiles.some((t) => t.id === id)) delete this.sizes[id];
 		this.resubscribe();
-		const phase = callPhase(e.status());
+		const phase = call?.reconnecting ? 'reconnecting' : callPhase(e.status());
 		this.current = {
 			...cur,
-			channel: own.channel_id,
+			channel: call?.channel ?? own?.channel_id ?? cur.channel,
 			phase,
 			text: phaseText(phase),
-			muted: own.self_mute || own.server_mute,
-			deafened: own.self_deaf || own.server_deaf,
-			serverMuted: own.server_mute,
-			camera: own.camera,
-			screen: own.screen
+			muted: (call ? call.selfMute : own?.self_mute) === true || own?.server_mute === true,
+			deafened: (call ? call.selfDeaf : own?.self_deaf) === true || own?.server_deaf === true,
+			serverMuted: own?.server_mute ?? false,
+			camera: own?.camera ?? false,
+			screen: own?.screen ?? false
 		};
 	}
 
@@ -245,15 +250,20 @@ export class VoiceUi {
 			this.error = why;
 			return;
 		}
+		let seq = 0;
 		try {
 			if (this.current) await this.leave();
+			seq = ++this.joinSeq;
 			this.mutedBeforeDeaf = false;
 			this.current = { channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, serverMuted: false, camera: false, screen: false };
 			this.joining = true;
 			await e.join(channel, { selfMute: false, selfDeaf: false, ...(ring ? { ring: true } : {}) });
+			// Left, or another room chosen, meanwhile: that join owns the state now.
+			if (seq !== this.joinSeq) return;
 			this.joining = false;
 			this.refresh();
 		} catch (err) {
+			if (seq !== 0 && seq !== this.joinSeq) return;
 			this.joining = false;
 			this.current = null;
 			this.error = message(err);
@@ -262,6 +272,8 @@ export class VoiceUi {
 
 	async leave() {
 		const e = this.engine;
+		this.joinSeq++;
+		this.joining = false;
 		this.current = null;
 		this.tiles = [];
 		this.sizes = {};
@@ -276,10 +288,11 @@ export class VoiceUi {
 		if (!cur || !this.engine) return;
 		try {
 			await this.engine.setSelf(cur.channel, mute, deaf);
-			this.refresh();
 		} catch (err) {
 			this.error = message(err);
 		}
+		// A request that failed still muted the microphone: the panel shows it.
+		this.refresh();
 	}
 
 	async toggleMute() {
@@ -302,7 +315,8 @@ export class VoiceUi {
 
 	async toggleCamera() {
 		const cur = this.current;
-		if (!cur || !this.engine) return;
+		// No connection while the client library joins again: nothing to send a picture on.
+		if (!cur || !this.engine || (this.engine.call && !this.engine.own())) return;
 		try {
 			await this.engine.setCamera(!cur.camera);
 			this.refresh();
@@ -313,7 +327,8 @@ export class VoiceUi {
 
 	async toggleScreen() {
 		const cur = this.current;
-		if (!cur || !this.engine) return;
+		// No connection while the client library joins again: nothing to send a picture on.
+		if (!cur || !this.engine || (this.engine.call && !this.engine.own())) return;
 		try {
 			await this.engine.setScreen(!cur.screen);
 			this.refresh();

@@ -68,6 +68,14 @@ export interface VoiceTile {
 	stream: MediaStream | null;
 }
 
+/** The call of this device, see `VoiceEngine.call`. */
+export interface EngineCall {
+	channel: string;
+	reconnecting: boolean;
+	selfMute: boolean;
+	selfDeaf: boolean;
+}
+
 export interface VoiceEngine {
 	/** The host that holds `channel` lists voice (harmony-voice §1). */
 	available(channel: string): Promise<boolean>;
@@ -89,6 +97,10 @@ export interface VoiceEngine {
 	unverified?(): string[];
 	/** This device's own state in its room, or null when not connected. */
 	own(): RoomState | null;
+	/** The call of this device: it stays through a loss or a move (`reconnecting`) while `own()` is
+	 * null, and ends when the client library gives up or the user leaves. `selfMute` and `selfDeaf`
+	 * are the user's own choice, as applied to the microphone. Null when not in a call. */
+	call?(): EngineCall | null;
 	status(): MediaStatus;
 	tiles(): VoiceTile[];
 	/** The room's active speaker (a connection id), for the big tile (§4.6). */

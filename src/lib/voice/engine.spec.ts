@@ -80,12 +80,18 @@ function setup() {
 	vi.stubGlobal('MediaStream', FakeStream);
 	const chat = {
 		calls: [] as string[],
+		/** The client library's call state. */
+		call: null as { channel_id: string; reconnecting: boolean; self_mute: boolean; self_deaf: boolean } | null,
+		voiceCall: vi.fn(() => chat.call),
 		joinVoice: vi.fn(async (channel: string, _o: unknown, make: (j: ReturnType<typeof join>) => unknown) => {
 			const j = join(channel, 'conn-' + channel);
+			chat.call = { channel_id: channel, reconnecting: false, self_mute: false, self_deaf: false };
 			await make(j);
 			return j;
 		}),
-		leaveVoice: vi.fn(async () => {}),
+		leaveVoice: vi.fn(async () => {
+			chat.call = null;
+		}),
 		voiceTracks: vi.fn(() => []),
 		voiceNegotiationNeeded: vi.fn(async () => {}),
 		voiceMediaState: vi.fn(async () => {}),
@@ -108,6 +114,7 @@ describe('WasmVoiceEngine after a moderator move (V1r6, v1g 1)', () => {
 		await engine.join('A', opts);
 		// Core rejoins the target room with the same factory.
 		const make = chat.joinVoice.mock.calls[0][2];
+		chat.call = { ...chat.call!, channel_id: 'B' };
 		await make(join('B', 'conn-B'));
 		const hooks = medias.at(-1)!.hooks;
 		hooks.negotiationNeeded();
@@ -123,22 +130,128 @@ describe('WasmVoiceEngine after a moderator move (V1r6, v1g 1)', () => {
 		await engine.join('A', opts);
 		const mic = medias[0].mic as ReturnType<typeof track>;
 		await chat.joinVoice.mock.calls[0][2](join('B', 'conn-B'));
+		chat.call = null;
 		engine.handle({ type: 'voiceDisconnected', host: 'h', channel_id: 'B', connection_id: 'conn-B', reason: 'kicked', to_channel_id: null, by: null } as never);
+		expect(mic.stopped).toBe(true);
+	});
+
+	it('a move whose join failed (core has no call any more) ends the call', async () => {
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		const mic = medias[0].mic as ReturnType<typeof track>;
+		// The disconnect names the room moved to, which was never joined: only the call state tells.
+		engine.handle({ type: 'voiceDisconnected', host: 'h', channel_id: 'B', connection_id: 'conn-A', reason: 'moved', to_channel_id: null, by: null } as never);
+		expect(mic.stopped).toBe(false);
+		chat.call = null;
+		engine.handle({ type: 'voiceDisconnected', host: 'h', channel_id: 'B', connection_id: 'conn-A', reason: 'moved', to_channel_id: null, by: null } as never);
 		expect(mic.stopped).toBe(true);
 	});
 });
 
-describe('WasmVoiceEngine local mute after a rejoin (v1g 3)', () => {
-	it('follows the state core rejoined with, so it matches the panel', async () => {
+describe('WasmVoiceEngine local mute after a rejoin (V1t1a, v1g 3)', () => {
+	it('a muted microphone stays off through a second makeMedia call, whatever the host reports', async () => {
 		const { engine, chat } = setup();
 		await engine.join('A', opts);
-		await engine.setSelf('A', false, true);
+		await engine.setSelf('A', true, false);
 		const mic = medias[0].mic as ReturnType<typeof track>;
 		expect(mic.enabled).toBe(false);
-		// Lost connection: core rejoins with the original options (undeafened).
+		// Lost connection or a move: the host's state of the new connection says unmuted.
 		await chat.joinVoice.mock.calls[0][2](join('A', 'conn-2', { self_deaf: false, self_mute: false }));
+		expect(mic.enabled).toBe(false);
+		expect(engine.call()?.selfMute).toBe(true);
+		// Only the user's own choice turns it on again.
+		await engine.setSelf('A', false, false);
 		expect(mic.enabled).toBe(true);
-		expect(medias.at(-1)!.deafened).toBe(false);
+	});
+
+	it('a deafened user stays deafened through a second makeMedia call', async () => {
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		await engine.setSelf('A', true, true);
+		await chat.joinVoice.mock.calls[0][2](join('A', 'conn-2'));
+		expect(medias.at(-1)!.deafened).toBe(true);
+		expect((medias[0].mic as ReturnType<typeof track>).enabled).toBe(false);
+	});
+
+	it('muting takes effect before the host answers; unmuting waits for it', async () => {
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		const mic = medias[0].mic as ReturnType<typeof track>;
+		let answer!: () => void;
+		chat.setVoiceSelf.mockImplementationOnce(() => new Promise((r) => (answer = () => r({}))));
+		const muting = engine.setSelf('A', true, false);
+		expect(mic.enabled).toBe(false);
+		answer();
+		await muting;
+		chat.setVoiceSelf.mockImplementationOnce(() => new Promise((r) => (answer = () => r({}))));
+		const unmuting = engine.setSelf('A', false, false);
+		expect(mic.enabled).toBe(false);
+		answer();
+		await unmuting;
+		expect(mic.enabled).toBe(true);
+	});
+
+	it('a failed mute request leaves the microphone off and the call muted', async () => {
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		chat.setVoiceSelf.mockRejectedValueOnce(new Error('unreachable'));
+		await expect(engine.setSelf('A', true, false)).rejects.toThrow('unreachable');
+		expect((medias[0].mic as ReturnType<typeof track>).enabled).toBe(false);
+		expect(engine.call()?.selfMute).toBe(true);
+	});
+
+	it('a failed unmute request keeps the microphone off', async () => {
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		await engine.setSelf('A', true, false);
+		chat.setVoiceSelf.mockRejectedValueOnce(new Error('unreachable'));
+		await expect(engine.setSelf('A', false, false)).rejects.toThrow('unreachable');
+		expect((medias[0].mic as ReturnType<typeof track>).enabled).toBe(false);
+		expect(engine.call()?.selfMute).toBe(true);
+	});
+});
+
+describe('WasmVoiceEngine while the microphone prompt is open (V1t1a, v1g 4)', () => {
+	function held() {
+		const t = setup();
+		const mics: ReturnType<typeof track>[] = [];
+		const answers: (() => void)[] = [];
+		const gum = vi.fn(() => new Promise<FakeStream>((resolve) => {
+			const m = track('audio');
+			mics.push(m);
+			answers.push(() => resolve(new FakeStream([m])));
+		}));
+		vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: gum } });
+		return { ...t, mics, answers };
+	}
+
+	it('Leave while the prompt is open: the join ends quietly, the track is stopped, nothing is joined', async () => {
+		const { engine, chat, mics, answers } = held();
+		const joining = engine.join('A', opts);
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+		await engine.leave();
+		answers[0]();
+		await expect(joining).resolves.toBeUndefined();
+		expect(mics[0].stopped).toBe(true);
+		expect(chat.joinVoice).not.toHaveBeenCalled();
+		expect(engine.call()).toBeNull();
+	});
+
+	it('a second join while the prompt is open: only the newer one joins, the older track is stopped', async () => {
+		const { engine, chat, mics, answers } = held();
+		const first = engine.join('A', opts);
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+		const second = engine.join('B', opts);
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		answers[0]();
+		await first;
+		expect(mics[0].stopped).toBe(true);
+		expect(chat.joinVoice).not.toHaveBeenCalled();
+		answers[1]();
+		await second;
+		expect(mics[1].stopped).toBe(false);
+		expect(chat.joinVoice).toHaveBeenCalledTimes(1);
+		expect(chat.joinVoice.mock.calls[0][0]).toBe('B');
 	});
 });
 

@@ -97,6 +97,8 @@ export interface WasmVoice {
 	voiceBusyRooms(): { host: string; channel_id: string }[];
 	voiceSpeaking(channel: string): VoiceSpeaking | null;
 	voiceOwn(): VoiceWireState | null;
+	/** The call, also while core joins again (`reconnecting`); null once it ended. */
+	voiceCall(): { channel_id: string; reconnecting: boolean; self_mute: boolean; self_deaf: boolean } | null;
 	voiceTracks(channel: string): VoiceTrack[];
 	voiceNegotiationNeeded(channel: string): Promise<void>;
 	voiceMediaState(channel: string, state: string): Promise<void>;

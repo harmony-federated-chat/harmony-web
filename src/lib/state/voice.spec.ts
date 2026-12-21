@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { VoiceUi } from './voice.svelte';
-import type { CallEvent, CallInfo, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from '../voice/types';
+import type { CallEvent, CallInfo, EngineCall, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from '../voice/types';
 
 class FakeEngine implements VoiceEngine {
 	calls: string[] = [];
@@ -12,6 +12,11 @@ class FakeEngine implements VoiceEngine {
 	me: RoomState | null = null;
 	media: MediaStatus = { state: 'new', keysReady: false };
 	failJoin: string | null = null;
+	failSelf: string | null = null;
+	/** Holds a join until `release` is called. */
+	holdJoin: Promise<void> | null = null;
+	/** The call, as the client library keeps it: it outlives `me` while it joins again. */
+	callState: EngineCall | null = null;
 	unsupported: () => string | null = () => null;
 	private listeners = new Set<() => void>();
 	async available(channel: string) {
@@ -20,7 +25,9 @@ class FakeEngine implements VoiceEngine {
 	}
 	async join(channel: string, opts: JoinOptions) {
 		this.calls.push(`join ${channel} mute=${opts.selfMute} deaf=${opts.selfDeaf}${opts.ring ? ' ring' : ''}`);
+		if (this.holdJoin) await this.holdJoin;
 		if (this.failJoin) throw new Error(this.failJoin);
+		this.callState = { channel, reconnecting: false, selfMute: opts.selfMute, selfDeaf: opts.selfDeaf };
 		this.me = this.state('me@x', channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf });
 		this.rooms[channel] = [this.me];
 		this.fire();
@@ -28,10 +35,17 @@ class FakeEngine implements VoiceEngine {
 	async leave() {
 		this.calls.push('leave');
 		this.me = null;
+		this.callState = null;
 		this.fire();
 	}
 	async setSelf(channel: string, mute: boolean, deaf: boolean) {
 		this.calls.push(`self ${channel} ${mute} ${deaf}`);
+		if (this.callState) this.callState = { ...this.callState, selfMute: this.callState.selfMute || mute, selfDeaf: this.callState.selfDeaf || deaf };
+		if (this.failSelf) {
+			this.fire();
+			throw new Error(this.failSelf);
+		}
+		if (this.callState) this.callState = { ...this.callState, selfMute: mute, selfDeaf: deaf };
 		if (this.me) this.me = { ...this.me, self_mute: mute, self_deaf: deaf };
 		this.fire();
 	}
@@ -54,6 +68,9 @@ class FakeEngine implements VoiceEngine {
 	}
 	own() {
 		return this.me;
+	}
+	call() {
+		return this.callState;
 	}
 	status() {
 		return this.media;
@@ -233,12 +250,74 @@ describe('VoiceUi', () => {
 		expect(ui.error).toBeNull();
 	});
 
-	it('drops the call when the host ended it (disconnected or moved out)', async () => {
+	it('drops the call when the client library gave up on it', async () => {
 		const { engine, ui } = start();
 		await ui.join('c1');
 		engine.me = null;
+		engine.callState = null;
 		engine.fire();
 		expect(ui.current).toBeNull();
+	});
+
+	it('keeps the call through remove, rejoin and own again; Leave and mute work in between (V1t1a)', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		await ui.toggleMute();
+		expect(ui.current?.muted).toBe(true);
+		// The host ended the connection (a move): the cache has no own state, core joins again.
+		engine.me = null;
+		engine.callState = { ...engine.callState!, channel: 'c2', reconnecting: true };
+		engine.fire();
+		expect(ui.current?.channel).toBe('c2');
+		expect(ui.current?.phase).toBe('reconnecting');
+		expect(ui.current?.muted).toBe(true);
+		// Mute and deafen answer while there is no connection.
+		await ui.toggleDeafen();
+		expect(ui.current).not.toBeNull();
+		expect(ui.current?.deafened).toBe(true);
+		// The new connection: still the same call, still muted.
+		engine.me = engine.state('me@x', 'c2', { self_mute: true, self_deaf: true });
+		engine.callState = { ...engine.callState!, reconnecting: false };
+		engine.fire();
+		expect(ui.current?.channel).toBe('c2');
+		expect(ui.current?.muted).toBe(true);
+		expect(ui.current?.phase).not.toBe('reconnecting');
+		await ui.leave();
+		expect(ui.current).toBeNull();
+		expect(engine.calls.at(-1)).toBe('leave');
+	});
+
+	it('Leave while reconnecting ends the call', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		engine.me = null;
+		engine.callState = { ...engine.callState!, reconnecting: true };
+		engine.fire();
+		await ui.leave();
+		expect(ui.current).toBeNull();
+		expect(engine.calls.at(-1)).toBe('leave');
+	});
+
+	it('a mute whose request fails still shows muted (the microphone is off)', async () => {
+		const { engine, ui } = start();
+		await ui.join('c1');
+		engine.failSelf = 'host unreachable';
+		await ui.toggleMute();
+		expect(ui.error).toBe('host unreachable');
+		expect(ui.current?.muted).toBe(true);
+	});
+
+	it('Leave while the join is pending: the join ends quietly and nothing is left on screen', async () => {
+		const { engine, ui } = start();
+		let release!: () => void;
+		engine.holdJoin = new Promise<void>((r) => (release = r));
+		const joining = ui.join('c1');
+		await Promise.resolve();
+		await ui.leave();
+		release();
+		await joining;
+		expect(ui.current).toBeNull();
+		expect(ui.error).toBeNull();
 	});
 
 	it('knows which channels can be joined: only where the host lists voice', async () => {
