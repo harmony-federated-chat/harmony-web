@@ -6,7 +6,7 @@
 // seeing the other in the channel list and hearing audio that decrypted (the receiver counts
 // decrypted frames and the audio level of the inbound stream is above zero).
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { KATE, LEO, MIA, NOAH, QUINN, RUBY, SAM, device } from './helpers';
+import { KATE, LEO, MIA, NOAH, QUINN, RUBY, SAM, TINA, UMA, device } from './helpers';
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */
@@ -132,7 +132,7 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 
 test('a moderator moves a muted member: the panel shows the new room, still muted (V1t1a)', async ({ browser }) => {
 	test.setTimeout(240_000);
-	const { k, l } = await twoInCall(browser, KATE, LEO);
+	const { k, l } = await twoInCall(browser, TINA, UMA);
 
 	// A second room to move him to.
 	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
@@ -145,7 +145,7 @@ test('a moderator moves a muted member: the panel shows the new room, still mute
 	// Leo mutes himself; Kate moves him.
 	await call(l.page).getByRole('button', { name: 'Mute', exact: true }).click();
 	await expect(room(k.page, 'lounge').locator('[data-testid="voice-member"][data-muted="true"]')).toHaveCount(1);
-	const leo = room(k.page, 'lounge').getByTestId('voice-member').filter({ hasText: 'leo' });
+	const leo = room(k.page, 'lounge').getByTestId('voice-member').filter({ hasText: 'uma' });
 	await leo.click({ button: 'right' });
 	await k.page.getByRole('menuitem', { name: 'Move to den', exact: true }).click();
 
