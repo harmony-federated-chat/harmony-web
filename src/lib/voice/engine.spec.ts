@@ -211,6 +211,30 @@ describe('WasmVoiceEngine local mute after a rejoin (V1t1a, v1g 3)', () => {
 	});
 });
 
+describe('WasmVoiceEngine leaving while core joins (V1t1a)', () => {
+	it('silences the microphone at once and keeps it off when makeMedia runs meanwhile', async () => {
+		const { engine, chat } = setup();
+		let finish!: () => void;
+		let make!: (j: ReturnType<typeof join>) => unknown;
+		chat.joinVoice.mockImplementationOnce(async (channel, _o, m) => {
+			make = m;
+			await new Promise<void>((r) => (finish = r));
+			return join(channel, 'conn-' + channel);
+		});
+		const joining = engine.join('A', opts);
+		await vi.waitFor(() => expect(finish).toBeDefined());
+		const mic = engine['mic'] as unknown as ReturnType<typeof track>;
+		expect(mic.enabled).toBe(true);
+		const leaving = engine.leave();
+		expect(mic.enabled).toBe(false);
+		await make(join('A', 'conn-A'));
+		expect(mic.enabled).toBe(false);
+		finish();
+		await joining;
+		await leaving;
+	});
+});
+
 describe('WasmVoiceEngine while the microphone prompt is open (V1t1a, v1g 4)', () => {
 	function held() {
 		const t = setup();

@@ -284,6 +284,10 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	async leave() {
 		this.joinGen++;
+		// Nobody hears the user once Leave is pressed, even while the join under way settles and core
+		// may still make media (the callback follows these flags). The next join sets its own.
+		this.selfMute = true;
+		this.applySelf();
 		await this.pendingJoin?.catch(() => {});
 		// During a move core's call names the room moved to, which may not have made its media yet.
 		const channel = this.chat.voiceCall()?.channel_id ?? this.channel;
