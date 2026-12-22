@@ -121,7 +121,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 	{#if app.sessionEnded}
 		<div class="toast ended" role="alert">
-			<span>{app.sessionEnded}</span>
+			<div>
+				<p>{app.sessionEnded}</p>
+				<p>
+					Signing in again sets this browser up as a new device. To keep reading older messages, then approve it from
+					another of your signed-in devices or enter your recovery code. Without either they cannot be read here any more.
+				</p>
+				{#if app.unsent().length > 0}
+					<p>Messages that were not sent are lost when you sign in again.</p>
+					<button class="btn" onclick={() => app.copyUnsent()}>Copy unsent messages</button>
+				{/if}
+			</div>
 			<button class="btn primary" onclick={() => app.login(page.url.pathname)}>Sign in again</button>
 		</div>
 	{/if}
@@ -155,6 +165,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/* Above the error toast's place: it stays until the user signs in again. */
 	.ended {
 		bottom: 88px;
+	}
+	.ended p {
+		margin: 0 0 8px;
 	}
 	.splash {
 		display: grid;
