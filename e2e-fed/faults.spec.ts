@@ -37,7 +37,7 @@ async function serverB(word: 'stop' | 'start') {
 // The community is on server b, alma's account on server a (P1, P6).
 test('a community stays while its server does not answer, and comes back by itself', async ({ browser }) => {
 	test.setTimeout(360_000);
-	const { k: alma, l: bea } = await community(browser, 'alma', 'bea');
+	const { k: alma, l: bea } = await community(browser, 'astrid', 'birk');
 	const log = alma.page.getByRole('log');
 	await alma.page.getByRole('textbox', { name: /^Message/ }).fill('written before the outage');
 	await alma.page.getByRole('textbox', { name: /^Message/ }).press('Enter');
