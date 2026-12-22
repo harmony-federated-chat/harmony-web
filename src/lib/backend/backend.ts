@@ -76,7 +76,8 @@ import type {
 	Role,
 	Session,
 	SignInNotice,
-	User
+	User,
+	UnavailableHost
 } from './types';
 
 export type Unsubscribe = () => void;
@@ -137,7 +138,10 @@ export interface Backend {
 	restoreWithRecoveryCode(code: string): Promise<Restored>;
 
 	// Communities
+	/** The communities of the home server and of the other servers that answer. */
 	listCommunities(): Promise<Community[]>;
+	/** The other servers that did not answer; ask after `listCommunities`. */
+	unavailableHosts(): Promise<UnavailableHost[]>;
 	createCommunity(name: string): Promise<Community>;
 	listChannels(communityId: Id): Promise<{ categories: Category[]; channels: Channel[]; voice?: Channel[] }>;
 	createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum' | 'voice'; topic?: string }): Promise<Channel>;

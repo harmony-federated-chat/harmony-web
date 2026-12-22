@@ -241,7 +241,7 @@ describe('events', () => {
 
 	// Desktop `live.rs` `apply_ready`: the presences of the ready dispatch are who is online at start.
 	it('the ready dispatch gives the presences of the others, not of this account', () => {
-		const ready = { type: 'ready' as const, presences: [{ fid: BOB, status: 'online' }, { fid: ME, status: 'offline' }, { fid: 'eve@x', status: 'weird' }] };
+		const ready = { type: 'ready' as const, host: 'a.example', presences: [{ fid: BOB, status: 'online' }, { fid: ME, status: 'offline' }, { fid: 'eve@x', status: 'weird' }] };
 		expect(toEvents(ready, { fid: ME, sessionId: 's' })).toEqual([
 			{ type: 'presence', userId: BOB, presence: 'online' },
 			{ type: 'status', userId: BOB, status: { custom: null, activity: null } },
@@ -335,8 +335,8 @@ describe('events', () => {
 	});
 
 	it('maps the connection and leaves out what the app does not use', () => {
-		expect(toEvents({ type: 'connected', resumed: false }, me)).toEqual([{ type: 'connection', connected: true, resumed: false }]);
-		expect(toEvents({ type: 'disconnected', reason: 'x' }, me)).toEqual([{ type: 'connection', connected: false }]);
+		expect(toEvents({ type: 'connected', host: 'a.example', home: true, resumed: false }, me)).toEqual([{ type: 'connection', connected: true, resumed: false, host: 'a.example', home: true }]);
+		expect(toEvents({ type: 'disconnected', host: 'a.example', home: true, reason: 'x' }, me)).toEqual([{ type: 'connection', connected: false, host: 'a.example', home: true }]);
 		expect(toEvents({ type: 'keysUpdated' }, me)).toEqual([]);
 		expect(toEvents({ type: 'other', name: 'TYPING_START' }, me)).toEqual([]);
 	});

@@ -107,6 +107,7 @@ export function toReadStates(channels: { id: string; last_message_id?: string | 
 export function toCommunity(c: W.Community): Community {
 	const out: Community = { id: c.id, name: c.name, ownerId: c.owner ?? '' };
 	if (c.description) out.description = c.description;
+	if (c.host) out.host = c.host;
 	return out;
 }
 
@@ -243,11 +244,15 @@ export const toSignIn = (s: W.SignIn): SignInNotice => ({
 export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string }): BackendEvent[] {
 	switch (e.type) {
 		case 'connected':
-			return [{ type: 'connection', connected: true, resumed: e.resumed }];
+			return [{ type: 'connection', connected: true, resumed: e.resumed, host: e.host, home: e.home }];
 		case 'sessionEnded':
 			return [{ type: 'session.ended', message: e.reason }];
 		case 'disconnected':
-			return [{ type: 'connection', connected: false }];
+			return [{ type: 'connection', connected: false, host: e.host, home: e.home }];
+		case 'hostUnavailable':
+			return [{ type: 'host.unavailable', host: e.host, communityIds: e.communityIds }];
+		case 'hostAvailable':
+			return [{ type: 'host.available', host: e.host }];
 		case 'messageCreated':
 		case 'messageDecrypted':
 			// The list replaces a message with the same id: a decrypted one takes its place.

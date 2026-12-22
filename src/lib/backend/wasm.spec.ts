@@ -1229,11 +1229,11 @@ describe('WasmBackend: downloads, reconnecting and the certificate', () => {
 
 	it('passes on whether a connection was resumed', async () => {
 		const { f, events } = await signedIn();
-		f.emit({ type: 'connected', resumed: true });
-		f.emit({ type: 'connected', resumed: false });
+		f.emit({ type: 'connected', host: 'a.example', home: true, resumed: true });
+		f.emit({ type: 'connected', host: 'a.example', home: true, resumed: false });
 		expect(events).toEqual([
-			{ type: 'connection', connected: true, resumed: true },
-			{ type: 'connection', connected: true, resumed: false }
+			{ type: 'connection', connected: true, resumed: true, host: 'a.example', home: true },
+			{ type: 'connection', connected: true, resumed: false, host: 'a.example', home: true }
 		]);
 	});
 
@@ -1257,20 +1257,32 @@ describe('WasmBackend: downloads, reconnecting and the certificate', () => {
 	});
 });
 
-describe('WasmBackend: a community on another server', () => {
-	it('is put in the account’s space list, which a later start connects its server from', async () => {
+describe('WasmBackend: another server', () => {
+	it('says which server a connection is about, and which ones do not answer', async () => {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		const events: unknown[] = [];
+		b.subscribe((e) => events.push(e));
+		f.emit({ type: 'disconnected', host: 'b.example', home: false, reason: 'gone' });
+		f.emit({ type: 'hostUnavailable', host: 'b.example', communityIds: ['g0'] });
+		f.emit({ type: 'hostAvailable', host: 'b.example' });
+		expect(events.slice(-3)).toEqual([
+			{ type: 'connection', connected: false, host: 'b.example', home: false },
+			{ type: 'host.unavailable', host: 'b.example', communityIds: ['g0'] },
+			{ type: 'host.available', host: 'b.example' }
+		]);
+	});
+
+	it('saves the arrangement with the server of a community that cannot be read now', async () => {
 		const f = fake({ saved: true });
 		const b = new WasmBackend(f.mod, env().env);
 		await b.getAuthStatus();
 		const chat = f.chatRef() as unknown as Record<string, unknown>;
 		const puts: W.Space[] = [];
-		chat.listSpaces = async () => [{ key: 'x/g0', host: 'x', kind: 'community', id: 'g0', position: 4 }];
+		chat.listSpaces = async () => [{ key: 'b.example/g0', host: 'b.example', kind: 'community', id: 'g0', position: 4 }];
 		chat.putSpace = async (s: W.Space) => void puts.push(s);
-		const joined = await b.acceptInvite('k9', 'a.example');
-		expect(puts).toEqual([{ key: `a.example/${joined.id}`, host: 'a.example', kind: 'community', id: joined.id, position: 5 }]);
-		puts.length = 0;
-		chat.acceptInvite = async () => ({ community: { id: 'g1', name: 'Friends' } });
-		await b.acceptInvite('k1');
-		expect(puts).toEqual([]);
+		await b.saveRail([{ community: 'g0' }]);
+		expect(puts.map((s) => s.key)).toEqual(['b.example/g0']);
 	});
 });

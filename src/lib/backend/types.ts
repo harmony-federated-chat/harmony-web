@@ -45,6 +45,14 @@ export interface Community {
 	name: string;
 	ownerId: Id;
 	description?: string;
+	/** The server that keeps it (may be the home server). */
+	host?: string;
+}
+
+/** Another server that does not answer, and the communities the account has there. */
+export interface UnavailableHost {
+	host: string;
+	communityIds: Id[];
 }
 
 export interface Category {
@@ -449,8 +457,12 @@ export type BackendEvent =
 	| { type: 'notif.changed'; scope: 'community' | 'channel'; id: Id; level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }
 	/** Someone else read up to a message; a null `upTo` retracts. */
 	| { type: 'receipt'; conversationId: Id; userId: Id; upTo: Id | null; at: number | null }
-	/** `resumed`: nothing was lost; without it what happened during the break was not told. */
-	| { type: 'connection'; connected: boolean; resumed?: boolean }
+	/** `resumed`: nothing was lost; without it what happened during the break was not told.
+	 * `host` is the server it is about; `home` false: another server than the account's own. */
+	| { type: 'connection'; connected: boolean; resumed?: boolean; host?: string; home?: boolean }
+	/** Another server does not answer (its communities are not in the list), or answers again. */
+	| { type: 'host.unavailable'; host: string; communityIds: Id[] }
+	| { type: 'host.available'; host: string }
 	/** The session is over; `message` says so to the user. */
 	| { type: 'session.ended'; message: string };
 

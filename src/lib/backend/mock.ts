@@ -78,7 +78,8 @@ import type {
 	RuleSpec,
 	WebhookInfo,
 	ThreadEdit,
-	ThreadInfo
+	ThreadInfo,
+	UnavailableHost
 } from './types';
 
 export interface MockOptions {
@@ -612,6 +613,11 @@ export class MockBackend implements Backend {
 
 	async startFresh(): Promise<void> {
 		await this.delay(null);
+	}
+
+	/** The mock's servers all answer. */
+	unavailableHosts(): Promise<UnavailableHost[]> {
+		return this.delay([]);
 	}
 
 	listCommunities(): Promise<Community[]> {

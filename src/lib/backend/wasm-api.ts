@@ -336,10 +336,12 @@ import type { VoiceWireEvent, WasmVoice } from '../voice/wire';
 
 export type ChatEvent =
 	| VoiceWireEvent
-	| { type: 'connected'; resumed: boolean }
+	| { type: 'connected'; host: string; home: boolean; resumed: boolean }
+	| { type: 'hostUnavailable'; host: string; communityIds: string[] }
+	| { type: 'hostAvailable'; host: string }
 	| { type: 'certRenewed'; cert_pem: string }
 	| { type: 'sessionEnded'; reason: string }
-	| { type: 'disconnected'; reason: string }
+	| { type: 'disconnected'; host: string; home: boolean; reason: string }
 	| { type: 'closed'; reason: string }
 	| { type: 'messageCreated' | 'messageDecrypted'; message: ChatMessage }
 	| { type: 'messageUpdated'; channel_id: string; message_id: string; body: ChatMessageBody | null }
@@ -362,7 +364,7 @@ export type ChatEvent =
 	| { type: 'expressionsChanged'; community_id: string }
 	| { type: 'webhooksChanged'; community_id: string }
 	| { type: 'commandsUpdated'; community_id: string; bot: string; commands: BotCommands['commands'] }
-	| { type: 'ready'; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
+	| { type: 'ready'; host: string; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'spacesUpdated'; items: Space[] }
 	| { type: 'notificationSettingsUpdated'; scope: 'community' | 'channel'; id: string; community_id: string | null; level: 'all' | 'mentions' | 'none' | null; muted_until: number | null }
@@ -510,6 +512,7 @@ export interface WasmChat extends WasmVoice {
 	close(): void;
 	logout(): Promise<void>;
 	listCommunities(): Promise<Community[]>;
+	unavailableHosts(): Promise<{ host: string; community_ids: string[] }[]>;
 	getCommunity(id: string): Promise<CommunityView>;
 	createCommunity(name: string): Promise<CommunityView>;
 	createInvite(community: string, invite?: unknown): Promise<{ code: string }>;
