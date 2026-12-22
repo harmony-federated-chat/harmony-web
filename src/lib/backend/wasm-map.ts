@@ -339,8 +339,12 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'community.changed', communityId: e.community_id }];
 		case 'communityUpdated':
 			return [{ type: 'community.changed', communityId: e.community.id }];
+		// Who is in a channel's encryption group may be somebody else now.
+		case 'keysUpdated':
+		case 'groupLeft':
+			return [{ type: 'readers.changed' }];
 		case 'channelUpdated':
-			return e.channel.community_id ? [{ type: 'community.changed', communityId: e.channel.community_id }] : [];
+			return e.channel.community_id ? [{ type: 'community.changed', communityId: e.channel.community_id }, { type: 'readers.changed' }] : [];
 		case 'channelDeleted':
 			// A deleted category frees its channels, which only the reload shows.
 			return [

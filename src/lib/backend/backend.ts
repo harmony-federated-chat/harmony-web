@@ -149,6 +149,9 @@ export interface Backend {
 	/** `mentionEveryone`: whether this account may mention `@everyone` and every role there; `perms`: what
 	 * the caller may do here (desktop `ModPerms`). */
 	listMembers(communityId: Id): Promise<MemberList>;
+	/** Who can read the channel: the people in its encryption group now, this account included.
+	 * `null` if that is not known. */
+	channelReaders(channelId: Id): Promise<Id[] | null>;
 
 	// Community management (desktop view/dialog/community.rs, chanlayout.rs, chanperms.rs, roles.rs, moderation.rs)
 	/** Where a community may be created: `null` is the home server. */

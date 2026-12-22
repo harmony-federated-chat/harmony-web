@@ -15,6 +15,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 	import LaneContent from './LaneContent.svelte';
 	import LaneRow from './LaneRow.svelte';
+	import ReadersButton from './ReadersButton.svelte';
 	import ThreadsLane from './ThreadsLane.svelte';
 	import Timeline from './Timeline.svelte';
 
@@ -128,6 +129,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<!-- A phone: the line under the name (the topic is a line of its own on a desktop). -->
 				{#if isChannel}<span class="online">{online} online</span>{/if}
 			</div>
+			{#if communityId && app.channel(communityId, conversationId)?.private}
+				{#key conversationId}<ReadersButton channel={conversationId} community={communityId} />{/key}
+			{/if}
 			{#if topic}<span class="topic" title={topic}>{topic}</span>{/if}
 			<span class="spacer"></span>
 			{#if callable && !isChannel}

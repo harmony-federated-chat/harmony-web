@@ -350,10 +350,18 @@ describe('events', () => {
 		});
 	});
 
+	it('says when who can read a channel may have changed', () => {
+		const changed = { type: 'readers.changed' };
+		expect(toEvents({ type: 'keysUpdated' }, me)).toEqual([changed]);
+		expect(toEvents({ type: 'groupLeft', group_id: 'x' }, me)).toEqual([changed]);
+		// The channel may name another group now.
+		const channel = { id: 'c1', type: 'text', name: 'board', position: 0, community_id: 'g1' };
+		expect(toEvents({ type: 'channelUpdated', channel }, me)).toContainEqual(changed);
+	});
+
 	it('maps the connection and leaves out what the app does not use', () => {
 		expect(toEvents({ type: 'connected', host: 'a.example', home: true, resumed: false }, me)).toEqual([{ type: 'connection', connected: true, resumed: false, host: 'a.example', home: true }]);
 		expect(toEvents({ type: 'disconnected', host: 'a.example', home: true, reason: 'x' }, me)).toEqual([{ type: 'connection', connected: false, host: 'a.example', home: true }]);
-		expect(toEvents({ type: 'keysUpdated' }, me)).toEqual([]);
 		expect(toEvents({ type: 'other', name: 'TYPING_START' }, me)).toEqual([]);
 	});
 });

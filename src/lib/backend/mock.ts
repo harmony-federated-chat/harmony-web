@@ -323,6 +323,7 @@ export class MockBackend implements Backend {
 					communityId: id,
 					categoryId: catId,
 					name: chName,
+					...(chName === 'firmware' ? { private: true } : {}),
 					topic: i === 0 ? `Talk about ${chName.replace(/-/g, ' ')}` : undefined,
 					position: i
 				});
@@ -665,6 +666,17 @@ export class MockBackend implements Backend {
 		this.messages.set(ch.id, []);
 		this.emit({ type: 'channel.created', channel: ch });
 		return this.delay(ch);
+	}
+
+	/** Of a private channel, the mock's readers are its community's admins and mods, and you. */
+	async channelReaders(channelId: Id): Promise<Id[] | null> {
+		for (const c of this.communities.values()) {
+			const channel = c.channels.find((ch) => ch.id === channelId);
+			if (!channel) continue;
+			const members = channel.private ? c.members.filter((m) => m.userId === ME || m.roleIds.some((r) => /-(admin|mod)$/.test(r))) : c.members;
+			return this.delay(members.map((m) => m.userId).sort());
+		}
+		return this.delay(null);
 	}
 
 	listMembers(communityId: Id) {

@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import ReadersButton from './ReadersButton.svelte';
 	import { deafenButton, muteButton } from '../logic/call-buttons';
 	import { useApp } from '../state/context';
 	import { stageItems, type StageTile } from '../logic/voiceview';
@@ -11,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 
 	/** The view of one call: a voice channel's page, or a DM's page (`?call=1`). */
-	let { channel, title, back }: { channel: string; title: string; back?: { label: string; href: string } } = $props();
+	let { channel, title, back, lockedIn }: { channel: string; title: string; back?: { label: string; href: string }; lockedIn?: string } = $props();
 	const app = useApp();
 	const voice = app.voice;
 	const call = $derived(voice.current?.channel === channel ? voice.current : null);
@@ -70,6 +71,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <section class="stage" aria-label={`Voice channel ${title}`} data-testid="voice-stage">
 	<header>
 		<h2>{title}</h2>
+		{#if lockedIn}{#key channel}<ReadersButton {channel} community={lockedIn} />{/key}{/if}
 		{#if back}<a href={back.href}>{back.label}</a>{/if}
 		{#if call}<span class="state">{call.text}</span>{/if}
 	</header>

@@ -106,4 +106,14 @@ describe('MockBackend', () => {
 		const after = await b.getReadStates();
 		expect(after.find((s) => s.conversationId === unread.conversationId)!.unread).toBe(0);
 	});
+
+	it('says who can read a private channel: not everybody of the community', async () => {
+		const b = make();
+		const channels = (await b.listChannels('co-hw')).channels;
+		const hidden = channels.find((c) => c.private)!;
+		const readers = (await b.channelReaders(hidden.id))!;
+		expect(readers).toContain((await b.getAuthStatus()).user!.id);
+		expect(readers.length).toBeLessThan((await b.listMembers('co-hw')).members.length);
+		expect(await b.channelReaders('nothing')).toBeNull();
+	});
 });

@@ -386,6 +386,7 @@ export type ChatEvent =
 	| { type: 'threadReadReceipt'; thread_id: string; channel_id: string; fid: string; last_read_id: string | null }
 	| { type: 'readReceipt'; channel_id: string; fid: string; last_read_id: string | null; read_at: number | null }
 	| { type: 'keysUpdated' }
+	| { type: 'groupLeft'; group_id: string }
 	| { type: 'approvalNeeded' }
 	| { type: 'deviceApproved'; session_id: string }
 	| { type: 'deviceRefused'; host: string; group_id: string; fid: string; session_id: string; reason: HoldReason; call: string | null }
@@ -538,6 +539,7 @@ export interface WasmChat extends WasmVoice {
 	acceptDmInvite(domain: string, code: string): Promise<Channel>;
 	/** The server's list, and everybody else who can read the community's encrypted chats. */
 	allMembers(community: string): Promise<Member[]>;
+	channelReaders(channel: string): Promise<string[] | undefined>;
 	listDms(): Promise<Channel[]>;
 	createDm(recipients: string[]): Promise<Channel>;
 	findDm(peer: string): Promise<Channel | null>;

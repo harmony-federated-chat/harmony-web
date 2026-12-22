@@ -784,6 +784,10 @@ export class WasmBackend implements Backend {
 		return { ...list, ...(mine ? { myPersona: mine } : {}), mentionEveryone: mayMentionEveryone(view), manageExpressions: mayManageExpressions(view), perms: modPerms(view) };
 	}
 
+	async channelReaders(channelId: Id): Promise<Id[] | null> {
+		return (await this.client().channelReaders(channelId)) ?? null;
+	}
+
 	parseMarkdown(text: string): MdBlock[] {
 		return parseDoc(this.mod.parseMarkdown(text), text);
 	}

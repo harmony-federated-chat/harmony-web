@@ -438,6 +438,8 @@ export type BackendEvent =
 	| { type: 'thread.read'; channelId: Id; threadId: Id; lastRead: Id | null; mentions: number }
 	| { type: 'presence'; userId: Id; presence: Presence }
 	| { type: 'channel.created'; channel: Channel }
+	/** Who can read some channel may have changed ({@link Backend.channelReaders}). */
+	| { type: 'readers.changed' }
 	| { type: 'conversation.created'; conversation: DirectConversation }
 	| { type: 'message.edited'; conversationId: Id; messageId: Id; content: string }
 	| { type: 'community.created'; community: Community; categories: Category[]; channels: Channel[] }

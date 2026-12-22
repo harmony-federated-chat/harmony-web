@@ -4,6 +4,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	const paths = {
+		lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4',
 		hash: 'M5 9h14M5 15h14M10 4 8 20M16 4l-2 16',
 		menu: 'M4 6h16M4 12h16M4 18h16',
 		users: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM21 19v-1a4 4 0 0 0-3-3.9M15.5 4.2a3.5 3.5 0 0 1 0 6.6',

@@ -838,7 +838,7 @@ describe('WasmBackend: messages that wait for keys', () => {
 		seen.length = 0;
 		f.emit({ type: 'keysUpdated' });
 		await new Promise((r) => setTimeout(r));
-		expect(seen).toEqual([]);
+		expect(seen.filter((e) => e.type !== 'readers.changed')).toEqual([]);
 	});
 });
 
@@ -860,6 +860,12 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		client_hint: 'Phone',
 		current: false,
 		...extra
+	});
+
+	it('says who can read a channel, and nothing when that is not known', async () => {
+		const { b } = await signedIn({ channelReaders: async (c) => (c === 'c1' ? [ME, BOB] : undefined) });
+		expect(await b.channelReaders('c1')).toEqual([ME, BOB]);
+		expect(await b.channelReaders('c2')).toBeNull();
 	});
 
 	it('lists sessions as the desktop does (device, session id as location, seconds to ms)', async () => {

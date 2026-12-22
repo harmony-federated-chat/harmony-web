@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 {#if voiceChannel}
-	<VoiceStage channel={voiceChannel.id} title={voiceChannel.name} />
+	<VoiceStage channel={voiceChannel.id} title={voiceChannel.name} lockedIn={voiceChannel.private ? voiceChannel.communityId : undefined} />
 {:else if channel}
 	{#key channel.id}
 		<ChatView

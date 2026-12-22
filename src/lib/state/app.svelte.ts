@@ -252,6 +252,8 @@ export class AppState {
 	keyboardOpen = $state(false);
 	error = $state<string | null>(null);
 	private tick = $state(0);
+	/** Bumped when who can read a channel may have changed, so an open list asks again. */
+	readersRev = $state(0);
 	/** The message the user is asked to confirm deleting. */
 	deleting = $state<{ conversationId: Id; messageId: Id } | null>(null);
 	/** Pinned messages by conversation, newest pin first (loaded when it opens). */
@@ -1977,6 +1979,9 @@ export class AppState {
 				this.communities = this.communities.filter((c) => c.id !== e.communityId);
 				this.prefs.syncRail();
 				void this.syncPush();
+				break;
+			case 'readers.changed':
+				this.readersRev++;
 				break;
 			case 'community.changed':
 				void this.loadCommunity(e.communityId);
