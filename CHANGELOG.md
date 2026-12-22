@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Files posted in communities and DMs of other servers open and can be saved.
+- After a longer break, missed messages, edits, deletes, channels and members show without a reload of the page.
+- A renewed certificate is kept; when the session is over, the app says so and offers to sign in again.
+- "Retry" sends a message with its files.
+- A community that cannot be loaded no longer stops live messages in the others.
+- A community joined on another server is still there after a reload.
+- Restoring the key backup says when parts of it could not be opened.
+
 ### Added
 
 - Voice and video (harmony-voice): voice channels in the channel list with participants and speaking rings, a call panel (mute, deafen, camera, screen share, devices, leave), a video grid with speaker view and layer choice by tile size, moderator actions in the member menu, and SFrame end-to-end encryption of the media in a transform worker. The e2e script builds the `harmony-sframe-wasm` package into `src/lib/wasm-sframe`. Your own speaking ring comes from the local microphone level, device choices are remembered, and voice channels can be renamed, given permissions and deleted from their menu.
