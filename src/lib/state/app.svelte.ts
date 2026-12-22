@@ -326,6 +326,7 @@ export class AppState {
 		this.sessionEnded = null;
 		this.adopt(user);
 		this.meId = user.id;
+		this.voice.readRings();
 		this.emojiUsage = EmojiUsage.parse(readPref(USAGE_KEY + user.id));
 		this.usageTick++;
 		await this.loadAll();

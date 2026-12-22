@@ -577,4 +577,23 @@ describe('VoiceUi rings and unsupported browsers (V1r6)', () => {
 			expect(ui.current).toBeNull();
 		});
 	});
+
+	it('shows a ring that came before anybody listened, also when the account is known later', async () => {
+		const e = new FakeEngine();
+		e.live = [{ id: 'k1', channel_id: 'd1', started_by: 'bob@x', started_at: 1, ringing: ['alice@x'], joined: [], declined: [], missed: [] } as unknown as CallInfo];
+		let me = 'alice@x';
+		const v = new VoiceUi(() => e, (f) => f, () => me);
+		expect(v.ringing).toBeUndefined();
+		await Promise.resolve();
+		expect(v.ringing?.callId).toBe('k1');
+
+		me = '';
+		const late = new VoiceUi(() => e, (f) => f, () => me);
+		void late.ringing;
+		await Promise.resolve();
+		expect(late.ringing).toBeUndefined();
+		me = 'alice@x';
+		late.readRings();
+		expect(late.ringing?.callId).toBe('k1');
+	});
 });

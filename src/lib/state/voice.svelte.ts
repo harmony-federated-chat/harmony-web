@@ -132,8 +132,17 @@ export class VoiceUi {
 			this.off = e.onChange(() => this.refresh());
 			this.offCalls?.();
 			this.offCalls = e.onCall?.((ev) => this.onCall(ev));
+			// Later, because this also runs while the page is being computed.
+			queueMicrotask(() => this.readRings());
 		}
 		return e;
+	}
+
+	/** Shows the calls that ring already: a ring can come before this listened, or before the
+	 * account was known (a page that has just been opened). */
+	readRings() {
+		if (!this.meOf()) return;
+		this.onCall({ type: 'ready', calls: this.get()?.dmCalls?.() ?? [] });
 	}
 
 	/** Why voice cannot be used in this browser, null when it can. */
