@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - "Add or rename passkeys" and "Sign in with a one-time code or link" work: the browser did not let the app look up the identity provider, so both failed. They now go through the server.
+- Administration: a login link is no longer shown under the name of whoever is selected when it arrives; while a request waits for a confirmation the buttons wait too, and the page says to confirm. A save that finishes no longer selects the saved user again.
 - Changing an e-mail address, making somebody a server administrator and making a login link (for a new device or for another user) ask for the passkey confirmation the server now requires. "Add or rename passkeys" opens the identity provider directly, so that it also works without a passkey.
 - Files posted in communities and DMs of other servers open and can be saved.
 - After a longer break, missed messages, edits, deletes, channels and members show without a reload of the page.

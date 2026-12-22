@@ -61,24 +61,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<label class="field"><span>Display name</span><input class="input" bind:value={ui.edit[0]} /></label>
 		<label class="field"><span>Email</span><input class="input" bind:value={ui.edit[1]} /></label>
 		<div class="row">
-			<button class="btn" onclick={() => flow.saveUser()}>Save</button>
-			<button class="btn" onclick={() => flow.userLink(u.id)}>Make a login link</button>
+			<button class="btn" disabled={ui.busy} onclick={() => flow.saveUser()}>Save</button>
+			<button class="btn" disabled={ui.busy} onclick={() => flow.userLink(u.id)}>Make a login link</button>
 			{#if !u.adminByConfig}
 				{#if ui.armed === `adm:${u.id}`}
-					<button class="btn danger" onclick={() => flow.setAdmin(u.id, !u.isAdmin)}>Really? {u.isAdmin ? 'Remove server admin' : 'Make server admin'}</button>
+					<button class="btn danger" disabled={ui.busy} onclick={() => flow.setAdmin(u.id, !u.isAdmin)}>Really? {u.isAdmin ? 'Remove server admin' : 'Make server admin'}</button>
 				{:else}
 					<button class="btn" onclick={() => flow.arm(`adm:${u.id}`)}>{u.isAdmin ? 'Remove server admin' : 'Make server admin'}</button>
 				{/if}
 			{/if}
 			{#if u.disabled}
-				<button class="btn" onclick={() => flow.setDisabled(u.id, false)}>Enable</button>
+				<button class="btn" disabled={ui.busy} onclick={() => flow.setDisabled(u.id, false)}>Enable</button>
 			{:else if ui.armed === `dis:${u.id}`}
-				<button class="btn danger" onclick={() => flow.setDisabled(u.id, true)}>Really? Disable</button>
+				<button class="btn danger" disabled={ui.busy} onclick={() => flow.setDisabled(u.id, true)}>Really? Disable</button>
 			{:else}
 				<button class="btn" onclick={() => flow.arm(`dis:${u.id}`)}>Disable</button>
 			{/if}
 			{#if ui.armed === `del:${u.id}`}
-				<button class="btn danger" onclick={() => flow.deleteUser(u.id)}>Really? Delete</button>
+				<button class="btn danger" disabled={ui.busy} onclick={() => flow.deleteUser(u.id)}>Really? Delete</button>
 			{:else}
 				<button class="btn" onclick={() => flow.arm(`del:${u.id}`)}>Delete</button>
 			{/if}
@@ -97,7 +97,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<div class="row between">
 				<span>{p.name}<span class="muted block">Added {p.created.slice(0, 10)}</span></span>
 				{#if ui.armed === `pk:${p.id}`}
-					<button class="btn danger" onclick={() => flow.removePasskey(u.id, p.id)}>Really? Remove</button>
+					<button class="btn danger" disabled={ui.busy} onclick={() => flow.removePasskey(u.id, p.id)}>Really? Remove</button>
 				{:else}
 					<button class="btn" onclick={() => flow.arm(`pk:${p.id}`)}>Remove</button>
 				{/if}
@@ -109,7 +109,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<div class="row between">
 				<span>{s.device}<span class="muted block">{formatAgo(Date.now(), s.lastActive)}</span></span>
 				{#if ui.armed === `ses:${s.id}`}
-					<button class="btn danger" onclick={() => flow.revokeSessions(u.id, s.id)}>Really? Sign out</button>
+					<button class="btn danger" disabled={ui.busy} onclick={() => flow.revokeSessions(u.id, s.id)}>Really? Sign out</button>
 				{:else}
 					<button class="btn" onclick={() => flow.arm(`ses:${s.id}`)}>Sign out</button>
 				{/if}
@@ -123,7 +123,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<label class="field"><span>Username</span><input class="input" bind:value={ui.newUser[0]} /></label>
 	<label class="field"><span>Email</span><input class="input" bind:value={ui.newUser[1]} /></label>
 	<label class="field"><span>Display name</span><input class="input" bind:value={ui.newUser[2]} /></label>
-	<div class="row"><button class="btn primary" type="submit" disabled={ui.busy}>{ui.busy ? 'Creating...' : 'Create'}</button></div>
+	<div class="row"><button class="btn primary" type="submit" disabled={ui.busy}>Create</button></div>
 </form>
 
 <div class="card" data-testid="signup-links">
@@ -138,10 +138,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<div class="row between" data-testid="signup-link">
 			<span class="grow"><code>{l.url}</code><span class="muted block">{l.usesLeft} use(s) left, until {l.expires}</span></span>
 			<button class="btn" onclick={() => void navigator.clipboard?.writeText(l.url)}>Copy</button>
-			<button class="btn" aria-label="Delete signup link" onclick={() => flow.deleteSignupLink(l.id)}>Delete</button>
+			<button class="btn" aria-label="Delete signup link" disabled={ui.busy} onclick={() => flow.deleteSignupLink(l.id)}>Delete</button>
 		</div>
 	{/each}
-	<div class="row"><button class="btn" onclick={() => flow.makeSignupLink()}>Make a signup link</button></div>
+	<div class="row"><button class="btn" disabled={ui.busy} onclick={() => flow.makeSignupLink()}>Make a signup link</button></div>
 	{#if ui.link?.signup}{@render shown('Signup link')}{/if}
 </div>
 
@@ -151,21 +151,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<span class="muted">Loading...</span>
 	{:else}
 		{@const s = ui.settings}
-		<label class="radio"><input type="checkbox" checked={s.signups} onchange={() => flow.toggleSignups()} /> Allow signups with a signup link</label>
-		<label class="radio"><input type="checkbox" checked={s.emailLoginCodes} onchange={() => flow.toggleLoginCodes()} /> Offer "email me a login code" at sign-in</label>
+		<label class="radio"><input type="checkbox" checked={s.signups} disabled={ui.busy} onchange={() => flow.toggleSignups()} /> Allow signups with a signup link</label>
+		<label class="radio"><input type="checkbox" checked={s.emailLoginCodes} disabled={ui.busy} onchange={() => flow.toggleLoginCodes()} /> Offer "email me a login code" at sign-in</label>
 		<strong>Who may create communities</strong>
 		<div class="row">
 			<span class="muted">People of this server:</span>
-			<button class="btn" onclick={() => flow.cycleLocal()}>{localLabel(s.localCreation)}</button>
+			<button class="btn" disabled={ui.busy} onclick={() => flow.cycleLocal()}>{localLabel(s.localCreation)}</button>
 		</div>
 		<div class="row">
 			<span class="muted">People of other servers:</span>
-			<button class="btn" onclick={() => flow.cycleForeign()}>{foreignLabel(s.foreignCreation)}</button>
+			<button class="btn" disabled={ui.busy} onclick={() => flow.cycleForeign()}>{foreignLabel(s.foreignCreation)}</button>
 		</div>
 		{#if s.foreignCreation === 'allowlist'}
 			<div class="row">
 				<input class="input" aria-label="Allowed servers" placeholder="example.org, other.example" bind:value={ui.allowDraft} />
-				<button class="btn" onclick={() => flow.saveAllow()}>Save</button>
+				<button class="btn" disabled={ui.busy} onclick={() => flow.saveAllow()}>Save</button>
 			</div>
 		{/if}
 		<span class="muted">{s.smtpConfigured ? 'Email is set up.' : 'Email is not set up, so login codes cannot be sent yet.'}</span>

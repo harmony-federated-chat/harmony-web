@@ -117,3 +117,88 @@ describe('login links of administrators', () => {
 		expect(adminLinkNote({ used: false, expiresAt: 50 }, 10)).toBe('not used yet');
 	});
 });
+
+describe('administration while a confirmation is open', () => {
+	const bea = user({ id: 'u1', username: 'bea', name: 'Bea', email: 'bea@x' });
+	const bob = user({ id: 'u2', username: 'bob', name: 'Bob', email: 'bob@x' });
+	const users = async (id: string) => detail(id === 'u1' ? bea : bob);
+	const link = { url: 'http://id/lc/x', code: 'x', expiresAt: 0 };
+
+	/** A request that is answered when the test says so. */
+	function held<T>() {
+		let answer!: (v: T) => void;
+		let fail!: (e: Error) => void;
+		const promise = new Promise<T>((ok, no) => ((answer = ok), (fail = no)));
+		return { promise, answer, fail };
+	}
+
+	it('a login link for somebody no longer selected is not shown', async () => {
+		const made = held<typeof link>();
+		const { flow, ui } = setup({ adminUser: users, adminLoginLink: () => made.promise });
+		await flow.select('u1');
+		const done = flow.userLink('u1');
+		expect(ui.notice).toBe('Confirm in your browser to make a login link.');
+		await flow.select('u2');
+		made.answer(link);
+		await done;
+		expect(ui.link).toBeNull();
+		expect(ui.notice).toContain('Bea');
+	});
+
+	it('a login link carries the name from the click', async () => {
+		const { flow, ui } = setup({ adminUser: users, adminLoginLink: async () => link });
+		await flow.select('u1');
+		await flow.userLink('u1');
+		expect(ui.link?.who).toBe('Bea');
+		expect(ui.notice).toBeNull();
+	});
+
+	it('takes one request at a time, and the next one after a cancelled confirmation', async () => {
+		const made = held<typeof link>();
+		let links = 0;
+		const { flow, ui } = setup({ adminUser: users, adminLoginLink: () => (links++, made.promise), adminSetAdmin: async () => void links++ as never });
+		await flow.select('u1');
+		const done = flow.userLink('u1');
+		await flow.userLink('u1');
+		await flow.setAdmin('u1', true);
+		expect(links).toBe(1);
+		expect(ui.busy).toBe(true);
+		made.fail(new Error('The confirmation was cancelled.'));
+		await done;
+		expect(ui.busy).toBe(false);
+		await flow.setAdmin('u1', true);
+		expect(links).toBe(2);
+		expect(ui.busy).toBe(false);
+	});
+
+	it('says that a confirmation is awaited', async () => {
+		const never = () => new Promise<never>(() => {});
+		for (const [start, text] of [
+			[(f: AdminFlow) => f.saveUser(), 'save the new email address'],
+			[(f: AdminFlow) => f.setAdmin('u1', true), 'make them a server administrator'],
+			[(f: AdminFlow) => f.setDisabled('u1', true), 'disable the account'],
+			[(f: AdminFlow) => f.deleteUser('u1'), 'delete the user'],
+			[(f: AdminFlow) => f.removePasskey('u1', 'p1'), 'remove the passkey'],
+			[(f: AdminFlow) => f.revokeSessions('u1', 's1'), 'end the session']
+		] as const) {
+			const { flow, ui } = setup({ adminUser: users, adminUpdateUser: never, adminSetAdmin: never, adminSetDisabled: never, adminDeleteUser: never, adminRemovePasskey: never, adminRevokeSessions: never });
+			await flow.select('u1');
+			ui.edit[1] = 'new@x';
+			void start(flow);
+			expect(ui.notice).toBe(`Confirm in your browser to ${text}.`);
+		}
+	});
+
+	it('a save answered after another user was selected keeps what was typed there', async () => {
+		const saved = held<AdminUser>();
+		const { flow, ui } = setup({ adminUser: users, adminUpdateUser: () => saved.promise });
+		await flow.select('u1');
+		const done = flow.saveUser();
+		await flow.select('u2');
+		ui.edit[0] = 'Robert';
+		saved.answer(bea);
+		await done;
+		expect(ui.selected?.user.id).toBe('u2');
+		expect(ui.edit[0]).toBe('Robert');
+	});
+});
