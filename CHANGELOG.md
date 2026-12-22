@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - What arrives while messages are loaded again is kept, and a failed load is tried again.
 - The arrangement of the communities is loaded again after a break, and an old one is not saved over a newer one.
 - Before signing in again the app says what happens to older and unsent messages.
+- A server that keeps coming and going no longer reloads everything each time, and what is gone is not tried for ever.
+- Messages missed during a long break are not marked as read without having been scrolled to.
+- "Retry" no longer sends a message a second time when the app could not look whether it had arrived.
 
 ### Added
 

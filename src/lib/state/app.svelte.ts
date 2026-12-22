@@ -111,6 +111,14 @@ const RETRY_FIRST = 1000;
 const RETRY_MAX = 60_000;
 /** The server's refusal of an upload it no longer has, or that a message already took. */
 const UPLOADS_GONE = /unattached blob|attachment_ids/;
+/** An answer that asking again does not change. */
+const GONE = /\((403|404)\)/;
+/** A server that keeps coming and going is listed again at most this often. */
+const HOST_RELOAD_MS = 10_000;
+/** How far the clocks of this device and a server may differ, and how many pages are searched
+ * back for a message that may have arrived. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+const SEARCH_PAGES = 10;
 const domainOf = (fid: Id) => fid.split('@')[1] ?? '';
 
 const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false, hasNewer: false });
@@ -193,6 +201,8 @@ export class AppState {
 	 * resumed missed things. */
 	private lost = new Set<string>();
 	private resyncing = false;
+	/** Servers just listed because they answer again; true if they have to be once more. */
+	private hostPauses = new Map<string, boolean>();
 	/** Servers whose lists are to be loaded again. */
 	private resyncHosts = new Set<string>();
 	/** Conversations from before a break that have to be listed again, with the messages they held. */
@@ -357,10 +367,16 @@ export class AppState {
 		try {
 			return await load;
 		} catch (e) {
+			if (!this.listsFailed) this.freshFailure();
 			this.listsFailed = true;
 			this.failed(`Could not load everything: ${e instanceof Error ? e.message : String(e)}`);
 			return undefined;
 		}
+	}
+
+	/** A failure of a kind that had none: it does not wait as long as the older ones. */
+	private freshFailure() {
+		if (!this.retrying) this.stopRetrying();
 	}
 
 	private failed(text: string) {
@@ -524,6 +540,21 @@ export class AppState {
 		this.stale.set(id, { known });
 	}
 
+	/** Lists a server's things again, at once or, if that was just done, a while after it. */
+	private reloadHost(host: string) {
+		if (this.hostPauses.has(host)) {
+			this.hostPauses.set(host, true);
+			return;
+		}
+		this.hostPauses.set(host, false);
+		void this.reload(host);
+		setTimeout(() => {
+			const again = this.hostPauses.get(host);
+			this.hostPauses.delete(host);
+			if (again && !this.downHosts[host]) this.reloadHost(host);
+		}, HOST_RELOAD_MS);
+	}
+
 	/** The lists of a resync, one at a time however often it is asked. */
 	private async reload(host: string) {
 		this.resyncHosts.add(host);
@@ -578,6 +609,7 @@ export class AppState {
 	private async reloadThreads(channel: Id) {
 		if (await this.threads.load(channel, true)) this.failedThreads.delete(channel);
 		else {
+			if (this.failedThreads.size === 0) this.freshFailure();
 			this.failedThreads.add(channel);
 			this.scheduleRetry();
 		}
@@ -619,6 +651,8 @@ export class AppState {
 			if (!this.stale.has(id)) return;
 			// What events said while listing is newer than the list.
 			const live = new Map(conv.messages.map((m) => [m.id, m]));
+			// A change to a message the view does not hold (after a jump) is not here to be taken.
+			if (fetched.some((m) => touched.changed.has(m.id) && !live.has(m.id))) this.markStale(id);
 			fetched = fetched.flatMap((m) => (touched.deleted.has(m.id) ? [] : [(touched.changed.has(m.id) && live.get(m.id)) || m]));
 			const newest = fetched.at(-1);
 			const listed = new Set(fetched.map((m) => m.id));
@@ -640,6 +674,13 @@ export class AppState {
 		} catch (e) {
 			// Given up meanwhile (a jump, or the channel is gone).
 			if (!this.stale.has(id)) return;
+			// Gone, or no longer to be seen: asking again does not help.
+			if (GONE.test(e instanceof Error ? e.message : '')) {
+				this.stale.delete(id);
+				this.failedRefresh.delete(id);
+				return;
+			}
+			if (this.failedRefresh.size === 0) this.freshFailure();
 			this.failedRefresh.add(id);
 			this.failed(`Could not load the messages again: ${e instanceof Error ? e.message : String(e)}`);
 			return;
@@ -682,16 +723,20 @@ export class AppState {
 		done.forEach((r, i) => {
 			if (r.status === 'fulfilled') failed.delete(parts[i]);
 			else {
-				failed.add(parts[i]);
 				why = r.reason instanceof Error ? r.reason.message : String(r.reason);
+				// What is gone or not to be seen is not asked for again.
+				if (GONE.test(why ?? '')) failed.delete(parts[i]);
+				else failed.add(parts[i]);
 			}
 		});
 		if (failed.size > 0) {
+			if (this.failedParts.size === 0) this.freshFailure();
 			this.failedParts.set(id, failed);
 			this.scheduleRetry();
 		} else this.failedParts.delete(id);
 		// Without commands or emoji the community still works: nothing is said about those.
-		if (failed.has('channels') || failed.has('members')) this.loadFailed[id] = why;
+		const broken = done.some((r, i) => r.status === 'rejected' && (parts[i] === 'channels' || parts[i] === 'members'));
+		if (broken || failed.has('channels') || failed.has('members')) this.loadFailed[id] = why;
 		else delete this.loadFailed[id];
 	}
 
@@ -738,6 +783,7 @@ export class AppState {
 		this.failedThreads.clear();
 		this.presenceSeen.clear();
 		this.lost.clear();
+		this.hostPauses.clear();
 		this.listsFailed = false;
 		this.loadFailed = {};
 		this.downHosts = {};
@@ -1170,20 +1216,38 @@ export class AppState {
 			}
 			if (UPLOADS_GONE.test(e instanceof Error ? e.message : '') && job.files.length > 0) {
 				// The server may have them in the message already, if an earlier answer was lost.
-				const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE }).catch(() => null);
-				const sent = page?.messages.find((m) => m.nonce === nonce && m.authorId === this.meId);
-				if (sent) {
-					conv.messages = reconcile(conv.messages, nonce, sent);
+				const since = conv.messages.find((m) => m.nonce === nonce)?.createdAt ?? 0;
+				const found = await this.findSent(conversationId, nonce, since).catch(() => undefined);
+				if (found) {
+					conv.messages = reconcile(conv.messages, nonce, found);
 					this.outbox.delete(nonce);
 					return;
 				}
-				job.uploaded = [];
-				this.error = 'The server no longer has the uploaded files. Retry to upload them again.';
+				// Not to be told: the uploads stay, and the next try looks again.
+				if (found === null) {
+					job.uploaded = [];
+					this.error = 'The server no longer has the uploaded files. Retry to upload them again.';
+				}
 			}
 			conv.messages = markFailed(conv.messages, nonce);
 			// A content rule of the community refused it: say which (the message stays to be changed).
 			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
 		}
+	}
+
+	/** The message sent with `nonce` at about `since`: `null` if the server does not have it,
+	 * `undefined` if that could not be told. */
+	private async findSent(conversationId: Id, nonce: string, since: number): Promise<Message | null | undefined> {
+		let before: Id | undefined;
+		for (let i = 0; i < SEARCH_PAGES; i++) {
+			const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE, ...(before && { before }) });
+			const found = page.messages.find((m) => m.nonce === nonce && m.authorId === this.meId);
+			if (found) return found;
+			const oldest = page.messages[0];
+			if (!page.hasMore || !oldest || oldest.createdAt < since - CLOCK_SKEW_MS) return null;
+			before = oldest.id;
+		}
+		return undefined;
 	}
 
 	async retry(conversationId: Id, nonce: string): Promise<void> {
@@ -1856,6 +1920,9 @@ export class AppState {
 				}
 				break;
 			case 'community.removed':
+				for (const c of this.structure[e.communityId]?.channels ?? []) this.failedThreads.delete(c.id);
+				this.failedParts.delete(e.communityId);
+				delete this.loadFailed[e.communityId];
 				this.communities = this.communities.filter((c) => c.id !== e.communityId);
 				this.prefs.syncRail();
 				void this.syncPush();
@@ -1866,6 +1933,7 @@ export class AppState {
 			case 'channel.deleted': {
 				const s = this.structure[e.communityId];
 				if (s) s.channels = s.channels.filter((c) => c.id !== e.channelId);
+				this.failedThreads.delete(e.channelId);
 				break;
 			}
 			case 'dm.request':
@@ -1910,7 +1978,7 @@ export class AppState {
 				break;
 			case 'host.available':
 				delete this.downHosts[e.host];
-				void this.reload(e.host);
+				this.reloadHost(e.host);
 				break;
 			case 'session.ended':
 				this.sessionEnded = e.message;

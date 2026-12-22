@@ -312,3 +312,122 @@ describe('threads after a break', () => {
 		expect(list.mock.calls.map((c) => c[0])).toContain(homeChannel);
 	});
 });
+
+describe('the second review', () => {
+	it('T2: a server that keeps coming and going is listed at most once in ten seconds', async () => {
+		const { app, backend } = await twoServers();
+		vi.useFakeTimers();
+		const list = vi.spyOn(backend, 'listCommunities');
+		for (let i = 0; i < 5; i++) {
+			app.handleEvent({ type: 'host.unavailable', host: B, communityIds: [] });
+			app.handleEvent({ type: 'host.available', host: B });
+			await vi.advanceTimersByTimeAsync(1000);
+		}
+		expect(list).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(list).toHaveBeenCalledTimes(2);
+	});
+
+	it('T5: a list that could not be read at the start is asked again, and the rail is not saved before', async () => {
+		const backend = new MockBackend({ latencyMs: 0, simulate: false });
+		const list = backend.listCommunities.bind(backend);
+		backend.listCommunities = async () => {
+			throw new Error('Internal (500): no space list');
+		};
+		const save = vi.spyOn(backend, 'saveRail');
+		vi.useFakeTimers();
+		const app = new AppState(backend);
+		const started = app.init();
+		await vi.advanceTimersByTimeAsync(100);
+		await started;
+		app.prefs.syncRail();
+		expect(save).not.toHaveBeenCalled();
+		expect(app.error).toContain('no space list');
+		backend.listCommunities = list;
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(app.communities.length).toBeGreaterThan(0);
+	});
+
+	it('T7: what is gone is not tried for ever', async () => {
+		const { app, backend, home } = await twoServers();
+		vi.useFakeTimers();
+		const members = vi.spyOn(backend, 'listMembers').mockRejectedValue(new Error('NotFound (404): no such community'));
+		await app.loadCommunity(home.id, ['members']);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(members).toHaveBeenCalledTimes(1);
+		members.mockRejectedValue(new Error('Internal (500): later'));
+		await app.loadCommunity(home.id, ['members']);
+		app.handleEvent({ type: 'community.removed', communityId: home.id });
+		members.mockClear();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(members).not.toHaveBeenCalled();
+	});
+
+	it('T7: a new failure is tried again soon, however long another has failed', async () => {
+		const { app, backend, home, farChannel } = await twoServers();
+		await app.open(farChannel);
+		app.watch(farChannel);
+		vi.useFakeTimers();
+		vi.spyOn(backend, 'listCommands').mockRejectedValue(new Error('Internal (500): x'));
+		await app.loadCommunity(home.id, ['commands']);
+		await vi.advanceTimersByTimeAsync(130_000);
+		const load = vi.spyOn(app.threads, 'load').mockResolvedValueOnce(false).mockResolvedValue(true);
+		await app['reloadThreads'](farChannel);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('T9: a message decrypted while a view jumped back is listed again is listed once more', async () => {
+		const { app, backend, homeChannel } = await twoServers();
+		await app.send(homeChannel, 'first');
+		await app.open(homeChannel);
+		app.watch(homeChannel);
+		const conv = app.conversation(homeChannel);
+		const first = conv.messages.at(-1)!;
+		// As after a jump: the page is not at the end, and the message is not in it yet.
+		conv.messages = conv.messages.filter((m) => m.id !== first.id);
+		conv.hasNewer = true;
+		const real = backend.getMessages.bind(backend);
+		const get = vi.spyOn(backend, 'getMessages').mockImplementationOnce(async () => {
+			const page = await real(homeChannel, { limit: 50 });
+			app.handleEvent({ type: 'message.created', message: { ...first, content: 'decrypted' } });
+			return { ...page, messages: page.messages.map((m) => (m.id === first.id ? { ...m, content: 'waiting for keys' } : m)) };
+		});
+		await reconnect(app);
+		await tick();
+		expect(get.mock.calls.length).toBeGreaterThan(1);
+		expect(texts(app, homeChannel)).not.toContain('waiting for keys');
+	});
+
+	const file = () => new File(['x'], 'a.txt', { type: 'text/plain' });
+	const gone = () => new Error('ValidationFailed (400): every attachment must be an uploaded, unattached blob of yours in this channel');
+
+	it('T11: keeps the uploads when it cannot look whether the message arrived', async () => {
+		const { app, backend, homeChannel } = await twoServers();
+		const upload = vi.spyOn(backend, 'uploadAttachment');
+		vi.spyOn(backend, 'sendMessage').mockRejectedValueOnce(gone());
+		vi.spyOn(backend, 'getMessages').mockRejectedValueOnce(new Error('offline'));
+		await app.send(homeChannel, 'maybe', [file()]);
+		const failed = app.conversation(homeChannel).messages.find((m) => m.content === 'maybe')!;
+		await app.retry(homeChannel, failed.nonce!);
+		expect(upload).toHaveBeenCalledTimes(1);
+	});
+
+	it('T11: finds a message that is no longer on the newest page', async () => {
+		const { app, backend, homeChannel } = await twoServers();
+		const real = backend.sendMessage.bind(backend);
+		const send = vi.spyOn(backend, 'sendMessage').mockImplementationOnce(async (id, m) => {
+			await real(id, m);
+			for (let i = 0; i < 60; i++) await real(id, { content: `after ${i}`, attachments: [], mentions: m.mentions, nonce: `n${i}` });
+			// The events of these did not arrive.
+			throw gone();
+		});
+		const listeners = backend['listeners'];
+		backend['listeners'] = new Set();
+		await app.send(homeChannel, 'long ago', [file()]);
+		backend['listeners'] = listeners;
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(app['outbox'].size).toBe(0);
+		expect(app.conversation(homeChannel).messages.find((m) => m.content === 'long ago')?.delivery).toBe('sent');
+	});
+});

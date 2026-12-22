@@ -39,6 +39,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let firstId: string | undefined;
 	let lastId: string | undefined;
 	let newBelow = $state(false);
+	/** The last move of the view was the user's, not one made here. */
+	let byUser = false;
 
 	const dayLabel = (ts: number) => {
 		const d = new Date(ts);
@@ -55,12 +57,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (atBottom) {
 			newBelow = false;
 			// What was missed during a break counts as read once the user has scrolled to the end.
-			if (app.isWatched(conversationId) && !conv.hasNewer) app.markConversationRead(conversationId);
+			if (byUser && app.isWatched(conversationId) && !conv.hasNewer) app.markConversationRead(conversationId);
 		}
 		if (scroller.scrollTop < 160 && conv.hasMore && !conv.loading) void app.loadOlder(conversationId);
 	}
 
-	function toBottom() {
+	/** Wheel, touch, pointer or key: what scrolls from here on is the user. At the end already,
+	 * nothing scrolls, so it counts at once. */
+	function userMoves() {
+		byUser = true;
+		onscroll();
+	}
+
+	function toBottom(asked = false) {
+		byUser = asked;
 		if (!scroller) return;
 		scroller.scrollTop = scroller.scrollHeight;
 		newBelow = false;
@@ -97,6 +107,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		await tick();
 		const el = document.getElementById('msg-' + id);
 		if (!el) return;
+		byUser = false;
 		el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		el.classList.remove('flash');
 		void el.offsetWidth;
@@ -111,7 +122,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 <div class="timeline">
-	<div class="scroller" bind:this={scroller} {onscroll} role="log" aria-label="Messages in {title}" aria-live="polite">
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<div class="scroller" bind:this={scroller} {onscroll} onwheel={userMoves} ontouchmove={userMoves} onpointerdown={userMoves} onkeydown={userMoves} role="log" aria-label="Messages in {title}" aria-live="polite">
 		{#if conv.hasMore}
 			<div class="older">
 				<button class="btn" disabled={conv.loading} onclick={() => app.loadOlder(conversationId)}>
@@ -171,7 +183,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 
 	{#if newBelow}
-		<button class="jump btn primary" onclick={toBottom}><Icon name="down" size={14} /> New messages</button>
+		<button class="jump btn primary" onclick={() => toBottom(true)}><Icon name="down" size={14} /> New messages</button>
 	{/if}
 </div>
 
