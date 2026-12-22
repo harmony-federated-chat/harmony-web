@@ -917,7 +917,6 @@ export class AppState {
 		const replyTo = this.replyTo[conversationId];
 		this.replyTo[conversationId] = undefined;
 		const conv = this.ensure(conversationId);
-		let attachments: Attachment[] = [];
 		const pending = createPending({
 			nonce,
 			conversationId,
@@ -928,38 +927,65 @@ export class AppState {
 			attachments: files.map((f) => ({ id: 'tmp:' + f.name, name: f.name, size: f.size, mime: f.type }))
 		});
 		conv.messages = insertMessage(conv.messages, pending);
+		this.outbox.set(nonce, { files, uploaded: [], content: text, replyTo, mentions });
+		await this.deliver(conversationId, nonce);
+		this.markConversationRead(conversationId);
+	}
+
+	/** Uploads what is not uploaded yet and sends a pending message. Its files stay until it is
+	 * confirmed, for a retry. */
+	private async deliver(conversationId: Id, nonce: string): Promise<void> {
+		const conv = this.conversations[conversationId];
+		const job = this.outbox.get(nonce);
+		if (!conv || !job) return;
 		try {
-			attachments = await Promise.all(files.map((f) => this.backend.uploadAttachment(conversationId, f)));
-			const sent = await this.backend.sendMessage(conversationId, { content: text, replyTo, attachments, mentions, nonce });
+			// Each finished upload is kept, also when another one fails.
+			const done = await Promise.allSettled(
+				job.files.map(async (f, i) => (job.uploaded[i] ??= await this.backend.uploadAttachment(conversationId, f)))
+			);
+			const failed = done.find((r) => r.status === 'rejected');
+			if (failed) throw failed.reason;
+			const sent = await this.backend.sendMessage(conversationId, {
+				content: job.content,
+				replyTo: job.replyTo,
+				sticker: job.sticker,
+				attachments: job.uploaded as Attachment[],
+				mentions: job.mentions,
+				nonce
+			});
 			conv.messages = reconcile(conv.messages, nonce, sent);
+			this.outbox.delete(nonce);
 		} catch (e) {
 			conv.messages = markFailed(conv.messages, nonce);
 			// A content rule of the community refused it: say which (the message stays to be changed).
 			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
 		}
-		this.markConversationRead(conversationId);
 	}
 
 	async retry(conversationId: Id, nonce: string): Promise<void> {
 		const conv = this.conversations[conversationId];
 		const m = conv?.messages.find((x) => x.nonce === nonce);
 		if (!conv || !m) return;
-		conv.messages = retryPending(conv.messages, nonce);
-		try {
-			const sent = await this.backend.sendMessage(conversationId, {
+		if (!this.outbox.has(nonce)) {
+			if (m.attachments.some((a) => a.id.startsWith('tmp:'))) {
+				this.error = 'The files of this message are no longer here. Delete it and attach them again.';
+				return;
+			}
+			this.outbox.set(nonce, {
+				files: [],
+				uploaded: [...m.attachments],
 				content: m.content,
-				mentions: mentionsIn(m.content),
 				replyTo: m.replyTo,
-				attachments: m.attachments.filter((a) => !a.id.startsWith('tmp:')),
-				nonce
+				sticker: m.sticker,
+				mentions: mentionsIn(m.content)
 			});
-			conv.messages = reconcile(conv.messages, nonce, sent);
-		} catch {
-			conv.messages = markFailed(conv.messages, nonce);
 		}
+		conv.messages = retryPending(conv.messages, nonce);
+		await this.deliver(conversationId, nonce);
 	}
 
 	discardFailed(conversationId: Id, nonce: string) {
+		this.outbox.delete(nonce);
 		const conv = this.conversations[conversationId];
 		if (conv) conv.messages = conv.messages.filter((m) => m.nonce !== nonce || m.delivery !== 'failed');
 	}
