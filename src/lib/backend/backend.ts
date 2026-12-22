@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { Restored } from '../logic/backup';
 import type { UserStatus } from '../logic/status';
 import type { VoiceEngine } from '../voice/types';
 import type { PushTarget } from '../logic/push';
@@ -132,8 +133,8 @@ export interface Backend {
 	/** Uploads the keys the backup does not have yet; returns how many. */
 	backUpKeys(): Promise<number>;
 	/** On an approved device without the backup's key: restores the backup's keys. */
-	restoreWithPasskey(): Promise<number>;
-	restoreWithRecoveryCode(code: string): Promise<number>;
+	restoreWithPasskey(): Promise<Restored>;
+	restoreWithRecoveryCode(code: string): Promise<Restored>;
 
 	// Communities
 	listCommunities(): Promise<Community[]>;

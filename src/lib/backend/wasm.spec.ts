@@ -244,11 +244,11 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 		},
 		restoreWithPasskey: async () => {
 			log.push('restoreWithPasskey');
-			return 5;
+			return { keys: 5, skipped: 0 };
 		},
 		restoreWithRecoveryCode: async (code) => {
 			log.push(`restoreWithRecoveryCode ${code}`);
-			return 6;
+			return { keys: 6, skipped: 2 };
 		}
 	};
 	const mod: W.HarmonyWasm = {
@@ -793,8 +793,8 @@ describe('WasmBackend: key backup', () => {
 		const { f, b } = await signedIn();
 		await b.removeBackupWrapper('w2');
 		expect(await b.backUpKeys()).toBe(2);
-		expect(await b.restoreWithPasskey()).toBe(5);
-		expect(await b.restoreWithRecoveryCode('CODE')).toBe(6);
+		expect(await b.restoreWithPasskey()).toEqual({ keys: 5, skipped: 0 });
+		expect(await b.restoreWithRecoveryCode('CODE')).toEqual({ keys: 6, skipped: 2 });
 		expect(f.log).toEqual(
 			expect.arrayContaining(['removeVaultWrapper w2', 'restoreWithPasskey', 'restoreWithRecoveryCode CODE'])
 		);

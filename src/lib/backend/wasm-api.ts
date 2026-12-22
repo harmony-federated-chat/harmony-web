@@ -663,8 +663,8 @@ export interface WasmChat extends WasmVoice {
 	removeVaultWrapper(id: string): Promise<void>;
 	deleteVault(proof?: string | null): Promise<void>;
 	backUpKeys(): Promise<number>;
-	restoreWithPasskey(provider: PrfProvider): Promise<number>;
-	restoreWithRecoveryCode(code: string): Promise<number>;
+	restoreWithPasskey(provider: PrfProvider): Promise<{ keys: number; skipped: number }>;
+	restoreWithRecoveryCode(code: string): Promise<{ keys: number; skipped: number }>;
 	updateCommunity(id: string, name: string | null, description: string | null): Promise<Community>;
 	deleteCommunity(id: string): Promise<void>;
 	setCommunityIcon(id: string, image: string | null): Promise<Community>;

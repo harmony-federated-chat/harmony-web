@@ -90,7 +90,7 @@ describe('MockBackend', () => {
 		expect((await b.backupWrappers()).map((w) => w.kind)).toEqual(['passkey', 'recoveryCode']);
 		await b.removeBackupWrapper(passkey.id);
 		expect((await b.backupStatus()).hasPasskey).toBe(false);
-		expect(await b.restoreWithRecoveryCode(code)).toBeGreaterThanOrEqual(0);
+		expect((await b.restoreWithRecoveryCode(code)).keys).toBeGreaterThanOrEqual(0);
 		await expect(b.restoreWithRecoveryCode('WRONG')).rejects.toThrow();
 		await b.deleteBackup();
 		expect(await b.backupStatus()).toMatchObject({ exists: false, hasPasskey: false, hasRecoveryCode: false });

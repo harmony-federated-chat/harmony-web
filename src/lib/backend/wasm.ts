@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink } from './wasm-admin';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
@@ -487,13 +488,13 @@ export class WasmBackend implements Backend {
 		return this.client().backUpKeys().catch((e) => Promise.reject(friendly(e)));
 	}
 
-	restoreWithPasskey(): Promise<number> {
+	restoreWithPasskey(): Promise<Restored> {
 		return this.client()
 			.restoreWithPasskey(this.passkeys())
 			.catch((e) => Promise.reject(friendly(e)));
 	}
 
-	restoreWithRecoveryCode(code: string): Promise<number> {
+	restoreWithRecoveryCode(code: string): Promise<Restored> {
 		return this.client().restoreWithRecoveryCode(code).catch((e) => Promise.reject(friendly(e)));
 	}
 

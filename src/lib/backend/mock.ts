@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import type { VoiceEngine } from '../voice/types';
 import { draftOf } from '../logic/dm-draft';
@@ -591,14 +592,14 @@ export class MockBackend implements Backend {
 		return this.delay(0);
 	}
 
-	async restoreWithPasskey(): Promise<number> {
+	async restoreWithPasskey(): Promise<Restored> {
 		if (!this.backup.some((w) => w.kind === 'passkey')) throw new Error('The key backup has no passkey of this site.');
-		return this.delay(0);
+		return this.delay({ keys: 0, skipped: 0 });
 	}
 
-	async restoreWithRecoveryCode(code: string): Promise<number> {
+	async restoreWithRecoveryCode(code: string): Promise<Restored> {
 		if (![...this.recoveryCodes.values()].includes(code)) throw new Error('That recovery code is not right.');
-		return this.delay(0);
+		return this.delay({ keys: 0, skipped: 0 });
 	}
 
 	async approveWithPasskey(): Promise<void> {

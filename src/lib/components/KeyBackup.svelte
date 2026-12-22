@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { restoredText } from '../logic/backup';
 	import type { BackupStatus, BackupWrapper } from '../backend/types';
 	import Dialog from './Dialog.svelte';
 	import { useApp } from '../state/context';
@@ -67,12 +68,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			await app.backend.deleteBackup();
 			return 'The key backup is deleted.';
 		});
-	const restorePasskey = () => run(async () => `Restored ${keys(await app.backend.restoreWithPasskey())}.`);
+	const restorePasskey = () => run(async () => restoredText(await app.backend.restoreWithPasskey()));
 	const restoreRecovery = () =>
 		run(async () => {
-			const n = await app.backend.restoreWithRecoveryCode(restoreCode.trim());
+			const done = await app.backend.restoreWithRecoveryCode(restoreCode.trim());
 			restoreCode = '';
-			return `Restored ${keys(n)}.`;
+			return restoredText(done);
 		});
 </script>
 
