@@ -38,7 +38,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if save?.kind === 'saving'}
 			<small>Downloading...</small>
 		{:else}
-			<button class="btn" onclick={() => app.saveFile(attachment)}>Save</button>
+			<button class="btn" onclick={() => app.saveFile(conversationId, attachment)}>Save</button>
 			{#if save?.kind === 'saved'}<small>Saved</small>{/if}
 			{#if save?.kind === 'failed'}<span class="err">{save.error}</span>{/if}
 		{/if}

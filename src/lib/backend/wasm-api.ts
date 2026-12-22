@@ -570,7 +570,7 @@ export interface WasmChat extends WasmVoice {
 	removeReaction(channel: string, message: string, emoji: string): Promise<void>;
 	listReactors(channel: string, message: string, tag: string): Promise<string[]>;
 	uploadAttachment(channel: string, name: string, mime: string, data: Uint8Array): Promise<AttachmentRef>;
-	downloadAttachment(attachment: AttachmentRef): Promise<Uint8Array>;
+	downloadAttachment(channel: string, attachment: AttachmentRef): Promise<Uint8Array>;
 	listPins(channel: string): Promise<Pin[]>;
 	pinMessage(channel: string, message: string): Promise<void>;
 	unpinMessage(channel: string, message: string): Promise<void>;

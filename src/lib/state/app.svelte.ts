@@ -1161,13 +1161,12 @@ export class AppState {
 
 	private async fetchPreview(conversationId: Id, a: Attachment) {
 		try {
-			const blob = await this.backend.downloadAttachment(a);
+			const blob = await this.backend.downloadAttachment(conversationId, a);
 			this.files.previewDone(a.id, { url: URL.createObjectURL(blob) });
 		} catch (e) {
 			this.files.previewDone(a.id, { error: e instanceof Error ? e.message : String(e) });
 		}
 		this.filesTick++;
-		void conversationId;
 	}
 
 	/** Fetches the previews of the images in view that are small enough. */
@@ -1191,11 +1190,11 @@ export class AppState {
 	}
 
 	/** Downloads the file through the browser. */
-	async saveFile(a: Attachment) {
+	async saveFile(conversationId: Id, a: Attachment) {
 		if (!this.files.beginSave(a.id)) return;
 		this.filesTick++;
 		try {
-			const blob = await this.backend.downloadAttachment(a);
+			const blob = await this.backend.downloadAttachment(conversationId, a);
 			const url = URL.createObjectURL(blob);
 			const link = document.createElement('a');
 			link.href = url;

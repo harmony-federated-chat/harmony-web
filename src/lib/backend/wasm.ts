@@ -1108,8 +1108,8 @@ export class WasmBackend implements Backend {
 		return { id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a };
 	}
 
-	async downloadAttachment(attachment: Attachment): Promise<Blob> {
-		const bytes = await this.client().downloadAttachment(attachment.ref as W.AttachmentRef);
+	async downloadAttachment(conversationId: Id, attachment: Attachment): Promise<Blob> {
+		const bytes = await this.client().downloadAttachment(this.chan(conversationId), attachment.ref as W.AttachmentRef);
 		return new Blob([bytes as BlobPart], { type: attachment.mime });
 	}
 

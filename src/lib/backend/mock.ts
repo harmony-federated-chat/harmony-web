@@ -1233,7 +1233,7 @@ export class MockBackend implements Backend {
 		return this.delay({ id: this.nextId('a'), name: file.name, size: file.size, mime: file.type || 'application/octet-stream' });
 	}
 
-	async downloadAttachment(attachment: Attachment): Promise<Blob> {
+	async downloadAttachment(_conversationId: Id, attachment: Attachment): Promise<Blob> {
 		return this.delay(new Blob([attachment.name], { type: attachment.mime }));
 	}
 

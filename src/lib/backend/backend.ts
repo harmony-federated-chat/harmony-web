@@ -269,7 +269,8 @@ export interface Backend {
 	/** Uploads a file for a message of the conversation; send the result with the message. */
 	uploadAttachment(conversationId: Id, file: File): Promise<Attachment>;
 	/** The decrypted file. */
-	downloadAttachment(attachment: Attachment): Promise<Blob>;
+	/** From the server that hosts the conversation the message is in. */
+	downloadAttachment(conversationId: Id, attachment: Attachment): Promise<Blob>;
 	// Threads, forums and announcements (harmony-chat §2.18). The messages of a thread are read
 	// and written with `getMessages`, `sendMessage`, `editMessage`, ... on the thread's id.
 	/** A page of a channel's threads, newest activity first (archived ones included); `before` is

@@ -189,7 +189,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 											<small>Saved</small>
 										{:else}
 											{#if sv?.kind === 'failed'}<span class="err">Failed: {sv.error}</span>{/if}
-											<button class="btn small" onclick={() => app.saveFile(a)}>{sv?.kind === 'failed' ? 'Try again' : 'Save'}</button>
+											<button class="btn small" onclick={() => app.saveFile(message.conversationId, a)}>{sv?.kind === 'failed' ? 'Try again' : 'Save'}</button>
 										{/if}
 									{/if}
 								</span>

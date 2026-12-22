@@ -129,8 +129,8 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			log.push(`uploadAttachment ${c} ${name} ${mime} ${data.length}`);
 			return { id: 'a1', name, mime, size: data.length, width: null, height: null, key: 'k' };
 		},
-		downloadAttachment: async (a) => {
-			log.push(`downloadAttachment ${a.id}`);
+		downloadAttachment: async (channel, a) => {
+			log.push(`downloadAttachment ${channel} ${a.id}`);
 			return new Uint8Array([1, 2, 3]);
 		},
 		listThreads: async (c, before) => {
@@ -548,9 +548,9 @@ describe('WasmBackend: messaging', () => {
 		expect(f.log).toContain('uploadAttachment c1 a.txt text/plain 3');
 		const sent = await b.sendMessage('c1', { content: '', attachments: [a], nonce: 'n' });
 		expect(sent.attachments).toMatchObject([{ id: 'a1', name: 'a.txt' }]);
-		const blob = await b.downloadAttachment(sent.attachments[0]);
+		const blob = await b.downloadAttachment('c1', sent.attachments[0]);
 		expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
-		expect(f.log).toContain('downloadAttachment a1');
+		expect(f.log).toContain('downloadAttachment c1 a1');
 	});
 
 	it('lists, sets and clears pins', async () => {
