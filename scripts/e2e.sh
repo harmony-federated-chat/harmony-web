@@ -148,8 +148,17 @@ echo "ok: the users exist"
 
 [ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ${vars[*]}"; E2E_KEEP=1; exit 0; }
 
-$PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
-    -e HARMONY_URL="$base" -e POCKET_ID_URL="http://localhost:$POCKET_ID_PORT" -e POCKET_ID_API_KEY="$api_key" \
-    "${vars[@]/#/--env=}" -e CI=1 \
-    "$PW_IMAGE" npx playwright test ${E2E_ARGS:-} "$@"
+playwright() {
+    $PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
+        -e HARMONY_URL="$base" -e POCKET_ID_URL="http://localhost:$POCKET_ID_PORT" -e POCKET_ID_API_KEY="$api_key" \
+        "${vars[@]/#/--env=}" -e CI=1 -e E2E_WORKERS \
+        "$PW_IMAGE" npx playwright test ${E2E_ARGS:-} "$@"
+}
+# The voice and camera tests (the media project) after the others, not beside them; both run when
+# one fails.
+failed=0
+for project in chromium media; do
+    playwright --project=$project --pass-with-no-tests "$@" || failed=1
+done
+[ "$failed" -eq 0 ]
 echo "e2e test passed"
