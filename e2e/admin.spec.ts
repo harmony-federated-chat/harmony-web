@@ -92,4 +92,13 @@ test('an administrator: signup links, a server setting and a login link', async 
 	await expect(record).toContainText('Made by');
 	// Ivan signed in while the link was valid, which counts as used.
 	await expect(record).toContainText('someone signed in with it');
+
+	// --- Adding a passkey needs none: the identity provider opens, still signed in. Ivan has
+	// no passkey yet, so it asks him for one first.
+	await i.page.getByRole('button', { name: 'Account', exact: true }).click();
+	const opened = i.page.waitForEvent('popup');
+	await i.page.getByRole('button', { name: 'Add or rename passkeys' }).click();
+	const idp = await opened;
+	await expect(idp.getByText('Set up your passkey')).toBeVisible();
+	expect(new URL(idp.url()).pathname).toBe('/signup/add-passkey');
 });

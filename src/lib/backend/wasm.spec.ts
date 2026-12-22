@@ -296,8 +296,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 			}
 		},
 		DeviceSignIn: { start: async () => Promise.reject(new Error('not faked')) },
-		oneTimeLink: async () => '',
-		passkeysPage: async () => '',
+		oneTimeLink: () => '',
 		qrCode: () => null,
 		markdownPlainText: (text, names) => text.replace(/<@([^>]+)>/g, (_m, f: string) => '@' + (names?.[f] ?? f)),
 		blockingRule: () => undefined,
@@ -920,8 +919,8 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 
 	it('adding a passkey opens the identity provider without a login link, which would need a passkey', async () => {
 		const { b, f } = await signedIn({ loginLink: async () => Promise.reject(new Error('needs a passkey')) });
-		f.mod.passkeysPage = async (server) => `https://idp/settings/account?server=${server}`;
-		expect(await b.managePasskeysLink()).toMatch(/^https:\/\/idp\/settings\/account\?server=http/);
+		// The server redirects there: the browser does not let the app find the provider itself.
+		expect(b.managePasskeysLink()).toBe('https://chat.example/.p2/core/v1/auth/passkeys');
 	});
 
 	it('removing a passkey, exporting and deleting are sensitive actions', async () => {
@@ -1104,15 +1103,17 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		f.mod.DeviceSignIn = {
 			start: async () => ({ userCode: 'X', verificationUri: '', verificationUriComplete: '', expiresIn: 600, interval: 0.001, poll: async () => undefined })
 		};
-		f.mod.oneTimeLink = async (server, input) => `https://idp/lc/${input.split('#')[0].split('/').pop()}?server=${server}`;
+		f.mod.oneTimeLink = (server, input) => `${server}/code/${input.split('#')[0].split('/').pop()}`;
 		const opened: string[] = [];
 		const b = new WasmBackend(f.mod, { ...e.env, open: (u: string) => void opened.push(u) } as BrowserEnv);
 		await b.startDeviceSignIn();
 		const done = b.finishDeviceSignIn();
 		b.cancelDeviceSignIn();
 		await expect(done).rejects.toThrow('The sign-in was cancelled.');
-		await b.openSignInCode('https://idp/lc/ABCD#harmony-pair=s3cr3t');
-		expect(opened).toEqual(['https://idp/lc/ABCD?server=https://chat.example']);
+		// Opened within the click, or the browser blocks the tab.
+		const open = b.openSignInCode('https://idp/lc/ABCD#harmony-pair=s3cr3t');
+		expect(opened).toEqual(['https://chat.example/code/ABCD']);
+		await open;
 		expect(e.storage.getItem('harmony.pair')).toBe('s3cr3t');
 	});
 

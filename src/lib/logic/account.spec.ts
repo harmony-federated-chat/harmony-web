@@ -9,9 +9,9 @@ import { AccountFlow, initialAccount } from './account';
 
 const link = (): AccessLink => ({ url: 'http://id/lc/abc123', code: 'abc123', expiresAt: 0 });
 
-type Calls = Partial<Record<keyof Backend, (...args: never[]) => Promise<unknown>>>;
+type Calls = Partial<Record<keyof Backend, (...args: never[]) => unknown>>;
 
-function setup(calls: Calls = {}, popupsBlocked = false) {
+function setup(calls: Calls = {}) {
 	const toasts: string[] = [];
 	const saved: string[] = [];
 	const opened: string[] = [];
@@ -19,7 +19,7 @@ function setup(calls: Calls = {}, popupsBlocked = false) {
 	const flow = new AccountFlow(calls as unknown as Backend, initialAccount(), {
 		toast: (t) => void toasts.push(t),
 		save: (name) => void saved.push(name),
-		open: (url) => (opened.push(url), !popupsBlocked),
+		open: (url) => void opened.push(url),
 		signOut: async () => void signedOut++
 	});
 	return { flow, ui: flow.ui, toasts, saved, opened, signedOut: () => signedOut };
@@ -148,7 +148,7 @@ describe('own account', () => {
 		const { flow, ui, opened } = setup({
 			removePasskey: async (id: string) => void removed.push(id),
 			accountInfo: async () => info,
-			managePasskeysLink: async () => 'http://id/account'
+			managePasskeysLink: () => 'http://id/account'
 		});
 		await flow.removePasskey('p1');
 		expect(removed, 'not armed').toEqual([]);
@@ -156,16 +156,8 @@ describe('own account', () => {
 		await flow.removePasskey('p1');
 		expect(removed).toEqual(['p1']);
 		expect(ui.armed).toBeNull();
-		await flow.managePasskeys();
+		// Within the click, or the browser blocks the tab.
+		flow.managePasskeys();
 		expect(opened).toEqual(['http://id/account']);
-	});
-
-	it('a blocked tab leaves a link to the identity provider on the page', async () => {
-		const { flow, ui } = setup({ managePasskeysLink: async () => 'http://id/lc/abc' }, true);
-		await flow.managePasskeys();
-		expect(ui.passkeyLink).toBe('http://id/lc/abc');
-		expect(ui.notice).toContain('open your identity provider');
-		flow.usedPasskeyLink();
-		expect(ui.passkeyLink).toBeNull();
 	});
 });

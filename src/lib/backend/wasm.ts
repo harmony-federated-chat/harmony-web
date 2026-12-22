@@ -1513,9 +1513,10 @@ export class WasmBackend implements Backend {
 		return this.sensitive((proof) => (proof ? chat.removePasskey(id, proof) : chat.removePasskey(id)));
 	}
 
-	async managePasskeysLink(): Promise<string> {
-		// Not a login link: that takes a passkey, which a user without any cannot give.
-		return this.mod.passkeysPage(this.env.origin).catch((e) => Promise.reject(friendly(e)));
+	managePasskeysLink(): string {
+		// Not a login link: that takes a passkey, which a user without any cannot give. The
+		// server redirects to the identity provider: the browser does not let the app find it.
+		return `${this.env.origin}/.p2/core/v1/auth/passkeys`;
 	}
 
 	async exportMyData(): Promise<{ name: string; blob: Blob }> {
@@ -1587,7 +1588,13 @@ export class WasmBackend implements Backend {
 
 	async openSignInCode(input: string): Promise<void> {
 		const secret = new RegExp(`[#&]${PAIR_PARAM}=([^&\\s]+)`).exec(input)?.[1];
-		const link = await this.mod.oneTimeLink(this.env.origin, input.trim()).catch((e) => Promise.reject(friendly(e)));
+		// Nothing is waited for before the tab opens, or the browser blocks it.
+		let link: string;
+		try {
+			link = this.mod.oneTimeLink(this.env.origin, input.trim());
+		} catch (e) {
+			throw friendly(e);
+		}
 		if (secret) this.env.storage.setItem(PAIR_KEY, secret);
 		else this.env.storage.removeItem(PAIR_KEY);
 		(this.env.open ?? this.env.navigate)(link);

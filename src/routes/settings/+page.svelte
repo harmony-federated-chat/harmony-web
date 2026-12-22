@@ -39,12 +39,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const account = new AccountFlow(app.backend, acct, {
 		toast: (t) => (app.error = t),
 		save: (name, blob) => hooksSave(name, blob),
-		// Without `noopener` in the call, which would hide whether the tab was blocked.
-		open: (url) => {
-			const tab = window.open(url, '_blank');
-			if (tab) tab.opener = null;
-			return !!tab;
-		},
+		open: (url) => void window.open(url, '_blank', 'noopener'),
 		signOut: async () => {
 			await app.logout();
 			await goto('/login');
@@ -306,9 +301,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<span class="muted">Adding or renaming a passkey needs your browser: it opens your identity provider.</span>
 					<div class="row">
 						<button class="btn" onclick={() => account.managePasskeys()}>Add or rename passkeys</button>
-						{#if acct.passkeyLink}
-							<a class="btn primary" href={acct.passkeyLink} target="_blank" rel="noopener" onclick={() => setTimeout(() => account.usedPasskeyLink())}>Open your identity provider</a>
-						{/if}
 					</div>
 				</div>
 

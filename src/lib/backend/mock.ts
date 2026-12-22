@@ -1590,8 +1590,8 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
-	async managePasskeysLink(): Promise<string> {
-		return this.delay('https://id.example/account');
+	managePasskeysLink(): string {
+		return 'https://id.example/account';
 	}
 
 	async exportMyData(): Promise<{ name: string; blob: Blob }> {

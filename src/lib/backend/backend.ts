@@ -314,8 +314,9 @@ export interface Backend {
 	cancelNewDeviceLink(code: string): Promise<void>;
 	/** Removes a passkey (a sensitive action). */
 	removePasskey(id: Id): Promise<void>;
-	/** A link that opens the identity provider's account page, signed in once. */
-	managePasskeysLink(): Promise<string>;
+	/** Where passkeys are added and renamed at the identity provider. At once, so that a tab for
+	 * it can be opened within the click. */
+	managePasskeysLink(): string;
 	/** The archive of the account's data (a sensitive action), and the file name to save it as. */
 	exportMyData(): Promise<{ name: string; blob: Blob }>;
 	/** Deletes the account (a sensitive action). */
