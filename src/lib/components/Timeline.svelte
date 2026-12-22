@@ -52,7 +52,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function onscroll() {
 		if (!scroller) return;
 		atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-		if (atBottom) newBelow = false;
+		if (atBottom) {
+			newBelow = false;
+			// What was missed during a break counts as read once the user has scrolled to the end.
+			if (app.isWatched(conversationId) && !conv.hasNewer) app.markConversationRead(conversationId);
+		}
 		if (scroller.scrollTop < 160 && conv.hasMore && !conv.loading) void app.loadOlder(conversationId);
 	}
 
