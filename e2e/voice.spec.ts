@@ -119,7 +119,8 @@ test('voice channel: two people hear each other, with E2EE', async ({ browser })
 	await leo.click({ button: 'right' });
 	await k.page.getByRole('menuitem', { name: 'Server mute', exact: true }).click();
 	await expect(leo).toHaveAttribute('data-muted', 'true');
-	await expect(call(l.page).getByRole('button', { name: 'Unmute' })).toBeVisible();
+	// The button says what a press does (Leo's own mute); the tooltip says who muted him.
+	await expect(call(l.page).getByRole('button', { name: 'Mute', exact: true })).toHaveAttribute('title', /^A moderator muted you/);
 	await leo.click({ button: 'right' });
 	await expect(k.page.getByRole('menuitem', { name: 'Remove server mute' })).toBeVisible();
 	await k.page.getByRole('menuitem', { name: 'Disconnect from voice' }).click();
