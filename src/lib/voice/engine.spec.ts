@@ -23,6 +23,7 @@ class FakeMedia {
 		this.deafened = d;
 	}
 	async setSink() {}
+	async replaceMic() {}
 	setTracks() {}
 	addSender(_t: unknown, kind: string) {
 		if (this.closed) throw new Error('InvalidStateError');
@@ -337,5 +338,73 @@ describe('WasmVoiceEngine leaving while a join is pending (v1g 4)', () => {
 		await leaving;
 		expect(chat.leaveVoice).toHaveBeenCalledWith('A');
 		expect(medias.every((m) => m.closed)).toBe(true);
+	});
+});
+
+describe('WasmVoiceEngine closing review (V1t4a)', () => {
+	it('CC3: a media callback of a join that is no longer the newest makes no media and keeps the newer one', async () => {
+		const { engine, chat } = setup();
+		const makes: Record<string, (j: ReturnType<typeof join>) => unknown> = {};
+		chat.joinVoice.mockImplementation(async (channel, _o, make) => {
+			makes[channel] = make;
+			const j = join(channel, 'conn-' + channel);
+			chat.call = { channel_id: channel, reconnecting: false, self_mute: false, self_deaf: false };
+			await make(j);
+			return j;
+		});
+		await engine.join('A', opts);
+		await engine.join('B', opts);
+		const before = medias.length;
+		const live = medias[before - 1];
+		// Core's rejoin or move join of A answers late.
+		await expect((async () => makes['A'](join('A', 'conn-A2')))()).rejects.toThrow();
+		expect(medias).toHaveLength(before);
+		expect(live.closed).toBe(false);
+		expect(engine.call()?.channel).toBe('B');
+	});
+
+	it('CC6: the new microphone follows the own mute when it was pressed while the prompt was open', async () => {
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		const answers: (() => void)[] = [];
+		const mics: ReturnType<typeof track>[] = [];
+		vi.stubGlobal('navigator', {
+			mediaDevices: {
+				getUserMedia: vi.fn(() => new Promise<FakeStream>((resolve) => {
+					const m = track('audio');
+					mics.push(m);
+					answers.push(() => resolve(new FakeStream([m])));
+				}))
+			}
+		});
+		const changing = engine.setDevice('mic', 'other');
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+		await engine.setSelf('A', true, false);
+		answers[0]();
+		await changing;
+		expect(chat.setVoiceSelf).toHaveBeenCalled();
+		expect(mics[0].enabled).toBe(false);
+	});
+
+	it('CC6: a microphone that opens after the call ended is stopped', async () => {
+		const { engine } = setup();
+		await engine.join('A', opts);
+		const answers: (() => void)[] = [];
+		const mics: ReturnType<typeof track>[] = [];
+		vi.stubGlobal('navigator', {
+			mediaDevices: {
+				getUserMedia: vi.fn(() => new Promise<FakeStream>((resolve) => {
+					const m = track('audio');
+					mics.push(m);
+					answers.push(() => resolve(new FakeStream([m])));
+				}))
+			}
+		});
+		const changing = engine.setDevice('mic', 'other');
+		await vi.waitFor(() => expect(answers).toHaveLength(1));
+		await engine.leave();
+		answers[0]();
+		await changing;
+		expect(mics[0].stopped).toBe(true);
 	});
 });

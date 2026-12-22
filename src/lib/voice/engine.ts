@@ -65,6 +65,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 	private pendingJoin: Promise<unknown> | null = null;
 	/** Bumped by every join and leave: a join whose microphone prompt closes after that is stale. */
 	private joinGen = 0;
+	/** Counts the joins only (a leave does not): a media callback of an older join is refused. */
+	private joinStarts = 0;
 	/** The user's own mute and deafen as applied to the microphone and speakers. Only the user
 	 * changes them (a join, `setSelf`), never a state the host reports: a rejoin or a move must
 	 * not turn a muted microphone on. */
@@ -146,8 +148,13 @@ export class WasmVoiceEngine implements VoiceEngine {
 	async join(channel: string, opts: JoinOptions) {
 		if (!encodedTransformSupported()) throw new Error(this.unsupported() ?? 'Voice is not available.');
 		// Another join is still under way (the user switched rooms): let it settle, then leave it.
-		if (this.pendingJoin) await this.leave();
+		// The number is taken before any wait and checked after it: the last join asked for wins.
 		const gen = ++this.joinGen;
+		const start = ++this.joinStarts;
+		if (this.pendingJoin) {
+			await this.leaveCall();
+			if (gen !== this.joinGen) return;
+		}
 		let stream: MediaStream;
 		try {
 			stream = await this.openMic();
@@ -160,6 +167,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 			for (const t of stream.getTracks()) t.stop();
 			return;
 		}
+		// A microphone of an earlier join is never left running.
+		this.mic?.stop();
 		this.mic = stream.getAudioTracks()[0];
 		this.watchLevel(this.mic);
 		this.selfMute = opts.selfMute;
@@ -168,6 +177,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.channel = channel;
 		this.connection = null;
 		const joining = this.chat.joinVoice(channel, { self_mute: opts.selfMute, self_deaf: opts.selfDeaf, ring: opts.ring ?? false }, (join) => {
+			// A join that is no longer the newest one (a newer join came) makes no media.
+			if (start !== this.joinStarts) throw new Error('superseded by a newer join');
 			// Core calls this again after a loss or a moderator move, with the room it is in now.
 			this.channel = join.state.channel_id;
 			this.connection = join.state.connection_id;
@@ -284,6 +295,11 @@ export class WasmVoiceEngine implements VoiceEngine {
 
 	async leave() {
 		this.joinGen++;
+		await this.leaveCall();
+	}
+
+	/** Leaves without taking a new join number (a join under way waits here for the join before it). */
+	private async leaveCall() {
 		// Nobody hears the user once Leave is pressed, even while the join under way settles and core
 		// may still make media (the callback follows these flags). The next join sets its own.
 		this.selfMute = true;
@@ -451,7 +467,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 		if (kind === 'speaker') {
 			await this.media?.setSink(id);
 		} else if (kind === 'mic' && this.mic && this.media) {
-			const was = this.mic.enabled;
+			const media = this.media;
+			const old = this.mic;
 			let stream: MediaStream;
 			try {
 				stream = await this.openMic();
@@ -459,9 +476,18 @@ export class WasmVoiceEngine implements VoiceEngine {
 				throw micError(e);
 			}
 			const next = stream.getAudioTracks()[0];
-			next.enabled = was;
-			await this.media.replaceMic(next);
-			this.mic.stop();
+			// The call ended or was replaced while the prompt was open: nothing is left to use it.
+			if (this.media !== media || this.mic !== old) {
+				next.stop();
+				return;
+			}
+			next.enabled = !(this.selfMute || this.selfDeaf);
+			await media.replaceMic(next);
+			if (this.media !== media || this.mic !== old) {
+				next.stop();
+				return;
+			}
+			old.stop();
 			this.mic = next;
 			this.watchLevel(next);
 		} else if (kind === 'camera' && this.cam) {

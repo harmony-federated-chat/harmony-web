@@ -12,8 +12,13 @@ export interface Call {
 	channel: string;
 	phase: CallPhase;
 	text: string;
+	/** Shown as muted: the user's own mute or deafen, or a moderator's. */
 	muted: boolean;
+	/** Shown as deafened: the user's own deafen, or a moderator's. */
 	deafened: boolean;
+	/** The user's own choice alone; the buttons work from these, never from what is shown. */
+	selfMute: boolean;
+	selfDeaf: boolean;
 	serverMuted: boolean;
 	camera: boolean;
 	screen: boolean;
@@ -49,6 +54,8 @@ export class VoiceUi {
 	private off?: () => void;
 	/** Whether a mute was on before deafening, to restore it. */
 	private mutedBeforeDeaf = false;
+	/** The user left (or no join was made since): a call core still has is not shown again. */
+	private left = false;
 
 	constructor(
 		private engineOf: () => VoiceEngine | undefined,
@@ -143,9 +150,14 @@ export class VoiceUi {
 		const e = this.engine;
 		this.tick++;
 		if (!e) return;
-		const cur = this.current;
-		if (!cur) return;
 		const own = e.own();
+		let cur = this.current;
+		if (!cur) {
+			// Safety net: core has a call that the page did not leave (a join the page lost track of).
+			const held = this.left || this.joining ? null : e.call?.();
+			if (!held) return;
+			cur = { channel: held.channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, selfMute: false, selfDeaf: false, serverMuted: false, camera: false, screen: false };
+		}
 		// The call stays on screen while the client library joins again (reconnecting): it goes when
 		// the call does. An engine without a call state follows its connection.
 		const call = e.call?.() ?? null;
@@ -160,13 +172,18 @@ export class VoiceUi {
 		for (const id of Object.keys(this.sizes)) if (!this.tiles.some((t) => t.id === id)) delete this.sizes[id];
 		this.resubscribe();
 		const phase = call?.reconnecting ? 'reconnecting' : callPhase(e.status());
+		const selfDeaf = (call ? call.selfDeaf : own?.self_deaf) === true;
+		const selfMute = (call ? call.selfMute : own?.self_mute) === true || selfDeaf;
+		const deafened = selfDeaf || own?.server_deaf === true;
 		this.current = {
 			...cur,
 			channel: call?.channel ?? own?.channel_id ?? cur.channel,
 			phase,
 			text: phaseText(phase),
-			muted: (call ? call.selfMute : own?.self_mute) === true || own?.server_mute === true,
-			deafened: (call ? call.selfDeaf : own?.self_deaf) === true || own?.server_deaf === true,
+			muted: selfMute || own?.server_mute === true || deafened,
+			deafened,
+			selfMute,
+			selfDeaf,
 			serverMuted: own?.server_mute ?? false,
 			camera: own?.camera ?? false,
 			screen: own?.screen ?? false
@@ -250,12 +267,16 @@ export class VoiceUi {
 			this.error = why;
 			return;
 		}
-		let seq = 0;
+		// The number is taken before any wait and checked after it: the last room clicked wins.
+		const seq = ++this.joinSeq;
 		try {
-			if (this.current) await this.leave();
-			seq = ++this.joinSeq;
+			if (this.current) {
+				await this.leaveCall();
+				if (seq !== this.joinSeq) return;
+			}
+			this.left = false;
 			this.mutedBeforeDeaf = false;
-			this.current = { channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, serverMuted: false, camera: false, screen: false };
+			this.current = { channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, selfMute: false, selfDeaf: false, serverMuted: false, camera: false, screen: false };
 			this.joining = true;
 			await e.join(channel, { selfMute: false, selfDeaf: false, ...(ring ? { ring: true } : {}) });
 			// Left, or another room chosen, meanwhile: that join owns the state now.
@@ -263,7 +284,7 @@ export class VoiceUi {
 			this.joining = false;
 			this.refresh();
 		} catch (err) {
-			if (seq !== 0 && seq !== this.joinSeq) return;
+			if (seq !== this.joinSeq) return;
 			this.joining = false;
 			this.current = null;
 			this.error = message(err);
@@ -271,8 +292,14 @@ export class VoiceUi {
 	}
 
 	async leave() {
-		const e = this.engine;
 		this.joinSeq++;
+		await this.leaveCall();
+	}
+
+	/** Leaves without taking a new join number (a join that waits for this leave keeps its own). */
+	private async leaveCall() {
+		const e = this.engine;
+		this.left = true;
 		this.joining = false;
 		this.current = null;
 		this.tiles = [];
@@ -298,17 +325,18 @@ export class VoiceUi {
 	async toggleMute() {
 		const cur = this.current;
 		if (!cur) return;
-		// Muting is part of being deafened: unmuting while deafened ends the deafening.
-		await this.self(!cur.muted, cur.deafened && cur.muted ? false : cur.deafened);
+		// From the user's own choice alone. Deafening is part of muting: unmuting while self-deafened ends
+		// the deafening. A moderator's flags are only shown.
+		await this.self(!cur.selfMute, false);
 	}
 
 	async toggleDeafen() {
 		const cur = this.current;
 		if (!cur) return;
-		if (cur.deafened) {
+		if (cur.selfDeaf) {
 			await this.self(this.mutedBeforeDeaf, false);
 		} else {
-			this.mutedBeforeDeaf = cur.muted;
+			this.mutedBeforeDeaf = cur.selfMute;
 			await this.self(true, true);
 		}
 	}

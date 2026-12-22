@@ -524,4 +524,55 @@ describe('VoiceUi rings and unsupported browsers (V1r6)', () => {
 		expect(ui.error).toBe('No encoded transforms.');
 		expect(ui.current).toBeNull();
 	});
+
+	describe('own choice under a moderator (V1t4a, CC1)', () => {
+		it('Undeafen under a server deafen keeps a self-mute', async () => {
+			const { engine, ui } = start();
+			await ui.join('c1');
+			await ui.toggleMute();
+			engine.me = { ...engine.me!, server_deaf: true };
+			engine.fire();
+			expect(ui.current).toMatchObject({ muted: true, deafened: true });
+			await ui.toggleDeafen();
+			// Not deafened by the user: the button changes nothing the user did not choose to deafen.
+			expect(engine.calls.at(-1)).not.toBe('self c1 false false');
+			expect(engine.callState?.selfMute).toBe(true);
+		});
+
+		it('a server mute does not stop the user from muting herself', async () => {
+			const { engine, ui } = start();
+			await ui.join('c1');
+			engine.me = { ...engine.me!, server_mute: true };
+			engine.fire();
+			expect(ui.current?.muted).toBe(true);
+			await ui.toggleMute();
+			expect(engine.calls.at(-1)).toBe('self c1 true false');
+			await ui.toggleMute();
+			expect(engine.calls.at(-1)).toBe('self c1 false false');
+		});
+
+		it('Mute under a server deafen does not deafen the user herself', async () => {
+			const { engine, ui } = start();
+			await ui.join('c1');
+			engine.me = { ...engine.me!, server_deaf: true };
+			engine.fire();
+			await ui.toggleMute();
+			expect(engine.calls.at(-1)).toBe('self c1 true false');
+		});
+	});
+
+	describe('a call core has and the page did not leave (V1t4a, CC2 safety net)', () => {
+		it('shows the call; a left call is not shown again', async () => {
+			const { engine, ui } = start();
+			void ui.supported;
+			engine.callState = { channel: 'c9', reconnecting: false, selfMute: false, selfDeaf: false };
+			engine.me = engine.state('me@x', 'c9');
+			engine.fire();
+			expect(ui.current?.channel).toBe('c9');
+			await ui.leave();
+			engine.callState = { channel: 'c9', reconnecting: false, selfMute: false, selfDeaf: false };
+			engine.fire();
+			expect(ui.current).toBeNull();
+		});
+	});
 });
