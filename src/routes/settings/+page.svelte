@@ -303,7 +303,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							{/if}
 						</div>
 					{/each}
-					<span class="muted">Adding or renaming a passkey needs your browser: it opens your identity provider, signed in.</span>
+					<span class="muted">Adding or renaming a passkey needs your browser: it opens your identity provider.</span>
 					<div class="row">
 						<button class="btn" onclick={() => account.managePasskeys()}>Add or rename passkeys</button>
 						{#if acct.passkeyLink}

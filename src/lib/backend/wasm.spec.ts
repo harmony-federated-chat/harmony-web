@@ -297,6 +297,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 		},
 		DeviceSignIn: { start: async () => Promise.reject(new Error('not faked')) },
 		oneTimeLink: async () => '',
+		passkeysPage: async () => '',
 		qrCode: () => null,
 		markdownPlainText: (text, names) => text.replace(/<@([^>]+)>/g, (_m, f: string) => '@' + (names?.[f] ?? f)),
 		blockingRule: () => undefined,
@@ -915,6 +916,12 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		expect(f.log).toContain('loginLink 15');
 		await b.cancelNewDeviceLink('ABCD');
 		expect(f.log).toContain('cancelLoginLink ABCD');
+	});
+
+	it('adding a passkey opens the identity provider without a login link, which would need a passkey', async () => {
+		const { b, f } = await signedIn({ loginLink: async () => Promise.reject(new Error('needs a passkey')) });
+		f.mod.passkeysPage = async (server) => `https://idp/settings/account?server=${server}`;
+		expect(await b.managePasskeysLink()).toMatch(/^https:\/\/idp\/settings\/account\?server=http/);
 	});
 
 	it('removing a passkey, exporting and deleting are sensitive actions', async () => {

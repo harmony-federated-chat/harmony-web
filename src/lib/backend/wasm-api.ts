@@ -780,6 +780,7 @@ export interface HarmonyWasm {
 		start(serverUrl: string, clientHint?: string | null): Promise<WasmDeviceSignIn>;
 	};
 	oneTimeLink(serverUrl: string, input: string): Promise<string>;
+	passkeysPage(serverUrl: string): Promise<string>;
 	qrCode(text: string): { size: number; modules: Uint8Array } | null;
 	exportFileName(fid: string): string;
 	Login: {

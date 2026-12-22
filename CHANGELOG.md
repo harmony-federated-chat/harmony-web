@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Changing an e-mail address, making somebody a server administrator and making a login link (for a new device, for passkeys or for another user) ask for the passkey confirmation the server now requires.
+- Changing an e-mail address, making somebody a server administrator and making a login link (for a new device or for another user) ask for the passkey confirmation the server now requires. "Add or rename passkeys" opens the identity provider directly, so that it also works without a passkey.
 - Files posted in communities and DMs of other servers open and can be saved.
 - After a longer break, missed messages, edits, deletes, channels and members show without a reload of the page.
 - A renewed certificate is kept; when the session is over, the app says so and offers to sign in again.

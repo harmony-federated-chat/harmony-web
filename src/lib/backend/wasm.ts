@@ -1496,7 +1496,9 @@ export class WasmBackend implements Backend {
 
 	async newDeviceLink(): Promise<AccessLink> {
 		const chat = this.client();
-		const link = await this.ownLoginLink();
+		let made: W.RawAccessLink | undefined;
+		await this.sensitive(async (proof) => void (made = await chat.loginLink(15, proof ?? null)));
+		const link = made!;
 		// The device given the link proves its secret and is approved without asking (§4.2.7);
 		// the fragment never reaches a server.
 		return { url: `${link.url}#${PAIR_PARAM}=${chat.newDeviceLinkSecret()}`, code: link.token, expiresAt: link.expires_at * 1000 };
@@ -1512,14 +1514,8 @@ export class WasmBackend implements Backend {
 	}
 
 	async managePasskeysLink(): Promise<string> {
-		return (await this.ownLoginLink()).url;
-	}
-
-	private async ownLoginLink(): Promise<W.RawAccessLink> {
-		const chat = this.client();
-		let link: W.RawAccessLink | undefined;
-		await this.sensitive(async (proof) => void (link = await chat.loginLink(15, proof ?? null)));
-		return link!;
+		// Not a login link: that takes a passkey, which a user without any cannot give.
+		return this.mod.passkeysPage(this.env.origin).catch((e) => Promise.reject(friendly(e)));
 	}
 
 	async exportMyData(): Promise<{ name: string; blob: Blob }> {

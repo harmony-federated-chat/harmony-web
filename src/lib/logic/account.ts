@@ -152,7 +152,7 @@ export class AccountFlow {
 		this.ui.passkeyLink = null;
 		try {
 			const url = await this.backend.managePasskeysLink();
-			// After the confirmation popup the click no longer allows opening a tab.
+			// Finding the address takes a moment, after which the browser may block the tab.
 			if (!this.hooks.open(url)) {
 				this.ui.passkeyLink = url;
 				this.ui.notice = 'Use the button to open your identity provider.';
@@ -162,7 +162,6 @@ export class AccountFlow {
 		}
 	}
 
-	/** The link signs in once: it is gone after use. */
 	usedPasskeyLink(): void {
 		this.ui.passkeyLink = null;
 		this.ui.notice = null;
