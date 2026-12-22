@@ -83,10 +83,10 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 				roles: [{ id: 'r1', name: 'Mods', position: 1, hoist: true }]
 			};
 		},
-		listMembers: async (_id, after) =>
-			after
-				? { items: [{ community_id: 'g1', fid: BOB, roles: ['r1'] }] }
-				: { items: [{ community_id: 'g1', fid: ME, roles: [] }], next: ME },
+		allMembers: async () => [
+			{ community_id: 'g1', fid: ME, roles: [] },
+			{ community_id: 'g1', fid: BOB, roles: ['r1'] }
+		],
 		listDms: async () => [
 			{ id: 'd1', type: 'dm', recipients: [ME, BOB], created_at: 3 },
 			{ id: 'd2', type: 'dm', recipients: [ME, 'eve@x'], request: true }
@@ -413,7 +413,7 @@ describe('WasmBackend: chat', () => {
 		return { f, e, b };
 	}
 
-	it('lists communities, their channels and members (every page)', async () => {
+	it('lists communities, their channels and members', async () => {
 		const { b } = await signedIn();
 		expect(await b.listCommunities()).toEqual([{ id: 'g1', name: 'Friends', ownerId: ME }]);
 		const s = await b.listChannels('g1');

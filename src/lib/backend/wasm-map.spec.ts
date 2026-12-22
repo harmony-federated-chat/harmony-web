@@ -240,6 +240,9 @@ describe('events', () => {
 		expect(toEvents({ ...refused, reason: 'not_in_dm', call: 'd1' }, me)).toEqual([
 			{ type: 'signin.refused', userId: BOB, mine: false, reason: 'not_in_dm', inCall: true }
 		]);
+		expect(toEvents({ ...refused, reason: 'not_member', call: null }, me)).toEqual([
+			{ type: 'signin.refused', userId: BOB, mine: false, reason: 'not_member', inCall: false }
+		]);
 		expect(toEvents({ type: 'pinsChanged', channel_id: 'ch1' }, me)).toEqual([{ type: 'pins.changed', conversationId: 'ch1' }]);
 		expect(toEvents({ type: 'readReceipt', channel_id: 'c', fid: 'bob', last_read_id: 'm1', read_at: 7 }, me)).toEqual([{ type: 'receipt', conversationId: 'c', userId: 'bob', upTo: 'm1', at: 7 }]);
 		expect(toEvents({ type: 'readReceipt', channel_id: 'c', fid: me.fid, last_read_id: 'm1', read_at: 7 }, me)).toEqual([]);

@@ -151,7 +151,6 @@ const RETURN_KEY = 'harmony.returnTo';
 /** The name of the session in the key store; one account per browser profile for now. */
 const SESSION = 'default';
 const CLIENT_HINT = 'Web browser';
-const MEMBER_PAGES = 20;
 
 /** What the user is told for the errors the app reacts to (`ChatErrorName`). */
 const FRIENDLY: Record<string, string> = {
@@ -774,14 +773,8 @@ export class WasmBackend implements Backend {
 	async listMembers(communityId: Id): Promise<MemberList> {
 		const chat = this.client();
 		const view = await (this.fetching.get(communityId) ?? this.views.get(communityId) ?? this.view(communityId));
-		const members: W.Member[] = [];
-		let after: string | undefined;
-		for (let i = 0; i < MEMBER_PAGES; i++) {
-			const page = await chat.listMembers(communityId, after);
-			members.push(...page.items);
-			if (typeof page.next !== 'string' || page.items.length === 0) break;
-			after = page.next;
-		}
+		// Not the server's list alone: also whoever can read the encrypted chats without being in it.
+		const members = await chat.allMembers(communityId);
 		const marks = await this.verified(members.map((m) => [m.fid, m.persona] as const), `chat:${communityId}`);
 		const list = toMembers(members, view.roles ?? []);
 		for (const m of list.members) if (marks[m.userId]) m.persona = marks[m.userId];

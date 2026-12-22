@@ -450,7 +450,7 @@ export type BackendEvent =
 	| { type: 'signin.approved'; session: Id }
 	/** A device that does not belong there is in an encrypted group (its user did not approve it, or
 	 * is not in the DM): nothing is sent there, and a call there (`inCall`) goes silent. */
-	| { type: 'signin.refused'; userId: Id; mine: boolean; reason: 'unapproved' | 'not_in_dm'; inCall: boolean }
+	| { type: 'signin.refused'; userId: Id; mine: boolean; reason: 'unapproved' | 'not_in_dm' | 'not_member'; inCall: boolean }
 	/** Someone came to a group DM or left it. */
 	| { type: 'participants.changed'; conversationId: Id }
 	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }

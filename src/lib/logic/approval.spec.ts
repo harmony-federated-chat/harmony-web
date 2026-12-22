@@ -149,6 +149,9 @@ describe('device approval', () => {
 		expect(toasts.slice(0, 3).some((t) => t.includes('call'))).toBe(false);
 		expect(toasts[3]).toContain('eve@b.example');
 		expect(toasts[3]).toContain('Your call sends no sound or picture');
+		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_member', inCall: false });
+		expect(toasts[4]).toContain('eve@b.example can read encrypted chats of a community');
+		expect(toasts[4]).toContain('not a member');
 	});
 
 	it('waits again after another device started fresh, and can start fresh itself after asking', async () => {

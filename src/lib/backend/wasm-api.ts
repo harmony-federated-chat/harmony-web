@@ -259,7 +259,7 @@ export interface Community {
 }
 
 /** Why nothing is sent in a group (`HoldReason` of the library). */
-export type HoldReason = 'unapproved' | 'not_in_dm';
+export type HoldReason = 'unapproved' | 'not_in_dm' | 'not_member';
 
 /** Who came to a group DM and who left it, when this device noticed. */
 export interface ParticipantChange {
@@ -534,7 +534,8 @@ export interface WasmChat extends WasmVoice {
 	previewInviteOn(domain: string, code: string): Promise<Record<string, unknown>>;
 	acceptInviteOn(domain: string, code: string): Promise<Record<string, unknown>>;
 	acceptDmInvite(domain: string, code: string): Promise<Channel>;
-	listMembers(community: string, after?: string | null): Promise<Paged<Member>>;
+	/** The server's list, and everybody else who can read the community's encrypted chats. */
+	allMembers(community: string): Promise<Member[]>;
 	listDms(): Promise<Channel[]>;
 	createDm(recipients: string[]): Promise<Channel>;
 	findDm(peer: string): Promise<Channel | null>;
