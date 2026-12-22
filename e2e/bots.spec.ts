@@ -45,8 +45,6 @@ test('a bot with keys, signed in with its key', async ({ browser }) => {
 	expect(key2).not.toBe(key1);
 	await page.getByRole('button', { name: 'I have saved it' }).click();
 	await expect(card.getByText('Key 2')).toBeVisible();
-	// The identity provider throttles sign-ins: leave a gap between confirmations.
-	await page.waitForTimeout(45_000);
 	await card.getByRole('button', { name: 'Revoke key Key 2' }).click();
 	await maybeStepUp(page, passkeys, () => card.getByRole('button', { name: /^Really\? Revoke/ }).click(), () => expect(card.getByText('Key 2')).toHaveCount(0));
 
