@@ -243,7 +243,9 @@ export const toSignIn = (s: W.SignIn): SignInNotice => ({
 export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string }): BackendEvent[] {
 	switch (e.type) {
 		case 'connected':
-			return [{ type: 'connection', connected: true }];
+			return [{ type: 'connection', connected: true, resumed: e.resumed }];
+		case 'sessionEnded':
+			return [{ type: 'session.ended', message: e.reason }];
 		case 'disconnected':
 			return [{ type: 'connection', connected: false }];
 		case 'messageCreated':

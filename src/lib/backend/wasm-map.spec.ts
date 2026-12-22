@@ -335,7 +335,7 @@ describe('events', () => {
 	});
 
 	it('maps the connection and leaves out what the app does not use', () => {
-		expect(toEvents({ type: 'connected', resumed: false }, me)).toEqual([{ type: 'connection', connected: true }]);
+		expect(toEvents({ type: 'connected', resumed: false }, me)).toEqual([{ type: 'connection', connected: true, resumed: false }]);
 		expect(toEvents({ type: 'disconnected', reason: 'x' }, me)).toEqual([{ type: 'connection', connected: false }]);
 		expect(toEvents({ type: 'keysUpdated' }, me)).toEqual([]);
 		expect(toEvents({ type: 'other', name: 'TYPING_START' }, me)).toEqual([]);

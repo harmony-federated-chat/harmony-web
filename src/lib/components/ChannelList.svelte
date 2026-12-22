@@ -202,6 +202,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{/if}
 	</header>
 	<div class="list" role="group" aria-label="Channels">
+		{#if app.loadFailed[communityId]}
+			<p class="muted failed" role="alert">
+				This community could not be loaded. It is tried again when the connection is back.
+			</p>
+		{/if}
 		<!-- The user's pinned channels, in their order; they stay in their category too. -->
 		{#if pinnedChannels.length > 0}
 			<div class="pinned-head">Pinned</div>
@@ -312,6 +317,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
+	.failed {
+		margin: 8px 10px;
+	}
 	.banner {
 		width: 100%;
 		max-height: 120px;

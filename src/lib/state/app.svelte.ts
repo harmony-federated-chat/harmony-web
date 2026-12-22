@@ -291,31 +291,196 @@ export class AppState {
 	}
 
 	private async loadAll() {
+		// Listen before loading, so that nothing is missed. What arrives meanwhile is applied to
+		// what was loaded, also when a part of it failed.
+		let queue: BackendEvent[] | null = [];
+		this.unsubscribe?.();
+		this.unsubscribe = this.backend.subscribe((e) => (queue ? queue.push(e) : this.handleEvent(e)));
+		try {
+			await this.loadLists();
+		} finally {
+			const early = queue;
+			queue = null;
+			for (const e of early) this.handleEvent(e);
+		}
+		void this.syncPush();
+	}
+
+	private async loadLists() {
 		const [communities, dms, reads, requests] = await Promise.all([
-			this.backend.listCommunities(),
-			this.backend.listDirectConversations(),
-			this.backend.getReadStates(),
+			this.tried(this.backend.listCommunities()),
+			this.tried(this.backend.listDirectConversations()),
+			this.tried(this.backend.getReadStates()),
 			this.backend.listDmRequests().catch(() => [] as DmRequest[]),
-			this.approval.load()
+			this.tried(this.approval.load())
 		]);
-		this.communities = communities;
-		await this.prefs.load();
-		this.dms = dms.conversations;
-		this.dmsChanged();
+		if (communities) this.communities = communities;
+		await this.tried(this.prefs.load());
+		if (dms) this.takeDms(dms);
 		this.dmRequests = requests;
-		for (const u of dms.users) this.adopt(u);
-		this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
+		if (reads) this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
 		void this.loadOwnStatus();
 		this.personas.startRenewal();
 		// Channel lists are needed for the unread badges on the community rail.
-		await Promise.all(communities.map((c) => this.loadCommunity(c.id)));
+		await Promise.all(this.communities.map((c) => this.tryCommunity(c.id)));
 		if (this.meId) {
 			this.lanes.load(this.meId);
 			this.nav.load(this.meId);
 		}
-		this.unsubscribe?.();
-		this.unsubscribe = this.backend.subscribe((e) => this.handleEvent(e));
-		void this.syncPush();
+	}
+
+	/** A part of the loading that may fail without stopping the rest; it is tried again later. */
+	private async tried<T>(load: Promise<T>): Promise<T | undefined> {
+		try {
+			return await load;
+		} catch (e) {
+			this.listsFailed = true;
+			this.error = `Could not load everything: ${e instanceof Error ? e.message : String(e)}`;
+			return undefined;
+		}
+	}
+
+	private takeDms(dms: { conversations: DirectConversation[]; users: User[] }) {
+		this.dms = dms.conversations;
+		this.dmsChanged();
+		for (const u of dms.users) this.adopt(u);
+	}
+
+	/** Loads a community; a failure is its own and is noted for it. */
+	private async tryCommunity(id: Id): Promise<void> {
+		try {
+			await this.loadCommunity(id);
+			delete this.loadFailed[id];
+		} catch (e) {
+			this.loadFailed[id] = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	// --- reconnecting ------------------------------------------------------
+
+	/** What failed to load is tried again, on a connection that resumed (or the first one). */
+	private async retryFailed() {
+		if (this.listsFailed) {
+			this.listsFailed = false;
+			await this.loadLists();
+		} else {
+			await Promise.all(Object.keys(this.loadFailed).map((id) => this.tryCommunity(id)));
+		}
+	}
+
+	/** After a connection that was not resumed nothing was told of the break: the lists are loaded
+	 * again, and every loaded conversation is listed again, the ones in view at once. The events do
+	 * not say which server reconnected, so this is done for all of them. */
+	private resync() {
+		for (const [id, conv] of Object.entries(this.conversations)) {
+			if (isDraft(id) || (!conv.loaded && !conv.loading)) continue;
+			// A new entry each time: a listing that is under way then knows to go again.
+			const known = this.stale.get(id)?.known ?? new Set(conv.messages.filter((m) => !m.id.startsWith('pending:')).map((m) => m.id));
+			this.stale.set(id, { known });
+		}
+		this.reactors = {};
+		// Who is online is told again by the server (`ready`, the focus); the rest is offline.
+		this.presenceSeen.clear();
+		for (const u of Object.values(this.users)) if (u.id !== this.meId) u.presence = 'offline';
+		for (const id of this.stale.keys()) if (this.isWatched(id)) void this.refresh(id);
+		void this.reload();
+	}
+
+	/** The lists of a resync, one at a time however often it is asked. */
+	private async reload() {
+		if (this.resyncing) {
+			this.resyncAgain = true;
+			return;
+		}
+		this.resyncing = true;
+		try {
+			do {
+				this.resyncAgain = false;
+				this.listsFailed = false;
+				const [communities, dms, requests] = await Promise.all([
+					this.tried(this.backend.listCommunities()),
+					this.tried(this.backend.listDirectConversations()),
+					this.backend.listDmRequests().catch(() => this.dmRequests)
+				]);
+				if (communities) {
+					for (const c of this.communities) {
+						if (communities.some((x) => x.id === c.id)) continue;
+						delete this.structure[c.id];
+						delete this.roster[c.id];
+						delete this.loadFailed[c.id];
+					}
+					this.communities = communities;
+					this.prefs.syncRail();
+				}
+				if (dms) this.takeDms(dms);
+				this.dmRequests = requests;
+				await Promise.all(this.communities.map((c) => this.tryCommunity(c.id)));
+				await this.refreshReads();
+			} while (this.resyncAgain);
+		} finally {
+			this.resyncing = false;
+		}
+	}
+
+	/** Lists a conversation again after a break. What was there stays where it still is; if more
+	 * than a page was missed it starts from the newest page, and older ones are loaded by
+	 * scrolling up, so that there is never a hole. */
+	private async refresh(id: Id): Promise<void> {
+		const entry = this.stale.get(id);
+		const conv = this.conversations[id];
+		if (!entry || !conv || conv.loading || this.refreshing.has(id)) return;
+		const gone = new Set<Id>();
+		this.refreshing.set(id, gone);
+		conv.loading = true;
+		const confirmed = (m: Message) => !m.id.startsWith('pending:');
+		let hole = false;
+		try {
+			const last = conv.messages.findLast(confirmed);
+			let page =
+				conv.hasNewer && last
+					? await this.backend.getMessages(id, { around: last.id, limit: PAGE_SIZE })
+					: await this.backend.getMessages(id, { limit: PAGE_SIZE });
+			// The message the view was jumped to may be gone, and everything around it.
+			if (conv.hasNewer && page.messages.length === 0) page = await this.backend.getMessages(id, { limit: PAGE_SIZE });
+			let fetched = page.messages;
+			let hasMore = page.hasMore;
+			const overlap = fetched.some((m) => entry.known.has(m.id));
+			hole = !overlap && entry.known.size > 0;
+			// Edits and deletes of what was loaded before: list as far back as it went.
+			const oldest = conv.messages.find(confirmed);
+			for (let i = 0; overlap && oldest && hasMore && i < REFRESH_PAGES && compareMessages(fetched[0], oldest) > 0; i++) {
+				const older = await this.backend.getMessages(id, { limit: PAGE_SIZE, before: fetched[0].id });
+				if (older.messages.length === 0) break;
+				fetched = mergeOlder(fetched, older.messages);
+				hasMore = older.hasMore;
+			}
+			const newest = fetched.at(-1);
+			const listed = new Set(fetched.map((m) => m.id));
+			const nonces = new Set(fetched.flatMap((m) => (m.nonce ? [m.nonce] : [])));
+			// Kept besides the list: what is not sent yet, and what arrived while listing.
+			const kept = conv.messages.filter((m) =>
+				confirmed(m)
+					? !listed.has(m.id) && !entry.known.has(m.id) && (!newest || compareMessages(m, newest) > 0)
+					: !(m.nonce && nonces.has(m.nonce))
+			);
+			this.learnAuthors(fetched);
+			conv.messages = mergeOlder(kept, fetched.filter((m) => !gone.has(m.id)));
+			conv.hasMore = hasMore;
+			conv.hasNewer = page.hasMoreAfter ?? false;
+			conv.loaded = true;
+			if (this.stale.get(id) === entry) this.stale.delete(id);
+		} catch (e) {
+			this.error = `Could not load the messages again: ${e instanceof Error ? e.message : String(e)}`;
+			return;
+		} finally {
+			conv.loading = false;
+			this.refreshing.delete(id);
+		}
+		if (this.stale.has(id)) return this.refresh(id);
+		// After a hole the missed messages are not all seen: they stay unread until looked at.
+		if (!hole && this.isWatched(id)) this.markConversationRead(id);
+		void this.loadPins(id);
+		this.startPreviews(id);
 	}
 
 	async loadCommunity(id: Id): Promise<void> {
@@ -481,6 +646,8 @@ export class AppState {
 	/** Keeps a person, named by their profile unless a community nick names them, and asks
 	 * for that profile once (desktop: community nick > profile name > local part). */
 	adopt(user: User) {
+		const presence = this.presenceSeen.get(user.id);
+		if (presence) user = { ...user, presence };
 		const known = this.profileNames[user.id];
 		this.users[user.id] = known && !user.named ? { ...user, displayName: known } : user;
 		this.wantName(user.id);
@@ -625,6 +792,7 @@ export class AppState {
 				conv.loading = false;
 			}
 		}
+		if (this.stale.has(conversationId)) await this.refresh(conversationId);
 		this.markConversationRead(conversationId);
 		void this.prefs.loadReceipts(conversationId);
 		if (!this.isThread(conversationId)) void this.loadPins(conversationId);
@@ -680,6 +848,8 @@ export class AppState {
 	}
 
 	markConversationRead(conversationId: Id) {
+		// Not listed again since a break: it does not show what there is to read.
+		if (this.stale.has(conversationId)) return;
 		const list = this.conversations[conversationId]?.messages;
 		const last = list?.findLast((m) => !m.id.startsWith('pending:'));
 		if (!last) return;
@@ -1166,6 +1336,7 @@ export class AppState {
 			conv.hasMore = page.hasMore;
 			conv.hasNewer = page.hasMoreAfter ?? false;
 			conv.loaded = true;
+			this.stale.delete(conversationId);
 			return true;
 		} catch {
 			return false;
@@ -1179,6 +1350,7 @@ export class AppState {
 		conv.messages = page.messages;
 		conv.hasMore = page.hasMore;
 		conv.hasNewer = false;
+		this.stale.delete(conversationId);
 		this.markConversationRead(conversationId);
 	}
 
@@ -1296,6 +1468,7 @@ export class AppState {
 	}
 
 	private applyDelete(conversationId: Id, messageId: Id) {
+		this.refreshing.get(conversationId)?.add(messageId);
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (conv) conv.messages = conv.messages.filter((m) => m.id !== messageId);
 	}
@@ -1376,6 +1549,7 @@ export class AppState {
 				setTimeout(() => (this.tick = Date.now()), TYPING_TIMEOUT + 50);
 				break;
 			case 'presence':
+				this.presenceSeen.set(e.userId, e.presence);
 				if (this.users[e.userId]) this.users[e.userId].presence = e.presence;
 				break;
 			case 'status':
@@ -1430,8 +1604,13 @@ export class AppState {
 				break;
 			case 'connection':
 				this.connected = e.connected;
-				if (e.connected) {
-					void this.refreshReads();
+				if (!e.connected) this.lost = true;
+				else {
+					if (this.lost && e.resumed === false) this.resync();
+					else {
+						void this.refreshReads();
+						void this.retryFailed();
+					}
 					this.focus();
 				}
 				break;

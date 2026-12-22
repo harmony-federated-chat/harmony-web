@@ -449,7 +449,10 @@ export type BackendEvent =
 	| { type: 'notif.changed'; scope: 'community' | 'channel'; id: Id; level: 'all' | 'mentions' | 'none' | null; mutedUntil: number | null }
 	/** Someone else read up to a message; a null `upTo` retracts. */
 	| { type: 'receipt'; conversationId: Id; userId: Id; upTo: Id | null; at: number | null }
-	| { type: 'connection'; connected: boolean };
+	/** `resumed`: nothing was lost; without it what happened during the break was not told. */
+	| { type: 'connection'; connected: boolean; resumed?: boolean }
+	/** The session is over; `message` says so to the user. */
+	| { type: 'session.ended'; message: string };
 
 /** What the caller may do in a community (desktop `ModPerms`; `wasm-map.ts` `modPerms`). */
 export interface ModPerms {
