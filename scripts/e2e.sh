@@ -158,14 +158,18 @@ uma=$(user uma)
 victor=$(user victor)
 wendy=$(user wendy)
 xena=$(user xena)
+yara=$(user yara)
+zoe=$(user zoe)
+vera=$(user vera)
+walt=$(user walt)
 # A Pocket ID administrator is a server administrator of Harmony.
 admin=$(user ops admin)
 echo "ok: the users exist"
 
-[ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob CAROL_ID=$carol DAVE_ID=$dave ERIN_ID=$erin FRANK_ID=$frank GRACE_ID=$grace HEIDI_ID=$heidi IVAN_ID=$ivan JUDY_ID=$judy NIAJ_ID=$niaj KATE_ID=$kate LEO_ID=$leo MIA_ID=$mia NOAH_ID=$noah OSCAR_ID=$oscar PIA_ID=$pia QUINN_ID=$quinn RUBY_ID=$ruby SAM_ID=$sam TINA_ID=$tina UMA_ID=$uma VICTOR_ID=$victor WENDY_ID=$wendy XENA_ID=$xena ADMIN_ID=$admin"; E2E_KEEP=1; exit 0; }
+[ -n "${E2E_STACK_ONLY:-}" ] && { echo "HARMONY_URL=$base POCKET_ID_URL=http://localhost:$POCKET_ID_PORT POCKET_ID_API_KEY=$api_key ALICE_ID=$alice BOB_ID=$bob CAROL_ID=$carol DAVE_ID=$dave ERIN_ID=$erin FRANK_ID=$frank GRACE_ID=$grace HEIDI_ID=$heidi IVAN_ID=$ivan JUDY_ID=$judy NIAJ_ID=$niaj KATE_ID=$kate LEO_ID=$leo MIA_ID=$mia NOAH_ID=$noah OSCAR_ID=$oscar PIA_ID=$pia QUINN_ID=$quinn RUBY_ID=$ruby SAM_ID=$sam TINA_ID=$tina UMA_ID=$uma VICTOR_ID=$victor WENDY_ID=$wendy XENA_ID=$xena YARA_ID=$yara ZOE_ID=$zoe VERA_ID=$vera WALT_ID=$walt ADMIN_ID=$admin"; E2E_KEEP=1; exit 0; }
 
 $PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
     -e HARMONY_URL="$base" -e POCKET_ID_URL="http://localhost:$POCKET_ID_PORT" -e POCKET_ID_API_KEY="$api_key" \
-    -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CAROL_ID="$carol" -e DAVE_ID="$dave" -e ERIN_ID="$erin" -e FRANK_ID="$frank" -e GRACE_ID="$grace" -e HEIDI_ID="$heidi" -e IVAN_ID="$ivan" -e JUDY_ID="$judy" -e NIAJ_ID="$niaj" -e KATE_ID="$kate" -e LEO_ID="$leo" -e MIA_ID="$mia" -e NOAH_ID="$noah" -e OSCAR_ID="$oscar" -e PIA_ID="$pia" -e QUINN_ID="$quinn" -e RUBY_ID="$ruby" -e SAM_ID="$sam" -e TINA_ID="$tina" -e UMA_ID="$uma" -e VICTOR_ID="$victor" -e WENDY_ID="$wendy" -e XENA_ID="$xena" -e ADMIN_ID="$admin" -e CI=1 \
+    -e ALICE_ID="$alice" -e BOB_ID="$bob" -e CAROL_ID="$carol" -e DAVE_ID="$dave" -e ERIN_ID="$erin" -e FRANK_ID="$frank" -e GRACE_ID="$grace" -e HEIDI_ID="$heidi" -e IVAN_ID="$ivan" -e JUDY_ID="$judy" -e NIAJ_ID="$niaj" -e KATE_ID="$kate" -e LEO_ID="$leo" -e MIA_ID="$mia" -e NOAH_ID="$noah" -e OSCAR_ID="$oscar" -e PIA_ID="$pia" -e QUINN_ID="$quinn" -e RUBY_ID="$ruby" -e SAM_ID="$sam" -e TINA_ID="$tina" -e UMA_ID="$uma" -e VICTOR_ID="$victor" -e WENDY_ID="$wendy" -e XENA_ID="$xena" -e YARA_ID="$yara" -e ZOE_ID="$zoe" -e VERA_ID="$vera" -e WALT_ID="$walt" -e ADMIN_ID="$admin" -e CI=1 \
     "$PW_IMAGE" npx playwright test ${E2E_ARGS:-} "$@"
 echo "e2e test passed"
