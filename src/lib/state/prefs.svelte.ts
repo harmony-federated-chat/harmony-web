@@ -77,13 +77,24 @@ export class PrefsState {
 		return this.app.backend;
 	}
 
-	/** Loads everything at sign-in. */
-	async load() {
+	/** The arrangement on screen is the server's as of now: only then may it be saved over it. */
+	private railFresh = false;
+	/** A part of the last load failed. */
+	loadFailed = false;
+
+	/** After a break other devices may have changed the arrangement. */
+	outdated() {
+		this.railFresh = false;
+	}
+
+	/** Loads everything, at sign-in and after a break. What fails keeps what was there. With the
+	 * list of communities not known the arrangement is not fitted to it. False if a part failed. */
+	async load(communitiesKnown = true): Promise<boolean> {
 		const ids = this.app.communities.map((c) => c.id);
 		const [notif, layout, pins, receipts] = await Promise.all([
 			this.backend.loadNotificationSettings().catch(() => null),
-			this.backend.loadRail().catch(() => []),
-			this.backend.loadPinnedChannels().catch(() => ({})),
+			this.backend.loadRail().catch(() => null),
+			this.backend.loadPinnedChannels().catch(() => null),
 			this.backend.receiptSettings().catch(() => null)
 		]);
 		if (notif) {
@@ -92,10 +103,13 @@ export class PrefsState {
 			for (const [id, setting] of Object.entries(notif.channels)) s.apply({ scope: 'channel', id, setting });
 			this.notif = s;
 		}
-		this.rail.setLayout(layout, ids);
-		this.pinned = pins;
+		this.railFresh = !!layout && communitiesKnown;
+		if (layout && communitiesKnown) this.rail.setLayout(layout, ids);
+		if (pins) this.pinned = pins;
+		this.loadFailed = !notif || !layout || !pins;
 		if (receipts) this.receipts.setSettings(receipts);
 		this.timer ??= setInterval(() => (this.now = Date.now()), 30_000);
+		return !this.loadFailed;
 	}
 
 	stop() {
@@ -249,6 +263,10 @@ export class PrefsState {
 
 	/** Saves the arrangement of the rail; one save at a time. */
 	async saveRail() {
+		if (!this.railFresh) {
+			this.app.error = 'Your servers are not arranged as they are on your other devices yet, so this change was not saved. Try again in a moment.';
+			return;
+		}
 		if (this.railSaving) {
 			this.railDirty = true;
 			return;
@@ -322,6 +340,7 @@ export class PrefsState {
 		this.railTimer = setTimeout(() => {
 			this.pinned = pins;
 			this.rail.setLayout(layout, this.app.communities.map((c) => c.id));
+			this.railFresh = true;
 		}, 250);
 	}
 

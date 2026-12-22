@@ -103,6 +103,16 @@ const USAGE_KEY = 'harmony.emoji-usage.';
 
 export type Theme = 'dark' | 'light' | 'system';
 
+/** The parts of a community, loaded and tried again each by itself. */
+const PARTS = ['channels', 'members', 'commands', 'expressions'] as const;
+type Part = (typeof PARTS)[number];
+/** The pause before a failed load is tried again; it doubles up to the longest one. */
+const RETRY_FIRST = 1000;
+const RETRY_MAX = 60_000;
+/** The server's refusal of an upload it no longer has, or that a message already took. */
+const UPLOADS_GONE = /unattached blob|attachment_ids/;
+const domainOf = (fid: Id) => fid.split('@')[1] ?? '';
+
 const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false, hasNewer: false });
 
 function readPref(key: string): string | null {
@@ -173,18 +183,31 @@ export class AppState {
 	sessions = $state<Session[]>([]);
 	/** Why the session is over (the certificate lapsed, the server dropped it): sign in again. */
 	sessionEnded = $state<string | null>(null);
-	/** Communities that could not be loaded, by id: tried again at the next connection. */
+	/** Other servers that do not answer now, by host. */
+	downHosts = $state<Record<string, boolean>>({});
+	/** Communities that could not be loaded, by id: tried again by themselves. */
 	loadFailed = $state<Record<Id, string>>({});
 	/** A list of the start (communities, DMs, ...) failed: all of it is loaded again then. */
 	private listsFailed = false;
-	/** A connection was lost at some time, so a later one that is not resumed missed things. */
-	private lost = false;
+	/** Servers whose connection was lost ('' is the home server): a later one that is not
+	 * resumed missed things. */
+	private lost = new Set<string>();
 	private resyncing = false;
-	private resyncAgain = false;
+	/** Servers whose lists are to be loaded again. */
+	private resyncHosts = new Set<string>();
 	/** Conversations from before a break that have to be listed again, with the messages they held. */
 	private stale = new Map<Id, { known: Set<Id> }>();
-	/** Messages deleted while their conversation is being listed again. */
-	private refreshing = new Map<Id, Set<Id>>();
+	/** What events touched while a conversation is being listed again: newer than the list. */
+	private refreshing = new Map<Id, { changed: Set<Id>; deleted: Set<Id> }>();
+	/** What failed and is tried again: conversations, parts of communities, thread lists. */
+	private failedRefresh = new Set<Id>();
+	private failedParts = new Map<Id, Set<Part>>();
+	private failedThreads = new Set<Id>();
+	private retryTimer: ReturnType<typeof setTimeout> | undefined;
+	private retryDelay = RETRY_FIRST;
+	private retrying = false;
+	/** The error shown for a failed load, to take it away when the load worked. */
+	private loadError: string | null = null;
 	/** What presence events said; the member lists that come later do not know better. */
 	private presenceSeen = new Map<Id, Presence>();
 	/** What a message that is not yet confirmed needs to be sent again, by nonce. */
@@ -314,15 +337,15 @@ export class AppState {
 			this.backend.listDmRequests().catch(() => [] as DmRequest[]),
 			this.tried(this.approval.load())
 		]);
-		if (communities) this.communities = communities;
-		await this.tried(this.prefs.load());
+		if (communities) await this.takeCommunities(communities);
+		await this.loadPrefs(!!communities);
 		if (dms) this.takeDms(dms);
 		this.dmRequests = requests;
 		if (reads) this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
 		void this.loadOwnStatus();
 		this.personas.startRenewal();
 		// Channel lists are needed for the unread badges on the community rail.
-		await Promise.all(this.communities.map((c) => this.tryCommunity(c.id)));
+		await Promise.all(this.communities.filter((c) => !this.unavailable(c.id)).map((c) => this.tryCommunity(c.id)));
 		if (this.meId) {
 			this.lanes.load(this.meId);
 			this.nav.load(this.meId);
@@ -335,90 +358,228 @@ export class AppState {
 			return await load;
 		} catch (e) {
 			this.listsFailed = true;
-			this.error = `Could not load everything: ${e instanceof Error ? e.message : String(e)}`;
+			this.failed(`Could not load everything: ${e instanceof Error ? e.message : String(e)}`);
 			return undefined;
 		}
 	}
 
+	private failed(text: string) {
+		this.loadError = this.error = text;
+		this.scheduleRetry();
+	}
+
+	private async loadPrefs(communitiesKnown: boolean) {
+		if (!(await this.prefs.load(communitiesKnown))) this.failed('Could not load your settings. They are loaded again by themselves.');
+	}
+
 	private takeDms(dms: { conversations: DirectConversation[]; users: User[] }) {
-		this.dms = dms.conversations;
+		// The list leaves out what a server that does not answer keeps.
+		const kept = this.dms.filter((d) => !dms.conversations.some((x) => x.id === d.id) && d.memberIds.some((m) => this.downHosts[domainOf(m)]));
+		this.dms = [...dms.conversations, ...kept];
 		this.dmsChanged();
 		for (const u of dms.users) this.adopt(u);
 	}
 
-	/** Loads a community; a failure is its own and is noted for it. */
-	private async tryCommunity(id: Id): Promise<void> {
-		try {
-			await this.loadCommunity(id);
-			delete this.loadFailed[id];
-		} catch (e) {
-			this.loadFailed[id] = e instanceof Error ? e.message : String(e);
+	/** The other server that keeps a community; '' for the home server. */
+	private hostOfCommunity(id: Id | undefined): string {
+		const host = this.communities.find((c) => c.id === id)?.host;
+		return host && host !== domainOf(this.meId ?? '') ? host : '';
+	}
+
+	/** The server of a community that does not answer now. */
+	unavailable(communityId: Id): string | undefined {
+		const host = this.hostOfCommunity(communityId);
+		return this.downHosts[host] ? host : undefined;
+	}
+
+	/** What to say about a community whose server does not answer. */
+	unreachableNote(communityId: Id): string | undefined {
+		const host = this.unavailable(communityId);
+		return host && `The server ${host} is not answering. This community comes back by itself.`;
+	}
+
+	/** Takes over a list of communities. It leaves out those of servers that do not answer: they
+	 * stay as they were, and ones not seen yet are shown by the name of their server. */
+	private async takeCommunities(listed: Community[]) {
+		const unreached = await this.backend.unavailableHosts().catch(() => []);
+		for (const u of unreached) this.downHosts[u.host] = true;
+		const ids = new Set(listed.map((c) => c.id));
+		const kept: Community[] = [];
+		for (const c of this.communities) {
+			if (ids.has(c.id)) continue;
+			if (this.unavailable(c.id)) {
+				kept.push(c);
+				continue;
+			}
+			delete this.structure[c.id];
+			delete this.roster[c.id];
+			delete this.loadFailed[c.id];
+			this.failedParts.delete(c.id);
 		}
+		this.communities = [...listed, ...kept];
+		for (const u of unreached) this.addUnreached(u.host, u.communityIds);
+	}
+
+	private addUnreached(host: string, ids: Id[]) {
+		const unknown = ids.filter((id) => !this.communities.some((c) => c.id === id));
+		if (unknown.length === 0) return;
+		this.communities = [...this.communities, ...unknown.map((id) => ({ id, name: `Community on ${host}`, ownerId: '', host }))];
+	}
+
+	/** Loads a community; what fails is noted and tried again. */
+	private async tryCommunity(id: Id): Promise<void> {
+		await this.loadCommunity(id, [...(this.failedParts.get(id) ?? PARTS)]);
+	}
+
+	// --- trying again ------------------------------------------------------
+
+	private pending(): boolean {
+		return (
+			this.listsFailed ||
+			[...this.failedParts.keys()].some((id) => !this.unavailable(id)) ||
+			this.failedThreads.size > 0 ||
+			this.prefs.loadFailed ||
+			[...this.failedRefresh].some((id) => this.isWatched(id))
+		);
+	}
+
+	private scheduleRetry() {
+		if (this.retryTimer || !this.meId) return;
+		this.retryTimer = setTimeout(() => {
+			this.retryTimer = undefined;
+			void this.retryFailed();
+		}, this.retryDelay);
+		this.retryDelay = Math.min(this.retryDelay * 2, RETRY_MAX);
+	}
+
+	private stopRetrying() {
+		clearTimeout(this.retryTimer);
+		this.retryTimer = undefined;
+		this.retryDelay = RETRY_FIRST;
+	}
+
+	/** What failed to load is tried again: after a pause, and on a connection. */
+	private async retryFailed() {
+		if (this.retrying) return;
+		this.retrying = true;
+		try {
+			if (this.listsFailed) {
+				this.listsFailed = false;
+				await this.loadLists();
+			} else {
+				const down = (id: Id) => !!this.unavailable(id);
+				await Promise.all([...this.failedParts.keys()].filter((id) => !down(id)).map((id) => this.tryCommunity(id)));
+				if (this.prefs.loadFailed) await this.loadPrefs(true);
+			}
+			await Promise.all([...this.failedThreads].map((id) => this.reloadThreads(id)));
+			await Promise.all([...this.stale.keys()].filter((id) => this.isWatched(id)).map((id) => this.refresh(id)));
+		} finally {
+			this.retrying = false;
+		}
+		if (this.pending()) this.scheduleRetry();
+		else this.recovered();
+	}
+
+	private recovered() {
+		this.stopRetrying();
+		if (this.error === this.loadError) this.error = null;
+		this.loadError = null;
 	}
 
 	// --- reconnecting ------------------------------------------------------
 
-	/** What failed to load is tried again, on a connection that resumed (or the first one). */
-	private async retryFailed() {
-		if (this.listsFailed) {
-			this.listsFailed = false;
-			await this.loadLists();
-		} else {
-			await Promise.all(Object.keys(this.loadFailed).map((id) => this.tryCommunity(id)));
-		}
+	/** Whether a conversation may have missed something when the server `host` ('' for the home
+	 * server) was away. A DM is kept by the server of one of its people. */
+	private belongs(conversationId: Id, host: string): boolean {
+		const community = this.communityOf(conversationId);
+		if (community) return this.hostOfCommunity(community) === host;
+		return !host || !!this.dm(conversationId)?.memberIds.some((m) => domainOf(m) === host);
 	}
 
-	/** After a connection that was not resumed nothing was told of the break: the lists are loaded
-	 * again, and every loaded conversation is listed again, the ones in view at once. The events do
-	 * not say which server reconnected, so this is done for all of them. */
-	private resync() {
+	/** After a connection that was not resumed nothing was told of the break: what that server
+	 * keeps is loaded again, the conversations in view at once. */
+	private resync(host: string) {
 		for (const [id, conv] of Object.entries(this.conversations)) {
-			if (isDraft(id) || (!conv.loaded && !conv.loading)) continue;
-			// A new entry each time: a listing that is under way then knows to go again.
-			const known = this.stale.get(id)?.known ?? new Set(conv.messages.filter((m) => !m.id.startsWith('pending:')).map((m) => m.id));
-			this.stale.set(id, { known });
+			if (isDraft(id) || (!conv.loaded && !conv.loading) || !this.belongs(id, host)) continue;
+			this.markStale(id);
 		}
 		this.reactors = {};
-		// Who is online is told again by the server (`ready`, the focus); the rest is offline.
-		this.presenceSeen.clear();
-		for (const u of Object.values(this.users)) if (u.id !== this.meId) u.presence = 'offline';
+		// Who is online is told again by the server (`ready`, the focus); the rest is offline. People
+		// of a server that stayed connected keep what it said.
+		const others = new Set(this.communities.map((c) => this.hostOfCommunity(c.id)).filter((h) => h && h !== host && !this.downHosts[h]));
+		for (const u of Object.values(this.users)) {
+			if (u.id === this.meId || (host ? domainOf(u.id) !== host : others.has(domainOf(u.id)))) continue;
+			u.presence = 'offline';
+			this.presenceSeen.delete(u.id);
+		}
+		if (!host) this.prefs.outdated();
 		for (const id of this.stale.keys()) if (this.isWatched(id)) void this.refresh(id);
-		void this.reload();
+		void this.reload(host);
+	}
+
+	/** A new entry each time: a listing that is under way then knows to go again. */
+	private markStale(id: Id) {
+		const known =
+			this.stale.get(id)?.known ?? new Set(this.conversations[id]?.messages.filter((m) => !m.id.startsWith('pending:')).map((m) => m.id));
+		this.stale.set(id, { known });
 	}
 
 	/** The lists of a resync, one at a time however often it is asked. */
-	private async reload() {
-		if (this.resyncing) {
-			this.resyncAgain = true;
-			return;
-		}
+	private async reload(host: string) {
+		this.resyncHosts.add(host);
+		if (this.resyncing) return;
 		this.resyncing = true;
 		try {
-			do {
-				this.resyncAgain = false;
-				this.listsFailed = false;
+			while (this.resyncHosts.size > 0) {
+				const hosts = new Set(this.resyncHosts);
+				this.resyncHosts.clear();
+				const home = hosts.has('');
+				// Where the stale conversations are, before the channel lists change.
+				const places = new Map([...this.stale.keys()].map((id) => [id, this.communityOf(id)]));
 				const [communities, dms, requests] = await Promise.all([
 					this.tried(this.backend.listCommunities()),
 					this.tried(this.backend.listDirectConversations()),
 					this.backend.listDmRequests().catch(() => this.dmRequests)
 				]);
 				if (communities) {
-					for (const c of this.communities) {
-						if (communities.some((x) => x.id === c.id)) continue;
-						delete this.structure[c.id];
-						delete this.roster[c.id];
-						delete this.loadFailed[c.id];
-					}
-					this.communities = communities;
+					await this.takeCommunities(communities);
 					this.prefs.syncRail();
 				}
+				if (home) await this.loadPrefs(!!communities);
 				if (dms) this.takeDms(dms);
 				this.dmRequests = requests;
-				await Promise.all(this.communities.map((c) => this.tryCommunity(c.id)));
+				const affected = this.communities.filter(
+					(c) => !this.unavailable(c.id) && (hosts.has(this.hostOfCommunity(c.id)) || !this.structure[c.id])
+				);
+				await Promise.all(affected.map((c) => this.loadCommunity(c.id)));
+				this.dropGone(places);
+				const channels = affected.flatMap((c) => this.structure[c.id]?.channels ?? []);
+				await Promise.all(channels.filter((ch) => this.threads.list.loaded(ch.id)).map((ch) => this.reloadThreads(ch.id)));
 				await this.refreshReads();
-			} while (this.resyncAgain);
+			}
 		} finally {
 			this.resyncing = false;
+		}
+		if (!this.pending()) this.recovered();
+	}
+
+	/** Forgets conversations whose channel is gone from the reloaded lists. */
+	private dropGone(places: Map<Id, Id | undefined>) {
+		for (const [id, community] of places) {
+			if (!community || this.failedParts.get(community)?.has('channels') || this.unavailable(community)) continue;
+			const channel = this.threads.list.find(id)?.channelId ?? id;
+			if (this.structure[community]?.channels.some((c) => c.id === channel)) continue;
+			this.stale.delete(id);
+			this.failedRefresh.delete(id);
+			delete this.conversations[id];
+		}
+	}
+
+	private async reloadThreads(channel: Id) {
+		if (await this.threads.load(channel, true)) this.failedThreads.delete(channel);
+		else {
+			this.failedThreads.add(channel);
+			this.scheduleRetry();
 		}
 	}
 
@@ -429,8 +590,8 @@ export class AppState {
 		const entry = this.stale.get(id);
 		const conv = this.conversations[id];
 		if (!entry || !conv || conv.loading || this.refreshing.has(id)) return;
-		const gone = new Set<Id>();
-		this.refreshing.set(id, gone);
+		const touched = { changed: new Set<Id>(), deleted: new Set<Id>() };
+		this.refreshing.set(id, touched);
 		conv.loading = true;
 		const confirmed = (m: Message) => !m.id.startsWith('pending:');
 		let hole = false;
@@ -454,6 +615,11 @@ export class AppState {
 				fetched = mergeOlder(fetched, older.messages);
 				hasMore = older.hasMore;
 			}
+			// A jump to a message replaced the list meanwhile: it stands.
+			if (!this.stale.has(id)) return;
+			// What events said while listing is newer than the list.
+			const live = new Map(conv.messages.map((m) => [m.id, m]));
+			fetched = fetched.flatMap((m) => (touched.deleted.has(m.id) ? [] : [(touched.changed.has(m.id) && live.get(m.id)) || m]));
 			const newest = fetched.at(-1);
 			const listed = new Set(fetched.map((m) => m.id));
 			const nonces = new Set(fetched.flatMap((m) => (m.nonce ? [m.nonce] : [])));
@@ -464,38 +630,69 @@ export class AppState {
 					: !(m.nonce && nonces.has(m.nonce))
 			);
 			this.learnAuthors(fetched);
-			conv.messages = mergeOlder(kept, fetched.filter((m) => !gone.has(m.id)));
+			conv.messages = mergeOlder(kept, fetched);
 			conv.hasMore = hasMore;
 			conv.hasNewer = page.hasMoreAfter ?? false;
 			conv.loaded = true;
 			if (this.stale.get(id) === entry) this.stale.delete(id);
+			this.failedRefresh.delete(id);
+			for (const nonce of nonces) this.outbox.delete(nonce);
 		} catch (e) {
-			this.error = `Could not load the messages again: ${e instanceof Error ? e.message : String(e)}`;
+			// Given up meanwhile (a jump, or the channel is gone).
+			if (!this.stale.has(id)) return;
+			this.failedRefresh.add(id);
+			this.failed(`Could not load the messages again: ${e instanceof Error ? e.message : String(e)}`);
 			return;
 		} finally {
 			conv.loading = false;
 			this.refreshing.delete(id);
 		}
 		if (this.stale.has(id)) return this.refresh(id);
+		if (!this.pending()) this.recovered();
 		// After a hole the missed messages are not all seen: they stay unread until looked at.
 		if (!hole && this.isWatched(id)) this.markConversationRead(id);
 		void this.loadPins(id);
 		this.startPreviews(id);
 	}
 
-	async loadCommunity(id: Id): Promise<void> {
-		const [chans, members, commands] = await Promise.all([
-			this.backend.listChannels(id),
-			this.backend.listMembers(id).catch((): MemberList => ({ roles: [], members: [], users: [], mentionEveryone: false, manageExpressions: false, perms: undefined })),
-			this.backend.listCommands(id).catch((): BotCommand[] => [])
-		]);
-		this.structure[id] = chans;
-		this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone, myPersona: members.myPersona };
-		this.manageExpressions[id] = !!members.manageExpressions;
-		if (members.perms) this.perms[id] = members.perms;
-		await this.loadExpressions(id);
-		this.commands[id] = commands;
-		for (const u of members.users) this.adopt(u);
+	/** Loads the parts of a community, each by itself: one that fails keeps what was there and is
+	 * tried again. */
+	async loadCommunity(id: Id, parts: readonly Part[] = PARTS): Promise<void> {
+		const load: Record<Part, () => Promise<void>> = {
+			channels: async () => {
+				this.structure[id] = await this.backend.listChannels(id);
+			},
+			members: async () => {
+				const members = await this.backend.listMembers(id);
+				this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone, myPersona: members.myPersona };
+				this.manageExpressions[id] = !!members.manageExpressions;
+				if (members.perms) this.perms[id] = members.perms;
+				for (const u of members.users) this.adopt(u);
+			},
+			commands: async () => {
+				this.commands[id] = await this.backend.listCommands(id);
+			},
+			expressions: async () => {
+				this.expressions[id] = await this.backend.listExpressions(id);
+			}
+		};
+		const done = await Promise.allSettled(parts.map((p) => load[p]()));
+		const failed = new Set(this.failedParts.get(id));
+		let why = this.loadFailed[id];
+		done.forEach((r, i) => {
+			if (r.status === 'fulfilled') failed.delete(parts[i]);
+			else {
+				failed.add(parts[i]);
+				why = r.reason instanceof Error ? r.reason.message : String(r.reason);
+			}
+		});
+		if (failed.size > 0) {
+			this.failedParts.set(id, failed);
+			this.scheduleRetry();
+		} else this.failedParts.delete(id);
+		// Without commands or emoji the community still works: nothing is said about those.
+		if (failed.has('channels') || failed.has('members')) this.loadFailed[id] = why;
+		else delete this.loadFailed[id];
 	}
 
 	async login(returnTo?: string) {
@@ -506,11 +703,7 @@ export class AppState {
 	/** Takes over a session that was just made (the redirect's, or an approved device's). */
 	async completeSignIn() {
 		const auth = await this.backend.getAuthStatus();
-		if (auth.user) {
-			this.adopt(auth.user);
-			this.meId = auth.user.id;
-			await this.loadAll();
-		}
+		if (auth.user) await this.signedIn(auth.user);
 	}
 
 	/** A DM on a server not yet covered needs its push registration: re-sync when the DM set changes. */
@@ -536,6 +729,18 @@ export class AppState {
 		await this.backend.logout();
 		this.unsubscribe?.();
 		this.meId = null;
+		this.sessionEnded = null;
+		this.stopRetrying();
+		this.outbox.clear();
+		this.stale.clear();
+		this.failedRefresh.clear();
+		this.failedParts.clear();
+		this.failedThreads.clear();
+		this.presenceSeen.clear();
+		this.lost.clear();
+		this.listsFailed = false;
+		this.loadFailed = {};
+		this.downHosts = {};
 		this.conversations = {};
 		this.communities = [];
 		this.prefs.stop();
@@ -844,6 +1049,8 @@ export class AppState {
 			conv.hasMore = page.hasMore;
 		} finally {
 			conv.loading = false;
+			// A refresh that found the conversation busy.
+			if (this.stale.has(conversationId) && this.isWatched(conversationId)) void this.refresh(conversationId);
 		}
 	}
 
@@ -956,6 +1163,23 @@ export class AppState {
 			conv.messages = reconcile(conv.messages, nonce, sent);
 			this.outbox.delete(nonce);
 		} catch (e) {
+			// It arrived all the same (the answer was lost).
+			if (conv.messages.some((m) => m.nonce === nonce && !m.id.startsWith('pending:'))) {
+				this.outbox.delete(nonce);
+				return;
+			}
+			if (UPLOADS_GONE.test(e instanceof Error ? e.message : '') && job.files.length > 0) {
+				// The server may have them in the message already, if an earlier answer was lost.
+				const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE }).catch(() => null);
+				const sent = page?.messages.find((m) => m.nonce === nonce && m.authorId === this.meId);
+				if (sent) {
+					conv.messages = reconcile(conv.messages, nonce, sent);
+					this.outbox.delete(nonce);
+					return;
+				}
+				job.uploaded = [];
+				this.error = 'The server no longer has the uploaded files. Retry to upload them again.';
+			}
 			conv.messages = markFailed(conv.messages, nonce);
 			// A content rule of the community refused it: say which (the message stays to be changed).
 			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
@@ -982,6 +1206,19 @@ export class AppState {
 		}
 		conv.messages = retryPending(conv.messages, nonce);
 		await this.deliver(conversationId, nonce);
+	}
+
+	/** The texts of the messages that are not sent yet. */
+	unsent(): string[] {
+		return Object.values(this.conversations).flatMap((c) => c.messages.filter((m) => m.id.startsWith('pending:') && m.content).map((m) => m.content));
+	}
+
+	async copyUnsent() {
+		try {
+			await navigator.clipboard.writeText(this.unsent().join('\n\n'));
+		} catch {
+			this.error = 'Could not copy. Select the text in the conversation instead.';
+		}
 	}
 
 	discardFailed(conversationId: Id, nonce: string) {
@@ -1485,7 +1722,19 @@ export class AppState {
 		return conversationId;
 	}
 
+	/** Notes for running refreshes that an event touched a message. One that changed a message
+	 * that is not loaded has nothing to keep: the conversation is listed once more. */
+	private touch(conversationId: Id, messageId: Id, kind: 'changed' | 'deleted') {
+		for (const [id, touched] of this.refreshing) {
+			if (id !== conversationId && this.threads.list.find(id)?.channelId !== conversationId) continue;
+			touched[kind].add(messageId);
+			const loaded = this.conversations[this.holder(conversationId, messageId)]?.messages.some((m) => m.id === messageId);
+			if (kind === 'changed' && !loaded) this.markStale(id);
+		}
+	}
+
 	private applyEdit(conversationId: Id, messageId: Id, content: string) {
+		this.touch(conversationId, messageId, 'changed');
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (!conv) return;
 		conv.messages = conv.messages.map((m) =>
@@ -1494,7 +1743,7 @@ export class AppState {
 	}
 
 	private applyDelete(conversationId: Id, messageId: Id) {
-		this.refreshing.get(conversationId)?.add(messageId);
+		this.touch(conversationId, messageId, 'deleted');
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (conv) conv.messages = conv.messages.filter((m) => m.id !== messageId);
 	}
@@ -1507,6 +1756,8 @@ export class AppState {
 				const conv = this.conversations[m.conversationId];
 				this.learnAuthors([m]);
 				this.refreshExpressionsFor(m);
+				this.refreshing.get(m.conversationId)?.changed.add(m.id);
+				if (m.nonce && m.authorId === this.meId && m.delivery === 'sent') this.outbox.delete(m.nonce);
 				if (m.inThread) this.threads.onMessage(m, this.isWatched(m.conversationId));
 				// After a jump the loaded page is not at the end: a newer message would leave a gap.
 				if (conv && !conv.hasNewer) conv.messages = insertMessage(conv.messages, m);
@@ -1535,6 +1786,7 @@ export class AppState {
 				this.threads.onEvent(e);
 				break;
 			case 'reaction.changed': {
+				this.touch(e.conversationId, e.messageId, 'changed');
 				const m = this.conversations[this.holder(e.conversationId, e.messageId)]?.messages.find((x) => x.id === e.messageId);
 				if (m && this.meId) m.reactions = applyReactionEvent(m.reactions, e, this.meId);
 				if (m?.reactions) for (const r of m.reactions) delete this.reactors[`${m.id} ${r.emoji}`];
@@ -1563,6 +1815,7 @@ export class AppState {
 				break;
 			}
 			case 'message.updated':
+				this.touch(e.message.conversationId, e.message.id, 'changed');
 				this.applyUpdate(e.message);
 				break;
 			case 'message.deleted':
@@ -1598,7 +1851,7 @@ export class AppState {
 				if (!this.communities.some((c) => c.id === e.community.id)) {
 					this.communities = [...this.communities, e.community];
 					this.prefs.syncRail();
-					void this.loadCommunity(e.community.id).catch(() => {});
+					void this.loadCommunity(e.community.id);
 					void this.syncPush();
 				}
 				break;
@@ -1608,7 +1861,7 @@ export class AppState {
 				void this.syncPush();
 				break;
 			case 'community.changed':
-				void this.loadCommunity(e.communityId).catch(() => {});
+				void this.loadCommunity(e.communityId);
 				break;
 			case 'channel.deleted': {
 				const s = this.structure[e.communityId];
@@ -1628,17 +1881,36 @@ export class AppState {
 			case 'receipt':
 				this.prefs.receipts.apply(e.conversationId, e.userId, e.upTo, e.at);
 				break;
-			case 'connection':
-				this.connected = e.connected;
-				if (!e.connected) this.lost = true;
-				else {
-					if (this.lost && e.resumed === false) this.resync();
-					else {
-						void this.refreshReads();
-						void this.retryFailed();
-					}
-					this.focus();
+			case 'connection': {
+				// Another server's connection does not say whether this app is online.
+				const host = e.home === false && e.host ? e.host : '';
+				if (!host) this.connected = e.connected;
+				if (!e.connected) {
+					this.lost.add(host);
+					if (host) this.downHosts[host] = true;
+					break;
 				}
+				if (host) delete this.downHosts[host];
+				this.stopRetrying();
+				if (this.lost.delete(host) && e.resumed === false) {
+					// The resync loads the home server's lists itself.
+					if (!host) this.listsFailed = false;
+					this.resync(host);
+				} else {
+					void this.refreshReads();
+					void this.retryFailed();
+				}
+				this.focus();
+				break;
+			}
+			case 'host.unavailable':
+				this.downHosts[e.host] = true;
+				this.addUnreached(e.host, e.communityIds);
+				this.prefs.syncRail();
+				break;
+			case 'host.available':
+				delete this.downHosts[e.host];
+				void this.reload(e.host);
 				break;
 			case 'session.ended':
 				this.sessionEnded = e.message;

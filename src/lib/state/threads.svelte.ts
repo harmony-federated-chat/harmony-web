@@ -95,14 +95,16 @@ export class ThreadState {
 	// --- loading ------------------------------------------------------------------------------
 
 	/** The first page of a channel's threads, once (and again with `force`). */
-	async load(channel: Id, force = false) {
-		if ((this.list.loaded(channel) && !force) || this.asked.has(channel)) return;
+	async load(channel: Id, force = false): Promise<boolean> {
+		if ((this.list.loaded(channel) && !force) || this.asked.has(channel)) return true;
 		this.asked.add(channel);
 		try {
 			// A channel the account cannot list threads of just has none to show.
 			this.list.setList(channel, await this.backend.threads(channel));
+			return true;
 		} catch {
 			if (!this.list.loaded(channel)) this.list.setList(channel, []);
+			return false;
 		} finally {
 			this.asked.delete(channel);
 		}
