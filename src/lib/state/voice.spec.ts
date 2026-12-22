@@ -556,6 +556,8 @@ describe('VoiceUi rings and unsupported browsers (V1r6)', () => {
 			await ui.join('c1');
 			engine.me = { ...engine.me!, server_deaf: true };
 			engine.fire();
+			// The room still hears her: not shown as muted.
+			expect(ui.current).toMatchObject({ muted: false, deafened: true });
 			await ui.toggleMute();
 			expect(engine.calls.at(-1)).toBe('self c1 true false');
 		});

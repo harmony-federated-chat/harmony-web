@@ -482,7 +482,13 @@ export class WasmVoiceEngine implements VoiceEngine {
 				return;
 			}
 			next.enabled = !(this.selfMute || this.selfDeaf);
-			await media.replaceMic(next);
+			try {
+				await media.replaceMic(next);
+			} catch (e) {
+				// The old microphone goes on; the new one must not keep recording.
+				next.stop();
+				throw e;
+			}
 			if (this.media !== media || this.mic !== old) {
 				next.stop();
 				return;

@@ -407,4 +407,16 @@ describe('WasmVoiceEngine closing review (V1t4a)', () => {
 		await changing;
 		expect(mics[0].stopped).toBe(true);
 	});
+
+	it('a microphone that cannot be put into the call is stopped, the old one goes on', async () => {
+		const { engine } = setup();
+		await engine.join('A', opts);
+		const next = track('audio');
+		vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => new FakeStream([next])) } });
+		medias.at(-1)!.replaceMic = async () => {
+			throw new Error('InvalidStateError');
+		};
+		await expect(engine.setDevice('mic', 'other')).rejects.toThrow();
+		expect(next.stopped).toBe(true);
+	});
 });

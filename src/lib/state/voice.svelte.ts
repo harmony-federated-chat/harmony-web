@@ -12,7 +12,7 @@ export interface Call {
 	channel: string;
 	phase: CallPhase;
 	text: string;
-	/** Shown as muted: the user's own mute or deafen, or a moderator's. */
+	/** Shown as muted, so the room does not hear the user: the own mute or deafen, or a moderator's mute. */
 	muted: boolean;
 	/** Shown as deafened: the user's own deafen, or a moderator's. */
 	deafened: boolean;
@@ -180,7 +180,8 @@ export class VoiceUi {
 			channel: call?.channel ?? own?.channel_id ?? cur.channel,
 			phase,
 			text: phaseText(phase),
-			muted: selfMute || own?.server_mute === true || deafened,
+			// Not a moderator's deafen: the room still hears the user then.
+			muted: selfMute || own?.server_mute === true,
 			deafened,
 			selfMute,
 			selfDeaf,

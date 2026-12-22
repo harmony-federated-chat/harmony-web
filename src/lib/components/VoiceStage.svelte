@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { deafenButton, muteButton } from '../logic/call-buttons';
 	import { useApp } from '../state/context';
 	import { stageItems, type StageTile } from '../logic/voiceview';
 	import { show, watch } from '../voice/tile-actions';
@@ -86,10 +87,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</div>
 		{/if}
 		<div class="controls" role="group" aria-label="Call controls">
-			<button class="icon-btn" class:on={call.muted} aria-pressed={call.muted} aria-label={call.muted ? 'Unmute' : 'Mute'} onclick={() => voice.toggleMute()}>
+			<button class="icon-btn" class:on={call.muted} aria-pressed={call.selfMute} aria-label={muteButton(call).label} title={muteButton(call).title} onclick={() => voice.toggleMute()}>
 				<Icon name={call.muted ? 'micOff' : 'mic'} />
 			</button>
-			<button class="icon-btn" class:on={call.deafened} aria-pressed={call.deafened} aria-label={call.deafened ? 'Undeafen' : 'Deafen'} onclick={() => voice.toggleDeafen()}>
+			<button class="icon-btn" class:on={call.deafened} aria-pressed={call.selfDeaf} aria-label={deafenButton(call).label} title={deafenButton(call).title} onclick={() => voice.toggleDeafen()}>
 				<Icon name={call.deafened ? 'headphonesOff' : 'headphones'} />
 			</button>
 			<button class="icon-btn" class:on={call.camera} aria-pressed={call.camera} aria-label={call.camera ? 'Turn camera off' : 'Turn camera on'} onclick={() => voice.toggleCamera()}>
