@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A community that cannot be loaded no longer stops live messages in the others.
 - A community joined on another server is still there after a reload.
 - Restoring the key backup says when parts of it could not be opened.
+- A community whose server does not answer stays in its place, says so, and comes back by itself.
+- What arrives while messages are loaded again is kept, and a failed load is tried again.
+- The arrangement of the communities is loaded again after a break, and an old one is not saved over a newer one.
+- Before signing in again the app says what happens to older and unsent messages.
 
 ### Added
 
