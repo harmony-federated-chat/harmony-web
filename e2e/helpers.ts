@@ -28,6 +28,8 @@ export const RUBY = process.env.RUBY_ID!;
 export const SAM = process.env.SAM_ID!;
 export const TINA = process.env.TINA_ID!;
 export const UMA = process.env.UMA_ID!;
+export const VICTOR = process.env.VICTOR_ID!;
+export const WENDY = process.env.WENDY_ID!;
 /** A server administrator (a Pocket ID administrator). */
 export const ADMIN = process.env.ADMIN_ID!;
 /** Bob's name as the app shows it: the display name of his profile (his account's name). */
