@@ -337,6 +337,8 @@ import type { VoiceWireEvent, WasmVoice } from '../voice/wire';
 export type ChatEvent =
 	| VoiceWireEvent
 	| { type: 'connected'; resumed: boolean }
+	| { type: 'certRenewed'; cert_pem: string }
+	| { type: 'sessionEnded'; reason: string }
 	| { type: 'disconnected'; reason: string }
 	| { type: 'closed'; reason: string }
 	| { type: 'messageCreated' | 'messageDecrypted'; message: ChatMessage }
@@ -409,6 +411,8 @@ export interface WasmKeyStore {
 	load(name: string): Promise<WasmSession | undefined>;
 	save(name: string, session: WasmSession): Promise<void>;
 	remove(name: string): Promise<void>;
+	/** Puts a renewed certificate into the saved session; nothing if it is gone or newer. */
+	saveCertificate(name: string, certPem: string): Promise<void>;
 }
 
 /** Errors a `ChatClient` promise rejects with carry a `name` where the app reacts to them. */

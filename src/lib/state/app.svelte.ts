@@ -25,6 +25,7 @@ import type {
 	PictureRef,
 	Pin,
 	ThreadInfo,
+	NewMessage,
 	Presence,
 	Role,
 	Session,
@@ -32,7 +33,7 @@ import type {
 	User
 } from '../backend/types';
 import { filterCommands, mentionsIn, parseCommand, resolve, toDisplay, type Mentionable } from '../logic/mentions';
-import { insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
+import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
@@ -81,6 +82,20 @@ export interface Conversation {
 	loaded: boolean;
 	/** Newer messages exist than those loaded (after a jump to an old message). */
 	hasNewer: boolean;
+}
+
+/** How many older pages are listed again after a break, to see edits and deletes. */
+const REFRESH_PAGES = 5;
+
+/** A message on its way: what is needed to send it again. */
+interface Outgoing {
+	files: File[];
+	/** The finished uploads, at their file's place. */
+	uploaded: (Attachment | undefined)[];
+	content: string;
+	replyTo?: Id;
+	sticker?: Id;
+	mentions: NewMessage['mentions'];
 }
 
 const FULL = 'This community has all the emoji or stickers it can have. Delete one first.';
@@ -156,6 +171,24 @@ export class AppState {
 	conversations = $state<Record<Id, Conversation>>({});
 	readStates = $state<ReadStates>({});
 	sessions = $state<Session[]>([]);
+	/** Why the session is over (the certificate lapsed, the server dropped it): sign in again. */
+	sessionEnded = $state<string | null>(null);
+	/** Communities that could not be loaded, by id: tried again at the next connection. */
+	loadFailed = $state<Record<Id, string>>({});
+	/** A list of the start (communities, DMs, ...) failed: all of it is loaded again then. */
+	private listsFailed = false;
+	/** A connection was lost at some time, so a later one that is not resumed missed things. */
+	private lost = false;
+	private resyncing = false;
+	private resyncAgain = false;
+	/** Conversations from before a break that have to be listed again, with the messages they held. */
+	private stale = new Map<Id, { known: Set<Id> }>();
+	/** Messages deleted while their conversation is being listed again. */
+	private refreshing = new Map<Id, Set<Id>>();
+	/** What presence events said; the member lists that come later do not know better. */
+	private presenceSeen = new Map<Id, Presence>();
+	/** What a message that is not yet confirmed needs to be sent again, by nonce. */
+	private outbox = new Map<string, Outgoing>();
 	/** What people wrote about themselves (custom status, activity), by user. */
 	statuses = $state<Record<Id, UserStatus>>({});
 	/** The profile page that is open (who, and which community's roles it shows). */
@@ -229,6 +262,7 @@ export class AppState {
 		try {
 			await this.boot();
 			const auth = await this.backend.getAuthStatus();
+			this.sessionEnded = auth.ended ?? null;
 			if (auth.authenticated && auth.user) await this.signedIn(auth.user);
 		} catch (e) {
 			this.error = `Could not start: ${e instanceof Error ? e.message : String(e)}`;
@@ -248,6 +282,7 @@ export class AppState {
 	}
 
 	private async signedIn(user: User) {
+		this.sessionEnded = null;
 		this.adopt(user);
 		this.meId = user.id;
 		this.emojiUsage = EmojiUsage.parse(readPref(USAGE_KEY + user.id));
@@ -1399,6 +1434,9 @@ export class AppState {
 					void this.refreshReads();
 					this.focus();
 				}
+				break;
+			case 'session.ended':
+				this.sessionEnded = e.message;
 				break;
 			case 'approval.changed':
 			case 'approval.code':

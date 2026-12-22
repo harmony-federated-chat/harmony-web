@@ -237,7 +237,11 @@ export class WasmBackend implements Backend {
 	private async start(session: W.WasmSession): Promise<void> {
 		this.session = session;
 		const me = { fid: session.fid, sessionId: session.sessionId };
-		this.chat = await this.mod.ChatClient.start(await this.keyStore(), session, (event) => {
+		const store = await this.keyStore();
+		this.chat = await this.mod.ChatClient.start(store, session, (event) => {
+			// Saved at once: a reload before that would start with the old certificate again. A failed
+			// save is made up for by the next renewal or start.
+			if (event.type === 'certRenewed') void store.saveCertificate(SESSION, event.cert_pem).catch(() => {});
 			if (event.type.startsWith('voice') || event.type.startsWith('call')) this.voiceEngine?.handle(event as VoiceWireEvent);
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') {
 				this.note(event.message);
@@ -345,7 +349,13 @@ export class WasmBackend implements Backend {
 		if (!this.chat) {
 			const saved = await (await this.keyStore()).load(SESSION);
 			if (!saved) return { authenticated: false };
-			await this.start(saved);
+			try {
+				await this.start(saved);
+			} catch (e) {
+				if (!(e instanceof Error) || e.name !== 'SessionExpired') throw e;
+				// The session stays saved, and with it the encryption state of this device.
+				return { authenticated: false, ended: 'Your sign-in on this device has expired. Sign in again to continue.' };
+			}
 		}
 		return { authenticated: true, user: this.me() };
 	}

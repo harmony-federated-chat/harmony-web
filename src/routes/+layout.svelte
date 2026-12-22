@@ -119,6 +119,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<QuickSearch />
 		<ThreadDialogs />
 	{/if}
+	{#if app.sessionEnded}
+		<div class="toast ended" role="alert">
+			<span>{app.sessionEnded}</span>
+			<button class="btn primary" onclick={() => app.login(page.url.pathname)}>Sign in again</button>
+		</div>
+	{/if}
 	{#if app.error}
 		<div class="toast" role="alert">
 			<span>{app.error}</span>
@@ -145,6 +151,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: var(--bg-raised, var(--bg-sidebar));
 		color: var(--text);
 		box-shadow: var(--shadow);
+	}
+	/* Above the error toast's place: it stays until the user signs in again. */
+	.ended {
+		bottom: 88px;
 	}
 	.splash {
 		display: grid;

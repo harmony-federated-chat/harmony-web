@@ -278,6 +278,8 @@ export interface InvitePreview {
 export interface AuthStatus {
 	authenticated: boolean;
 	user?: User;
+	/** The saved session ended (its certificate lapsed): the user has to sign in again. */
+	ended?: string;
 }
 
 export interface MessagePage {

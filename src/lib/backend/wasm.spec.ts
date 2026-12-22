@@ -61,7 +61,7 @@ function thread(id: string, channel: string, extra: Partial<W.ChatThread> = {}):
 }
 
 /** A fake harmony-wasm module that records what the backend asks of it. */
-function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
+function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = {}) {
 	const log: string[] = [];
 	const saved = new Map<string, W.WasmSession>(opts.saved ? [['default', session]] : []);
 	let onEvent: (e: W.ChatEvent) => void = () => {};
@@ -283,12 +283,14 @@ function fake(opts: { saved?: boolean; offline?: boolean } = {}) {
 			open: async () => ({
 				load: async (name) => saved.get(name),
 				save: async (name, s) => void saved.set(name, s),
-				remove: async (name) => void saved.delete(name)
+				remove: async (name) => void saved.delete(name),
+				saveCertificate: async (name, pem) => void log.push(`saveCertificate ${name} ${pem}`)
 			})
 		},
 		ChatClient: {
 			start: async (_store, s, cb) => {
 				log.push(`ChatClient.start ${s.sessionId}`);
+				if (opts.expired) throw named('SessionExpired');
 				onEvent = cb;
 				return chat as W.WasmChat;
 			}
@@ -1204,5 +1206,53 @@ describe('WasmBackend: DMs, privacy, receipts and the rail', () => {
 		expect(deleted).toEqual(['folder/old']);
 		await b.saveRail([{ folder: { id: 'f', name: null, color: null, communities: ['g1'] } }]);
 		expect(puts).toEqual([JSON.stringify(['folder/f', []]), JSON.stringify(['chat.example/g1', ['x']])]);
+	});
+});
+
+describe('WasmBackend: downloads, reconnecting and the certificate', () => {
+	async function signedIn() {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		const events: BackendEvent[] = [];
+		b.subscribe((e) => events.push(e));
+		return { f, b, events };
+	}
+
+	it('asks the server of the channel for an attachment, also from a thread', async () => {
+		const { f, b } = await signedIn();
+		const a = { id: 'a1', name: 'a.txt', size: 3, mime: 'text/plain', ref: { id: 'a1' } };
+		f.emit({ type: 'threadChanged', thread: thread('t1', 'c1') });
+		await b.downloadAttachment('t1', a);
+		expect(f.log).toContain('downloadAttachment c1 a1');
+	});
+
+	it('passes on whether a connection was resumed', async () => {
+		const { f, events } = await signedIn();
+		f.emit({ type: 'connected', resumed: true });
+		f.emit({ type: 'connected', resumed: false });
+		expect(events).toEqual([
+			{ type: 'connection', connected: true, resumed: true },
+			{ type: 'connection', connected: true, resumed: false }
+		]);
+	});
+
+	it('saves a renewed certificate at once and says when the session ended', async () => {
+		const { f, events } = await signedIn();
+		f.emit({ type: 'certRenewed', cert_pem: 'PEM' });
+		f.emit({ type: 'sessionEnded', reason: 'Sign in again.' });
+		await Promise.resolve();
+		expect(f.log).toContain('saveCertificate default PEM');
+		expect(events).toContainEqual({ type: 'session.ended', message: 'Sign in again.' });
+	});
+
+	it('a start with a lapsed certificate asks to sign in again and keeps what is on the device', async () => {
+		const f = fake({ saved: true, expired: true });
+		const b = new WasmBackend(f.mod, env().env);
+		const status = await b.getAuthStatus();
+		expect(status.authenticated).toBe(false);
+		expect(status.ended).toMatch(/sign in again/i);
+		expect(await (await f.mod.WebKeyStore.open()).load('default')).toBeDefined();
+		expect(f.log).not.toContain('logout');
 	});
 });
