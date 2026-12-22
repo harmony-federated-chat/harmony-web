@@ -11,7 +11,7 @@ const link = (): AccessLink => ({ url: 'http://id/lc/abc123', code: 'abc123', ex
 
 type Calls = Partial<Record<keyof Backend, (...args: never[]) => Promise<unknown>>>;
 
-function setup(calls: Calls = {}) {
+function setup(calls: Calls = {}, popupsBlocked = false) {
 	const toasts: string[] = [];
 	const saved: string[] = [];
 	const opened: string[] = [];
@@ -19,7 +19,7 @@ function setup(calls: Calls = {}) {
 	const flow = new AccountFlow(calls as unknown as Backend, initialAccount(), {
 		toast: (t) => void toasts.push(t),
 		save: (name) => void saved.push(name),
-		open: (url) => void opened.push(url),
+		open: (url) => (opened.push(url), !popupsBlocked),
 		signOut: async () => void signedOut++
 	});
 	return { flow, ui: flow.ui, toasts, saved, opened, signedOut: () => signedOut };
@@ -158,5 +158,14 @@ describe('own account', () => {
 		expect(ui.armed).toBeNull();
 		await flow.managePasskeys();
 		expect(opened).toEqual(['http://id/account']);
+	});
+
+	it('a blocked tab leaves a link to the identity provider on the page', async () => {
+		const { flow, ui } = setup({ managePasskeysLink: async () => 'http://id/lc/abc' }, true);
+		await flow.managePasskeys();
+		expect(ui.passkeyLink).toBe('http://id/lc/abc');
+		expect(ui.notice).toContain('open your identity provider');
+		flow.usedPasskeyLink();
+		expect(ui.passkeyLink).toBeNull();
 	});
 });

@@ -1334,7 +1334,10 @@ export class WasmBackend implements Backend {
 	}
 
 	async adminUpdateUser(id: Id, name: string, email: string): Promise<AdminUser> {
-		return toAdminUser(await this.client().adminUpdateUser(id, name.trim(), email.trim()).catch((e) => Promise.reject(friendly(e))));
+		const chat = this.client();
+		let user: W.AdminUserRecord | undefined;
+		await this.sensitive(async (proof) => void (user = await chat.adminUpdateUser(id, name.trim(), email.trim(), proof ?? null)));
+		return toAdminUser(user!);
 	}
 
 	async adminSetDisabled(id: Id, disabled: boolean): Promise<AdminUser> {
@@ -1345,7 +1348,10 @@ export class WasmBackend implements Backend {
 	}
 
 	async adminSetAdmin(id: Id, admin: boolean): Promise<AdminUser> {
-		return toAdminUser(await this.client().adminSetAdmin(id, admin).catch((e) => Promise.reject(friendly(e))));
+		const chat = this.client();
+		let user: W.AdminUserRecord | undefined;
+		await this.sensitive(async (proof) => void (user = await chat.adminSetAdmin(id, admin, proof ?? null)));
+		return toAdminUser(user!);
 	}
 
 	adminDeleteUser(id: Id): Promise<void> {
@@ -1354,8 +1360,10 @@ export class WasmBackend implements Backend {
 	}
 
 	async adminLoginLink(id: Id): Promise<AccessLink> {
-		const l = await this.client().adminUserLoginLink(id, 60).catch((e) => Promise.reject(friendly(e)));
-		return { url: l.url, code: l.token, expiresAt: l.expires_at * 1000 };
+		const chat = this.client();
+		let l: W.RawAccessLink | undefined;
+		await this.sensitive(async (proof) => void (l = await chat.adminUserLoginLink(id, 60, proof ?? null)));
+		return { url: l!.url, code: l!.token, expiresAt: l!.expires_at * 1000 };
 	}
 
 	adminRemovePasskey(id: Id, passkey: Id): Promise<void> {
@@ -1482,12 +1490,13 @@ export class WasmBackend implements Backend {
 	}
 
 	async updateAccount(name: string, email: string): Promise<void> {
-		await this.client().updateAccount(name.trim(), email.trim()).catch((e) => Promise.reject(friendly(e)));
+		const chat = this.client();
+		await this.sensitive(async (proof) => void (await chat.updateAccount(name.trim(), email.trim(), proof ?? null)));
 	}
 
 	async newDeviceLink(): Promise<AccessLink> {
 		const chat = this.client();
-		const link = await chat.loginLink(15).catch((e) => Promise.reject(friendly(e)));
+		const link = await this.ownLoginLink();
 		// The device given the link proves its secret and is approved without asking (§4.2.7);
 		// the fragment never reaches a server.
 		return { url: `${link.url}#${PAIR_PARAM}=${chat.newDeviceLinkSecret()}`, code: link.token, expiresAt: link.expires_at * 1000 };
@@ -1503,7 +1512,14 @@ export class WasmBackend implements Backend {
 	}
 
 	async managePasskeysLink(): Promise<string> {
-		return (await this.client().loginLink(15).catch((e) => Promise.reject(friendly(e)))).url;
+		return (await this.ownLoginLink()).url;
+	}
+
+	private async ownLoginLink(): Promise<W.RawAccessLink> {
+		const chat = this.client();
+		let link: W.RawAccessLink | undefined;
+		await this.sensitive(async (proof) => void (link = await chat.loginLink(15, proof ?? null)));
+		return link!;
 	}
 
 	async exportMyData(): Promise<{ name: string; blob: Blob }> {

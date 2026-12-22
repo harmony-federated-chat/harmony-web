@@ -26,6 +26,8 @@ export interface AccountUi {
 	confirmingDevice: boolean;
 	/** The code shown for a new device. */
 	link: AccessLink | null;
+	/** The identity provider's page, shown when the browser blocked opening it in a tab. */
+	passkeyLink: string | null;
 	/** Which destructive button was clicked once (`pk:<id>`, `delete-account`). */
 	armed: string | null;
 }
@@ -38,6 +40,7 @@ export const initialAccount = (): AccountUi => ({
 	notice: null,
 	confirmingDevice: false,
 	link: null,
+	passkeyLink: null,
 	armed: null
 });
 
@@ -46,8 +49,8 @@ export interface AccountHooks {
 	toast(text: string): void;
 	/** Gives the user the exported file. */
 	save(name: string, blob: Blob): void;
-	/** Opens a page in a new tab. */
-	open(url: string): void;
+	/** Opens a page in a new tab; `false` if the browser blocked it. */
+	open(url: string): boolean;
 	/** Ends this session (after the account was deleted). */
 	signOut(): Promise<void>;
 }
@@ -146,11 +149,23 @@ export class AccountFlow {
 
 	async managePasskeys(): Promise<void> {
 		this.ui.notice = 'Opening your identity provider in the browser.';
+		this.ui.passkeyLink = null;
 		try {
-			this.hooks.open(await this.backend.managePasskeysLink());
+			const url = await this.backend.managePasskeysLink();
+			// After the confirmation popup the click no longer allows opening a tab.
+			if (!this.hooks.open(url)) {
+				this.ui.passkeyLink = url;
+				this.ui.notice = 'Use the button to open your identity provider.';
+			}
 		} catch (e) {
 			this.ui.notice = `Could not open your identity provider: ${message(e)}`;
 		}
+	}
+
+	/** The link signs in once: it is gone after use. */
+	usedPasskeyLink(): void {
+		this.ui.passkeyLink = null;
+		this.ui.notice = null;
 	}
 
 	async exportData(): Promise<void> {

@@ -604,11 +604,11 @@ export interface WasmChat extends WasmVoice {
 	adminUsers(search: string, page: number): Promise<{ users: AdminUserRecord[]; total: number; page: number; pages: number }>;
 	adminUser(id: string): Promise<{ user: AdminUserRecord; passkeys: AccountMe['passkeys']; sessions: SessionRecord[] }>;
 	adminCreateUser(username: string, email: string, name: string): Promise<AdminUserRecord>;
-	adminUpdateUser(id: string, name: string, email: string): Promise<AdminUserRecord>;
+	adminUpdateUser(id: string, name: string, email: string, proof?: string | null): Promise<AdminUserRecord>;
 	adminSetDisabled(id: string, disabled: boolean, proof?: string | null): Promise<AdminUserRecord>;
-	adminSetAdmin(id: string, admin: boolean): Promise<AdminUserRecord>;
+	adminSetAdmin(id: string, admin: boolean, proof?: string | null): Promise<AdminUserRecord>;
 	adminDeleteUser(id: string, proof?: string | null): Promise<void>;
-	adminUserLoginLink(id: string, minutes: number): Promise<RawAccessLink>;
+	adminUserLoginLink(id: string, minutes: number, proof?: string | null): Promise<RawAccessLink>;
 	adminRemovePasskey(id: string, passkey: string, proof?: string | null): Promise<void>;
 	adminRevokeSessions(id: string, session: string | null, proof?: string | null): Promise<void>;
 	adminSignupLinks(): Promise<SignupLinkRecord[]>;
@@ -626,8 +626,8 @@ export interface WasmChat extends WasmVoice {
 	revokeOtherSessions(proof?: string | null): Promise<number>;
 	listServices(fid: string): Promise<{ service: string; url: string; primary: boolean }[]>;
 	accountMe(): Promise<AccountMe>;
-	updateAccount(name: string, email: string): Promise<void>;
-	loginLink(minutes?: number | null): Promise<RawAccessLink>;
+	updateAccount(name: string, email: string, proof?: string | null): Promise<void>;
+	loginLink(minutes?: number | null, proof?: string | null): Promise<RawAccessLink>;
 	cancelLoginLink(token: string): Promise<void>;
 	removePasskey(id: string, proof?: string | null): Promise<void>;
 	exportData(proof?: string | null): Promise<Uint8Array>;

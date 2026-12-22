@@ -6,7 +6,7 @@
 // link for another user, who then sees it under Settings, Sessions. Sensitive changes may open
 // the step-up popup, where the administrator confirms with a passkey.
 import { expect, test } from '@playwright/test';
-import { ADMIN, IVAN, device, idpPasskey, maybeStepUp } from './helpers';
+import { ADMIN, IVAN, device, idpPasskey, maybeStepUp, stepUp } from './helpers';
 
 test('an administrator: signup links, a server setting and a login link', async ({ browser }) => {
 	test.setTimeout(300_000);
@@ -47,6 +47,40 @@ test('an administrator: signup links, a server setting and a login link', async 
 	const picked = page.getByRole('region', { name: 'Selected user' }).or(page.locator('[aria-label="Selected user"]'));
 	await expect(picked).toBeVisible();
 	await maybeStepUp(page, passkeys, () => picked.getByRole('button', { name: 'Make a login link' }).click(), () => expect(picked.getByTestId('admin-link-url')).toContainText('http'));
+
+	// --- Changing an e-mail address is confirmed, for another user and for oneself. A cancelled
+	// confirmation saves nothing.
+	const email = picked.getByRole('textbox', { name: 'Email' });
+	await email.fill('ivan.new@example.org');
+	await stepUp(page, passkeys, () => picked.getByRole('button', { name: 'Save', exact: true }).click());
+	await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+	await expect(picked).toContainText('ivan.new@example.org');
+
+	await email.fill('ivan.not@example.org');
+	const popup = page.waitForEvent('popup');
+	await picked.getByRole('button', { name: 'Save', exact: true }).click();
+	await (await popup).close();
+	await expect(page.getByText('Not saved: The confirmation was cancelled.')).toBeVisible();
+	await expect(picked).not.toContainText('ivan.not@example.org');
+
+	await page.getByRole('button', { name: 'Account', exact: true }).click();
+	const mine = page.getByRole('textbox', { name: 'Email' });
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	const own = await mine.inputValue();
+	await mine.fill('admin.not@example.org');
+	const second = page.waitForEvent('popup');
+	await save.click();
+	await (await second).close();
+	await expect(page.getByText('Not saved: The confirmation was cancelled.')).toBeVisible();
+	await expect(mine).toHaveValue(own);
+	await expect(save).toBeEnabled();
+	// The identity provider throttles sign-ins: leave a gap between confirmations.
+	await page.waitForTimeout(3000);
+	await mine.fill('admin.new@example.org');
+	await stepUp(page, passkeys, () => save.click());
+	await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
+	await page.reload();
+	await expect(mine).toHaveValue('admin.new@example.org');
 
 	// --- Ivan sees that a link was made, under Sessions.
 	const i = await device(browser, IVAN);
