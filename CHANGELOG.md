@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- When a server lets a device into an encrypted chat that its user did not approve, nothing is sent there, and a notice says why. It goes on by itself once the device is approved or removed.
+
 ### Fixed
 
 - A message written right after a reload is read within a few seconds also when somebody had just joined. Before, it could take 40 seconds, or was not sent (`e2e/keys-after-reload.spec.ts`).

@@ -376,6 +376,7 @@ export type ChatEvent =
 	| { type: 'keysUpdated' }
 	| { type: 'approvalNeeded' }
 	| { type: 'deviceApproved'; session_id: string }
+	| { type: 'deviceRefused'; host: string; group_id: string; fid: string; session_id: string }
 	| { type: 'newSignIn'; sign_in: SignIn }
 	| { type: 'dmRequest'; request: DmRequest }
 	| { type: 'verificationCode'; session_id: string; code: string }

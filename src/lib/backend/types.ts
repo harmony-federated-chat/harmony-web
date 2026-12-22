@@ -441,6 +441,8 @@ export type BackendEvent =
 	| { type: 'approval.code'; code: string }
 	| { type: 'signin.new'; notice: SignInNotice }
 	| { type: 'signin.approved'; session: Id }
+	/** A device its user did not approve is in an encrypted group: nothing is sent there. */
+	| { type: 'signin.refused'; userId: Id; mine: boolean }
 	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }
 	| { type: 'pins.changed'; conversationId: Id }
 	/** An emoji or sticker of the community was added, renamed or deleted. */

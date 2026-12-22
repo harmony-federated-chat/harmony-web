@@ -360,6 +360,8 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'signin.new', notice: toSignIn(e.sign_in) }];
 		case 'verificationCode':
 			return e.session_id === me.sessionId ? [{ type: 'approval.code', code: e.code }] : [];
+		case 'deviceRefused':
+			return [{ type: 'signin.refused', userId: e.fid, mine: e.fid === me.fid }];
 		case 'deviceApproved': {
 			const out: BackendEvent[] = [];
 			if (e.session_id === me.sessionId) out.push({ type: 'approval.changed', approval: 'approved' });

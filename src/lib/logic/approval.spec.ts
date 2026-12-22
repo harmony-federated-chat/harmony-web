@@ -136,6 +136,15 @@ describe('device approval', () => {
 		expect(ui.ownCode).toBeNull();
 	});
 
+	it('says why nothing is sent when a device without approval is in a chat', () => {
+		const toasts: string[] = [];
+		const flow = new ApprovalFlow({} as never, initialApproval(), (t) => toasts.push(t));
+		flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false });
+		flow.event({ type: 'signin.refused', userId: 'me@a.example', mine: true });
+		expect(toasts[0]).toContain('bob@b.example has a device');
+		expect(toasts[1]).toContain('on your account');
+	});
+
 	it('waits again after another device started fresh, and can start fresh itself after asking', async () => {
 		let fresh = 0;
 		const { flow, ui } = setup({ startFresh: async () => void fresh++ });

@@ -104,6 +104,13 @@ export class ApprovalFlow {
 			case 'signin.new':
 				this.addNotice(e.notice);
 				break;
+			case 'signin.refused':
+				this.toast(
+					e.mine
+						? 'A sign-in on your account that you did not approve is in an encrypted chat. Nothing is sent there until you approve it or it is removed. Check your devices in the settings.'
+						: `${e.userId} has a device in an encrypted chat that they did not approve. Nothing is sent there until they approve it or it is removed.`
+				);
+				break;
 			case 'signin.approved':
 				this.markApproved(e.session);
 				break;

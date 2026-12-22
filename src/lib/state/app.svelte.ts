@@ -1987,6 +1987,7 @@ export class AppState {
 			case 'approval.code':
 			case 'signin.new':
 			case 'signin.approved':
+			case 'signin.refused':
 				this.approval.event(e);
 				break;
 		}
