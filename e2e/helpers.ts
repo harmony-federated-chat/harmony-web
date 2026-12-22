@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // What the end-to-end tests share: the users of the stack, signing a browser in, and sending.
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 export const pocketId = process.env.POCKET_ID_URL!;
 export const apiKey = process.env.POCKET_ID_API_KEY!;
@@ -42,6 +42,13 @@ export const BOB_NAME = process.env.BOB_NAME ?? 'bob Test';
 export const ALICE_NAME = process.env.ALICE_NAME ?? 'alice Test';
 
 
+/** A user of scripts/e2e.sh by username: the id, and the name the app shows. */
+export const person = (name: string) => ({ id: process.env[`${name.toUpperCase()}_ID`]!, name: `${name} Test` });
+
+/** Whose each browser context is, and when each user last sent. */
+const owners = new WeakMap<BrowserContext, string>();
+const sent = new Map<string, number[]>();
+
 /** Signs the browser context in at Pocket ID the way a script can: a one-time access token
  * instead of a passkey. */
 export async function idpSignIn(context: BrowserContext, user: string) {
@@ -59,6 +66,7 @@ export async function idpSignIn(context: BrowserContext, user: string) {
 /** A new browser (its own storage: a new device) signed in to the app. */
 export async function device(browser: Browser, user: string): Promise<{ context: BrowserContext; page: Page }> {
 	const context = await browser.newContext();
+	owners.set(context, user);
 	await idpSignIn(context, user);
 	const page = await context.newPage();
 	page.on('pageerror', (e) => console.log(`[page error] ${e.message}`));
@@ -68,18 +76,34 @@ export async function device(browser: Browser, user: string): Promise<{ context:
 }
 
 
-export const composer = (page: Page) => page.getByRole('textbox', { name: /^Message/ });
+export const composer = (page: Page | Locator) => page.getByRole('textbox', { name: /^Message/ });
 export const timeline = (page: Page) => page.getByRole('log');
 
-export async function send(page: Page, text: string) {
+/** Whose device a page, or a part of one, is. */
+const userOf = (at: Page | Locator) => owners.get(('page' in at ? at.page() : at).context()) ?? '';
+
+export async function send(page: Page | Locator, text: string) {
+	const user = userOf(page);
+	sent.set(user, [...(sent.get(user) ?? []), Date.now()].slice(-5));
 	await composer(page).fill(text);
 	await composer(page).press('Enter');
 }
 
-/** The server allows five messages (edits and uploads too) per channel in five seconds: leave a gap. */
+/** Waits until the server would take `count` more messages of the page's user. It allows five
+ * messages (edits and uploads too) per channel in five seconds; the sends here are counted over all
+ * channels and 5.5 seconds, to be on the safe side. */
+export async function room(page: Page, count: number) {
+	const nth = (sent.get(userOf(page)) ?? []).at(count - 6);
+	if (nth !== undefined) await page.waitForTimeout(Math.max(0, nth + 5500 - Date.now()));
+}
+
+/** Sends when the server's limit allows it, leaving room for an edit too, and waits until the
+ * message has left. */
 export async function slow(page: Page, text: string) {
+	await room(page, 2);
 	await send(page, text);
-	await page.waitForTimeout(1500);
+	await expect(composer(page)).toHaveValue('');
+	await expect(timeline(page).locator('.msg.pending')).toHaveCount(0);
 }
 
 /** A virtual authenticator (Chromium's WebAuthn testing API) on `page`, with PRF support. */
