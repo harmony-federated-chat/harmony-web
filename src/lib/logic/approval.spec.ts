@@ -152,6 +152,12 @@ describe('device approval', () => {
 		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_member', inCall: false });
 		expect(toasts[4]).toContain('eve@b.example can read encrypted chats of a community');
 		expect(toasts[4]).toContain('not a member');
+		const unchecked = "Cannot check bob@b.example's device, their server does not answer. Nothing is sent there until it does.";
+		for (const inCall of [false, true]) {
+			flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false, reason: 'unchecked', inCall });
+		}
+		expect(toasts[5]).toBe(unchecked);
+		expect(toasts[6]).toBe(`${unchecked} Your call sends no sound or picture until then.`);
 	});
 
 	it('waits again after another device started fresh, and can start fresh itself after asking', async () => {

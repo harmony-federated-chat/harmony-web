@@ -259,7 +259,7 @@ export interface Community {
 }
 
 /** Why nothing is sent in a group (`HoldReason` of the library). */
-export type HoldReason = 'unapproved' | 'not_in_dm' | 'not_member';
+export type HoldReason = 'unapproved' | 'not_in_dm' | 'not_member' | 'unchecked';
 
 /** Who came to a group DM and who left it, when this device noticed. */
 export interface ParticipantChange {

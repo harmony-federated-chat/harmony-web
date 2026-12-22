@@ -81,6 +81,9 @@ export function refusedText(e: Extract<BackendEvent, { type: 'signin.refused' }>
 	if (e.reason === 'not_member') {
 		return `${e.userId} can read encrypted chats of a community, but the server says they are not a member. Nothing is sent there until they are removed.${silent}`;
 	}
+	if (e.reason === 'unchecked') {
+		return `Cannot check ${e.userId}'s device, their server does not answer. Nothing is sent there until it does.${silent}`;
+	}
 	return (
 		(e.mine
 			? 'A sign-in on your account that you did not approve is in an encrypted chat. Nothing is sent there until you approve it or it is removed. Check your devices in the settings.'
