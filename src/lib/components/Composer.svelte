@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { formatBytes } from '../logic/text';
 	import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from '../logic/compose-keys';
@@ -70,6 +70,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			text = drafts.get(id) ?? '';
 			files = [];
 		}
+	});
+
+	// What was written for a channel that is no longer private was not sent: here it is again.
+	$effect(() => {
+		if (app.returned?.conversationId !== conversationId || untrack(() => text.trim() || files.length > 0)) return;
+		text = app.takeReturned(conversationId) ?? '';
 	});
 
 	// "Mention" in the user menu: `@name ` at the cursor (desktop `insert_mention`).

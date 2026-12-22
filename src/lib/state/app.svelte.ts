@@ -139,6 +139,9 @@ function writePref(key: string, value: string) {
 	}
 }
 
+/** The channel was private when the user wrote and is not any more: nothing was sent. */
+const channelOpened = (e: unknown): e is Error => e instanceof Error && e.name === 'ChannelOpened';
+
 export class AppState {
 	ready = $state(false);
 	meId = $state<Id | null>(null);
@@ -177,6 +180,8 @@ export class AppState {
 	/** The slash commands of the bots of each community. */
 	commands = $state<Record<Id, BotCommand[]>>({});
 	dms = $state<DirectConversation[]>([]);
+	/** A message that was not sent because its channel is no longer private: for the input field. */
+	returned = $state<{ conversationId: Id; nonce: string; text: string } | null>(null);
 	/** DMs with someone new that start with their first message (`logic/dm-draft.ts`). */
 	drafts = $state<Record<Id, DirectConversation>>({});
 	/** A draft that has started: the DM it became, for the page to move to. */
@@ -1233,6 +1238,11 @@ export class AppState {
 				}
 			}
 			conv.messages = markFailed(conv.messages, nonce);
+			if (channelOpened(e)) {
+				this.error = e.message;
+				// Its text goes back into the input field, if that is empty; files stay with the message.
+				if (!job.sticker && job.files.length === 0) this.returned = { conversationId, nonce, text: this.mentionText(job.content) };
+			}
 			// A content rule of the community refused it: say which (the message stays to be changed).
 			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
 		}
@@ -1288,16 +1298,33 @@ export class AppState {
 		}
 	}
 
+	/** The text of the message that came back, if it is this conversation's: it is no longer in the list then. */
+	takeReturned(conversationId: Id): string | null {
+		const back = this.returned;
+		if (back?.conversationId !== conversationId) return null;
+		this.returned = null;
+		this.discardFailed(conversationId, back.nonce);
+		return back.text;
+	}
+
 	discardFailed(conversationId: Id, nonce: string) {
 		this.outbox.delete(nonce);
 		const conv = this.conversations[conversationId];
 		if (conv) conv.messages = conv.messages.filter((m) => m.nonce !== nonce || m.delivery !== 'failed');
 	}
 
-	async edit(conversationId: Id, messageId: Id, typed: string) {
+	/** `false`: the channel is no longer private, and the edit was not sent. */
+	async edit(conversationId: Id, messageId: Id, typed: string): Promise<boolean> {
 		const content = resolve(typed, this.mentionables(conversationId)).text;
-		await this.backend.editMessage(conversationId, messageId, content);
+		try {
+			await this.backend.editMessage(conversationId, messageId, content);
+		} catch (e) {
+			if (!channelOpened(e)) throw e;
+			this.error = e.message;
+			return false;
+		}
 		this.applyEdit(conversationId, messageId, content);
+		return true;
 	}
 
 	/** Deleting asks first ("Delete message?"); with Shift held it goes at once. */
@@ -1338,8 +1365,9 @@ export class AppState {
 		delete this.reactors[`${messageId} ${emoji}`];
 		try {
 			await this.backend.setReaction(conversationId, messageId, emoji, on);
-		} catch {
+		} catch (e) {
 			m.reactions = before;
+			if (channelOpened(e)) this.error = e.message;
 		}
 	}
 

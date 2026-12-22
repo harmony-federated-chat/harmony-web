@@ -203,4 +203,27 @@ describe('K10: one community fails at the start', () => {
 		expect(app.structure[first.id]).toBeDefined();
 		expect(app.loadFailed[first.id]).toBeUndefined();
 	});
+
+	it('gives the text back when the channel is no longer private', async () => {
+		const { app, backend, channel } = await start();
+		const opened = () => Promise.reject(Object.assign(new Error('no longer private'), { name: 'ChannelOpened' }));
+		const send = vi.spyOn(backend, 'sendMessage').mockImplementation(opened);
+		await app.send(channel, 'for us only');
+		expect(app.error).toBe('no longer private');
+		expect(app.returned?.text).toBe('for us only');
+		expect(app.takeReturned('other')).toBeNull();
+		expect(app.takeReturned(channel)).toBe('for us only');
+		expect(app.conversation(channel).messages.some((m) => m.content === 'for us only')).toBe(false);
+		// With a file it stays in the list, to be tried again.
+		await app.send(channel, 'with a file', [new File(['x'], 'x.txt')]);
+		expect(app.returned).toBeNull();
+		expect(app.conversation(channel).messages.at(-1)!.delivery).toBe('failed');
+		send.mockRestore();
+
+		const mine = app.conversation(channel).messages.find((m) => m.authorId === app.me!.id && !m.id.startsWith('pending:'))!;
+		const before = mine.content;
+		vi.spyOn(backend, 'editMessage').mockImplementation(opened);
+		expect(await app.edit(channel, mine.id, 'changed')).toBe(false);
+		expect(app.conversation(channel).messages.find((m) => m.id === mine.id)!.content).toBe(before);
+	});
 });

@@ -155,6 +155,8 @@ const CLIENT_HINT = 'Web browser';
 /** What the user is told for the errors the app reacts to (`ChatErrorName`). */
 const FRIENDLY: Record<string, string> = {
 	VaultKeyWrong: 'That recovery code is not right.',
+	ChannelOpened:
+		'This channel is no longer private, so nothing was sent. Send it again if everybody in the community may read it.',
 	NoVault: 'Your account has no key backup.',
 	VaultLocked: 'This device does not have the key backup yet.',
 	NoPasskey: 'The key backup has no passkey of this site.',
@@ -1090,11 +1092,13 @@ export class WasmBackend implements Backend {
 		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
 		if (message.sticker) draft.sticker = message.sticker;
 		if (channel !== conversationId) return this.shown(await this.client().sendThreadMessage(channel, conversationId, draft));
-		return this.shown(await this.client().sendMessage(conversationId, draft));
+		return this.shown(await this.client().sendMessage(conversationId, draft).catch((e) => Promise.reject(friendly(e))));
 	}
 
 	editMessage(conversationId: Id, messageId: Id, content: string): Promise<void> {
-		return this.client().editMessage(this.chan(conversationId), messageId, content);
+		return this.client()
+			.editMessage(this.chan(conversationId), messageId, content)
+			.catch((e) => Promise.reject(friendly(e)));
 	}
 
 	deleteMessage(conversationId: Id, messageId: Id): Promise<void> {
@@ -1104,7 +1108,9 @@ export class WasmBackend implements Backend {
 	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void> {
 		const chat = this.client();
 		const channel = this.chan(conversationId);
-		await (on ? chat.addReaction(channel, messageId, emoji) : chat.removeReaction(channel, messageId, emoji));
+		await (on ? chat.addReaction(channel, messageId, emoji) : chat.removeReaction(channel, messageId, emoji)).catch((e) =>
+			Promise.reject(friendly(e))
+		);
 	}
 
 	async reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]> {

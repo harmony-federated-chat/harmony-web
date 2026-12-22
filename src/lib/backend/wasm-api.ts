@@ -435,6 +435,8 @@ export interface WasmKeyStore {
 export type ChatErrorName =
 	| 'StepUpRequired'
 	| 'NoVault'
+	/** The channel was private when the send began and is not any more; nothing was sent. */
+	| 'ChannelOpened'
 	| 'VaultKeyWrong'
 	| 'VaultLocked'
 	| 'NoPasskey'

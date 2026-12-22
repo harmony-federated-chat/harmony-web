@@ -66,7 +66,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	async function saveEdit() {
 		const text = draft.trim();
 		editing = false;
-		if (text && text !== app.mentionText(message.content)) await app.edit(message.conversationId, message.id, text);
+		if (!text || text === app.mentionText(message.content)) return;
+		if (!(await app.edit(message.conversationId, message.id, text))) {
+			// The channel is no longer private: the text stays, to be sent knowingly.
+			draft = text;
+			editing = true;
+		}
 	}
 
 	function editKey(e: KeyboardEvent) {
