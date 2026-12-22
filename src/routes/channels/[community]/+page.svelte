@@ -19,7 +19,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<p class="missing">This community has no channels yet.</p>
+<p class="missing">{app.unreachableNote(page.params.community ?? '') ?? 'This community has no channels yet.'}</p>
 
 <style>
 	.missing {

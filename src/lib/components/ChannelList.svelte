@@ -202,9 +202,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{/if}
 	</header>
 	<div class="list" role="group" aria-label="Channels">
-		{#if app.loadFailed[communityId]}
+		{#if app.unavailable(communityId)}
+			<p class="muted failed" role="status">{app.unreachableNote(communityId)}</p>
+		{:else if app.loadFailed[communityId]}
 			<p class="muted failed" role="alert">
-				This community could not be loaded. It is tried again when the connection is back.
+				Parts of this community could not be loaded. They are tried again by themselves.
 			</p>
 		{/if}
 		<!-- The user's pinned channels, in their order; they stay in their category too. -->

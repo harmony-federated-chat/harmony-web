@@ -204,15 +204,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 {#snippet tile(c: Community)}
 	{@const u = app.communityUnread(c.id)}
+	{@const host = app.unavailable(c.id)}
+	{@const note = host ? `The server ${host} is not answering` : ''}
 	<div class="slot" class:over={over === 'c' + c.id} role="presentation" {...dnd({ community: c.id })}>
 		<button
 			class="item"
 			class:active={activeCommunity === c.id}
 			class:muted={prefs.isMuted(c.id)}
+			class:unavailable={!!host}
 			style:--hue={hueFor(c.id)}
-			aria-label="{c.name}{u.unread ? `, ${u.unread} unread` : ''}"
+			aria-label="{c.name}{u.unread ? `, ${u.unread} unread` : ''}{note ? `. ${note}` : ''}"
 			aria-current={activeCommunity === c.id ? 'page' : undefined}
-			title={c.name}
+			title={note ? `${c.name}. ${note}` : c.name}
 			onclick={() => pick({ community: c.id })}
 		>
 			{#if app.pictureUrl({ community: c.id, kind: 'icon' })}
@@ -381,6 +384,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.item.muted {
 		opacity: 0.55;
+	}
+	.item.unavailable {
+		opacity: 0.4;
+		filter: grayscale(1);
+		outline: 2px dashed var(--text-muted);
+		outline-offset: -2px;
 	}
 	.item.folder {
 		background: var(--folder, var(--bg-raised));

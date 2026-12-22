@@ -25,7 +25,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		/>
 	{/key}
 {:else}
-	<p class="missing">This channel does not exist.</p>
+	{@const note = app.unreachableNote(page.params.community ?? '')}
+	<p class="missing">{note ?? 'This channel does not exist.'}</p>
 {/if}
 
 <style>
