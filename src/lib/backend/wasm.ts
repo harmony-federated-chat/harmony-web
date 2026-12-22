@@ -47,6 +47,7 @@ import type {
 	ReadReceipt,
 	ReceiptSettings,
 	PictureRef,
+	ParticipantChange,
 	Pin,
 	Presence,
 	ReadState,
@@ -1154,6 +1155,10 @@ export class WasmBackend implements Backend {
 
 	deleteThread(channelId: Id, threadId: Id): Promise<void> {
 		return this.client().deleteThread(channelId, threadId);
+	}
+
+	participantChanges(conversationId: Id): Promise<ParticipantChange[]> {
+		return this.client().participantChanges(conversationId);
 	}
 
 	async listPins(conversationId: Id): Promise<Pin[]> {

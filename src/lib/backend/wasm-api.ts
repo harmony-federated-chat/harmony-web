@@ -258,11 +258,23 @@ export interface Community {
 	banner?: string | null;
 }
 
+/** Why nothing is sent in a group (`HoldReason` of the library). */
+export type HoldReason = 'unapproved' | 'not_in_dm';
+
+/** Who came to a group DM and who left it, when this device noticed. */
+export interface ParticipantChange {
+	at: number;
+	added: string[];
+	removed: string[];
+}
+
 export interface Channel {
 	id: string;
 	type: string;
 	overwrites?: RawOverwrite[];
 	inherit_overwrites?: boolean;
+	/** Not everyone in the community reads it: the library's word, from what it encrypts for. */
+	private?: boolean;
 	slowmode_seconds?: number;
 	community_id?: string | null;
 	name?: string | null;
@@ -376,7 +388,8 @@ export type ChatEvent =
 	| { type: 'keysUpdated' }
 	| { type: 'approvalNeeded' }
 	| { type: 'deviceApproved'; session_id: string }
-	| { type: 'deviceRefused'; host: string; group_id: string; fid: string; session_id: string }
+	| { type: 'deviceRefused'; host: string; group_id: string; fid: string; session_id: string; reason: HoldReason; call: string | null }
+	| { type: 'participantsChanged'; channel_id: string }
 	| { type: 'newSignIn'; sign_in: SignIn }
 	| { type: 'dmRequest'; request: DmRequest }
 	| { type: 'verificationCode'; session_id: string; code: string }
@@ -579,6 +592,7 @@ export interface WasmChat extends WasmVoice {
 	listReactors(channel: string, message: string, tag: string): Promise<string[]>;
 	uploadAttachment(channel: string, name: string, mime: string, data: Uint8Array): Promise<AttachmentRef>;
 	downloadAttachment(channel: string, attachment: AttachmentRef): Promise<Uint8Array>;
+	participantChanges(channel: string): Promise<ParticipantChange[]>;
 	listPins(channel: string): Promise<Pin[]>;
 	pinMessage(channel: string, message: string): Promise<void>;
 	unpinMessage(channel: string, message: string): Promise<void>;

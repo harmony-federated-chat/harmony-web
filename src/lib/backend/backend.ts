@@ -66,6 +66,7 @@ import type {
 	SignupLinkInfo,
 	SignInCode,
 	SignInRequest,
+	ParticipantChange,
 	Pin,
 	ThreadEdit,
 	ThreadInfo,
@@ -287,6 +288,8 @@ export interface Backend {
 	createForumPost(channelId: Id, title: string, message: NewMessage): Promise<ThreadInfo>;
 	updateThread(channelId: Id, threadId: Id, edit: ThreadEdit): Promise<ThreadInfo>;
 	deleteThread(channelId: Id, threadId: Id): Promise<void>;
+	/** How the people of a group DM changed, the oldest first. */
+	participantChanges(conversationId: Id): Promise<ParticipantChange[]>;
 	/** The pinned messages of a channel or DM, newest pin first. */
 	listPins(conversationId: Id): Promise<Pin[]>;
 	setPinned(conversationId: Id, messageId: Id, pinned: boolean): Promise<void>;

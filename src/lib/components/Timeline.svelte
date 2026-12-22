@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
-	import { groupTimeline } from '../logic/grouping';
+	import { groupTimeline, participantText } from '../logic/grouping';
 	import { callRecordText } from '../logic/voice';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
@@ -17,16 +17,29 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 
 	const conv = $derived(app.conversation(conversationId));
-	/** Ended calls of a DM, as lines between the messages (harmony-voice §3.4). */
+	/** Ended calls of a DM (harmony-voice §3.4) and who came to a group DM or left it (harmony-chat
+	 * §4.3.9), as lines between the messages. */
 	const callLines = $derived(
 		!!app.communityOf(conversationId)
 			? []
-			: app.voice.recordsIn(conversationId).map((c) => ({ id: c.id, timestamp: c.started_at, text: callRecordText(c, app.me?.id ?? '', (f) => app.userName(f)) }))
+			: [
+					...app.voice.recordsIn(conversationId).map((c) => ({ id: c.id, timestamp: c.started_at, text: callRecordText(c, app.me?.id ?? '', (f) => app.userName(f)) })),
+					...(app.participantChanges[conversationId] ?? []).map((c, i) => ({
+						id: `people:${i}:${c.at}`,
+						timestamp: c.at,
+						text: participantText(c, app.me?.id ?? '', (f) => app.userName(f)),
+						people: true
+					}))
+				]
 	);
 	const items = $derived(groupTimeline(conv.messages, undefined, callLines));
 	$effect(() => {
 		const id = conversationId;
 		if (!app.communityOf(id) && app.voice.supported) void app.voice.loadRecords(id);
+	});
+	$effect(() => {
+		const id = conversationId;
+		if (!app.communityOf(id)) void app.loadParticipantChanges(id);
 	});
 	/** Who stopped reading under which message (desktop `receipts.rs`, `view_receipts.rs`). */
 	const under = $derived(app.prefs.receipts.under(conversationId, conv.messages, app.me?.id ?? ''));
@@ -141,7 +154,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if item.kind === 'day'}
 				<div class="day" role="separator"><span>{dayLabel(item.timestamp)}</span></div>
 			{:else if item.kind === 'call'}
-				<div class="callline" role="status"><Icon name="phone" size={14} /> {item.text}</div>
+				<div class="callline" role="status"><Icon name={item.people ? 'users' : 'phone'} size={14} /> {item.text}</div>
 			{:else}
 				<div class="group">
 					{#each item.messages as m, i (m.id)}

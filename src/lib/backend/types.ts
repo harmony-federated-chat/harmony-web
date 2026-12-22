@@ -298,6 +298,13 @@ export interface MessagePage {
 	hasMoreAfter?: boolean;
 }
 
+/** Who came to a group DM and who left it, when this device noticed. */
+export interface ParticipantChange {
+	at: number;
+	added: Id[];
+	removed: Id[];
+}
+
 /** A pinned message of a channel or DM. */
 export interface Pin {
 	message: Message;
@@ -441,8 +448,11 @@ export type BackendEvent =
 	| { type: 'approval.code'; code: string }
 	| { type: 'signin.new'; notice: SignInNotice }
 	| { type: 'signin.approved'; session: Id }
-	/** A device its user did not approve is in an encrypted group: nothing is sent there. */
-	| { type: 'signin.refused'; userId: Id; mine: boolean }
+	/** A device that does not belong there is in an encrypted group (its user did not approve it, or
+	 * is not in the DM): nothing is sent there, and a call there (`inCall`) goes silent. */
+	| { type: 'signin.refused'; userId: Id; mine: boolean; reason: 'unapproved' | 'not_in_dm'; inCall: boolean }
+	/** Someone came to a group DM or left it. */
+	| { type: 'participants.changed'; conversationId: Id }
 	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }
 	| { type: 'pins.changed'; conversationId: Id }
 	/** An emoji or sticker of the community was added, renamed or deleted. */

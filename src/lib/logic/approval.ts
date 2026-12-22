@@ -72,6 +72,19 @@ export function methodLabel(method: string): string {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Why nothing is sent in an encrypted chat, or in the call there. */
+export function refusedText(e: Extract<BackendEvent, { type: 'signin.refused' }>): string {
+	const silent = e.inCall ? ' Your call sends no sound or picture until then.' : '';
+	if (e.reason === 'not_in_dm') {
+		return `${e.userId} is in the encrypted group of a DM without being in the DM. Nothing is sent there until they are removed.${silent}`;
+	}
+	return (
+		(e.mine
+			? 'A sign-in on your account that you did not approve is in an encrypted chat. Nothing is sent there until you approve it or it is removed. Check your devices in the settings.'
+			: `${e.userId} has a device in an encrypted chat that they did not approve. Nothing is sent there until they approve it or it is removed.`) + silent
+	);
+}
+
 /** The approval state of the app and what the user does with it. `ui` may be a reactive proxy:
  * every change goes through it. */
 export class ApprovalFlow {
@@ -105,11 +118,7 @@ export class ApprovalFlow {
 				this.addNotice(e.notice);
 				break;
 			case 'signin.refused':
-				this.toast(
-					e.mine
-						? 'A sign-in on your account that you did not approve is in an encrypted chat. Nothing is sent there until you approve it or it is removed. Check your devices in the settings.'
-						: `${e.userId} has a device in an encrypted chat that they did not approve. Nothing is sent there until they approve it or it is removed.`
-				);
+				this.toast(refusedText(e));
 				break;
 			case 'signin.approved':
 				this.markApproved(e.session);

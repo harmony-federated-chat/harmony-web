@@ -1,18 +1,35 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-import type { Id, Message } from '../backend/types';
+import type { Id, Message, ParticipantChange } from '../backend/types';
 
 export type TimelineItem =
 	| { kind: 'day'; key: string; timestamp: number }
 	| { kind: 'group'; key: string; authorId: Id; messages: Message[] }
-	| { kind: 'call'; key: string; timestamp: number; text: string };
+	| { kind: 'call'; key: string; timestamp: number; text: string; people?: boolean };
 
-/** An ended call shown in the timeline at its start (harmony-voice §3.4). */
+/** An ended call shown in the timeline at its start (harmony-voice §3.4), or a change of a group
+ * DM's people (`people`). */
 export interface CallLine {
 	id: string;
 	timestamp: number;
 	text: string;
+	people?: boolean;
+}
+
+/** Who can read a group DM from now on and who no longer can, in words. */
+export function participantText(change: ParticipantChange, me: Id, name: (id: Id) => string): string {
+	const say = (ids: Id[], one: string, many: string) => {
+		if (ids.length === 0) return [];
+		const names = [...ids.filter((i) => i !== me).map(name), ...(ids.includes(me) ? ['you'] : [])];
+		const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+		const text = `${who} ${names.length > 1 || ids[0] === me ? many : one}`;
+		return [ids.includes(me) && names.length === 1 ? 'Y' + text.slice(1) : text];
+	};
+	return [
+		...say(change.added, 'was added to this chat.', 'were added to this chat.'),
+		...say(change.removed, 'is no longer in this chat.', 'are no longer in this chat.')
+	].join(' ');
 }
 
 export const GROUP_GAP_MS = 7 * 60 * 1000;
@@ -45,7 +62,7 @@ export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS, calls: 
 		while (waiting.length > 0 && waiting[0].timestamp <= ts) {
 			const c = waiting.shift()!;
 			day(c.timestamp);
-			items.push({ kind: 'call', key: 'call:' + c.id, timestamp: c.timestamp, text: c.text });
+			items.push({ kind: 'call', key: 'call:' + c.id, timestamp: c.timestamp, text: c.text, ...(c.people ? { people: true } : {}) });
 			current = null;
 		}
 	};

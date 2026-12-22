@@ -55,6 +55,7 @@ import type {
 	Member,
 	Message,
 	PictureRef,
+	ParticipantChange,
 	Pin,
 	MessagePage,
 	BotCommand,
@@ -1242,6 +1243,10 @@ export class MockBackend implements Backend {
 
 	async downloadAttachment(_conversationId: Id, attachment: Attachment): Promise<Blob> {
 		return this.delay(new Blob([attachment.name], { type: attachment.mime }));
+	}
+
+	async participantChanges(): Promise<ParticipantChange[]> {
+		return [];
 	}
 
 	/** Pinned message ids per conversation, newest pin first. */

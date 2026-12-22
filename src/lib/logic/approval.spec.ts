@@ -139,10 +139,16 @@ describe('device approval', () => {
 	it('says why nothing is sent when a device without approval is in a chat', () => {
 		const toasts: string[] = [];
 		const flow = new ApprovalFlow({} as never, initialApproval(), (t) => toasts.push(t));
-		flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false });
-		flow.event({ type: 'signin.refused', userId: 'me@a.example', mine: true });
+		flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false, reason: 'unapproved', inCall: false });
+		flow.event({ type: 'signin.refused', userId: 'me@a.example', mine: true, reason: 'unapproved', inCall: false });
+		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_in_dm', inCall: false });
+		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_in_dm', inCall: true });
 		expect(toasts[0]).toContain('bob@b.example has a device');
 		expect(toasts[1]).toContain('on your account');
+		expect(toasts[2]).toContain('eve@b.example is in the encrypted group of a DM');
+		expect(toasts.slice(0, 3).some((t) => t.includes('call'))).toBe(false);
+		expect(toasts[3]).toContain('eve@b.example');
+		expect(toasts[3]).toContain('Your call sends no sound or picture');
 	});
 
 	it('waits again after another device started fresh, and can start fresh itself after asking', async () => {

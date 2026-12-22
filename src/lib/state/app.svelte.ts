@@ -23,6 +23,7 @@ import type {
 	ModPerms,
 	PersonaFor,
 	PictureRef,
+	ParticipantChange,
 	Pin,
 	ThreadInfo,
 	NewMessage,
@@ -250,6 +251,8 @@ export class AppState {
 	deleting = $state<{ conversationId: Id; messageId: Id } | null>(null);
 	/** Pinned messages by conversation, newest pin first (loaded when it opens). */
 	pins = $state<Record<Id, Pin[]>>({});
+	/** How the people of a group DM changed: lines in its chat. */
+	participantChanges = $state<Record<Id, ParticipantChange[]>>({});
 	/** Who reacted, by `message emoji`, once asked. */
 	private reactors = $state<Record<string, Id[]>>({});
 	private asking = new Set<string>();
@@ -1622,6 +1625,14 @@ export class AppState {
 		}
 	}
 
+	async loadParticipantChanges(conversationId: Id) {
+		try {
+			this.participantChanges[conversationId] = await this.backend.participantChanges(conversationId);
+		} catch {
+			/* what was read before stays */
+		}
+	}
+
 	// --- pins ------------------------------------------------------------
 
 	async loadPins(conversationId: Id) {
@@ -1865,6 +1876,9 @@ export class AppState {
 				break;
 			case 'webhooks.changed':
 				void this.manage.webhooksChanged(e.communityId);
+				break;
+			case 'participants.changed':
+				void this.loadParticipantChanges(e.conversationId);
 				break;
 			case 'pins.changed':
 				// Someone pinned or unpinned: the list of a channel that was looked at is read again.

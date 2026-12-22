@@ -159,6 +159,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 			log.push(`threadReadPositions ${c} ${t}`);
 			return [{ fid: BOB, last_read_id: 'tm1' }];
 		},
+		participantChanges: async () => [{ at: 5, added: ['cleo@c.example'], removed: [BOB] }],
 		listPins: async (c) => [{ pinned_by: BOB, pinned_at: 9, message: textMessage('m3', c, 'pinned') }],
 		pinMessage: async (c, m) => void log.push(`pinMessage ${c} ${m}`),
 		unpinMessage: async (c, m) => void log.push(`unpinMessage ${c} ${m}`),
@@ -553,6 +554,11 @@ describe('WasmBackend: messaging', () => {
 		const blob = await b.downloadAttachment('c1', sent.attachments[0]);
 		expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
 		expect(f.log).toContain('downloadAttachment c1 a1');
+	});
+
+	it('lists how the people of a group DM changed', async () => {
+		const { b } = await signedIn();
+		expect(await b.participantChanges('d1')).toEqual([{ at: 5, added: ['cleo@c.example'], removed: [BOB] }]);
 	});
 
 	it('lists, sets and clears pins', async () => {

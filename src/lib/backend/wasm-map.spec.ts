@@ -99,6 +99,14 @@ describe('communities and channels', () => {
 				{ id: 'c3', type: 'announcement', name: 'news', position: 4, parent_id: 'gone' }
 			]
 		};
+		// The library says what is private, not the overwrites: it is what the channel is encrypted for.
+		const [first, ...rest] = view.channels;
+		const deny = [{ type: 'role' as const, id: 'g1', allow: '0', deny: '1' }];
+		const marked = toStructure({ ...view, channels: [{ ...first, overwrites: deny }, ...rest.map((c) => ({ ...c, private: true }))] });
+		const all = [...marked.channels, ...marked.voice];
+		expect(all.filter((c) => c.id !== first.id).every((c) => c.private)).toBe(true);
+		expect(all.find((c) => c.id === first.id)?.private).toBeUndefined();
+
 		const s = toStructure(view);
 		expect(s.categories).toEqual([{ id: 'cat1', communityId: 'g1', name: 'Text channels', position: 0 }]);
 		expect(s.channels.map((c) => [c.id, c.categoryId])).toEqual([
@@ -227,6 +235,11 @@ describe('people and DMs', () => {
 describe('events', () => {
 	// Desktop `live.rs`: `PinAdded` and `PinRemoved` both become `PinsChanged`.
 	it('a pin changing names the channel', () => {
+		expect(toEvents({ type: 'participantsChanged', channel_id: 'd1' }, me)).toEqual([{ type: 'participants.changed', conversationId: 'd1' }]);
+		const refused = { type: 'deviceRefused' as const, host: 'a', group_id: 'g', fid: BOB, session_id: 's' };
+		expect(toEvents({ ...refused, reason: 'not_in_dm', call: 'd1' }, me)).toEqual([
+			{ type: 'signin.refused', userId: BOB, mine: false, reason: 'not_in_dm', inCall: true }
+		]);
 		expect(toEvents({ type: 'pinsChanged', channel_id: 'ch1' }, me)).toEqual([{ type: 'pins.changed', conversationId: 'ch1' }]);
 		expect(toEvents({ type: 'readReceipt', channel_id: 'c', fid: 'bob', last_read_id: 'm1', read_at: 7 }, me)).toEqual([{ type: 'receipt', conversationId: 'c', userId: 'bob', upTo: 'm1', at: 7 }]);
 		expect(toEvents({ type: 'readReceipt', channel_id: 'c', fid: me.fid, last_read_id: 'm1', read_at: 7 }, me)).toEqual([]);

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { groupTimeline } from './grouping';
+import { groupTimeline, participantText } from './grouping';
 import { msg } from './fixtures';
 
 const t = (h: number, m = 0, day = 10) => new Date(2026, 5, day, h, m).getTime();
@@ -62,6 +62,27 @@ describe('groupTimeline', () => {
 			msg('2', { createdAt: t(11) })
 		]);
 		expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
+	});
+});
+
+describe('who came to a group DM and who left it', () => {
+	const name = (f: string) => f.split('@')[0];
+
+	it('is said in words', () => {
+		const say = (added: string[], removed: string[]) => participantText({ at: 1, added, removed }, 'me@a', name);
+		expect(say(['ada@a'], [])).toBe('ada was added to this chat.');
+		expect(say(['ada@a', 'bob@a', 'me@a'], [])).toBe('ada, bob and you were added to this chat.');
+		expect(say([], ['bob@a'])).toBe('bob is no longer in this chat.');
+		expect(say([], ['me@a'])).toBe('You are no longer in this chat.');
+		expect(say(['ada@a'], ['bob@a'])).toBe('ada was added to this chat. bob is no longer in this chat.');
+	});
+
+	it('is a line of its own between the messages', () => {
+		const items = groupTimeline([msg('1', { createdAt: t(10, 0) }), msg('2', { createdAt: t(10, 2) })], undefined, [
+			{ id: 'p', timestamp: t(10, 1), text: 'ada was added', people: true }
+		]);
+		expect(items.map((i) => i.kind)).toEqual(['day', 'group', 'call', 'group']);
+		expect(items[2]).toMatchObject({ text: 'ada was added', people: true });
 	});
 });
 

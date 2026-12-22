@@ -7,7 +7,6 @@
  */
 
 import type * as W from './wasm-api';
-import { overwritesOf } from './wasm-manage';
 import { layout, pins } from './wasm-spaces';
 import type { StatusEmoji, UserStatus } from '../logic/status';
 import type {
@@ -113,7 +112,7 @@ export function toCommunity(c: W.Community): Community {
 
 export const isText = (kind: string) => kind === 'text' || kind === 'announcement' || kind === 'forum';
 
-function toChannel(c: W.Channel, communityId: string, categories: Set<string>, all: W.Channel[] = []): Channel {
+function toChannel(c: W.Channel, communityId: string, categories: Set<string>): Channel {
 	const out: Channel = {
 		id: c.id,
 		communityId,
@@ -124,10 +123,8 @@ function toChannel(c: W.Channel, communityId: string, categories: Set<string>, a
 	if (c.topic) out.topic = c.topic;
 	if (c.type === 'announcement' || c.type === 'forum') out.kind = c.type;
 	if (c.slowmode_seconds) out.slowmode = c.slowmode_seconds;
-	// `@everyone` is denied the channel, by the overwrites in force (the category's while synced).
-	const parent = all.find((x) => x.id === c.parent_id && x.type === 'category');
-	const list = parent && c.inherit_overwrites ? parent.overwrites : c.overwrites;
-	if (overwritesOf(list).some((o) => o.kind === 'role' && o.id === communityId && (o.deny & 1n) !== 0n && (o.allow & 1n) === 0n)) out.private = true;
+	// The library says so, from what the channel is encrypted for.
+	if (c.private) out.private = true;
 	return out;
 }
 
@@ -139,8 +136,8 @@ export function toStructure(view: W.CommunityView): { categories: Category[]; ch
 	const known = new Set(cats.map((c) => c.id));
 	return {
 		categories: cats.map((c) => ({ id: c.id, communityId: id, name: c.name ?? 'Category', position: c.position ?? 0 })),
-		channels: sorted.filter((c) => isText(c.type)).map((c) => toChannel(c, id, known, sorted)),
-		voice: sorted.filter((c) => c.type === 'voice').map((c) => ({ ...toChannel(c, id, known, sorted), kind: 'voice' as const }))
+		channels: sorted.filter((c) => isText(c.type)).map((c) => toChannel(c, id, known)),
+		voice: sorted.filter((c) => c.type === 'voice').map((c) => ({ ...toChannel(c, id, known), kind: 'voice' as const }))
 	};
 }
 
@@ -361,7 +358,9 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		case 'verificationCode':
 			return e.session_id === me.sessionId ? [{ type: 'approval.code', code: e.code }] : [];
 		case 'deviceRefused':
-			return [{ type: 'signin.refused', userId: e.fid, mine: e.fid === me.fid }];
+			return [{ type: 'signin.refused', userId: e.fid, mine: e.fid === me.fid, reason: e.reason, inCall: e.call !== null }];
+		case 'participantsChanged':
+			return [{ type: 'participants.changed', conversationId: e.channel_id }];
 		case 'deviceApproved': {
 			const out: BackendEvent[] = [];
 			if (e.session_id === me.sessionId) out.push({ type: 'approval.changed', approval: 'approved' });

@@ -227,6 +227,19 @@ describe('mentions and commands', () => {
 		expect(app.pinsOf(channel).map((p) => p.message.id)).toEqual([first.id]);
 	});
 
+	it('someone added to a group DM shows in the chat, at once and after a reload', async () => {
+		const { app, backend } = await start();
+		const dm = app.dms[0].id;
+		const list = [{ at: 5, added: ['u-ada'], removed: [] as string[] }];
+		backend.participantChanges = async () => list;
+		await app.loadParticipantChanges(dm);
+		expect(app.participantChanges[dm]).toHaveLength(1);
+		list.push({ at: 6, added: [], removed: ['u-ada'] });
+		(backend as unknown as { emit(e: unknown): void }).emit({ type: 'participants.changed', conversationId: dm });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(app.participantChanges[dm].map((c) => c.at)).toEqual([5, 6]);
+	});
+
 	it('opening a channel focuses its community, a DM none', async () => {
 		const { app, backend, channel } = await start();
 		const seen: (string | null)[] = [];
