@@ -204,6 +204,28 @@ describe('K10: one community fails at the start', () => {
 		expect(app.loadFailed[first.id]).toBeUndefined();
 	});
 
+	it.each(['retry', 'discardFailed'] as const)('does not give the text back after %s', async (what) => {
+		const { app, backend, channel } = await start();
+		const send = vi.spyOn(backend, 'sendMessage').mockRejectedValueOnce(Object.assign(new Error('no longer private'), { name: 'ChannelOpened' }));
+		await app.send(channel, 'for us only');
+		const { nonce } = app.returned!;
+		await app[what](channel, nonce);
+		expect(app.returned).toBeNull();
+		expect(app.takeReturned(channel)).toBeNull();
+		send.mockRestore();
+	});
+
+	it('gives a reply back as a reply', async () => {
+		const { app, backend, channel } = await start();
+		const other = app.conversation(channel).messages.at(-1)!.id;
+		vi.spyOn(backend, 'sendMessage').mockRejectedValue(Object.assign(new Error('no longer private'), { name: 'ChannelOpened' }));
+		app.setReply(channel, other);
+		await app.send(channel, 'for us only');
+		expect(app.replyTo[channel]).toBeUndefined();
+		expect(app.takeReturned(channel)).toBe('for us only');
+		expect(app.replyTo[channel]).toBe(other);
+	});
+
 	it('gives the text back when the channel is no longer private', async () => {
 		const { app, backend, channel } = await start();
 		const opened = () => Promise.reject(Object.assign(new Error('no longer private'), { name: 'ChannelOpened' }));

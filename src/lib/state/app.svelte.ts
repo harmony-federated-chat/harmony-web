@@ -181,7 +181,7 @@ export class AppState {
 	commands = $state<Record<Id, BotCommand[]>>({});
 	dms = $state<DirectConversation[]>([]);
 	/** A message that was not sent because its channel is no longer private: for the input field. */
-	returned = $state<{ conversationId: Id; nonce: string; text: string } | null>(null);
+	returned = $state<{ conversationId: Id; nonce: string; text: string; replyTo?: Id } | null>(null);
 	/** DMs with someone new that start with their first message (`logic/dm-draft.ts`). */
 	drafts = $state<Record<Id, DirectConversation>>({});
 	/** A draft that has started: the DM it became, for the page to move to. */
@@ -1241,7 +1241,7 @@ export class AppState {
 			if (channelOpened(e)) {
 				this.error = e.message;
 				// Its text goes back into the input field, if that is empty; files stay with the message.
-				if (!job.sticker && job.files.length === 0) this.returned = { conversationId, nonce, text: this.mentionText(job.content) };
+				if (!job.sticker && job.files.length === 0) this.returned = { conversationId, nonce, text: this.mentionText(job.content), replyTo: job.replyTo };
 			}
 			// A content rule of the community refused it: say which (the message stays to be changed).
 			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
@@ -1281,6 +1281,7 @@ export class AppState {
 				mentions: mentionsIn(m.content)
 			});
 		}
+		this.forgetReturned(nonce);
 		conv.messages = retryPending(conv.messages, nonce);
 		await this.deliver(conversationId, nonce);
 	}
@@ -1302,12 +1303,19 @@ export class AppState {
 	takeReturned(conversationId: Id): string | null {
 		const back = this.returned;
 		if (back?.conversationId !== conversationId) return null;
-		this.returned = null;
+		// A reply chosen meanwhile stays.
+		this.replyTo[conversationId] ??= back.replyTo;
 		this.discardFailed(conversationId, back.nonce);
 		return back.text;
 	}
 
+	/** The message was sent again or thrown away: its text does not come back. */
+	private forgetReturned(nonce: string) {
+		if (this.returned?.nonce === nonce) this.returned = null;
+	}
+
 	discardFailed(conversationId: Id, nonce: string) {
+		this.forgetReturned(nonce);
 		this.outbox.delete(nonce);
 		const conv = this.conversations[conversationId];
 		if (conv) conv.messages = conv.messages.filter((m) => m.nonce !== nonce || m.delivery !== 'failed');
