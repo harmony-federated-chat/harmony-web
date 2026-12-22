@@ -52,6 +52,7 @@ fed() { "$core/scripts/fed.sh" "$@"; }
 
 cleanup() {
     status=$?
+    [ -n "${watcher:-}" ] && kill "$watcher" 2>/dev/null || true
     [ "$status" -ne 0 ] && { echo "e2e failed; server logs follow" >&2; fed logs --tail 30 harmony-a harmony-b coturn >&2 || true; }
     if [ -z "${E2E_KEEP:-}" ]; then
         fed destroy >/dev/null 2>&1 || true
@@ -107,7 +108,23 @@ echo "ok: the users exist"
 node_run() { $PODMAN run --rm -v "$web":/app:Z -v harmony-web-npm:/root/.npm -w /app "$@"; }
 node_run "$NODE_IMAGE" sh -ec 'npm ci --no-audit --no-fund --silent'
 
-$PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -w /app \
+# A test stops and starts server b of this stack by writing the word into /ctl/ask; the answer is
+# the same word in /ctl/done.
+mkdir "$work/ctl"
+chmod 777 "$work/ctl"
+(
+    while sleep 1; do
+        [ -f "$work/ctl/ask" ] || continue
+        word=$(cat "$work/ctl/ask")
+        rm -f "$work/ctl/ask"
+        case $word in
+        stop | start) fed compose "$word" harmony-b >/dev/null 2>&1 && echo "$word" >"$work/ctl/done" ;;
+        esac
+    done
+) &
+watcher=$!
+
+$PODMAN run --rm --network host --ipc host --security-opt label=disable -v "$web":/app -v "$work/ctl":/ctl -w /app \
     -e FED_PORT="$PORT" -e FED_USERS="{$users}" \
     -e FED_POCKET_A="http://localhost:$PA" -e FED_POCKET_B="http://localhost:$PB" \
     -e FED_KEY_A="$(key_of a)" -e FED_KEY_B="$(key_of b)" -e FED_TURN_PORT="$TP" -e CI=1 \
