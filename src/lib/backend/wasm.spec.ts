@@ -1256,3 +1256,21 @@ describe('WasmBackend: downloads, reconnecting and the certificate', () => {
 		expect(f.log).not.toContain('logout');
 	});
 });
+
+describe('WasmBackend: a community on another server', () => {
+	it('is put in the account’s space list, which a later start connects its server from', async () => {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		const chat = f.chatRef() as unknown as Record<string, unknown>;
+		const puts: W.Space[] = [];
+		chat.listSpaces = async () => [{ key: 'x/g0', host: 'x', kind: 'community', id: 'g0', position: 4 }];
+		chat.putSpace = async (s: W.Space) => void puts.push(s);
+		const joined = await b.acceptInvite('k9', 'a.example');
+		expect(puts).toEqual([{ key: `a.example/${joined.id}`, host: 'a.example', kind: 'community', id: joined.id, position: 5 }]);
+		puts.length = 0;
+		chat.acceptInvite = async () => ({ community: { id: 'g1', name: 'Friends' } });
+		await b.acceptInvite('k1');
+		expect(puts).toEqual([]);
+	});
+});

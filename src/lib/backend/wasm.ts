@@ -583,6 +583,7 @@ export class WasmBackend implements Backend {
 		const home = chat.fid.split('@')[1] ?? '';
 		if (!other || other.toLowerCase() === home.toLowerCase()) return this.createCommunity(name.trim());
 		const view = await chat.createCommunityOn(other, name.trim());
+		await this.remember(other, view.community.id);
 		this.views.set(view.community.id, view);
 		return toCommunity(view.community);
 	}
@@ -887,8 +888,26 @@ export class WasmBackend implements Backend {
 		const other = host && !this.isHome(host) ? host : null;
 		const chat = this.client();
 		const joined = (await (other ? chat.acceptInviteOn(other, code) : chat.acceptInvite(code))) as { community: W.Community };
-		if (other) await this.view(joined.community.id).catch(() => undefined);
+		if (other) {
+			await this.remember(other, joined.community.id);
+			await this.view(joined.community.id).catch(() => undefined);
+		}
 		return toCommunity(joined.community);
+	}
+
+	/** Puts a community of another server in the account's space list. A later start connects the
+	 * servers named there; without it the community is gone after a reload. The join stands when
+	 * this fails, and the next one (or arranging the rail) writes it. */
+	private async remember(host: string, community: Id): Promise<void> {
+		try {
+			const spaces = await this.client().listSpaces();
+			const key = `${host}/${community}`;
+			if (spaces.some((s) => s.key === key)) return;
+			const position = Math.max(-1, ...spaces.map((s) => s.position)) + 1;
+			await this.client().putSpace({ key, host, kind: 'community', id: community, position });
+		} catch {
+			/* see above */
+		}
 	}
 
 	// --- direct conversations ----------------------------------------------
