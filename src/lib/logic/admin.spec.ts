@@ -189,6 +189,14 @@ describe('administration while a confirmation is open', () => {
 		}
 	});
 
+	it('an address that differs only in case is not a new one', async () => {
+		const { flow, ui } = setup({ adminUser: users, adminUpdateUser: () => new Promise<never>(() => {}) });
+		await flow.select('u1');
+		ui.edit[1] = ' Bea@X ';
+		void flow.saveUser();
+		expect(ui.notice).toBeNull();
+	});
+
 	it('a save answered after another user was selected keeps what was typed there', async () => {
 		const saved = held<AdminUser>();
 		const { flow, ui } = setup({ adminUser: users, adminUpdateUser: () => saved.promise });

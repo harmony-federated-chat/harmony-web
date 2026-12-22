@@ -174,8 +174,8 @@ export class AdminFlow {
 		if (!sel) return;
 		await this.exclusive(async () => {
 			const [name, email] = this.ui.edit;
-			// Only a new address is confirmed.
-			if (email.trim() !== sel.user.email) this.confirm('save the new email address');
+			// Only a new address is confirmed; the server ignores case.
+			if (email.trim().toLowerCase() !== sel.user.email.toLowerCase()) this.confirm('save the new email address');
 			else this.ui.notice = null;
 			const user = await this.guard(() => this.backend.adminUpdateUser(sel.user.id, name, email), (e) => `Not saved: ${e}`);
 			if (!user) return;
