@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
 	import { searchMessages, snippet, type MessageHit } from '../logic/phoneviews';
+	import DeviceNote from './DeviceNote.svelte';
 
 	/** The phone's Search tab: channels and conversations by name, and the loaded messages by their
 	 * text (there is no server-side message search yet). */
@@ -80,6 +81,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<button onclick={() => pickMessage(h)}>
 							<span class="ctx">{h.label} · {app.userName(h.message.authorId)}</span>
 							<span class="label">{snippet(h.message.content, query)}</span>
+							<DeviceNote device={h.message.device} />
 						</button>
 					</li>
 				{:else}

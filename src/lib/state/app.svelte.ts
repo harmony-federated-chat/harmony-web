@@ -126,6 +126,8 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 const SEARCH_PAGES = 10;
 const domainOf = (fid: Id) => fid.split('@')[1] ?? '';
 
+const worse = (a?: DeviceMark, b?: DeviceMark) => (a === 'unapproved' ? a : (b ?? a));
+
 const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false, hasNewer: false });
 
 function readPref(key: string): string | null {
@@ -1870,6 +1872,7 @@ export class AppState {
 	}
 
 	/** `by`: who signed the edit, if it came from the server. It changes no message of anybody else. */
+	/** An edit can add a mark for its device. It takes none away: `message.checked` does that. */
 	private applyEdit(conversationId: Id, messageId: Id, content: string, by?: Id, device?: DeviceMark) {
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		const shown = conv?.messages.find((m) => m.id === messageId);
@@ -1878,7 +1881,7 @@ export class AppState {
 		if (!conv) return;
 		conv.messages = conv.messages.map((m) =>
 			m.id === messageId
-				? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined, device: by ? device : m.device }
+				? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined, device: worse(m.device, device) }
 				: m
 		);
 	}
@@ -1888,6 +1891,11 @@ export class AppState {
 		this.touch(conversationId, messageId, 'changed');
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (conv) conv.messages = conv.messages.map((m) => (m.id === messageId ? { ...m, device } : m));
+		if (this.pins[conversationId]) {
+			this.pins[conversationId] = this.pins[conversationId].map((p) =>
+				p.message.id === messageId ? { ...p, message: { ...p.message, device } } : p
+			);
+		}
 	}
 
 	private applyDelete(conversationId: Id, messageId: Id) {

@@ -515,7 +515,7 @@ export type BackendEvent =
 	/** Who can read some channel may have changed ({@link Backend.channelReaders}). */
 	| { type: 'readers.changed' }
 	| { type: 'conversation.created'; conversation: DirectConversation }
-	/** `device`: what the message says about its device from now on. */
+	/** `device`: a mark that the edit adds. Without one the message keeps its own, until `message.checked`. */
 	| { type: 'message.edited'; conversationId: Id; messageId: Id; authorId: Id; content: string; device?: DeviceMark }
 	/** Only the mark of a message changes: it is no new one. */
 	| { type: 'message.checked'; conversationId: Id; messageId: Id; device?: DeviceMark }

@@ -157,11 +157,13 @@ describe('threads', () => {
 			expect(shown().editedAt).toBeUndefined();
 			app.handleEvent({ type: 'message.checked', conversationId: channel, messageId: id });
 			expect(shown().device).toBeUndefined();
-			// An edit brings its own.
+			// An edit brings its own, and takes none away: the message itself may have it.
 			app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: id, authorId, content: 'x', device: 'unapproved' });
 			expect(shown().device).toBe('unapproved');
 			app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: id, authorId, content: 'y' });
-			expect(shown().device).toBeUndefined();
+			expect(shown()).toMatchObject({ device: 'unapproved', content: 'y' });
+			app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: id, authorId, content: 'z', device: 'unchecked' });
+			expect(shown().device).toBe('unapproved');
 		}
 		// It is no new message.
 		expect(app.conversation(channel).messages).toHaveLength(count);

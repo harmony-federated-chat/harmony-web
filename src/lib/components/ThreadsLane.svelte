@@ -9,6 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { formatAgo } from '../logic/text';
 	import type { ThreadInfo } from '../backend/types';
 	import Composer from './Composer.svelte';
+	import DeviceNote from './DeviceNote.svelte';
 	import Timeline from './Timeline.svelte';
 
 	/** The thread lane (desktop `view_threads::panel`): the channel's thread list, or the open
@@ -97,6 +98,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<div class="starter" role="group" aria-label="Thread starter">
 				<strong>{app.userName(starter.authorId)}</strong>
 				<span>{starter.content}</span>
+				<DeviceNote device={starter.device} />
 			</div>
 		{/if}
 		{#if t.canEdit(open)}

@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Avatar from './Avatar.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import ExprPicture from './ExprPicture.svelte';
+	import DeviceNote from './DeviceNote.svelte';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
 	import ImageViewer from './ImageViewer.svelte';
@@ -241,11 +242,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</ul>
 			{/if}
 
-			{#if message.device === 'unapproved'}
-				<p class="status warn device"><Icon name="alert" size={14} /> Sent from a device that isn't approved</p>
-			{:else if message.device === 'unchecked'}
-				<p class="status mild device">Couldn't check this device yet</p>
-			{/if}
+			<DeviceNote device={message.device} />
 
 			{#if message.delivery === 'failed'}
 				<p class="status error" role="alert">
@@ -529,9 +526,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.status.warn {
 		color: var(--warn);
-	}
-	.status.mild {
-		color: var(--text-muted);
 	}
 	.linklike {
 		padding: 0;
