@@ -3,7 +3,7 @@
 
 // Signing out leaves no key in the browser: no encryption state, no session, no storage key.
 import { expect, test, type Page } from '@playwright/test';
-import { PAUL, device } from './helpers';
+import { SVEN, device } from './helpers';
 
 /** The names of the records in the browser's store, and of its keys. */
 function stored(page: Page) {
@@ -26,7 +26,7 @@ function stored(page: Page) {
 }
 
 test('signing out leaves no key behind, also with a second tab open', async ({ browser }) => {
-	const { context, page } = await device(browser, PAUL);
+	const { context, page } = await device(browser, SVEN);
 	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await expect.poll(async () => (await stored(page)).records.filter((r) => r.startsWith('engine/')).length).toBe(1);
 	const other = await context.newPage();

@@ -36,6 +36,7 @@ export const ZOE = process.env.ZOE_ID!;
 export const VERA = process.env.VERA_ID!;
 export const WALT = process.env.WALT_ID!;
 export const PAUL = process.env.PAUL_ID!;
+export const SVEN = process.env.SVEN_ID!;
 /** A server administrator (a Pocket ID administrator). */
 export const ADMIN = process.env.ADMIN_ID!;
 /** Bob's name as the app shows it: the display name of his profile (his account's name). */
