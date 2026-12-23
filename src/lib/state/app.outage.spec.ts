@@ -234,6 +234,23 @@ describe('P5: the rail after a break', () => {
 		await app.prefs.railAction({ newFolder: home.id });
 		expect(save).toHaveBeenCalled();
 	});
+
+	it('does not go back to an older arrangement over a change made here', async () => {
+		const { app, backend, home } = await twoServers();
+		vi.useFakeTimers();
+		const save = vi.spyOn(backend, 'saveRail');
+		// The answer to an earlier change comes, and the user goes on before it is shown.
+		app.prefs.railChanged(await backend.loadRail(), {});
+		await app.prefs.railAction({ newFolder: home.id });
+		await vi.advanceTimersByTimeAsync(300);
+		const made = app.prefs.rail.layout().find((e) => 'folder' in e && e.folder.communities.includes(home.id));
+		expect(made).toBeDefined();
+		if (!made || !('folder' in made)) return;
+		await app.prefs.railAction({ rename: made.folder.id });
+		app.prefs.folderName!.name = 'Games';
+		await app.prefs.saveFolderName();
+		expect(JSON.stringify(save.mock.lastCall)).toContain('Games');
+	});
 });
 
 describe('P7: one part of a community fails', () => {

@@ -239,6 +239,7 @@ export class PrefsState {
 	private async editPins(community: Id, edit: (pins: Id[]) => boolean) {
 		const pins = this.live(community);
 		if (!edit(pins)) return;
+		clearTimeout(this.railTimer);
 		this.pinned[community] = pins;
 		try {
 			await this.backend.savePinnedChannels(community, pins);
@@ -267,6 +268,8 @@ export class PrefsState {
 			this.app.error = 'Your servers are not arranged as they are on your other devices yet, so this change was not saved. Try again in a moment.';
 			return;
 		}
+		// An arrangement that still waits to be shown is older than this change.
+		clearTimeout(this.railTimer);
 		if (this.railSaving) {
 			this.railDirty = true;
 			return;

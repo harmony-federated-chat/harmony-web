@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A folder or pinned channel no longer disappears when it is made right after another change to the server list.
 - A message written right after a reload is read within a few seconds also when somebody had just joined. Before, it could take 40 seconds, or was not sent (`e2e/keys-after-reload.spec.ts`).
 - "Add or rename passkeys" and "Sign in with a one-time code or link" work: the browser did not let the app look up the identity provider, so both failed. They now go through the server.
 - Administration: a login link is no longer shown under the name of whoever is selected when it arrives; while a request waits for a confirmation the buttons wait too, and the page says to confirm. A save that finishes no longer selects the saved user again.
