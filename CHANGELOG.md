@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- Harmony runs in one tab or window of a browser at a time, so that two cannot overwrite each other's encryption keys. Another tab says that it is open elsewhere, with a button "Use it here". A tab that signs in takes over, and a waiting tab starts by itself when the other one is closed. A click on a notification goes to the tab that runs it.
 - Signing out removes your keys from the browser at once, also when the server cannot be reached or does not answer.
 - When a session was ended from elsewhere, also while the browser was closed, the app says so and removes your keys once the server has said so twice. A wrong clock or an error page on the way no longer removes them.
 - A chat in which nothing can be sent says why and what can be done, and the notice about it names the chat.

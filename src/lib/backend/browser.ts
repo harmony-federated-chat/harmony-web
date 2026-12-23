@@ -1,7 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import { OWNER_LOCK } from '../logic/push';
+import type { TabEnv } from './owner';
 import type { BrowserEnv } from './wasm';
+
+// A page restored from the back/forward cache has old state and no lock: start afresh.
+if (typeof window !== 'undefined') {
+	window.addEventListener('pageshow', (e) => {
+		if (e.persisted) location.reload();
+	});
+}
 
 /** What the callback page posts to the window that opened it (a step-up popup). */
 export const CALLBACK_MESSAGE = 'harmony-auth-callback';
@@ -37,7 +46,19 @@ function confirmInPopup(url: string): Promise<string> {
 	});
 }
 
+/** The Web Locks and the channel of the tabs; undefined in a browser without them. */
+function tabs(): TabEnv | undefined {
+	if (!navigator.locks || typeof BroadcastChannel === 'undefined') return undefined;
+	return {
+		locks: navigator.locks,
+		channel: new BroadcastChannel(OWNER_LOCK) as TabEnv['channel'],
+		onLeave: (listener) => window.addEventListener('pagehide', listener)
+	};
+}
+
 export const browserEnv = (): BrowserEnv => ({
+	tabs: tabs(),
+	reload: () => location.reload(),
 	origin: location.origin,
 	storage: sessionStorage,
 	navigate: (url) => location.assign(url),

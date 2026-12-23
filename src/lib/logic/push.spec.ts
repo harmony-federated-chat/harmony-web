@@ -220,3 +220,14 @@ describe('call pushes', () => {
 		expect(notificationFor({ v: 1, kind: 'call_end', channel_id: 'd1', call_id: 'k1' })).toMatchObject({ title: 'Call ended', tag: 'call:k1', transient: true });
 	});
 });
+
+describe('a click on a notification', () => {
+	const at = (id: string, url = 'https://chat.example/x') => ({ id, url });
+
+	it('focuses the tab that runs the client', () => {
+		const windows = [at('a'), at('b')];
+		expect(clickAction(windows, 'https://chat.example', 'b')).toEqual({ type: 'focus', index: 1 });
+		expect(clickAction(windows, 'https://chat.example', 'gone')).toEqual({ type: 'focus', index: 0 });
+		expect(clickAction(windows, 'https://chat.example')).toEqual({ type: 'focus', index: 0 });
+	});
+});

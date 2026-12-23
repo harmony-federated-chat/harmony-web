@@ -7,7 +7,7 @@
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
-import { clickAction, notificationFor } from '../lib/logic/push';
+import { clickAction, notificationFor, OWNER_LOCK } from '../lib/logic/push';
 import { servedFromCache } from '../lib/logic/pwa';
 
 // The app's own root: where this script lives, whatever the scope it is registered under.
@@ -87,7 +87,10 @@ sw.addEventListener('notificationclick', (event) => {
 	event.waitUntil(
 		(async () => {
 			const windows = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
-			const action = clickAction(windows, sw.location.origin);
+			// The tab that runs the client, if one does.
+			const locks = await sw.navigator.locks?.query().catch(() => undefined);
+			const owner = locks?.held?.find((l) => l.name === OWNER_LOCK)?.clientId;
+			const action = clickAction(windows, sw.location.origin, owner);
 			if (action.type === 'open') {
 				await sw.clients.openWindow(url);
 				return;

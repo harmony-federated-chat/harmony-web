@@ -421,6 +421,8 @@ export type ChatEvent =
 	| { type: 'sessionEnded'; reason: string }
 	| { type: 'disconnected'; host: string; home: boolean; reason: string }
 	| { type: 'closed'; reason: string }
+	/** Another tab wrote the encryption state: this client stores nothing more. */
+	| { type: 'storeTaken' }
 	| { type: 'messageCreated' | 'messageDecrypted'; message: ChatMessage }
 	| { type: 'messageUpdated'; channel_id: string; message_id: string; author: string; body: ChatMessageBody | null }
 	| { type: 'senderChecked'; channel_id: string; message_id: string; verification: string }
@@ -622,7 +624,8 @@ export interface RawInvite {
 export interface WasmChat extends WasmVoice {
 	readonly fid: string;
 	readonly sessionId: string;
-	close(): void;
+	/** Disconnects and stores nothing more; resolves once what was to be stored is. */
+	close(): Promise<void>;
 	/** Ends the session and leaves the key approved; the user's sign-out is `signOut`. */
 	logout(): Promise<void>;
 	listCommunities(): Promise<Community[]>;

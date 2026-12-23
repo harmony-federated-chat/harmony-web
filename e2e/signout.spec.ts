@@ -32,12 +32,14 @@ test('signing out leaves no key behind, also with a second tab open', async ({ b
 	await expect.poll(async () => (await stored(page)).records.filter((r) => r.startsWith('engine/')).length).toBe(1);
 	const other = await context.newPage();
 	await other.goto('/');
-	await expect(other.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await expect(other.getByRole('heading', { name: 'Harmony is open in another tab' })).toBeVisible();
 
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Log out' }).click();
 	await expect.poll(async () => (await stored(page)).records.filter((r) => /^(engine|session)\//.test(r))).toEqual([]);
-	// The other tab's client still runs; give it time to write, then load it again.
+	// The waiting tab goes on to the sign-in page by itself.
+	await expect(other.getByRole('button', { name: /sign in/i }).first()).toBeVisible();
+	// Give it time to write, then load it again.
 	await other.waitForTimeout(3000);
 	expect((await stored(other)).records.filter((r) => /^(engine|session)\//.test(r))).toEqual([]);
 	await other.reload();

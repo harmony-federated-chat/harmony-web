@@ -1697,6 +1697,21 @@ export class MockBackend implements Backend {
 		return this.delay(this.oldWrappers);
 	}
 
+	private tabListener: (elsewhere: boolean) => void = () => {};
+
+	watchTab(listener: (elsewhere: boolean) => void): void {
+		this.tabListener = listener;
+	}
+
+	useHere(): void {
+		this.tabListener(false);
+	}
+
+	/** For the tests: another tab has the client. */
+	simulateOtherTab(): void {
+		this.tabListener(true);
+	}
+
 	signedOutBy(): Promise<SignedOutBy | null> {
 		return this.delay(this.signedOut);
 	}

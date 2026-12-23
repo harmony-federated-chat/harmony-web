@@ -208,6 +208,8 @@ export class AppState {
 	sessions = $state<Session[]>([]);
 	/** Why the session is over (the certificate lapsed, the server dropped it): sign in again. */
 	sessionEnded = $state<string | null>(null);
+	/** Another tab has the client: only the page saying so is shown. */
+	elsewhere = $state(false);
 	/** Other servers that do not answer now, by host. */
 	downHosts = $state<Record<string, boolean>>({});
 	/** Communities that could not be loaded, by id: tried again by themselves. */
@@ -306,6 +308,7 @@ export class AppState {
 	async boot(): Promise<void> {
 		if (this.backend) return;
 		this.backend = await this.backendPromise;
+		this.backend.watchTab((value) => (this.elsewhere = value));
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		this.devices = new DevicesState(this.backend, {
 			me: () => this.meId,

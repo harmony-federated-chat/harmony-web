@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
 	import PwaBanner from '../lib/components/PwaBanner.svelte';
 	import NewWayDialog from '../lib/components/NewWayDialog.svelte';
+	import ElsewhereScreen from '../lib/components/ElsewhereScreen.svelte';
 	import SignedOutScreen from '../lib/components/SignedOutScreen.svelte';
 	import QuickSearch from '../lib/components/QuickSearch.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
@@ -107,7 +108,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <svelte:head><title>Harmony</title></svelte:head>
 
 <PwaBanner />
-{#if app.ready || parseRoute(page.url.pathname).kind === 'callback'}
+{#if app.elsewhere}
+	<ElsewhereScreen />
+{:else if app.ready || parseRoute(page.url.pathname).kind === 'callback'}
 	{@render children()}
 	{#if app.me}
 		<ProfileDialog />

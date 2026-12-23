@@ -38,9 +38,20 @@ export function notificationFor(raw: unknown): ShownPush {
 
 export type ClickAction = { type: 'focus'; index: number } | { type: 'open' };
 
+/** The Web Lock of the tab that runs the client: one per origin, as one account per browser
+ * profile for now. The service worker looks for its holder. */
+export const OWNER_LOCK = 'harmony.owner';
+
 /** On a click: focus a window of the app if one is open, else open one. */
-export function clickAction(windows: readonly { url: string }[], origin: string): ClickAction {
-	const index = windows.findIndex((w) => new URL(w.url).origin === origin);
+export function clickAction(
+	windows: readonly { url: string; id?: string }[],
+	origin: string,
+	/** The id of the window that runs the client, if one does. */
+	owner?: string
+): ClickAction {
+	const ours = (w: { url: string }) => new URL(w.url).origin === origin;
+	const owned = owner ? windows.findIndex((w) => w.id === owner && ours(w)) : -1;
+	const index = owned >= 0 ? owned : windows.findIndex(ours);
 	return index >= 0 ? { type: 'focus', index } : { type: 'open' };
 }
 

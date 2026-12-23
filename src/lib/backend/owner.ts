@@ -1,0 +1,237 @@
+// SPDX-FileCopyrightText: 2026 Harmony contributors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+// One tab (or window) of the browser runs the client: two would write over each other's
+// encryption state. A Web Lock says which one; a BroadcastChannel asks it to hand over.
+
+import { OWNER_LOCK } from '../logic/push';
+
+/** When this tab's page was left while it held the lock (`sessionStorage`). A duplicated tab has
+ * no such note: it is written only on the way out, and read once. */
+const WAS_OWNER = 'harmony.owner';
+/** A page that comes this soon after the owner left in the same tab takes the lock back. */
+const RECLAIM_WITHIN = 30_000;
+/** A reload releases the lock with the old page: how long before the page says it is elsewhere. */
+const SHOW_AFTER = 1000;
+/** How long the other tab has to answer before the lock is taken from it (it may be frozen). */
+const ANSWER_WITHIN = 5000;
+/** A tab that waited and got the lock waits before it starts: the owner may only have reloaded. */
+const GRACE = 3000;
+/** How long a reloaded owner waits before it takes its lock back. */
+const RECLAIM_AFTER = 300;
+
+export type TabMessage = { type: 'take' | 'ack'; from: string; to?: string };
+
+/** What the browser gives for it; a test stands in for it. */
+export interface TabEnv {
+	locks: Pick<LockManager, 'request'>;
+	channel: {
+		postMessage(message: TabMessage): void;
+		onmessage: ((e: { data: TabMessage }) => void) | null;
+	};
+	/** Calls `listener` when the page is left: a reload, or another address. */
+	onLeave(listener: () => void): void;
+}
+
+export interface OwnerHooks {
+	/** Another tab wants the client: close it, then call `release`. */
+	handOver(): void;
+	/** Another tab has taken the lock: nothing more may be stored or sent. */
+	lost(): void;
+	/** Whether another tab has the client and this one waits. */
+	elsewhere(value: boolean): void;
+}
+
+interface Held {
+	release(): void;
+}
+
+export class TabOwner {
+	private id = Math.random().toString(36).slice(2);
+	private held?: Held;
+	/** The request waiting in the lock's queue. */
+	private queued?: AbortController;
+	/** Resolves once the lock is held and this tab may start. */
+	private wanted?: { promise: Promise<void>; resolve: () => void };
+	/** The person, or a sign-in, asked for the lock: no grace then. */
+	private asked = false;
+	private ready = false;
+	/** Closing the client for another tab. */
+	private handing = false;
+	private shown = false;
+	/** The page before this one, in this tab, was the owner's. */
+	private wasOwner = false;
+	private timers: Partial<Record<'show' | 'answer' | 'grace' | 'reclaim', ReturnType<typeof setTimeout>>> = {};
+
+	constructor(
+		private tabs: TabEnv | undefined,
+		private storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>,
+		private hooks: OwnerHooks
+	) {
+		if (!tabs) return;
+		const left = Number(storage.getItem(WAS_OWNER));
+		storage.removeItem(WAS_OWNER);
+		this.wasOwner = !!left && Date.now() - left < RECLAIM_WITHIN;
+		tabs.channel.onmessage = (e) => this.heard(e.data);
+		tabs.onLeave(() => {
+			if (this.held) storage.setItem(WAS_OWNER, String(Date.now()));
+		});
+	}
+
+	/** Whether this tab may run the client. Without Web Locks every tab may. */
+	get owns(): boolean {
+		return !this.tabs || this.ready;
+	}
+
+	/** Waits for the lock; says after a moment that the client is elsewhere. */
+	acquire(): Promise<void> {
+		if (this.owns) return Promise.resolve();
+		if (this.wanted) return this.wanted.promise;
+		const promise = this.want();
+		if (this.wasOwner) {
+			this.wasOwner = false;
+			this.timers.reclaim = setTimeout(() => this.steal(), RECLAIM_AFTER);
+		}
+		this.timers.show = setTimeout(() => this.show(true), SHOW_AFTER);
+		this.enqueue();
+		return promise;
+	}
+
+	/** Takes the client over from whichever tab has it: a sign-in, or "Use it here". */
+	take(): Promise<void> {
+		if (this.owns) return Promise.resolve();
+		const promise = this.wanted?.promise ?? this.want();
+		this.asked = true;
+		// Holding it already, in the grace.
+		if (this.held) {
+			this.start();
+			return promise;
+		}
+		// Queued before the owner hears of it, so that it is first when the lock goes free.
+		this.enqueue();
+		this.tabs!.channel.postMessage({ type: 'take', from: this.id });
+		this.timers.answer ??= setTimeout(() => this.steal(), ANSWER_WITHIN);
+		return promise;
+	}
+
+	/** Gives the lock up: the client is closed. */
+	release(): void {
+		this.stopTimers();
+		this.queued?.abort();
+		this.queued = undefined;
+		const held = this.held;
+		this.held = undefined;
+		this.wanted = undefined;
+		this.ready = false;
+		this.handing = false;
+		this.asked = false;
+		held?.release();
+	}
+
+	private want(): Promise<void> {
+		let resolve!: () => void;
+		const promise = new Promise<void>((r) => (resolve = r));
+		this.wanted = { promise, resolve };
+		return promise;
+	}
+
+	private enqueue() {
+		if (this.queued) return;
+		const queued = new AbortController();
+		this.queued = queued;
+		this.request({ signal: queued.signal });
+	}
+
+	private steal() {
+		if (this.owns || !this.wanted) return;
+		this.queued?.abort();
+		this.queued = undefined;
+		this.asked = true;
+		this.request({ steal: true });
+	}
+
+	private request(options: LockOptions) {
+		let mine: Held | undefined;
+		this.tabs!.locks
+			.request(OWNER_LOCK, options, () => {
+				return new Promise<void>((release) => {
+					mine = { release };
+					this.granted(mine);
+				});
+			})
+			.catch(() => {
+				// Aborted while queued (nothing to do), or taken from this tab.
+				if (mine && this.held === mine) this.stolen();
+			});
+	}
+
+	private granted(held: Held) {
+		this.queued = undefined;
+		this.held = held;
+		clearTimeout(this.timers.answer);
+		delete this.timers.answer;
+		if (!this.asked && this.shown) this.timers.grace = setTimeout(() => this.start(), GRACE);
+		else this.start();
+	}
+
+	private start() {
+		this.stopTimers();
+		this.ready = true;
+		this.show(false);
+		this.wanted?.resolve();
+	}
+
+	private stolen() {
+		const running = this.ready || this.handing;
+		this.stopTimers();
+		this.held = undefined;
+		this.ready = false;
+		this.handing = false;
+		this.asked = false;
+		if (running) {
+			this.wanted = undefined;
+			this.show(true);
+			this.hooks.lost();
+		} else {
+			// Still in the grace: the owner had only reloaded.
+			this.show(true);
+			this.enqueue();
+		}
+	}
+
+	private heard(message: TabMessage) {
+		if (message.type === 'ack') {
+			if (message.to !== this.id) return;
+			clearTimeout(this.timers.answer);
+			delete this.timers.answer;
+			return;
+		}
+		if (!this.held) return;
+		this.tabs!.channel.postMessage({ type: 'ack', from: this.id, to: message.from });
+		if (this.ready) {
+			// Once: the second asker waits in the queue.
+			this.ready = false;
+			this.handing = true;
+			this.show(true);
+			this.hooks.handOver();
+		} else if (this.timers.grace) {
+			// Nothing has started: the lock goes on to whoever asked, and this tab waits again.
+			this.stopTimers();
+			const held = this.held;
+			this.held = undefined;
+			held.release();
+			this.enqueue();
+		}
+	}
+
+	private show(value: boolean) {
+		if (this.shown === value) return;
+		this.shown = value;
+		this.hooks.elsewhere(value);
+	}
+
+	private stopTimers() {
+		for (const t of Object.values(this.timers)) clearTimeout(t);
+		this.timers = {};
+	}
+}

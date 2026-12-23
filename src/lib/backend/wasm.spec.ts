@@ -6,6 +6,7 @@ import type { Backend } from './backend';
 import type { BackendEvent } from './types';
 import type * as W from './wasm-api';
 import { WasmBackend, type BrowserEnv } from './wasm';
+import { fakeBrowser } from './owner.fake';
 
 const ORIGIN = 'https://chat.example';
 const ME = 'alice@chat.example';
@@ -74,7 +75,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 		held: async (channel) => (channel === 'ch1' ? { fid: BOB, session_id: 's', reason: 'unapproved' } : null),
 		fid: ME,
 		sessionId: 'sess-1',
-		close: () => void log.push('close'),
+		close: async () => void log.push('close'),
 		logout: async () => {
 			if (opts.offline) throw new Error('offline');
 			log.push('logout');
@@ -359,7 +360,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 	};
 }
 
-function env() {
+function env(tabs?: BrowserEnv['tabs']) {
 	const storage = memoryStorage();
 	const visited: string[] = [];
 	const popups: string[] = [];
@@ -371,7 +372,9 @@ function env() {
 			popups.push(url);
 			return `${ORIGIN}/auth/callback?code=x&state=y`;
 		},
-		fetch: async () => new Response('{}', { status: 404 })
+		fetch: async () => new Response('{}', { status: 404 }),
+		tabs,
+		reload: () => void visited.push('reload')
 	};
 	return { env: e, storage, visited, popups };
 }
@@ -1572,5 +1575,78 @@ describe('WasmBackend: a held chat', () => {
 		await b.getAuthStatus();
 		expect(await b.held('ch1')).toEqual({ userId: BOB, mine: false, reason: 'unapproved' });
 		expect(await b.held('other')).toBeNull();
+	});
+});
+
+describe('WasmBackend: one tab runs the client', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	/** Two tabs of one browser with one saved session: the first runs, the second waits. */
+	async function two() {
+		const browser = fakeBrowser();
+		const f = fake({ saved: true });
+		const [a, c] = [env(browser.tab()), env(browser.tab())];
+		const [owner, waiting] = [new WasmBackend(f.mod, a.env), new WasmBackend(f.mod, c.env)];
+		await owner.getAuthStatus();
+		const shown: boolean[] = [];
+		waiting.watchTab((v) => shown.push(v));
+		const status: { is?: boolean } = {};
+		void waiting.getAuthStatus().then((s) => (status.is = s.authenticated));
+		await vi.advanceTimersByTimeAsync(1000);
+		const starts = () => f.log.filter((l) => l.startsWith('ChatClient.start')).length;
+		return { f, a, c, owner, waiting, shown, status, starts };
+	}
+
+	it('the second tab opens and starts nothing', async () => {
+		const { f, shown, status, starts } = await two();
+		expect(shown).toEqual([true]);
+		expect(status.is).toBeUndefined();
+		expect(starts()).toBe(1);
+		expect(f.log.filter((l) => l === 'sweep')).toHaveLength(1);
+	});
+
+	it('"Use it here" closes the owner, reloads it and starts here', async () => {
+		const { f, a, waiting, status, starts, shown } = await two();
+		waiting.useHere();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.log).toContain('close');
+		expect(a.visited).toContain('reload');
+		expect(status.is).toBe(true);
+		expect(starts()).toBe(2);
+		expect(shown).toEqual([true, false]);
+	});
+
+	it('a sign-out in the owner brings the waiting tab to the sign-in page', async () => {
+		const { owner, status, starts } = await two();
+		await owner.logout();
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(status.is).toBe(false);
+		expect(starts()).toBe(1);
+	});
+
+	it('a sign-in takes over without asking', async () => {
+		const { f, a, c, starts } = await two();
+		const signingIn = new WasmBackend(f.mod, c.env);
+		c.storage.setItem('harmony.login', 'saved');
+		void signingIn.completeLogin(`${ORIGIN}/auth/callback?code=c&state=s`);
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(a.visited).toContain('reload');
+		expect(starts()).toBeGreaterThanOrEqual(2);
+	});
+
+	it('a refused store closes the client, says so, and "Use it here" reloads', async () => {
+		const f = fake({ saved: true });
+		const a = env();
+		const b = new WasmBackend(f.mod, a.env);
+		const shown: boolean[] = [];
+		b.watchTab((v) => shown.push(v));
+		await b.getAuthStatus();
+		f.emit({ type: 'storeTaken' });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.log).toContain('close');
+		expect(shown).toEqual([true]);
+		b.useHere();
+		expect(a.visited).toEqual(['reload']);
 	});
 });

@@ -132,6 +132,7 @@ import { toDmInvite, toNotifSettings, toPrivacy, toReceiptSettings, toSetting } 
 import { draftOf } from '../logic/dm-draft';
 import { keepPins, layout, pins, spaces } from './wasm-spaces';
 import { parseDoc } from '../logic/markdown';
+import { TabOwner, type TabEnv } from './owner';
 
 /** What the backend needs of the browser, so a test can stand in for it. */
 export interface BrowserEnv {
@@ -147,6 +148,10 @@ export interface BrowserEnv {
 	/** Opens `url` in a popup and resolves with the URL it came back to (`/auth/callback`). */
 	confirmInPopup(url: string): Promise<string>;
 	fetch: typeof fetch;
+	/** What says which tab runs the client; without it every tab does. */
+	tabs?: TabEnv;
+	/** Loads the page again. */
+	reload(): void;
 }
 
 /** How long a profile is kept before it is asked for again. */
@@ -158,6 +163,10 @@ const PAIR_KEY = 'harmony.pair';
 const ASK_AGAIN = 35_000;
 /** How long the push registrations may take at a sign-out, and then the server in all. */
 const PUSH_LIMIT = 3_000;
+/** How long a closing client may take to store what it has. */
+const CLOSE_LIMIT = 10_000;
+/** How long leaving a call may take when another tab takes the client. */
+const LEAVE_LIMIT = 3_000;
 const SIGN_OUT_LIMIT = 8_000;
 const SESSION_OVER = 'Your session on this device has ended. Sign in again to continue.';
 const PAIR_PARAM = 'harmony-pair';
@@ -244,12 +253,72 @@ export class WasmBackend implements Backend {
 	private profiles = new Map<string, { at: number; asked: Promise<W.Profile | null> }>();
 	/** Content rules by channel, for sending and reading. */
 	private guard: ContentGuard;
+	private owner: TabOwner;
+	/** Another tab has the client, or wrote its encryption state. */
+	private elsewhere = false;
+	private tabListeners = new Set<(elsewhere: boolean) => void>();
+	/** The store refused to write: only a fresh page can go on. */
+	private stale = false;
 
 	constructor(
 		private mod: W.HarmonyWasm,
 		private env: BrowserEnv
 	) {
 		this.guard = new ContentGuard(mod, (channel) => this.client().contentRules(channel));
+		this.owner = new TabOwner(env.tabs, env.storage, {
+			handOver: () => void this.handOver(),
+			lost: () => this.lost(),
+			elsewhere: (value) => this.setElsewhere(value)
+		});
+	}
+
+	// --- one tab runs the client -------------------------------------------
+
+	watchTab(listener: (elsewhere: boolean) => void): void {
+		this.tabListeners.add(listener);
+		if (this.elsewhere) listener(true);
+	}
+
+	useHere(): void {
+		if (this.stale) this.env.reload();
+		else void this.owner.take();
+	}
+
+	private setElsewhere(value: boolean) {
+		this.elsewhere = value;
+		for (const l of this.tabListeners) l(value);
+	}
+
+	/** Takes the client out of use and stops it, waiting until its state is stored. */
+	private async dropClient(): Promise<void> {
+		clearTimeout(this.ending);
+		const chat = this.chat;
+		this.chat = undefined;
+		this.session = undefined;
+		this.voiceEngine = undefined;
+		if (chat) await within(CLOSE_LIMIT, chat.close());
+	}
+
+	/** Another tab asked for the client. A fresh page then waits for it to be given back. */
+	private async handOver(): Promise<void> {
+		if (this.voiceEngine) await within(LEAVE_LIMIT, this.voiceEngine.leave());
+		await this.dropClient();
+		this.owner.release();
+		this.env.reload();
+	}
+
+	/** Another tab took the lock: close at once, which also stops all storing and sending. */
+	private lost() {
+		void this.dropClient();
+		this.env.reload();
+	}
+
+	/** Another tab wrote the encryption state (without the lock, or past it). */
+	private storeTaken() {
+		this.stale = true;
+		void this.voiceEngine?.leave().catch(() => {});
+		void this.dropClient().then(() => this.owner.release());
+		this.setElsewhere(true);
 	}
 
 	private get redirectUri() {
@@ -278,6 +347,7 @@ export class WasmBackend implements Backend {
 			// Saved at once: a reload before that would start with the old certificate again. A failed
 			// save is made up for by the next renewal or start.
 			if (event.type === 'certRenewed') void store.saveCertificate(SESSION, event.cert_pem).catch(() => {});
+			if (event.type === 'storeTaken') this.storeTaken();
 			// The session may be over: only the server's own answer counts.
 			if (event.type === 'signedOut' || event.type === 'sessionEnded') void this.checkEnded(session);
 			if (event.type === 'closed') void this.closed(session);
@@ -297,6 +367,8 @@ export class WasmBackend implements Backend {
 				this.emit(e);
 			}
 		});
+		// Taken from this tab while it started.
+		if (!this.owner.owns || this.stale) return void (await this.dropClient());
 		this.voiceEngine = new WasmVoiceEngine(this.chat);
 		// Signed in with a new-device link: prove its secret, so the device that made it approves us.
 		const secret = this.env.storage.getItem(PAIR_KEY);
@@ -322,6 +394,8 @@ export class WasmBackend implements Backend {
 	private async closed(session: W.WasmSession): Promise<void> {
 		const said = await this.checkEnded(session);
 		if (this.session === session && (said === 'ended' || said === 'deleted')) {
+			// Nothing more is stored for it: a waiting tab may see that it is over.
+			this.owner.release();
 			this.emit({ type: 'session.ended', message: SESSION_OVER });
 		}
 	}
@@ -418,14 +492,24 @@ export class WasmBackend implements Backend {
 	async getAuthStatus(): Promise<AuthStatus> {
 		if (!this.chat) {
 			const store = await this.keyStore();
+			let saved = await store.load(SESSION);
+			// Only one tab opens the keys of a session; a signed-out one does not wait.
+			if (saved) {
+				await this.owner.acquire();
+				// The other tab may have signed out meanwhile.
+				saved = await store.load(SESSION);
+			}
 			// What a session that is gone left behind.
 			await store.sweep().catch(() => {});
-			const saved = await store.load(SESSION);
-			if (!saved) return this.endedStatus();
+			if (!saved) {
+				this.owner.release();
+				return this.endedStatus();
+			}
 			try {
 				await this.start(saved);
 			} catch (e) {
 				const expired = e instanceof Error && e.name === 'SessionExpired';
+				this.owner.release();
 				if (!expired && !(e instanceof Error && e.name === 'SessionRefused')) throw e;
 				// By this computer's clock, or by a 401 from whoever: ask the server.
 				const said = await this.checkEnded(saved);
@@ -463,10 +547,12 @@ export class WasmBackend implements Backend {
 
 	private async adoptSession(session: W.WasmSession): Promise<void> {
 		const store = await this.keyStore();
+		// A tab that signs in takes over without asking.
+		await this.owner.take();
 		await store.save(SESSION, session);
 		// The keys of a session this one replaces.
 		await store.sweep().catch(() => {});
-		this.chat?.close();
+		if (this.chat) await within(CLOSE_LIMIT, this.chat.close());
 		await this.start(session);
 	}
 
@@ -482,10 +568,12 @@ export class WasmBackend implements Backend {
 		if (first) await within(PUSH_LIMIT, first());
 		// Takes this device's key away and ends the session; offline, it signs out all the same.
 		const key = chat && (await within(SIGN_OUT_LIMIT, chat.signOut()));
-		chat?.close();
+		if (chat) await within(CLOSE_LIMIT, chat.close());
 		this.chat = undefined;
 		this.views.clear();
 		await removed;
+		// Waiting tabs go on, and find nobody signed in.
+		this.owner.release();
 		return key;
 	}
 

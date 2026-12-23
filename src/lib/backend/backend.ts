@@ -95,6 +95,12 @@ export type Unsubscribe = () => void;
  * stand-in. The UI never touches encryption, so none of it appears here.
  */
 export interface Backend {
+	// One tab of a browser runs the client
+	/** Tells the listener whether another tab has the client, so this one waits. */
+	watchTab(listener: (elsewhere: boolean) => void): void;
+	/** "Use it here": takes the client over from the other tab. */
+	useHere(): void;
+
 	// Auth
 	getAuthStatus(): Promise<AuthStatus>;
 	/** Starts the OIDC login; the browser leaves the page. */
