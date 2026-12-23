@@ -43,6 +43,7 @@ import { browserHostPush, browserPush } from '../logic/push-browser';
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
+import { DevicesState } from './devices.svelte';
 import type { MdContext } from '../logic/markdown';
 import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
@@ -190,6 +191,8 @@ export class AppState {
 	dmRequests = $state<DmRequest[]>([]);
 	/** Device approval: this device's state and the new sign-ins of others. */
 	approvalUi = $state(initialApproval());
+	/** Signed-out and lost devices and the backup after a loss; made in the constructor. */
+	devices!: DevicesState;
 	/** Whether the live connection is up; `null` before it first connected. */
 	connected = $state<boolean | null>(null);
 	conversations = $state<Record<Id, Conversation>>({});
@@ -292,6 +295,11 @@ export class AppState {
 		if (this.backend) return;
 		this.backend = await this.backendPromise;
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
+		this.devices = new DevicesState(this.backend, {
+			me: () => this.meId,
+			ended: () => this.sessionEnded,
+			reloadSessions: () => this.loadSessions()
+		});
 	}
 
 	get me(): User | null {
@@ -306,6 +314,7 @@ export class AppState {
 			await this.boot();
 			const auth = await this.backend.getAuthStatus();
 			this.sessionEnded = auth.ended ?? null;
+			this.devices.signedOut = auth.signedOut ?? null;
 			if (auth.authenticated && auth.user) await this.signedIn(auth.user);
 		} catch (e) {
 			this.error = `Could not start: ${e instanceof Error ? e.message : String(e)}`;
@@ -326,6 +335,7 @@ export class AppState {
 
 	private async signedIn(user: User) {
 		this.sessionEnded = null;
+		this.devices.signedOut = null;
 		this.adopt(user);
 		this.meId = user.id;
 		this.voice.readRings();
@@ -347,6 +357,7 @@ export class AppState {
 			queue = null;
 			for (const e of early) this.handleEvent(e);
 		}
+		void this.devices.load();
 		void this.syncPush();
 	}
 
@@ -807,6 +818,7 @@ export class AppState {
 		this.dms = [];
 		this.dmRequests = [];
 		this.statuses = {};
+		this.devices.reset();
 		this.approvalUi = initialApproval();
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
 	}
@@ -2039,6 +2051,15 @@ export class AppState {
 			case 'session.ended':
 				this.sessionEnded = e.message;
 				break;
+			case 'signed.out':
+				// The statement ends this session too, should the end not have been told.
+				this.sessionEnded ??= 'Your session on this device has ended.';
+				this.devices.event(e);
+				break;
+			case 'signouts.pending':
+			case 'backup.changed':
+				this.devices.event(e);
+				break;
 			case 'approval.changed':
 			case 'approval.code':
 			case 'signin.new':
@@ -2137,6 +2158,7 @@ export class AppState {
 
 	async loadSessions() {
 		this.sessions = await this.backend.listSessions();
+		await this.devices.sessionsListed(this.sessions);
 	}
 
 
