@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// Signing out leaves no key in the browser: no encryption state, no session, no storage key.
+// Signing out leaves no key in the browser: no encryption state, no session, no storage key. Nor does a session
+// that was ended from another device while the browser was closed.
 import { expect, test, type Page } from '@playwright/test';
-import { SVEN, device } from './helpers';
+import { SVEN, device, idpPasskey, maybeStepUp, person } from './helpers';
 
 /** The names of the records in the browser's store, and of its keys. */
 function stored(page: Page) {
@@ -45,4 +46,45 @@ test('signing out leaves no key behind, also with a second tab open', async ({ b
 	const left = await stored(other);
 	expect(left.records.filter((r) => /^(engine|session)\//.test(r))).toEqual([]);
 	expect(left.keys).toEqual([]);
+});
+
+test('a session ended while the browser was closed says so, and its keys go at the second answer', async ({ browser }) => {
+	const user = person('pavel').id;
+	const home = (page: Page) => page.getByRole('heading', { name: 'Direct messages', level: 2 });
+	const own = async (page: Page) => (await stored(page)).records.filter((r) => /^(engine|session)\//.test(r));
+	const phone = await device(browser, user);
+	await expect(home(phone.page)).toBeVisible();
+	const laptop = await device(browser, user);
+	const notice = phone.page.getByRole('region', { name: 'New sign-ins' });
+	const passkeys = await idpPasskey(phone.context);
+	await notice.getByRole('button', { name: 'Approve', exact: true }).click();
+	await expect(notice.getByLabel('Comparison code')).toBeVisible();
+	await maybeStepUp(
+		phone.page,
+		passkeys,
+		() => notice.getByRole('button', { name: 'It matches, approve' }).click(),
+		() => expect(home(laptop.page)).toBeVisible({ timeout: 60_000 })
+	);
+	await expect.poll(async () => (await own(laptop.page)).length).toBe(2);
+	await laptop.page.close();
+
+	await phone.page.goto('/settings');
+	await phone.page.getByRole('button', { name: 'Sessions' }).click();
+	await phone.page.getByRole('button', { name: /^Sign out (?!all)/ }).click();
+	const ask = phone.page.getByRole('dialog', { name: /^Sign out / });
+	await ask.getByRole('button', { name: 'Yes, just sign it out' }).click();
+	await expect(ask).toBeHidden();
+	await expect(phone.page.getByRole('button', { name: /^Sign out (?!all)/ })).toHaveCount(0);
+
+	const page = await laptop.context.newPage();
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'You are signed out' })).toBeVisible();
+	await expect(page.getByText(/This device was signed out by /)).toBeVisible();
+	// The first answer deletes nothing.
+	expect(await own(page)).toHaveLength(2);
+	await expect.poll(() => own(page), { timeout: 60_000 }).toEqual([]);
+	expect((await stored(page)).keys).toEqual([]);
+	await page.reload();
+	await expect(page.getByText(/This device was signed out by /)).toBeVisible();
+	await expect(page.getByRole('button', { name: /sign in/i }).first()).toBeVisible();
 });
