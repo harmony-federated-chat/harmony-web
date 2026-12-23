@@ -446,7 +446,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<p>{FRESH_WARNING}</p>
 				{#if app.devices.atRisk}
 					<p>
-						The lost device may still be able to open your key backup. Afterwards you can make a new backup.
+						The lost device may still be able to open your key backup.{#if app.devices.revocations} Afterwards you can make a new backup.{/if}
 					</p>
 				{/if}
 				<p>Your browser may open and ask you to sign in again, to make sure it is you.</p>

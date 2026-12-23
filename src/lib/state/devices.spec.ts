@@ -108,7 +108,7 @@ describe('signed-out devices and the backup in the app', () => {
 		expect(app.devices.atRisk).toBe(false);
 	});
 
-	it('keeps offering a new backup after "Later", a failure and a reload, also at an old server', async () => {
+	it('offers no new backup at an old server, and keeps the warning until the server can take keys away', async () => {
 		const kept = new Map<string, string>();
 		vi.stubGlobal('localStorage', {
 			getItem: (key: string) => kept.get(key) ?? null,
@@ -116,7 +116,6 @@ describe('signed-out devices and the backup in the app', () => {
 			removeItem: (key: string) => void kept.delete(key)
 		});
 		const { app, backend } = await start();
-		expect(app.devices.riskOffer).toBeNull();
 		await app.loadSessions();
 		await backend.createRecoveryCode();
 		backend.mockRevocations(false);
@@ -125,33 +124,19 @@ describe('signed-out devices and the backup in the app', () => {
 		await app.devices.signOut.lost();
 		await app.devices.signOut.report();
 		app.devices.signOut.cancel();
-		app.devices.freshStarted();
-		app.devices.newWay.later();
 		await app.devices.checkRevocations();
-		expect(app.devices.riskOffer).toBe('backup');
+		app.devices.freshStarted();
+		expect(app.devices.newWayUi.open).toBe(false);
+		expect(app.devices.atRisk).toBe(true);
 
 		const again = new AppState(backend);
 		await again.init();
 		await again.devices.checkRevocations();
-		expect(again.devices.riskOffer).toBe('backup');
-		again.devices.newWay.offerRemake();
-		const remake = backend.remakeBackup.bind(backend);
-		backend.remakeBackup = async () => {
-			throw new Error('Offline.');
-		};
-		await again.devices.newWay.remake();
-		again.devices.newWay.later();
-		expect(again.devices.riskOffer).toBe('backup');
+		expect(again.devices.atRisk).toBe(true);
+		expect(again.devices.newWayUi.open).toBe(false);
 		backend.mockRevocations(true);
-		await again.devices.checkRevocations();
-		expect(again.devices.riskOffer).toBe('key');
-
-		backend.remakeBackup = remake;
-		again.devices.newWay.offerRemake();
-		await again.devices.newWay.remake();
-		expect(again.devices.newWayUi.code).toBeTruthy();
-		expect(again.devices.riskOffer).toBeNull();
-		again.devices.newWay.saved();
+		await again.loadSessions();
+		expect(again.devices.atRisk && again.devices.revocations).toBe(true);
 	});
 
 	it('keeps the warning and asks for no new code after a loss from a device that is not approved', async () => {
@@ -166,7 +151,7 @@ describe('signed-out devices and the backup in the app', () => {
 		// The device is approved, and the key of the lost one is taken away.
 		app.handleEvent({ type: 'signouts.pending', sessions: [] });
 		await app.loadSessions();
-		expect(app.devices.riskOffer).toBe('key');
+		expect(app.devices.atRisk).toBe(true);
 	});
 
 	it('says nothing about a new key when there is no backup', async () => {

@@ -122,15 +122,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<button class="btn" disabled={busy} onclick={newKey}>Make a new backup key</button>
 			{/if}
 		</div>
-	{:else if app.devices.riskOffer}
+	{:else if app.devices.atRisk}
 		<div class="card warning">
 			<p>Your backup may still be open to the lost device.</p>
-			{#if app.devices.riskOffer === 'key'}
+			{#if app.devices.revocations}
 				<button class="btn" disabled={busy} onclick={newKey}>Make a new backup key</button>
 			{:else}
-				<button class="btn" disabled={busy} onclick={() => app.devices.newWay.offerRemake()}>
-					Make a new backup
-				</button>
+				<p>This server can't take the old backup key away yet. Once it is updated, you can make a new backup here.</p>
 			{/if}
 		</div>
 	{/if}

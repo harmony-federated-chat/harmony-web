@@ -482,16 +482,7 @@ export class WasmBackend implements Backend {
 	async remakeBackup(): Promise<string> {
 		const chat = this.client();
 		let code = '';
-		let confirmed = false;
-		await this.sensitive(async (proof) => {
-			confirmed = !!proof;
-			code = await (proof ? chat.remakeBackup(proof) : chat.remakeBackup());
-		}).catch((e) => {
-			// An old server asks for two things. Another popup needs another click.
-			throw confirmed && e instanceof Error && e.name === 'StepUpRequired'
-				? new Error('The old backup is deleted. Confirm once more to make the new one.')
-				: e;
-		});
+		await this.sensitive(async (proof) => void (code = await (proof ? chat.remakeBackup(proof) : chat.remakeBackup())));
 		return code;
 	}
 

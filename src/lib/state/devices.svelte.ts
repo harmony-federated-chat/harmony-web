@@ -87,14 +87,7 @@ export class DevicesState {
 
 	/** After "Start fresh": the lost device may still know the key of the backup. */
 	freshStarted(): void {
-		if (this.atRisk) this.newWay.offerRemake();
-	}
-
-	/** What the warning about the backup offers while it may be open to a lost device: a new key,
-	 * or a whole new backup where the server cannot take the old key away. */
-	get riskOffer(): 'key' | 'backup' | null {
-		if (!this.atRisk) return null;
-		return this.revocations ? 'key' : 'backup';
+		if (this.atRisk && this.revocations) this.newWay.offerRemake();
 	}
 
 	/** With the list of sessions. */
