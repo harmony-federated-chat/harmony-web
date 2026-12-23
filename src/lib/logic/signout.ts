@@ -197,7 +197,7 @@ export class SignOutFlow {
 			const report = await this.backend.reportLost([id], keep);
 			this.ui.report = report;
 			this.ui.stillIn = this.ui.yours
-				.filter((y) => !this.ui.keep[y.sessionId] && !report.sessions.includes(y.sessionId))
+				.filter((y) => !this.ui.keep[y.sessionId] && !report.sessions.includes(y.sessionId) && y.name !== UNKNOWN_DEVICE)
 				.map((y) => y.name);
 			// The loss is done, whether or not the list can be read; the result shows once it can be closed.
 			await this.reload().catch(() => {});

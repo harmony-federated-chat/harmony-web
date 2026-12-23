@@ -179,7 +179,8 @@ describe('signing out, when things go wrong', () => {
 		await flow.lost();
 		backend.reportLost = async () => ({ key: 'unsupported', sessions: [desktop.sessionId!], backup: 'none' });
 		await flow.report();
-		expect(ui.stillIn).toEqual([phone.device, UNKNOWN_DEVICE]);
+		// The other one is not in the list any more, so there is nothing to sign out.
+		expect(ui.stillIn).toEqual([phone.device]);
 	});
 });
 
