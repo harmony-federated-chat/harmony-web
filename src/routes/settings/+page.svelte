@@ -9,6 +9,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from '../../lib/components/Icon.svelte';
 	import AdminSection from '../../lib/components/AdminSection.svelte';
 	import BotsSection from '../../lib/components/BotsSection.svelte';
+	import BackupReminder from '../../lib/components/BackupReminder.svelte';
+	import SignOutDialog from '../../lib/components/SignOutDialog.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
 	import PersonasSection from '../../lib/components/PersonasSection.svelte';
 	import Qr from '../../lib/components/Qr.svelte';
@@ -18,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { AccountFlow, SHARE_WARNING, initialAccount } from '../../lib/logic/account';
 	import { bioText, checkImage } from '../../lib/logic/profile';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
+	import { keyText, PENDING_TEXT } from '../../lib/logic/signout';
 	import { formatAgo } from '../../lib/logic/text';
 	import type { QrModules, SecurityInfo } from '../../lib/backend/types';
 	import { useApp } from '../../lib/state/context';
@@ -31,7 +34,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	];
 	type Section = 'account' | 'backup' | 'sessions' | 'approve' | 'appearance' | 'bots' | 'admin';
 	let section = $state<Section>('account');
-	let revoking = $state<string | null>(null);
 	let note = $state<string | null>(null);
 
 	// --- account
@@ -83,24 +85,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void app.backend.myProfile().then((p) => (bio = p.bio ?? ''), () => {});
 	});
 
-	async function revoke(id: string) {
-		revoking = id;
-		try {
-			await app.backend.signOutDevice(app.sessions.find((s) => s.id === id)!);
-			await app.loadSessions();
-		} catch (e) {
-			note = e instanceof Error ? e.message : String(e);
-		} finally {
-			revoking = null;
-		}
-	}
-
 	async function signOutOthers() {
 		signingOut = true;
 		try {
-			const { count: n } = await app.backend.signOutOthers();
+			const { count, key } = await app.backend.signOutOthers();
 			await app.loadSessions();
-			note = `Signed out ${n} other device(s).`;
+			note = `Signed out ${count} other device(s). ${keyText(key, false)}`.trim();
 			confirmOthers = false;
 		} catch (e) {
 			note = e instanceof Error ? e.message : String(e);
@@ -167,6 +157,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</nav>
 
 	<main>
+		<BackupReminder stays />
 		{#if section === 'account' && app.me}
 			<h1>My account</h1>
 			<div class="card account">
@@ -388,7 +379,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 		{:else if section === 'sessions'}
 			<h1>Sessions</h1>
-			<p class="muted">Devices that are signed in to your account. Revoke any you do not recognise.</p>
+			<p class="muted">Devices that are signed in to your account. Sign out any you do not recognise.</p>
 			<div class="row"><button class="btn danger" onclick={() => (confirmOthers = true)}>Sign out all other devices</button></div>
 			{#if note}<p class="muted" role="status">{note}</p>{/if}
 			<ul class="list">
@@ -401,13 +392,22 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							<div class="muted">Signed in {when(s.createdAt)}</div>
 						</div>
 						{#if !s.current}
-							<button class="btn danger" disabled={revoking === s.id} onclick={() => revoke(s.id)}>
-								{revoking === s.id ? 'Revoking…' : 'Revoke'}
+							<button class="btn danger" aria-label="Sign out {s.device}" onclick={() => app.devices.signOut.ask(s)}>
+								Sign out
 							</button>
 						{/if}
 					</li>
 				{/each}
+				{#each app.devices.pendingDevices as d (d.sessionId)}
+					<li class="card">
+						<div>
+							<strong>{d.name}</strong>
+							<div class="muted">{PENDING_TEXT}</div>
+						</div>
+					</li>
+				{/each}
 			</ul>
+			<SignOutDialog note={(text) => (note = text)} />
 			<h2>Login links from administrators</h2>
 			<p class="muted">A server administrator can make a link that signs in as you. A device that signs in that way still needs your approval before it can read your messages.</p>
 			{#if adminLinks === null}

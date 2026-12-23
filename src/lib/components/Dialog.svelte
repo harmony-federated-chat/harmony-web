@@ -10,8 +10,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		open = $bindable(false),
 		title,
 		wide = false,
+		locked = false,
 		children
-	}: { open: boolean; title: string; wide?: boolean; children: Snippet } = $props();
+	}: { open: boolean; title: string; wide?: boolean; locked?: boolean; children: Snippet } = $props();
 
 	let el: HTMLDialogElement | undefined = $state();
 
@@ -22,11 +23,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<dialog bind:this={el} class:wide onclose={() => (open = false)} aria-label={title}>
+<!-- A locked dialog (something shown only once) is not closed by Escape; the browser lets a
+     second Escape through, so it is opened again. -->
+<dialog
+	bind:this={el}
+	class:wide
+	oncancel={(e) => locked && e.preventDefault()}
+	onclose={() => (locked && open ? el?.showModal() : (open = false))}
+	aria-label={title}
+>
 	{#if open}
 		<header>
 			<h2>{title}</h2>
-			<button class="icon-btn" aria-label="Close" onclick={() => (open = false)}><Icon name="x" /></button>
+			{#if !locked}
+				<button class="icon-btn" aria-label="Close" onclick={() => (open = false)}><Icon name="x" /></button>
+			{/if}
 		</header>
 		<div class="body">{@render children()}</div>
 	{/if}

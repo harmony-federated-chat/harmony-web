@@ -19,6 +19,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import PersonaDialogs from '../lib/components/PersonaDialogs.svelte';
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
 	import PwaBanner from '../lib/components/PwaBanner.svelte';
+	import NewWayDialog from '../lib/components/NewWayDialog.svelte';
 	import QuickSearch from '../lib/components/QuickSearch.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
 	import { placeOf } from '../lib/logic/recent';
@@ -118,6 +119,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<PrefsDialogs />
 		<QuickSearch />
 		<ThreadDialogs />
+		<NewWayDialog />
 	{/if}
 	{#if app.sessionEnded}
 		<div class="toast ended" role="alert">
