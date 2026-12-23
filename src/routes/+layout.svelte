@@ -20,6 +20,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
 	import PwaBanner from '../lib/components/PwaBanner.svelte';
 	import NewWayDialog from '../lib/components/NewWayDialog.svelte';
+	import SignedOutScreen from '../lib/components/SignedOutScreen.svelte';
 	import QuickSearch from '../lib/components/QuickSearch.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
 	import { placeOf } from '../lib/logic/recent';
@@ -121,7 +122,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ThreadDialogs />
 		<NewWayDialog />
 	{/if}
-	{#if app.sessionEnded}
+	{#if app.devices.signedOutScreen}
+		<SignedOutScreen />
+	{:else if app.sessionEnded}
 		<div class="toast ended" role="alert">
 			<div>
 				<p>{app.sessionEnded}</p>
