@@ -15,6 +15,39 @@ async function withCode(page: Page, code: string) {
 	await expect(home(page)).toBeVisible();
 }
 
+/** Holds the key backup's requests back, so that keys can be pressed while a code is being made. */
+async function slowBackup(page: Page) {
+	await page.route(/\/vault/, async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.continue();
+	});
+}
+
+/** Escape twice (a browser lets the second one through) and a click outside, while the code is
+ * being made and while it is shown: the dialog stays, with the code. Returns the code. */
+async function makeCodeAgainstKeys(page: Page, title: string, make: () => Promise<void>) {
+	await slowBackup(page);
+	const dialog = page.getByRole('dialog', { name: title });
+	const poke = async () => {
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Escape');
+		await page.mouse.click(5, 5);
+	};
+	await make();
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByTestId('recovery-code')).toBeHidden();
+	await poke();
+	await expect(dialog).toBeVisible();
+	await expect(dialog.getByTestId('recovery-code')).toBeVisible({ timeout: 60_000 });
+	await poke();
+	await expect(dialog.getByTestId('recovery-code')).toBeVisible();
+	const code = (await dialog.getByTestId('recovery-code').innerText()).trim();
+	await dialog.getByRole('button', { name: 'I saved it' }).click();
+	await expect(dialog).toBeHidden();
+	await page.unrouteAll({ behavior: 'wait' });
+	return code;
+}
+
 test('a device reported lost is signed out, and the backup gets a new recovery code', async ({ browser }) => {
 	const a1 = await device(browser, PAUL);
 	await expect(home(a1.page)).toBeVisible();
@@ -29,9 +62,9 @@ test('a device reported lost is signed out, and the backup gets a new recovery c
 
 	await a1.page.goto('/settings');
 	await a1.page.getByRole('button', { name: 'Security', exact: true }).click();
-	await a1.page.getByRole('button', { name: 'Create a recovery code' }).click();
-	const oldCode = (await a1.page.getByTestId('recovery-code').innerText()).trim();
-	await a1.page.getByRole('button', { name: 'I saved it' }).click();
+	const oldCode = await makeCodeAgainstKeys(a1.page, 'Your recovery code', () =>
+		a1.page.getByRole('button', { name: 'Create a recovery code' }).click()
+	);
 
 	const a2 = await device(browser, PAUL);
 	await withCode(a2.page, oldCode);
@@ -58,11 +91,10 @@ test('a device reported lost is signed out, and the backup gets a new recovery c
 
 	await result.getByRole('button', { name: 'Continue' }).click();
 	const backup = a1.page.getByRole('dialog', { name: 'Your backup needs a new recovery code' });
-	await backup.getByRole('button', { name: 'New recovery code' }).click();
-	const newCode = (await backup.getByTestId('recovery-code').innerText()).trim();
+	const newCode = await makeCodeAgainstKeys(a1.page, 'Your backup needs a new recovery code', () =>
+		backup.getByRole('button', { name: 'New recovery code' }).click()
+	);
 	expect(newCode).not.toBe(oldCode);
-	await backup.getByRole('button', { name: 'I saved it' }).click();
-	await expect(backup).toBeHidden();
 	await a1.page.getByRole('button', { name: 'Security', exact: true }).click();
 	await expect(a1.page.getByRole('heading', { name: 'Older backups' })).toBeVisible();
 
