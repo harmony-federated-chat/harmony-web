@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // Signed-out devices and the backup after a loss, in the app state.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { UNKNOWN_DEVICE } from '../logic/signout';
 import { AppState } from './app.svelte';
@@ -15,6 +15,8 @@ async function start() {
 }
 
 describe('signed-out devices and the backup in the app', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
 	it('reminds of a backup that needs a new way until it is put off', async () => {
 		const { app, backend } = await start();
 		expect(app.devices.remind).toBe(false);
@@ -104,6 +106,67 @@ describe('signed-out devices and the backup in the app', () => {
 		await app.devices.newWay.remake();
 		expect(app.devices.newWayUi.code).toBeTruthy();
 		expect(app.devices.atRisk).toBe(false);
+	});
+
+	it('keeps offering a new backup after "Later", a failure and a reload, also at an old server', async () => {
+		const kept = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => void kept.set(key, value),
+			removeItem: (key: string) => void kept.delete(key)
+		});
+		const { app, backend } = await start();
+		expect(app.devices.riskOffer).toBeNull();
+		await app.loadSessions();
+		await backend.createRecoveryCode();
+		backend.mockRevocations(false);
+		backend.mockOutcome({ key: 'unsupported', backup: 'known' });
+		app.devices.signOut.ask(app.sessions[1]);
+		await app.devices.signOut.lost();
+		await app.devices.signOut.report();
+		app.devices.signOut.cancel();
+		app.devices.freshStarted();
+		app.devices.newWay.later();
+		await app.devices.checkRevocations();
+		expect(app.devices.riskOffer).toBe('backup');
+
+		const again = new AppState(backend);
+		await again.init();
+		await again.devices.checkRevocations();
+		expect(again.devices.riskOffer).toBe('backup');
+		again.devices.newWay.offerRemake();
+		const remake = backend.remakeBackup.bind(backend);
+		backend.remakeBackup = async () => {
+			throw new Error('Offline.');
+		};
+		await again.devices.newWay.remake();
+		again.devices.newWay.later();
+		expect(again.devices.riskOffer).toBe('backup');
+		backend.mockRevocations(true);
+		await again.devices.checkRevocations();
+		expect(again.devices.riskOffer).toBe('key');
+
+		backend.remakeBackup = remake;
+		again.devices.newWay.offerRemake();
+		await again.devices.newWay.remake();
+		expect(again.devices.newWayUi.code).toBeTruthy();
+		expect(again.devices.riskOffer).toBeNull();
+		again.devices.newWay.saved();
+	});
+
+	it('keeps the warning and asks for no new code after a loss from a device that is not approved', async () => {
+		const { app, backend } = await start();
+		await app.loadSessions();
+		backend.mockOutcome({ key: 'not_approved', backup: 'known' });
+		app.devices.signOut.ask(app.sessions[1]);
+		await app.devices.signOut.lost();
+		await app.devices.signOut.report();
+		app.devices.signOut.cancel();
+		expect(app.devices.newWayUi.open).toBe(false);
+		// The device is approved, and the key of the lost one is taken away.
+		app.handleEvent({ type: 'signouts.pending', sessions: [] });
+		await app.loadSessions();
+		expect(app.devices.riskOffer).toBe('key');
 	});
 
 	it('says nothing about a new key when there is no backup', async () => {

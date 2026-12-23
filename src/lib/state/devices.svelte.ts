@@ -90,6 +90,13 @@ export class DevicesState {
 		if (this.atRisk) this.newWay.offerRemake();
 	}
 
+	/** What the warning about the backup offers while it may be open to a lost device: a new key,
+	 * or a whole new backup where the server cannot take the old key away. */
+	get riskOffer(): 'key' | 'backup' | null {
+		if (!this.atRisk) return null;
+		return this.revocations ? 'key' : 'backup';
+	}
+
 	/** With the list of sessions. */
 	async sessionsListed(sessions: Session[]): Promise<void> {
 		for (const s of sessions) if (s.sessionId) this.names.set(s.sessionId, s.device);

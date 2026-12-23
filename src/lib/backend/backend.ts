@@ -331,8 +331,9 @@ export interface Backend {
 	replaceBackupKey(): Promise<LostBackup>;
 	/** Whether the server can take a key away; where it cannot, a new backup key helps nothing. */
 	takesRevocations(): Promise<boolean>;
-	/** Reads the backup, deletes it and the older ones, and makes a new one; returns its recovery
-	 * code, shown once (a sensitive action). */
+	/** Makes a new backup whose key is the only one that counts; returns its recovery code, shown
+	 * once (a sensitive action). An old server deletes the backup so far and may want it called again
+	 * for a second confirmation. */
 	remakeBackup(): Promise<string>;
 	/** What opens the replaced backups. */
 	oldBackupWrappers(): Promise<BackupWrapper[]>;

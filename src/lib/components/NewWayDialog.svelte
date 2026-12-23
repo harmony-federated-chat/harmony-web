@@ -40,12 +40,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{:else if ui.kind === 'remake'}
 		<p>
 			The lost device may know the key of your backup. With it, or with your old recovery code, somebody could let a
-			new device in. Harmony reads the backup, deletes it and makes a new one. Your older backups are deleted too,
-			with any messages that are only in them.
+			new device in.
+			{#if app.devices.revocations}
+				Harmony makes a new backup with a new key. Your old recovery code then only opens your older messages.
+			{:else}
+				Harmony reads the backup, deletes it and makes a new one. Your older backups are deleted too, with any
+				messages that are only in them. You may have to confirm twice, and to approve your other devices again.
+			{/if}
 		</p>
 		<div class="choices">
 			<button class="btn danger" disabled={ui.busy} onclick={() => flow.remake()}>
-				{ui.busy ? 'Working…' : 'Delete it and make a new one'}
+				{ui.busy ? 'Working…' : app.devices.revocations ? 'Make a new backup' : 'Delete it and make a new one'}
 			</button>
 			<button class="btn" disabled={ui.busy} onclick={() => flow.later()}>Later</button>
 		</div>

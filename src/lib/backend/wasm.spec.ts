@@ -1013,6 +1013,23 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		expect(e.popups).toEqual(['https://idp/step-up']);
 	});
 
+	it('says that a new backup needs another confirmation, which the next click asks for', async () => {
+		let deleted = false;
+		const { b, e } = await signedIn({
+			remakeBackup: async (proof) => {
+				if (!proof || !deleted) {
+					deleted ||= !!proof;
+					throw named('StepUpRequired', { nonce: 'n1' });
+				}
+				return 'AAAA-BBBB';
+			}
+		});
+		await expect(b.remakeBackup()).rejects.toThrow('Confirm once more');
+		expect(e.popups).toHaveLength(1);
+		expect(await b.remakeBackup()).toBe('AAAA-BBBB');
+		expect(e.popups).toHaveLength(2);
+	});
+
 	it('says what the account has: name, email, passkeys', async () => {
 		const { b } = await signedIn({
 			accountMe: async () => ({
