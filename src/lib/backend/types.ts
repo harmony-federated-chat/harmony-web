@@ -183,6 +183,8 @@ export interface ReadState {
 
 export interface Session {
 	id: Id;
+	/** What the signing out of a device goes by; a session that never activated has none. */
+	sessionId?: Id;
 	device: string;
 	location: string;
 	createdAt: number;
@@ -288,6 +290,54 @@ export interface AuthStatus {
 	user?: User;
 	/** The saved session ended (its certificate lapsed): the user has to sign in again. */
 	ended?: string;
+	/** With `ended`: another device signed this one out. */
+	signedOut?: SignedOutBy;
+}
+
+/** What became of the key of a device that was signed out: `revoked` and `no_key` are done; the
+ * others still count: `pending` (tried again at every connection), `unsupported` (the server is
+ * too old) and `not_approved` (this device may not take keys away). */
+export type KeyRemoval = 'revoked' | 'no_key' | 'pending' | 'unsupported' | 'not_approved';
+
+/** The backup key after a loss: `needs_new_way` (a new key; the user needs a new recovery code or
+ * passkey), `known` (the lost device still knows it) and `unchecked` (it could not be told). */
+export type LostBackup = 'none' | 'known' | 'replaced' | 'needs_new_way' | 'unchecked';
+
+export interface LostReport {
+	key: KeyRemoval;
+	/** All sessions that were signed out. */
+	sessions: Id[];
+	backup: LostBackup;
+}
+
+/** A device that was approved through a lost one. */
+export interface ApprovedDevice {
+	sessionId: Id;
+	approvedAt: number;
+	byBackup: boolean;
+	current: boolean;
+}
+
+/** Who signed out this device; `name` is null if this device never saw it in the list. */
+export interface SignedOutBy {
+	name: string | null;
+	at: number;
+	reason: 'signed_out' | 'lost';
+}
+
+/** A key backup whose key was replaced after a loss. */
+export interface OldBackup {
+	id: Id;
+	frozenAt: number;
+	records: number;
+	hasRecoveryCode: boolean;
+	hasPasskey: boolean;
+	/** All of it is in the new backup. */
+	finished: boolean;
+	/** When it is removed for good, once `finished`. */
+	goesAt: number | null;
+	/** How much of it this device has; null without its key. */
+	read: 'unread' | 'read' | 'partly' | null;
 }
 
 export interface MessagePage {
@@ -400,6 +450,14 @@ export interface BackupStatus {
 	holdsKey: boolean;
 	/** How many key records the backup holds. */
 	records: number;
+	/** The key was replaced after a loss: a new recovery code or passkey is needed. */
+	needsNewWay: boolean;
+	/** The new key has not arrived here from the other devices. */
+	waitsForKey: boolean;
+	/** The backup on the server is not that of the key that counts. */
+	foreign: boolean;
+	/** The replaced backups; `exists` is only about the one in use. */
+	old: OldBackup[];
 }
 
 /** One way to open the key backup: a passkey or a recovery code. */
@@ -478,7 +536,12 @@ export type BackendEvent =
 	| { type: 'host.unavailable'; host: string; communityIds: Id[] }
 	| { type: 'host.available'; host: string }
 	/** The session is over; `message` says so to the user. */
-	| { type: 'session.ended'; message: string };
+	| { type: 'session.ended'; message: string }
+	/** Comes after `session.ended`, by up to half a minute: who signed this device out. */
+	| { type: 'signed.out'; by: SignedOutBy }
+	/** The devices signed out whose keys still count changed; empty when all is done. */
+	| { type: 'signouts.pending'; sessions: Id[] }
+	| { type: 'backup.changed'; status: BackupStatus };
 
 /** What the caller may do in a community (desktop `ModPerms`; `wasm-map.ts` `modPerms`). */
 export interface ModPerms {

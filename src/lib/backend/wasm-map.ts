@@ -10,6 +10,8 @@ import type * as W from './wasm-api';
 import { layout, pins } from './wasm-spaces';
 import type { StatusEmoji, UserStatus } from '../logic/status';
 import type {
+	BackupStatus,
+	SignedOutBy,
 	BackendEvent,
 	CustomEmoji,
 	Sticker,
@@ -371,10 +373,39 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			out.push({ type: 'signin.approved', session: e.session_id });
 			return out;
 		}
+		case 'signedOut':
+			return [{ type: 'signed.out', by: toSignedOut(e.by) }];
+		case 'signOutsPending':
+			return [{ type: 'signouts.pending', sessions: e.sessions }];
+		case 'backupChanged':
+			return [{ type: 'backup.changed', status: toBackupStatus(e.status) }];
 		default:
 			return [];
 	}
 }
+
+export const toSignedOut = (by: W.SignedOutBy): SignedOutBy => ({ name: by.name, at: by.at, reason: by.reason });
+
+export const toBackupStatus = (s: W.VaultStatus): BackupStatus => ({
+	exists: s.exists,
+	hasPasskey: s.has_passkey,
+	hasRecoveryCode: s.has_recovery_code,
+	holdsKey: s.this_device_holds_key,
+	records: s.record_count,
+	needsNewWay: s.needs_new_way,
+	waitsForKey: s.waits_for_key,
+	foreign: s.foreign,
+	old: s.old.map((o) => ({
+		id: o.vault_id,
+		frozenAt: o.frozen_at,
+		records: o.record_count,
+		hasRecoveryCode: o.has_recovery_code,
+		hasPasskey: o.has_passkey,
+		finished: o.finished,
+		goesAt: o.goes_at,
+		read: o.read
+	}))
+});
 
 /** A status as the app has it (desktop `map::status_from`). */
 export function toStatus(s: W.RawUserStatus): UserStatus {

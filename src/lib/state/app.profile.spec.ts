@@ -41,12 +41,4 @@ describe('status and profile in the app', () => {
 		// Asking again requests it afresh without throwing.
 		expect(() => app.pictureUrl(ref)).not.toThrow();
 	});
-
-	it('signing out others reloads the sessions', async () => {
-		const { app } = await start();
-		await app.loadSessions();
-		const n = await app.revokeOtherSessions();
-		expect(app.sessions.every((s) => s.current)).toBe(true);
-		expect(n).toBeGreaterThanOrEqual(0);
-	});
 });

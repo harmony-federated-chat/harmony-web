@@ -74,6 +74,11 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 			if (opts.offline) throw new Error('offline');
 			log.push('logout');
 		},
+		signOut: async () => {
+			if (opts.offline) throw new Error('offline');
+			log.push('signOut');
+			return 'revoked';
+		},
 		listCommunities: async () => [{ id: 'g1', name: 'Friends', owner: ME, icon: 'icon1', banner: null }],
 		getCommunity: async (id) => {
 			log.push(`getCommunity ${id}`);
@@ -395,7 +400,7 @@ describe('WasmBackend: sign-in', () => {
 		const b = new WasmBackend(f.mod, env().env);
 		await b.getAuthStatus();
 		await b.logout();
-		expect(f.log.filter((l) => l === 'logout' || l === 'close')).toEqual(['logout', 'close']);
+		expect(f.log.filter((l) => l === 'signOut' || l === 'close')).toEqual(['signOut', 'close']);
 		expect(f.saved.has('default')).toBe(false);
 		expect(await b.getAuthStatus()).toEqual({ authenticated: false });
 	});
@@ -767,6 +772,47 @@ describe('WasmBackend: approval', () => {
 	});
 });
 
+describe('WasmBackend: signed out by another device', () => {
+	const by = { session_id: 's-9', name: 'Phone', at: 7, reason: 'lost' as const };
+
+	it('asks who did it before anything is forgotten, when the session is over at start', async () => {
+		const f = fake({ saved: true, expired: true });
+		f.mod.signedOutBy = async () => by;
+		const b = new WasmBackend(f.mod, env().env);
+		expect((await b.getAuthStatus()).signedOut).toEqual({ name: 'Phone', at: 7, reason: 'lost' });
+		expect(f.saved.has('default')).toBe(true);
+	});
+
+	it('passes on the events of the sign-out, the pending keys and the backup', async () => {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		const got: unknown[] = [];
+		b.subscribe((e) => got.push(e));
+		f.emit({ type: 'signedOut', by });
+		f.emit({ type: 'signOutsPending', sessions: ['a'] });
+		f.emit({
+			type: 'backupChanged',
+			status: {
+				exists: false, this_device_holds_key: false, has_recovery_code: false, has_passkey: false, record_count: 0,
+				needs_new_way: true, waits_for_key: false, foreign: false,
+				old: [{ vault_id: 'v1', frozen_at: 3, record_count: 2, has_recovery_code: true, has_passkey: false, finished: true, goes_at: 9, read: null }]
+			}
+		});
+		expect(got).toEqual([
+			{ type: 'signed.out', by: { name: 'Phone', at: 7, reason: 'lost' } },
+			{ type: 'signouts.pending', sessions: ['a'] },
+			{
+				type: 'backup.changed',
+				status: expect.objectContaining({
+					needsNewWay: true,
+					old: [{ id: 'v1', frozenAt: 3, records: 2, hasRecoveryCode: true, hasPasskey: false, finished: true, goesAt: 9, read: null }]
+				})
+			}
+		]);
+	});
+});
+
 describe('WasmBackend: key backup', () => {
 	async function signedIn() {
 		const f = fake({ saved: true });
@@ -782,7 +828,11 @@ describe('WasmBackend: key backup', () => {
 			hasPasskey: true,
 			hasRecoveryCode: false,
 			holdsKey: true,
-			records: 4
+			records: 4,
+			needsNewWay: false,
+			waitsForKey: false,
+			foreign: false,
+			old: []
 		});
 		expect(await b.backupWrappers()).toEqual([
 			{ id: 'w1', kind: 'passkey', rpId: 'chat.example', createdAt: 7 },
@@ -878,26 +928,69 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 			listSessions: async () => [record('a', { current: true }), record('b', { client_hint: null, session_id: null })]
 		});
 		expect(await b.listSessions()).toEqual([
-			{ id: 'a', device: 'Phone', location: 's-a', createdAt: 1_000_000, lastSeenAt: 2_000_000, current: true },
+			{ id: 'a', sessionId: 's-a', device: 'Phone', location: 's-a', createdAt: 1_000_000, lastSeenAt: 2_000_000, current: true },
 			{ id: 'b', device: 'Unknown device', location: 'not activated', createdAt: 1_000_000, lastSeenAt: 2_000_000, current: false }
 		]);
 	});
 
-	it('revokes a session, and signing out the others goes through the step-up popup', async () => {
+	it('signs out one device by its session, and one that never activated the old way', async () => {
+		const { b, f } = await signedIn({
+			signOutDevice: async (session) => {
+				f.log.push(`signOutDevice ${session}`);
+				return 'pending';
+			},
+			revokeSession: async (id) => void f.log.push(`revokeSession ${id}`)
+		});
+		const at = { device: 'Phone', location: '', createdAt: 0, lastSeenAt: 0, current: false };
+		expect(await b.signOutDevice({ ...at, id: 'a', sessionId: 's-a' })).toBe('pending');
+		expect(await b.signOutDevice({ ...at, id: 'b' })).toBe('no_key');
+		expect(f.log).toEqual(expect.arrayContaining(['signOutDevice s-a', 'revokeSession b']));
+	});
+
+	it('signs out the others through the step-up popup when asked', async () => {
 		const proofs: (string | null | undefined)[] = [];
-		const { b, e, f } = await signedIn({
-			revokeSession: async (id) => void f.log.push(`revokeSession ${id}`),
-			revokeOtherSessions: async (proof) => {
+		const { b, e } = await signedIn({
+			signOutOthers: async (proof) => {
 				proofs.push(proof);
 				if (!proof) throw named('StepUpRequired', { nonce: 'n1' });
-				return 3;
+				return { count: 3, key: 'revoked' };
 			}
 		});
-		await b.revokeSession('a');
-		expect(f.log).toContain('revokeSession a');
-		expect(await b.revokeOtherSessions()).toBe(3);
+		expect(await b.signOutOthers()).toEqual({ count: 3, key: 'revoked' });
 		expect(e.popups).toEqual(['https://idp/step-up']);
 		expect(proofs).toEqual([undefined, `proof-of-${ORIGIN}/auth/callback?code=x&state=y`]);
+	});
+
+	it('reports lost devices after the confirmation, with the same choices', async () => {
+		const calls: unknown[] = [];
+		const { b, e } = await signedIn({
+			approvedThrough: async (sessions) => [
+				{ session_id: `${sessions[0]}-child`, approved_at: 5, by_backup: true, current: false }
+			],
+			reportLost: async (lost, keep, proof) => {
+				calls.push([lost, keep, proof]);
+				if (!proof) throw named('StepUpRequired', { nonce: 'n1' });
+				return { key: 'revoked', sessions: ['x', 'y'], backup: 'needs_new_way' };
+			}
+		});
+		expect(await b.approvedThrough(['x'])).toEqual([
+			{ sessionId: 'x-child', approvedAt: 5, byBackup: true, current: false }
+		]);
+		expect(await b.reportLost(['x'], ['z'])).toEqual({ key: 'revoked', sessions: ['x', 'y'], backup: 'needs_new_way' });
+		expect(e.popups).toEqual(['https://idp/step-up']);
+		expect(calls.map((c) => (c as unknown[]).slice(0, 2))).toEqual([
+			[['x'], ['z']],
+			[['x'], ['z']]
+		]);
+	});
+
+	it('replaces the backup key, and says in plain words when this device lacks it', async () => {
+		const { b } = await signedIn({
+			replaceBackupKey: async () => {
+				throw named('BackupKeyMissing');
+			}
+		});
+		await expect(b.replaceBackupKey()).rejects.toThrow('has not reached this device yet');
 	});
 
 	it('says what the account has: name, email, passkeys', async () => {

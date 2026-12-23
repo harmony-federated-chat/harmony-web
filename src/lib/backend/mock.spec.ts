@@ -71,13 +71,13 @@ describe('MockBackend', () => {
 		expect(await b.getInvite('missing')).toBeNull();
 	});
 
-	it('revokes sessions but not the current one', async () => {
+	it('signs out sessions but not the current one', async () => {
 		const b = make();
 		const sessions = await b.listSessions();
 		const other = sessions.find((s) => !s.current)!;
-		await b.revokeSession(other.id);
+		await b.signOutDevice(other);
 		expect((await b.listSessions()).some((s) => s.id === other.id)).toBe(false);
-		await expect(b.revokeSession(sessions.find((s) => s.current)!.id)).rejects.toThrow();
+		await expect(b.signOutDevice(sessions.find((s) => s.current)!)).rejects.toThrow();
 	});
 
 	it('keeps a key backup: passkeys and recovery codes added and removed', async () => {
@@ -115,5 +115,40 @@ describe('MockBackend', () => {
 		expect(readers).toContain((await b.getAuthStatus()).user!.id);
 		expect(readers.length).toBeLessThan((await b.listMembers('co-hw')).members.length);
 		expect(await b.channelReaders('nothing')).toBeNull();
+	});
+});
+
+describe('MockBackend: signing out and losing devices', () => {
+	const others = async (b: MockBackend) => (await b.listSessions()).filter((s) => !s.current);
+
+	it('lists what was approved through a lost device, an ended one too', async () => {
+		const b = make();
+		const [desktop] = await others(b);
+		const approved = await b.approvedThrough([desktop.sessionId!]);
+		const listed = (await b.listSessions()).map((s) => s.sessionId);
+		expect(approved.length).toBe(2);
+		expect(approved.some((a) => !listed.includes(a.sessionId))).toBe(true);
+	});
+
+	it('signs out what is not kept, and the backup then needs a new way', async () => {
+		const b = make();
+		await b.createRecoveryCode();
+		const [desktop, phone] = await others(b);
+		const report = await b.reportLost([desktop.sessionId!], [phone.sessionId!]);
+		expect(report.sessions).toContain(desktop.sessionId);
+		expect(report.sessions).not.toContain(phone.sessionId);
+		expect(report.backup).toBe('needs_new_way');
+		expect(await b.backupStatus()).toMatchObject({ needsNewWay: true, exists: false, old: [{ hasRecoveryCode: true }] });
+		await b.createRecoveryCode();
+		expect((await b.backupStatus()).needsNewWay).toBe(false);
+	});
+
+	it('can show a sign-out from elsewhere, in the two steps it comes in', async () => {
+		const b = make();
+		const got: BackendEvent[] = [];
+		b.subscribe((e) => got.push(e));
+		b.mockSignedOut({ name: 'Phone', at: 1, reason: 'signed_out' });
+		expect(got.map((e) => e.type)).toEqual(['session.ended', 'signed.out']);
+		expect(await b.signedOutBy()).toMatchObject({ name: 'Phone' });
 	});
 });

@@ -6,6 +6,11 @@ import type { Backend, Unsubscribe } from './backend';
 import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink } from './wasm-admin';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
 import type {
+	SignedOutBy,
+	LostReport,
+	LostBackup,
+	KeyRemoval,
+	ApprovedDevice,
 	AdminLinkInfo,
 	AdminSettings,
 	AdminUser,
@@ -92,6 +97,8 @@ import {
 	toDmRequest,
 	isText,
 	toEvents,
+	toBackupStatus,
+	toSignedOut,
 	toThread,
 	toMembers,
 	mayMentionEveryone,
@@ -160,6 +167,13 @@ const FRIENDLY: Record<string, string> = {
 	NoVault: 'Your account has no key backup.',
 	VaultLocked: 'This device does not have the key backup yet.',
 	NoPasskey: 'The key backup has no passkey of this site.',
+	RootAlready: 'This device is already the one your account trusts first. Sign out and in again, then start fresh.',
+	BackupReplaced:
+		'That recovery code or passkey is from before a device was lost, so it cannot approve devices any more. Approve this device from another one, or start fresh. Afterwards it still opens your older messages.',
+	BackupKeyMissing:
+		'The new key for your backup has not reached this device yet. Open Harmony on another of your devices, then try again.',
+	BackupForeign:
+		'The backup on the server is not the right one for your account, so nothing is saved to it. Delete it, then make a new one.',
 	PrfUnavailable: 'The passkey could not be used.',
 	SignInRefused: 'The sign-in was refused.',
 	SignInExpired: 'The code expired. Try again for a new one.'
@@ -356,8 +370,14 @@ export class WasmBackend implements Backend {
 				await this.start(saved);
 			} catch (e) {
 				if (!(e instanceof Error) || e.name !== 'SessionExpired') throw e;
+				// Asked before the next sign-in replaces the keys.
+				const by = await this.mod.signedOutBy(await this.keyStore(), saved).catch(() => null);
 				// The session stays saved, and with it the encryption state of this device.
-				return { authenticated: false, ended: 'Your sign-in on this device has expired. Sign in again to continue.' };
+				return {
+					authenticated: false,
+					ended: 'Your sign-in on this device has expired. Sign in again to continue.',
+					...(by ? { signedOut: toSignedOut(by) } : {})
+				};
 			}
 		}
 		return { authenticated: true, user: this.me() };
@@ -388,13 +408,18 @@ export class WasmBackend implements Backend {
 	}
 
 	async logout(): Promise<void> {
-		// Ends the session on the server; offline, this device signs out all the same.
-		await this.chat?.logout().catch(() => {});
+		// Takes this device's key away and ends the session; offline, it signs out all the same.
+		await this.chat?.signOut().catch(() => {});
 		this.chat?.close();
 		this.chat = undefined;
 		this.session = undefined;
 		this.views.clear();
 		await (await this.keyStore()).remove(SESSION);
+	}
+
+	async signedOutBy(): Promise<SignedOutBy | null> {
+		const by = await this.chat?.signedOutBy().catch(() => null);
+		return by ? toSignedOut(by) : null;
 	}
 
 	/** Runs a sensitive action; if the server wants it confirmed (core §6.6), the user
@@ -435,14 +460,18 @@ export class WasmBackend implements Backend {
 	}
 
 	async backupStatus(): Promise<BackupStatus> {
-		const s = await this.client().vaultStatus();
-		return {
-			exists: s.exists,
-			hasPasskey: s.has_passkey,
-			hasRecoveryCode: s.has_recovery_code,
-			holdsKey: s.this_device_holds_key,
-			records: s.record_count
-		};
+		return toBackupStatus(await this.client().vaultStatus());
+	}
+
+	async oldBackupWrappers(): Promise<BackupWrapper[]> {
+		return (await this.client().oldVaultWrappers()).map(toWrapper);
+	}
+
+	async replaceBackupKey(): Promise<LostBackup> {
+		const chat = this.client();
+		let result: LostBackup = 'unchecked';
+		await this.sensitive(async (proof) => void (result = await (proof ? chat.replaceBackupKey(proof) : chat.replaceBackupKey())));
+		return result;
 	}
 
 	/** The passkeys of the key backup belong to this site; they are named by the account. */
@@ -1461,6 +1490,7 @@ export class WasmBackend implements Backend {
 	async listSessions(): Promise<Session[]> {
 		return (await this.client().listSessions()).map((r) => ({
 			id: r.id,
+			...(r.session_id ? { sessionId: r.session_id } : {}),
 			device: r.client_hint ?? 'Unknown device',
 			location: r.session_id ?? 'not activated',
 			createdAt: r.issued_at * 1000,
@@ -1469,15 +1499,44 @@ export class WasmBackend implements Backend {
 		}));
 	}
 
-	async revokeSession(sessionId: Id): Promise<void> {
-		await this.client().revokeSession(sessionId).catch((e) => Promise.reject(friendly(e)));
+	async signOutDevice(session: Session): Promise<KeyRemoval> {
+		const chat = this.client();
+		try {
+			if (session.sessionId) return await chat.signOutDevice(session.sessionId);
+			// A session that never activated has no key to take away.
+			await chat.revokeSession(session.id);
+			return 'no_key';
+		} catch (e) {
+			throw friendly(e);
+		}
 	}
 
-	async revokeOtherSessions(): Promise<number> {
+	async signOutOthers(): Promise<{ count: number; key: KeyRemoval }> {
 		const chat = this.client();
-		let n = 0;
-		await this.sensitive(async (proof) => void (n = await (proof ? chat.revokeOtherSessions(proof) : chat.revokeOtherSessions())));
-		return n;
+		let done: { count: number; key: KeyRemoval } = { count: 0, key: 'no_key' };
+		await this.sensitive(async (proof) => void (done = await (proof ? chat.signOutOthers(proof) : chat.signOutOthers())));
+		return done;
+	}
+
+	pendingSignOuts(): Promise<Id[]> {
+		return this.client().pendingSignOuts();
+	}
+
+	async approvedThrough(sessions: Id[]): Promise<ApprovedDevice[]> {
+		const list = await this.client().approvedThrough(sessions).catch((e) => Promise.reject(friendly(e)));
+		return list.map((d) => ({
+			sessionId: d.session_id,
+			approvedAt: d.approved_at,
+			byBackup: d.by_backup,
+			current: d.current
+		}));
+	}
+
+	async reportLost(lost: Id[], keep: Id[]): Promise<LostReport> {
+		const chat = this.client();
+		let report: LostReport | undefined;
+		await this.sensitive(async (proof) => void (report = await (proof ? chat.reportLost(lost, keep, proof) : chat.reportLost(lost, keep))));
+		return report!;
 	}
 
 	async securityInfo(): Promise<SecurityInfo> {

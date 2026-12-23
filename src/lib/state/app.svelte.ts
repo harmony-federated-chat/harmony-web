@@ -2139,12 +2139,6 @@ export class AppState {
 		this.sessions = await this.backend.listSessions();
 	}
 
-	/** Signs out every other device (a sensitive action); returns how many. */
-	async revokeOtherSessions(): Promise<number> {
-		const n = await this.backend.revokeOtherSessions();
-		await this.loadSessions();
-		return n;
-	}
 
 	/** The line under a name: the custom status, else the activity. */
 	statusLineOf(id: Id): string | null {
@@ -2181,11 +2175,6 @@ export class AppState {
 		for (const key of this.pictureCache.forget((k) => k.includes(`"user":${JSON.stringify(userId)}`))) {
 			delete this.pictureUrls[key];
 		}
-	}
-
-	async revokeSession(id: Id) {
-		await this.backend.revokeSession(id);
-		this.sessions = this.sessions.filter((s) => s.id !== id);
 	}
 
 	async setPresence(p: Presence) {

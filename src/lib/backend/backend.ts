@@ -13,6 +13,11 @@ import type {
 	AuthStatus,
 	BackupStatus,
 	BackupWrapper,
+	KeyRemoval,
+	LostBackup,
+	LostReport,
+	SignedOutBy,
+	ApprovedDevice,
 	BackendEvent,
 	Category,
 	CustomEmoji,
@@ -98,7 +103,10 @@ export interface Backend {
 	 * enrols this device. Returns the path the user started from, if any.
 	 */
 	completeLogin(callbackUrl: string): Promise<string | undefined>;
+	/** Signs out this device and takes its key away. */
 	logout(): Promise<void>;
+	/** Who signed this device out, if a statement says so. */
+	signedOutBy(): Promise<SignedOutBy | null>;
 
 	// Device approval (harmony-chat §4.2.7)
 	approvalStatus(): Promise<Approval>;
@@ -307,9 +315,21 @@ export interface Backend {
 
 	// Sessions, security and the account (desktop Settings: Sessions, Security, Account)
 	listSessions(): Promise<Session[]>;
-	revokeSession(sessionId: Id): Promise<void>;
-	/** Signs out every other device; returns how many. A sensitive action (step-up popup). */
-	revokeOtherSessions(): Promise<number>;
+	/** Signs out a device the user still has. */
+	signOutDevice(session: Session): Promise<KeyRemoval>;
+	/** Signs out every other device. A sensitive action (step-up popup). */
+	signOutOthers(): Promise<{ count: number; key: KeyRemoval }>;
+	/** The sessions that are signed out but whose keys still count. */
+	pendingSignOuts(): Promise<Id[]>;
+	/** The devices that were approved through these ones. */
+	approvedThrough(sessions: Id[]): Promise<ApprovedDevice[]>;
+	/** Signs out lost devices; whatever was approved through them and is not in `keep` goes too.
+	 * A sensitive action (step-up popup). */
+	reportLost(lost: Id[], keep: Id[]): Promise<LostReport>;
+	/** A new key for the backup (a sensitive action); the old one stays readable. */
+	replaceBackupKey(): Promise<LostBackup>;
+	/** What opens the replaced backups. */
+	oldBackupWrappers(): Promise<BackupWrapper[]>;
 	securityInfo(): Promise<SecurityInfo>;
 	accountInfo(): Promise<AccountInfo>;
 	/** Changes the display name and email at the identity provider. */

@@ -86,7 +86,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	async function revoke(id: string) {
 		revoking = id;
 		try {
-			await app.revokeSession(id);
+			await app.backend.signOutDevice(app.sessions.find((s) => s.id === id)!);
+			await app.loadSessions();
 		} catch (e) {
 			note = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -97,7 +98,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	async function signOutOthers() {
 		signingOut = true;
 		try {
-			const n = await app.revokeOtherSessions();
+			const { count: n } = await app.backend.signOutOthers();
+			await app.loadSessions();
 			note = `Signed out ${n} other device(s).`;
 			confirmOthers = false;
 		} catch (e) {

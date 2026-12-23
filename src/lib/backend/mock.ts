@@ -9,6 +9,12 @@ import { toggleReaction } from '../logic/reactions';
 import type { UserStatus } from '../logic/status';
 import type { PushTarget } from '../logic/push';
 import type {
+	SignedOutBy,
+	OldBackup,
+	LostReport,
+	LostBackup,
+	KeyRemoval,
+	ApprovedDevice,
 	AccessLink,
 	CustomEmoji,
 	Expressions,
@@ -200,6 +206,17 @@ export class MockBackend implements Backend {
 	/** The key backup: its wrappers, and the recovery codes by wrapper. */
 	private backup: BackupWrapper[] = [];
 	private recoveryCodes = new Map<Id, string>();
+	/** The replaced backups and what opened them. */
+	private oldBackups: OldBackup[] = [];
+	private oldWrappers: BackupWrapper[] = [];
+	/** What the backup says besides its wrappers (`mockBackup` sets it). */
+	private backupFlags = { needsNewWay: false, waitsForKey: false, foreign: false };
+	private pending: Id[] = [];
+	private signedOut: SignedOutBy | null = null;
+	/** Which sessions were approved through which; one of them has ended since. */
+	private approvals: { through: Id; sessionId: Id; approvedAt: number }[] = [];
+	/** What a sign-out or a loss does with the key (`mockOutcome` sets it). */
+	private outcome: { key: KeyRemoval; backup?: LostBackup } = { key: 'revoked' };
 
 	constructor(opts: MockOptions = {}) {
 		this.latency = opts.latencyMs ?? 120;
@@ -278,9 +295,13 @@ export class MockBackend implements Backend {
 		this.setUnread('dm-grp', 7, 0);
 
 		this.sessions = [
-			{ id: 's-1', device: 'Firefox on Linux', location: 'Stockholm, SE', createdAt: now - 2 * HOUR, lastSeenAt: now, current: true },
-			{ id: 's-2', device: 'Harmony Desktop on Linux', location: 'Stockholm, SE', createdAt: now - 9 * DAY, lastSeenAt: now - 3 * HOUR, current: false },
-			{ id: 's-3', device: 'Chrome on Android', location: 'Uppsala, SE', createdAt: now - 21 * DAY, lastSeenAt: now - 2 * DAY, current: false }
+			{ id: 's-1', sessionId: 'sid-1', device: 'Firefox on Linux', location: 'Stockholm, SE', createdAt: now - 2 * HOUR, lastSeenAt: now, current: true },
+			{ id: 's-2', sessionId: 'sid-2', device: 'Harmony Desktop on Linux', location: 'Stockholm, SE', createdAt: now - 9 * DAY, lastSeenAt: now - 3 * HOUR, current: false },
+			{ id: 's-3', sessionId: 'sid-3', device: 'Chrome on Android', location: 'Uppsala, SE', createdAt: now - 21 * DAY, lastSeenAt: now - 2 * DAY, current: false }
+		];
+		this.approvals = [
+			{ through: 'sid-2', sessionId: 'sid-3', approvedAt: now - 8 * DAY },
+			{ through: 'sid-2', sessionId: 'sid-gone', approvedAt: now - 5 * DAY }
 		];
 	}
 
@@ -550,14 +571,33 @@ export class MockBackend implements Backend {
 	}
 
 	backupStatus(): Promise<BackupStatus> {
+		return this.delay(this.backupState());
+	}
+
+	private backupState(): BackupStatus {
 		const exists = this.backup.length > 0;
-		return this.delay({
+		return {
 			exists,
 			hasPasskey: this.backup.some((w) => w.kind === 'passkey'),
 			hasRecoveryCode: this.backup.some((w) => w.kind === 'recoveryCode'),
-			holdsKey: true,
-			records: exists ? this.messages.size : 0
-		});
+			holdsKey: exists,
+			records: exists ? 12 : 0,
+			...this.backupFlags,
+			old: this.oldBackups
+		};
+	}
+
+	private backupChanged() {
+		this.emit({ type: 'backup.changed', status: structuredClone(this.backupState()) });
+	}
+
+	/** A new way to open the backup ends the need for one. */
+	private newWay() {
+		if (this.backupFlags.waitsForKey) {
+			throw new Error('The new key for your backup has not reached this device yet. Open Harmony on another of your devices, then try again.');
+		}
+		this.backupFlags.needsNewWay = false;
+		this.backupChanged();
 	}
 
 	backupWrappers(): Promise<BackupWrapper[]> {
@@ -567,6 +607,7 @@ export class MockBackend implements Backend {
 	addBackupPasskey(): Promise<BackupWrapper> {
 		const w: BackupWrapper = { id: this.nextId('wrap'), kind: 'passkey', rpId: 'localhost', createdAt: Date.now() };
 		this.backup.push(w);
+		this.newWay();
 		return this.delay(w);
 	}
 
@@ -576,6 +617,7 @@ export class MockBackend implements Backend {
 		this.backup = this.backup.filter((x) => x.kind !== 'recoveryCode');
 		this.backup.push(w);
 		this.recoveryCodes = new Map([[w.id, code]]);
+		this.newWay();
 		return this.delay(code);
 	}
 
@@ -587,7 +629,11 @@ export class MockBackend implements Backend {
 
 	async deleteBackup(): Promise<void> {
 		this.backup = [];
+		this.oldBackups = [];
+		this.oldWrappers = [];
+		this.backupFlags = { needsNewWay: false, waitsForKey: false, foreign: false };
 		this.recoveryCodes.clear();
+		this.backupChanged();
 		await this.delay(null);
 	}
 
@@ -1557,19 +1603,107 @@ export class MockBackend implements Backend {
 		return this.delay(this.sessions);
 	}
 
-	async revokeSession(sessionId: Id): Promise<void> {
-		const s = this.sessions.find((x) => x.id === sessionId);
-		if (!s) throw new Error('Unknown session');
-		if (s.current) throw new Error('Cannot revoke the current session; log out instead');
-		this.sessions = this.sessions.filter((x) => x.id !== sessionId);
-		await this.delay(null);
+	private drop(sessions: Id[]) {
+		this.sessions = this.sessions.filter((s) => !s.sessionId || !sessions.includes(s.sessionId));
+		this.approvals = this.approvals.filter((a) => !sessions.includes(a.sessionId));
+		if (this.outcome.key === 'pending') {
+			this.pending.push(...sessions);
+			this.emit({ type: 'signouts.pending', sessions: [...this.pending] });
+		}
 	}
 
-	async revokeOtherSessions(): Promise<number> {
-		const others = this.sessions.filter((s) => !s.current).length;
-		this.sessions = this.sessions.filter((s) => s.current);
-		await this.delay(null);
-		return others;
+	async signOutDevice(session: Session): Promise<KeyRemoval> {
+		const s = this.sessions.find((x) => x.id === session.id);
+		if (!s) throw new Error('Unknown session');
+		if (s.current) throw new Error('Cannot sign out the current session; log out instead');
+		this.drop(s.sessionId ? [s.sessionId] : []);
+		return this.delay(this.outcome.key);
+	}
+
+	async signOutOthers(): Promise<{ count: number; key: KeyRemoval }> {
+		const others = this.sessions.filter((s) => !s.current);
+		this.drop(others.map((s) => s.sessionId!));
+		return this.delay({ count: others.length, key: this.outcome.key });
+	}
+
+	pendingSignOuts(): Promise<Id[]> {
+		return this.delay(this.pending);
+	}
+
+	approvedThrough(sessions: Id[]): Promise<ApprovedDevice[]> {
+		const found = this.approvals.filter((a) => sessions.includes(a.through) && !sessions.includes(a.sessionId));
+		return this.delay(
+			found.map((a) => ({ sessionId: a.sessionId, approvedAt: a.approvedAt, byBackup: false, current: false }))
+		);
+	}
+
+	async reportLost(lost: Id[], keep: Id[]): Promise<LostReport> {
+		const through = (await this.approvedThrough(lost)).map((d) => d.sessionId).filter((id) => !keep.includes(id));
+		const sessions = [...lost, ...through];
+		this.drop(sessions);
+		let backup: LostBackup = this.outcome.backup ?? 'none';
+		if (!this.outcome.backup && this.backup.length > 0) {
+			backup = 'needs_new_way';
+			this.freeze();
+		}
+		return this.delay({ key: this.outcome.key, sessions, backup });
+	}
+
+	/** The backup in use becomes an old one, and a new way to open the next is needed. */
+	private freeze() {
+		if (this.backup.length > 0) {
+			this.oldBackups.push({
+				id: this.nextId('vault'),
+				frozenAt: Date.now(),
+				records: 12,
+				hasRecoveryCode: this.backup.some((w) => w.kind === 'recoveryCode'),
+				hasPasskey: this.backup.some((w) => w.kind === 'passkey'),
+				finished: false,
+				goesAt: null,
+				read: 'read'
+			});
+			this.oldWrappers.push(...this.backup);
+			this.backup = [];
+		}
+		this.backupFlags.needsNewWay = true;
+		this.backupChanged();
+	}
+
+	async replaceBackupKey(): Promise<LostBackup> {
+		this.backupFlags.waitsForKey = false;
+		this.freeze();
+		return this.delay('needs_new_way' as LostBackup);
+	}
+
+	oldBackupWrappers(): Promise<BackupWrapper[]> {
+		return this.delay(this.oldWrappers);
+	}
+
+	signedOutBy(): Promise<SignedOutBy | null> {
+		return this.delay(this.signedOut);
+	}
+
+	// --- states for the tests and the preview (`window.__app.backend` in the mock build) ---
+
+	/** Another device signs this one out; the sentence about who follows the end of the session.
+	 * Without `by`, the session just ends. */
+	mockSignedOut(by: SignedOutBy | null) {
+		this.signedOut = by;
+		this.emit({ type: 'session.ended', message: 'Your session on this device has ended.' });
+		if (by) this.emit({ type: 'signed.out', by });
+	}
+
+	/** Puts the backup in a state: flags, replaced backups. */
+	mockBackup(state: Partial<Pick<BackupStatus, 'needsNewWay' | 'waitsForKey' | 'foreign' | 'old'>>) {
+		const { old, ...flags } = state;
+		if (old) this.oldBackups = structuredClone(old);
+		Object.assign(this.backupFlags, flags);
+		this.backupChanged();
+	}
+
+	/** What the next sign-outs and losses do with the keys. */
+	mockOutcome(outcome: { key: KeyRemoval; backup?: LostBackup }) {
+		this.outcome = outcome;
 	}
 
 	async securityInfo(): Promise<SecurityInfo> {
