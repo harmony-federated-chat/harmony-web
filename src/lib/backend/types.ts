@@ -499,7 +499,7 @@ export type BackendEvent =
 	/** Who can read some channel may have changed ({@link Backend.channelReaders}). */
 	| { type: 'readers.changed' }
 	| { type: 'conversation.created'; conversation: DirectConversation }
-	| { type: 'message.edited'; conversationId: Id; messageId: Id; content: string }
+	| { type: 'message.edited'; conversationId: Id; messageId: Id; authorId: Id; content: string }
 	| { type: 'community.created'; community: Community; categories: Category[]; channels: Channel[] }
 	| { type: 'community.removed'; communityId: Id }
 	| { type: 'channel.deleted'; communityId: Id; channelId: Id }

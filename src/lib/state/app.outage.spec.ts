@@ -138,7 +138,7 @@ describe('P2: what arrives while a conversation is listed again', () => {
 
 	it('lists once more when it changed a message that was not loaded', async () => {
 		const { app, homeChannel, get, answer } = await heldRefresh();
-		app.handleEvent({ type: 'message.edited', conversationId: homeChannel, messageId: 'unknown', content: 'x' });
+		app.handleEvent({ type: 'message.edited', conversationId: homeChannel, messageId: 'unknown', authorId: 'x', content: 'x' });
 		answer();
 		await tick();
 		expect(get.mock.calls.filter((c) => !c[1].before)).toHaveLength(2);

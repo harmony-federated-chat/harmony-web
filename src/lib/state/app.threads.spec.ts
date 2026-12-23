@@ -147,7 +147,10 @@ describe('threads', () => {
 		await flush();
 		const m = app.conversation(t.id).messages.at(-1)!;
 		// The host names edits by channel.
-		app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: m.id, content: 'second' });
+		app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: m.id, authorId: m.authorId, content: 'second' });
+		expect(app.conversation(t.id).messages.at(-1)!.content).toBe('second');
+		// Nobody else can edit it, whatever the host says.
+		app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: m.id, authorId: 'mallory@x', content: 'third' });
 		expect(app.conversation(t.id).messages.at(-1)!.content).toBe('second');
 		app.handleEvent({ type: 'message.deleted', conversationId: channel, messageId: m.id });
 		expect(app.conversation(t.id).messages).toHaveLength(0);

@@ -277,10 +277,10 @@ describe('events', () => {
 
 	it('maps edits (an unreadable edit is left out, as on the desktop) and deletions', () => {
 		const body = { ...wire().body!, text: 'changed' };
-		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', body }, me)).toEqual([
-			{ type: 'message.edited', conversationId: 'ch1', messageId: 'm1', content: 'changed' }
+		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', author: 'a@x', body }, me)).toEqual([
+			{ type: 'message.edited', conversationId: 'ch1', messageId: 'm1', authorId: 'a@x', content: 'changed' }
 		]);
-		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', body: null }, me)).toEqual([]);
+		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', author: 'a@x', body: null }, me)).toEqual([]);
 		expect(toEvents({ type: 'messageDeleted', channel_id: 'ch1', id: 'm1' }, me)).toEqual([
 			{ type: 'message.deleted', conversationId: 'ch1', messageId: 'm1' }
 		]);

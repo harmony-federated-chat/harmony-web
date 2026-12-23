@@ -1863,9 +1863,12 @@ export class AppState {
 		}
 	}
 
-	private applyEdit(conversationId: Id, messageId: Id, content: string) {
-		this.touch(conversationId, messageId, 'changed');
+	/** `by`: who signed the edit, if it came from the server. It changes no message of anybody else. */
+	private applyEdit(conversationId: Id, messageId: Id, content: string, by?: Id) {
 		const conv = this.conversations[this.holder(conversationId, messageId)];
+		const shown = conv?.messages.find((m) => m.id === messageId);
+		if (by && shown && shown.authorId !== by) return;
+		this.touch(conversationId, messageId, 'changed');
 		if (!conv) return;
 		conv.messages = conv.messages.map((m) =>
 			m.id === messageId ? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined } : m
@@ -1977,7 +1980,7 @@ export class AppState {
 				for (const id of e.conversation.memberIds) if (!this.users[id]) this.adopt(this.placeholder(id));
 				break;
 			case 'message.edited':
-				this.applyEdit(e.conversationId, e.messageId, e.content);
+				this.applyEdit(e.conversationId, e.messageId, e.content, e.authorId);
 				break;
 			case 'community.created':
 				this.structure[e.community.id] = { categories: e.categories, channels: e.channels };

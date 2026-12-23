@@ -258,7 +258,7 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'message.created', message: toMessage(e.message, me.fid) }];
 		case 'messageUpdated':
 			return e.body
-				? [{ type: 'message.edited', conversationId: e.channel_id, messageId: e.message_id, content: e.body.text }]
+				? [{ type: 'message.edited', conversationId: e.channel_id, messageId: e.message_id, authorId: e.author, content: e.body.text }]
 				: [];
 		case 'messageDeleted':
 			return [{ type: 'message.deleted', conversationId: e.channel_id, messageId: e.id }];

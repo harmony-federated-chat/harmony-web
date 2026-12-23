@@ -421,7 +421,7 @@ export type ChatEvent =
 	| { type: 'disconnected'; host: string; home: boolean; reason: string }
 	| { type: 'closed'; reason: string }
 	| { type: 'messageCreated' | 'messageDecrypted'; message: ChatMessage }
-	| { type: 'messageUpdated'; channel_id: string; message_id: string; body: ChatMessageBody | null }
+	| { type: 'messageUpdated'; channel_id: string; message_id: string; author: string; body: ChatMessageBody | null }
 	| { type: 'messageDeleted'; channel_id: string; id: string }
 	| { type: 'communityCreated'; community: CommunityView }
 	| { type: 'communityUpdated'; community: Community }
