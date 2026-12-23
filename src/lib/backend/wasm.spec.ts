@@ -219,7 +219,11 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 			this_device_holds_key: true,
 			has_recovery_code: false,
 			has_passkey: true,
-			record_count: 4
+			record_count: 4,
+			needs_new_way: false,
+			waits_for_key: false,
+			foreign: false,
+			old: []
 		}),
 		vaultWrappers: async () => [
 			{ id: 'w1', kind: 'prf', credential_id: 'cred', rp_id: 'chat.example', created_at: 7 },
@@ -253,6 +257,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 		}
 	};
 	const mod: W.HarmonyWasm = {
+		signedOutBy: async () => null,
 		Login: {
 			start: (server, redirect, hint) => {
 				log.push(`Login.start ${server} ${redirect} ${hint}`);

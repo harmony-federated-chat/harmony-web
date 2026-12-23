@@ -380,6 +380,8 @@ export interface OldBackup {
 	has_recovery_code: boolean;
 	has_passkey: boolean;
 	finished: boolean;
+	/** When it is removed for good (ms), once it is `finished`. */
+	goes_at: number | null;
 	read: 'unread' | 'read' | 'partly' | null;
 }
 
@@ -393,6 +395,8 @@ export interface VaultStatus {
 	needs_new_way: boolean;
 	/** The new key has not arrived here from the other devices. */
 	waits_for_key: boolean;
+	/** The backup on the server is not the one of the key that counts, which this device holds. */
+	foreign: boolean;
 	/** The backups whose key was replaced; `exists` is only about the one in use. */
 	old: OldBackup[];
 }
@@ -514,6 +518,8 @@ export type ChatErrorName =
 	| 'BackupReplaced'
 	/** The new backup key has not arrived here. */
 	| 'BackupKeyMissing'
+	/** The backup on the server is not the one of this account's key: delete it first. */
+	| 'BackupForeign'
 	| 'SignInRefused'
 	| 'SignInExpired';
 
