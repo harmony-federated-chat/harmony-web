@@ -123,6 +123,9 @@ export interface Reaction {
  */
 export type Delivery = 'pending' | 'sent' | 'failed' | 'unverified' | 'problem';
 
+/** What is said about the device of a message (harmony-chat §4.8.3). */
+export type DeviceMark = 'unapproved' | 'unchecked';
+
 export interface Message {
 	id: Id;
 	/** Channel id or direct conversation id. */
@@ -137,6 +140,9 @@ export interface Message {
 	delivery: Delivery;
 	/** Client-chosen id that ties an optimistic message to its confirmation. */
 	nonce?: string;
+	/** Set when the author never approved the device that sent it (`unapproved`), or when their
+	 * server has not said so for a minute (`unchecked`). The message is shown with a mark. */
+	device?: DeviceMark;
 	/** Why the message cannot be shown, with `delivery: 'problem'`. */
 	problem?: string;
 	/** The id of the sticker of the community this message is. */
@@ -499,7 +505,10 @@ export type BackendEvent =
 	/** Who can read some channel may have changed ({@link Backend.channelReaders}). */
 	| { type: 'readers.changed' }
 	| { type: 'conversation.created'; conversation: DirectConversation }
-	| { type: 'message.edited'; conversationId: Id; messageId: Id; authorId: Id; content: string }
+	/** `device`: what the message says about its device from now on. */
+	| { type: 'message.edited'; conversationId: Id; messageId: Id; authorId: Id; content: string; device?: DeviceMark }
+	/** Only the mark of a message changes: it is no new one. */
+	| { type: 'message.checked'; conversationId: Id; messageId: Id; device?: DeviceMark }
 	| { type: 'community.created'; community: Community; categories: Category[]; channels: Channel[] }
 	| { type: 'community.removed'; communityId: Id }
 	| { type: 'channel.deleted'; communityId: Id; channelId: Id }

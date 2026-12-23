@@ -18,6 +18,7 @@ import type {
 	Category,
 	Channel,
 	Community,
+	DeviceMark,
 	DirectConversation,
 	DmRequest,
 	Member,
@@ -45,6 +46,12 @@ export const userOf = (fid: string, name?: string | null): User => ({
 
 /** The text of a message and how it was delivered. A message that cannot be read yet or is
  * invalid says so, and nothing else about encryption ever shows (desktop `map::content`). */
+/** What a message says about its device. While the answer is awaited it says nothing. */
+export function toDeviceMark(verification: string): DeviceMark | undefined {
+	if (verification === 'unapproved') return 'unapproved';
+	return verification === 'approvalUnanswered' ? 'unchecked' : undefined;
+}
+
 export function toMessage(m: W.ChatMessage, me?: string): Message {
 	const out: Message = {
 		id: m.id,
@@ -68,6 +75,8 @@ export function toMessage(m: W.ChatMessage, me?: string): Message {
 		out.content = m.body.text;
 		out.attachments = m.body.attachments.map((a) => ({ id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a }));
 		if (m.body.sticker) out.sticker = m.body.sticker;
+		const device = toDeviceMark(m.body.verification);
+		if (device) out.device = device;
 	} else if (m.state === 'rejected') {
 		out.content = 'This message could not be verified.';
 		out.delivery = 'problem';
@@ -258,8 +267,21 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			return [{ type: 'message.created', message: toMessage(e.message, me.fid) }];
 		case 'messageUpdated':
 			return e.body
-				? [{ type: 'message.edited', conversationId: e.channel_id, messageId: e.message_id, authorId: e.author, content: e.body.text }]
+				? [
+						{
+							type: 'message.edited',
+							conversationId: e.channel_id,
+							messageId: e.message_id,
+							authorId: e.author,
+							content: e.body.text,
+							device: toDeviceMark(e.body.verification)
+						}
+					]
 				: [];
+		case 'senderChecked':
+			return [
+				{ type: 'message.checked', conversationId: e.channel_id, messageId: e.message_id, device: toDeviceMark(e.verification) }
+			];
 		case 'messageDeleted':
 			return [{ type: 'message.deleted', conversationId: e.channel_id, messageId: e.id }];
 		case 'reactionAdded':

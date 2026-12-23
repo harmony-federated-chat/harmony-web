@@ -1705,6 +1705,15 @@ export class MockBackend implements Backend {
 		if (by) this.emit({ type: 'signed.out', by });
 	}
 
+	/** What the last two messages by others in a conversation say about their devices. */
+	mockDevices(conversationId: Id) {
+		const [last, before] = (this.messages.get(conversationId) ?? []).filter((m) => m.authorId !== ME).reverse();
+		for (const [m, device] of [[before, 'unapproved'], [last, 'unchecked']] as const) {
+			m.device = device;
+			this.emit({ type: 'message.checked', conversationId, messageId: m.id, device });
+		}
+	}
+
 	/** Puts the backup in a state: flags, replaced backups. */
 	mockBackup(state: Partial<Pick<BackupStatus, 'needsNewWay' | 'waitsForKey' | 'foreign' | 'old'>>) {
 		const { old, ...flags } = state;

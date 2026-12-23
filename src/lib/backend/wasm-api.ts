@@ -187,6 +187,7 @@ export interface ChatMessageBody {
 	format: string;
 	reply_to: string | null;
 	silent: boolean;
+	/** `unapproved` and `approvalUnanswered` are shown; `approvalPending` is not known yet. */
 	verification: string;
 	attachments: AttachmentRef[];
 	/** The id of the community sticker this message is. */
@@ -422,6 +423,7 @@ export type ChatEvent =
 	| { type: 'closed'; reason: string }
 	| { type: 'messageCreated' | 'messageDecrypted'; message: ChatMessage }
 	| { type: 'messageUpdated'; channel_id: string; message_id: string; author: string; body: ChatMessageBody | null }
+	| { type: 'senderChecked'; channel_id: string; message_id: string; verification: string }
 	| { type: 'messageDeleted'; channel_id: string; id: string }
 	| { type: 'communityCreated'; community: CommunityView }
 	| { type: 'communityUpdated'; community: Community }

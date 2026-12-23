@@ -137,6 +137,36 @@ describe('threads', () => {
 		expect(app.threads.isArchived(app.threads.list.get(channel, t.id)!)).toBe(true);
 	});
 
+	it('a mark for the device of a message comes and goes, in the channel and in a thread', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = 'T';
+		const t = (await app.threads.start())!;
+		await app.open(t.id, true);
+		await app.send(t.id, 'first');
+		await flush();
+		const inThread = app.conversation(t.id).messages.at(-1)!.id;
+		const count = app.conversation(channel).messages.length;
+		for (const [id, conv] of [[origin.id, channel], [inThread, t.id]]) {
+			const shown = () => app.conversation(conv).messages.find((m) => m.id === id)!;
+			const { content, authorId } = shown();
+			app.handleEvent({ type: 'message.checked', conversationId: channel, messageId: id, device: 'unchecked' });
+			expect(shown().device).toBe('unchecked');
+			app.handleEvent({ type: 'message.checked', conversationId: channel, messageId: id, device: 'unapproved' });
+			expect(shown()).toMatchObject({ device: 'unapproved', content });
+			expect(shown().editedAt).toBeUndefined();
+			app.handleEvent({ type: 'message.checked', conversationId: channel, messageId: id });
+			expect(shown().device).toBeUndefined();
+			// An edit brings its own.
+			app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: id, authorId, content: 'x', device: 'unapproved' });
+			expect(shown().device).toBe('unapproved');
+			app.handleEvent({ type: 'message.edited', conversationId: channel, messageId: id, authorId, content: 'y' });
+			expect(shown().device).toBeUndefined();
+		}
+		// It is no new message.
+		expect(app.conversation(channel).messages).toHaveLength(count);
+	});
+
 	it('a thread edit event for a message reaches the thread conversation', async () => {
 		const { app, channel, origin } = await start();
 		app.threads.askStart(channel, origin.id);

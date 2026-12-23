@@ -12,6 +12,7 @@ import type {
 	Channel,
 	Community,
 	CustomEmoji,
+	DeviceMark,
 	DirectConversation,
 	DmRequest,
 	Id,
@@ -1864,15 +1865,24 @@ export class AppState {
 	}
 
 	/** `by`: who signed the edit, if it came from the server. It changes no message of anybody else. */
-	private applyEdit(conversationId: Id, messageId: Id, content: string, by?: Id) {
+	private applyEdit(conversationId: Id, messageId: Id, content: string, by?: Id, device?: DeviceMark) {
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		const shown = conv?.messages.find((m) => m.id === messageId);
 		if (by && shown && shown.authorId !== by) return;
 		this.touch(conversationId, messageId, 'changed');
 		if (!conv) return;
 		conv.messages = conv.messages.map((m) =>
-			m.id === messageId ? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined } : m
+			m.id === messageId
+				? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined, device: by ? device : m.device }
+				: m
 		);
+	}
+
+	/** Whether the author approved the device of a message is known now, or could not be found out. */
+	private applyCheck(conversationId: Id, messageId: Id, device?: DeviceMark) {
+		this.touch(conversationId, messageId, 'changed');
+		const conv = this.conversations[this.holder(conversationId, messageId)];
+		if (conv) conv.messages = conv.messages.map((m) => (m.id === messageId ? { ...m, device } : m));
 	}
 
 	private applyDelete(conversationId: Id, messageId: Id) {
@@ -1980,7 +1990,10 @@ export class AppState {
 				for (const id of e.conversation.memberIds) if (!this.users[id]) this.adopt(this.placeholder(id));
 				break;
 			case 'message.edited':
-				this.applyEdit(e.conversationId, e.messageId, e.content, e.authorId);
+				this.applyEdit(e.conversationId, e.messageId, e.content, e.authorId, e.device);
+				break;
+			case 'message.checked':
+				this.applyCheck(e.conversationId, e.messageId, e.device);
 				break;
 			case 'community.created':
 				this.structure[e.community.id] = { categories: e.categories, channels: e.channels };

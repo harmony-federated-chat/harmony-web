@@ -275,6 +275,28 @@ describe('events', () => {
 		expect(toEvents({ type: 'messageDecrypted', message: wire() }, me)[0].type).toBe('message.created');
 	});
 
+	it('marks a message of a device that is not approved, or could not be checked', () => {
+		const judged = (verification: string) => ({ ...wire(), body: { ...wire().body!, verification } });
+		expect(toMessage(judged('unapproved')).device).toBe('unapproved');
+		expect(toMessage(judged('approvalUnanswered')).device).toBe('unchecked');
+		// Nothing is said while the answer is awaited, nor of a device signed out later.
+		for (const fine of ['approvalPending', 'currentVerified', 'historicallyVerified', 'revokedAfter']) {
+			expect(toMessage(judged(fine))).not.toHaveProperty('device');
+		}
+		const checked = (verification: string) =>
+			toEvents({ type: 'senderChecked', channel_id: 'ch1', message_id: 'm1', verification }, me);
+		expect(checked('unapproved')).toEqual([
+			{ type: 'message.checked', conversationId: 'ch1', messageId: 'm1', device: 'unapproved' }
+		]);
+		expect(checked('currentVerified')).toEqual([
+			{ type: 'message.checked', conversationId: 'ch1', messageId: 'm1', device: undefined }
+		]);
+		const body = { ...wire().body!, text: 'changed', verification: 'unapproved' };
+		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', author: 'a@x', body }, me)[0]).toMatchObject({
+			device: 'unapproved'
+		});
+	});
+
 	it('maps edits (an unreadable edit is left out, as on the desktop) and deletions', () => {
 		const body = { ...wire().body!, text: 'changed' };
 		expect(toEvents({ type: 'messageUpdated', channel_id: 'ch1', message_id: 'm1', author: 'a@x', body }, me)).toEqual([
