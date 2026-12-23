@@ -3,11 +3,21 @@
 
 // One tab of a browser runs the client, on the real backend: two pages of one context.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { device, person, send, timeline } from './helpers';
+import { composer, device, person, send, timeline } from './helpers';
 
 const home = (page: Page) => page.getByRole('heading', { name: 'Direct messages', level: 2 });
-const elsewhere = (page: Page) => page.getByRole('heading', { name: 'Harmony is open in another tab' });
+const elsewhere = (page: Page) => page.getByRole('heading', { name: 'Harmony was opened somewhere else' });
 const useHere = (page: Page) => page.getByRole('button', { name: 'Use it here' });
+
+/** A community of the signed-in page; returns its first channel's path. */
+async function community(page: Page, name: string) {
+	await expect(home(page)).toBeVisible();
+	await page.getByRole('button', { name: 'Create a community' }).click();
+	await page.getByLabel('Community name').fill(name);
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	return new URL(page.url()).pathname;
+}
 
 async function second(context: BrowserContext, path = '/') {
 	const page = await context.newPage();
@@ -102,4 +112,82 @@ test('one tab runs the client: it moves, survives a reload and is taken over whe
 	await expect(timeline(a).getByText('after the frozen one')).toBeVisible();
 
 	expect(commits, 'no commit for moving between tabs').toBe(0);
+});
+
+test('of three tabs, "Use it here" starts the one pressed, after a warning about a draft', async ({ browser }) => {
+	const { context, page: a } = await device(browser, person('nora').id);
+	const channel = await community(a, 'Three tabs');
+	const b = await second(context, channel);
+	await expect(elsewhere(b)).toBeVisible();
+	const c = await second(context, channel);
+	await expect(elsewhere(c)).toBeVisible();
+	await composer(a).fill('not sent yet');
+
+	await useHere(c).click();
+	await expect(c.getByRole('alert')).toContainText('1 unsent draft');
+	await c.getByRole('button', { name: 'Cancel' }).click();
+	await c.waitForTimeout(7000);
+	await expect(composer(a)).toHaveValue('not sent yet');
+	await expect(elsewhere(c)).toBeVisible();
+
+	await useHere(c).click();
+	await c.getByRole('button', { name: 'Use it here anyway' }).click();
+	await expect(composer(c)).toBeVisible();
+	await c.waitForTimeout(5000);
+	await expect(elsewhere(a)).toBeVisible();
+	await expect(elsewhere(b)).toBeVisible();
+	await context.close();
+});
+
+test('a page left and restored with the back button runs the client again', async ({ browser }) => {
+	const { context, page: a } = await device(browser, person('hana').id);
+	const channel = await community(a, 'Back button');
+	await send(a, 'before leaving');
+	await expect(timeline(a).locator('.msg.pending')).toHaveCount(0);
+	await a.goto('about:blank');
+	await a.goBack();
+	await expect(timeline(a).getByText('before leaving')).toBeVisible();
+	await expect(elsewhere(a)).toBeHidden();
+
+	// Also when a waiting tab got the client meanwhile: it hands over.
+	const b = await second(context, channel);
+	await expect(elsewhere(b)).toBeVisible();
+	await a.goto('about:blank');
+	await expect(timeline(b).getByText('before leaving')).toBeVisible();
+	await a.goBack();
+	await expect(timeline(a).getByText('before leaving')).toBeVisible();
+	await expect(elsewhere(b)).toBeVisible();
+	await context.close();
+});
+
+test('a call ends for the others when another tab takes over', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const o = await device(browser, person('omar').id);
+	const channel = await community(o.page, 'Tab call');
+	await o.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	const dialog = o.page.getByRole('dialog', { name: 'New channel' });
+	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
+	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');
+	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	await o.page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await o.page.getByLabel('Invite link').inputValue();
+	await o.page.keyboard.press('Escape');
+	const r = await device(browser, person('rosa').id);
+	await expect(home(r.page)).toBeVisible();
+	await r.page.goto(invite);
+	await r.page.getByRole('button', { name: 'Accept invite' }).click();
+
+	const members = (page: Page) => page.getByRole('list', { name: 'lounge participants' }).getByTestId('voice-member');
+	for (const [i, page] of [o.page, r.page].entries()) {
+		await page.getByRole('button', { name: 'Join voice channel lounge' }).click();
+		await expect(page.getByRole('region', { name: 'Voice call' })).toContainText('Voice connected', { timeout: 60_000 });
+		await expect(members(r.page)).toHaveCount(i + 1);
+	}
+
+	const other = await second(o.context, channel);
+	await useHere(other).click();
+	await expect(elsewhere(o.page)).toBeVisible();
+	await expect(members(r.page)).toHaveCount(1);
+	await o.context.close();
+	await r.context.close();
 });

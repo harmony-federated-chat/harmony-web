@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { TakeState, Unsent } from './owner';
 import type { Restored } from '../logic/backup';
 import type { UserStatus } from '../logic/status';
 import type { VoiceEngine } from '../voice/types';
@@ -98,8 +99,15 @@ export interface Backend {
 	// One tab of a browser runs the client
 	/** Tells the listener whether another tab has the client, so this one waits. */
 	watchTab(listener: (elsewhere: boolean) => void): void;
-	/** "Use it here": takes the client over from the other tab. */
-	useHere(): void;
+	/** "Use it here": takes the client over from the other tab; `anyway` after being told what is
+	 * unsent there. */
+	useHere(anyway?: boolean): void;
+	/** Not after all: the other tab goes on. */
+	cancelUse(): void;
+	/** Tells the listener where "Use it here" is. */
+	watchTake(listener: (state: TakeState) => void): void;
+	/** Says what a hand-over would lose in this tab. */
+	onUnsent(provider: () => Unsent | undefined): void;
 
 	// Auth
 	getAuthStatus(): Promise<AuthStatus>;

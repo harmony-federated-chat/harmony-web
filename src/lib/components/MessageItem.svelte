@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ExprPicture from './ExprPicture.svelte';
 	import DeviceNote from './DeviceNote.svelte';
 	import Icon from './Icon.svelte';
+	import { unsentSource } from '../logic/unsent';
 	import Markdown from './Markdown.svelte';
 	import ImageViewer from './ImageViewer.svelte';
 
@@ -57,6 +58,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const canStartThread = $derived(
 		message.delivery === 'sent' && !message.inThread && !thread && !!community && app.threads.canCreate(channelId) && app.threads.kindOf(channelId) !== 'forum'
 	);
+
+	// An edit that is not saved yet counts as a draft.
+	$effect(() => {
+		if (!editing) return;
+		return unsentSource(() => ({ drafts: draft.trim() === app.mentionText(message.content) ? 0 : 1 }));
+	});
 
 	function startEdit() {
 		draft = app.mentionText(message.content);

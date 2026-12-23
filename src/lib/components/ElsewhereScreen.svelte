@@ -4,20 +4,36 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	// Another tab has the client. Nothing is loaded and nothing connects here.
-	import { onMount } from 'svelte';
+	import { unsentText } from '../logic/unsent';
 	import { useApp } from '../state/context';
 
 	const app = useApp();
-	let button: HTMLButtonElement;
+	let button = $state<HTMLButtonElement>();
+	let cancel = $state<HTMLButtonElement>();
+	const unsent = $derived(typeof app.take === 'string' ? undefined : app.take);
+	const moving = $derived(app.take === 'moving');
 
-	onMount(() => button.focus());
+	// The safe answer has the focus.
+	$effect(() => (cancel ?? button)?.focus());
 </script>
 
 <main aria-labelledby="elsewhere-title">
 	<section class="card">
-		<h1 id="elsewhere-title">Harmony is open in another tab</h1>
-		<p class="muted">It can run in one tab or window at a time.</p>
-		<div><button class="btn primary" bind:this={button} onclick={() => app.backend.useHere()}>Use it here</button></div>
+		<h1 id="elsewhere-title">Harmony was opened somewhere else</h1>
+		<p class="muted">It can run in one tab or window at a time. If this page comes back, close or reload the other tabs.</p>
+		{#if unsent}
+			<p role="alert">{unsentText(unsent)}</p>
+			<div class="actions">
+				<button class="btn" bind:this={cancel} onclick={() => app.backend.cancelUse()}>Cancel</button>
+				<button class="btn primary" onclick={() => app.backend.useHere(true)}>Use it here anyway</button>
+			</div>
+		{:else}
+			<div>
+				<button class="btn primary" bind:this={button} disabled={moving} onclick={() => app.backend.useHere()}>
+					{moving ? 'Moving Harmony here…' : 'Use it here'}
+				</button>
+			</div>
+		{/if}
 	</section>
 </main>
 
@@ -48,6 +64,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	p {
 		margin: 0;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 	.muted {
 		color: var(--text-muted);

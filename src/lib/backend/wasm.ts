@@ -132,7 +132,7 @@ import { toDmInvite, toNotifSettings, toPrivacy, toReceiptSettings, toSetting } 
 import { draftOf } from '../logic/dm-draft';
 import { keepPins, layout, pins, spaces } from './wasm-spaces';
 import { parseDoc } from '../logic/markdown';
-import { TabOwner, type TabEnv } from './owner';
+import { TabOwner, type TabEnv, type TakeState, type Unsent } from './owner';
 
 /** What the backend needs of the browser, so a test can stand in for it. */
 export interface BrowserEnv {
@@ -167,6 +167,8 @@ const PUSH_LIMIT = 3_000;
 const CLOSE_LIMIT = 10_000;
 /** How long leaving a call may take when another tab takes the client. */
 const LEAVE_LIMIT = 3_000;
+/** How long a hand-over waits for a start that is running. */
+const START_LIMIT = 5_000;
 const SIGN_OUT_LIMIT = 8_000;
 const SESSION_OVER = 'Your session on this device has ended. Sign in again to continue.';
 const PAIR_PARAM = 'harmony-pair';
@@ -259,6 +261,12 @@ export class WasmBackend implements Backend {
 	private tabListeners = new Set<(elsewhere: boolean) => void>();
 	/** The store refused to write: only a fresh page can go on. */
 	private stale = false;
+	/** A start or a sign-out that runs, for a hand-over to wait for. */
+	private starting?: Promise<void>;
+	private signingOut?: Promise<unknown>;
+	private take: TakeState = 'idle';
+	private takeListeners = new Set<(state: TakeState) => void>();
+	private unsent?: () => Unsent | undefined;
 
 	constructor(
 		private mod: W.HarmonyWasm,
@@ -268,7 +276,10 @@ export class WasmBackend implements Backend {
 		this.owner = new TabOwner(env.tabs, env.storage, {
 			handOver: () => void this.handOver(),
 			lost: () => this.lost(),
-			elsewhere: (value) => this.setElsewhere(value)
+			elsewhere: (value) => this.setElsewhere(value),
+			taking: (state) => this.setTake(state),
+			// A sign-out has already taken the keys: nothing to ask about.
+			unsent: () => (this.signingOut ? undefined : this.unsent?.())
 		});
 	}
 
@@ -279,9 +290,27 @@ export class WasmBackend implements Backend {
 		if (this.elsewhere) listener(true);
 	}
 
-	useHere(): void {
+	watchTake(listener: (state: TakeState) => void): void {
+		this.takeListeners.add(listener);
+		if (this.take !== 'idle') listener(this.take);
+	}
+
+	onUnsent(provider: () => Unsent | undefined): void {
+		this.unsent = provider;
+	}
+
+	useHere(anyway?: boolean): void {
 		if (this.stale) this.env.reload();
-		else void this.owner.take();
+		else void this.owner.take({ anyway });
+	}
+
+	cancelUse(): void {
+		this.owner.cancel();
+	}
+
+	private setTake(state: TakeState) {
+		this.take = state;
+		for (const l of this.takeListeners) l(state);
 	}
 
 	private setElsewhere(value: boolean) {
@@ -296,15 +325,25 @@ export class WasmBackend implements Backend {
 		this.chat = undefined;
 		this.session = undefined;
 		this.voiceEngine = undefined;
-		if (chat) await within(CLOSE_LIMIT, chat.close());
+		// `async`: a crashed module throws at the call itself.
+		if (chat) await within(CLOSE_LIMIT, (async () => chat.close())());
 	}
 
 	/** Another tab asked for the client. A fresh page then waits for it to be given back. */
 	private async handOver(): Promise<void> {
-		if (this.voiceEngine) await within(LEAVE_LIMIT, this.voiceEngine.leave());
-		await this.dropClient();
-		this.owner.release();
-		this.env.reload();
+		try {
+			// A sign-out has its own limits, and takes the device's key away: not to be cut off.
+			await this.signingOut?.catch(() => {});
+			const voice = this.voiceEngine;
+			if (voice) await within(LEAVE_LIMIT, (async () => voice.leave())());
+			// The client of a start that runs is closed by the start itself.
+			if (this.starting) await within(START_LIMIT, this.starting);
+			await this.dropClient();
+		} finally {
+			// Whatever failed: a tab that keeps the lock keeps every other one out.
+			this.owner.release();
+			this.env.reload();
+		}
 	}
 
 	/** Another tab took the lock: close at once, which also stops all storing and sending. */
@@ -340,6 +379,16 @@ export class WasmBackend implements Backend {
 	}
 
 	private async start(session: W.WasmSession): Promise<void> {
+		const starting = this.startClient(session);
+		this.starting = starting;
+		try {
+			await starting;
+		} finally {
+			if (this.starting === starting) this.starting = undefined;
+		}
+	}
+
+	private async startClient(session: W.WasmSession): Promise<void> {
 		this.session = session;
 		const me = { fid: session.fid, sessionId: session.sessionId };
 		const store = await this.keyStore();
@@ -548,7 +597,7 @@ export class WasmBackend implements Backend {
 	private async adoptSession(session: W.WasmSession): Promise<void> {
 		const store = await this.keyStore();
 		// A tab that signs in takes over without asking.
-		await this.owner.take();
+		await this.owner.take({ signIn: true });
 		await store.save(SESSION, session);
 		// The keys of a session this one replaces.
 		await store.sweep().catch(() => {});
@@ -557,6 +606,18 @@ export class WasmBackend implements Backend {
 	}
 
 	async logout(first?: () => Promise<void>): Promise<KeyRemoval | undefined> {
+		const signingOut = this.signOut(first);
+		this.signingOut = signingOut;
+		try {
+			return await signingOut;
+		} finally {
+			this.signingOut = undefined;
+			// Waiting tabs go on, and find nobody signed in.
+			this.owner.release();
+		}
+	}
+
+	private async signOut(first?: () => Promise<void>): Promise<KeyRemoval | undefined> {
 		clearTimeout(this.ending);
 		const { chat, session } = this;
 		this.session = undefined;
@@ -572,8 +633,6 @@ export class WasmBackend implements Backend {
 		this.chat = undefined;
 		this.views.clear();
 		await removed;
-		// Waiting tabs go on, and find nobody signed in.
-		this.owner.release();
 		return key;
 	}
 

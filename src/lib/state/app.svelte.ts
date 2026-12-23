@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { TakeState, Unsent } from '../backend/owner';
+import { countUnsent } from '../logic/unsent';
 import { untrack } from 'svelte';
 import { VoiceUi } from './voice.svelte';
 import type { Backend } from '../backend/backend';
@@ -210,6 +212,8 @@ export class AppState {
 	sessionEnded = $state<string | null>(null);
 	/** Another tab has the client: only the page saying so is shown. */
 	elsewhere = $state(false);
+	/** Where "Use it here" is. */
+	take = $state<TakeState>('idle');
 	/** Other servers that do not answer now, by host. */
 	downHosts = $state<Record<string, boolean>>({});
 	/** Communities that could not be loaded, by id: tried again by themselves. */
@@ -309,6 +313,8 @@ export class AppState {
 		if (this.backend) return;
 		this.backend = await this.backendPromise;
 		this.backend.watchTab((value) => (this.elsewhere = value));
+		this.backend.watchTake((state) => (this.take = state));
+		this.backend.onUnsent(() => this.unsentCounts());
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		this.devices = new DevicesState(this.backend, {
 			me: () => this.meId,
@@ -1321,6 +1327,13 @@ export class AppState {
 		this.forgetReturned(nonce);
 		conv.messages = retryPending(conv.messages, nonce);
 		await this.deliver(conversationId, nonce);
+	}
+
+	/** What another tab that takes over would lose here. */
+	private unsentCounts(): Unsent | undefined {
+		const messages = Object.values(this.conversations).reduce((n, c) => n + c.messages.filter((m) => m.id.startsWith('pending:')).length, 0);
+		const uploads = [...this.outbox.values()].reduce((n, job) => n + job.files.length - job.uploaded.filter(Boolean).length, 0);
+		return countUnsent({ messages, uploads });
 	}
 
 	/** The texts of the messages that are not sent yet. */

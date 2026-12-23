@@ -1707,6 +1707,12 @@ export class MockBackend implements Backend {
 		this.tabListener(false);
 	}
 
+	cancelUse(): void {}
+
+	watchTake(): void {}
+
+	onUnsent(): void {}
+
 	/** For the tests: another tab has the client. */
 	simulateOtherTab(): void {
 		this.tabListener(true);

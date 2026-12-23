@@ -3,9 +3,22 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script module lang="ts">
+	import { unsentSource } from '../logic/unsent';
+
 	// Unsent text survives switching conversations, and goes with its conversation when a lane
 	// swaps with the main chat ("Make main").
 	const drafts = new Map<string, string>();
+	/** What the input fields on screen hold now. */
+	const shown = new Set<() => { id: string; text: string; files: number }>();
+	unsentSource(() => {
+		const now = [...shown].map((get) => get());
+		const ids = new Set(drafts.keys());
+		for (const n of now) {
+			if (n.text.trim()) ids.add(n.id);
+			else ids.delete(n.id);
+		}
+		return { drafts: ids.size, uploads: now.reduce((sum, n) => sum + n.files, 0) };
+	});
 </script>
 
 <script lang="ts">
@@ -63,7 +76,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const replyMsg = $derived(app.conversation(conversationId).messages.find((m) => m.id === replyId));
 	const typing = $derived(app.typingNames(conversationId));
 
+	const holds = () => ({ id: current, text, files: files.length });
+	shown.add(holds);
+
 	onDestroy(() => {
+		shown.delete(holds);
 		if (text) drafts.set(current, text);
 		else drafts.delete(current);
 	});

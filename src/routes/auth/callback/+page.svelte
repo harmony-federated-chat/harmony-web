@@ -38,7 +38,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<a class="btn primary" href="/login">Try again</a>
 		</div>
 	{:else}
-		<p role="status">Signing in…</p>
+		<p role="status">Signing in… Harmony closes in your other tabs.</p>
 	{/if}
 </main>
 

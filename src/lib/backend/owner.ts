@@ -17,10 +17,30 @@ const SHOW_AFTER = 1000;
 const ANSWER_WITHIN = 5000;
 /** A tab that waited and got the lock waits before it starts: the owner may only have reloaded. */
 const GRACE = 3000;
-/** How long a reloaded owner waits before it takes its lock back. */
+/** How long a reloaded owner waits before it asks for its lock back. */
 const RECLAIM_AFTER = 300;
+/** How long an owner that answered has to give the lock up. Longer than any hand-over: the start
+ * of a client, a sign-out and a close each have a limit of their own (`wasm.ts`). */
+const HAND_OVER_WITHIN = 30_000;
 
-export type TabMessage = { type: 'take' | 'ack'; from: string; to?: string };
+/** What a hand-over would lose in the owner: counts only, never the texts. */
+export interface Unsent {
+	messages: number;
+	drafts: number;
+	uploads: number;
+}
+
+/** Where this tab's "Use it here" is: not asked, asked, or the owner has unsent things. */
+export type TakeState = 'idle' | 'moving' | Unsent;
+
+export type TabMessage =
+	/** `at`: when it was asked for, so that the latest wins. `anyway`: the person knows what is
+	 * lost. `reclaim`: a reloaded owner asks, which was left at that time. */
+	| { type: 'take'; from: string; at: number; anyway?: boolean; reclaim?: number }
+	/** The owner hands over, or first says what would be lost. */
+	| { type: 'ack'; from: string; to: string; unsent?: Unsent }
+	/** The person chose the owner after the asking tab was left. */
+	| { type: 'keep'; from: string; to: string };
 
 /** What the browser gives for it; a test stands in for it. */
 export interface TabEnv {
@@ -40,6 +60,10 @@ export interface OwnerHooks {
 	lost(): void;
 	/** Whether another tab has the client and this one waits. */
 	elsewhere(value: boolean): void;
+	/** Where this tab's "Use it here" is. */
+	taking(state: TakeState): void;
+	/** What a hand-over would lose here; undefined if nothing. */
+	unsent(): Unsent | undefined;
 }
 
 interface Held {
@@ -55,12 +79,16 @@ export class TabOwner {
 	private wanted?: { promise: Promise<void>; resolve: () => void };
 	/** The person, or a sign-in, asked for the lock: no grace then. */
 	private asked = false;
+	/** The time of that ask, 0 without one: a later one goes first. */
+	private askedAt = 0;
+	/** When the person last asked for it in this tab: it stays against an older owner. */
+	private pressedAt = 0;
 	private ready = false;
 	/** Closing the client for another tab. */
 	private handing = false;
 	private shown = false;
-	/** The page before this one, in this tab, was the owner's. */
-	private wasOwner = false;
+	/** When the page before this one, in this tab, was left as the owner. */
+	private left = 0;
 	private timers: Partial<Record<'show' | 'answer' | 'grace' | 'reclaim', ReturnType<typeof setTimeout>>> = {};
 
 	constructor(
@@ -71,7 +99,7 @@ export class TabOwner {
 		if (!tabs) return;
 		const left = Number(storage.getItem(WAS_OWNER));
 		storage.removeItem(WAS_OWNER);
-		this.wasOwner = !!left && Date.now() - left < RECLAIM_WITHIN;
+		if (left && Date.now() - left < RECLAIM_WITHIN) this.left = left;
 		tabs.channel.onmessage = (e) => this.heard(e.data);
 		tabs.onLeave(() => {
 			if (this.held) storage.setItem(WAS_OWNER, String(Date.now()));
@@ -88,30 +116,48 @@ export class TabOwner {
 		if (this.owns) return Promise.resolve();
 		if (this.wanted) return this.wanted.promise;
 		const promise = this.want();
-		if (this.wasOwner) {
-			this.wasOwner = false;
-			this.timers.reclaim = setTimeout(() => this.steal(), RECLAIM_AFTER);
+		if (this.left) {
+			// A tab that took it meanwhile is asked, so that it hands over in order.
+			const left = this.left;
+			this.left = 0;
+			this.timers.reclaim = setTimeout(() => void this.take({ reclaim: left }), RECLAIM_AFTER);
 		}
 		this.timers.show = setTimeout(() => this.show(true), SHOW_AFTER);
 		this.enqueue();
 		return promise;
 	}
 
-	/** Takes the client over from whichever tab has it: a sign-in, or "Use it here". */
-	take(): Promise<void> {
+	/** Takes the client over from whichever tab has it: "Use it here" (again with `anyway` after
+	 * the warning), a sign-in, or an owner that was reloaded. */
+	take(how: { anyway?: boolean; signIn?: boolean; reclaim?: number } = {}): Promise<void> {
 		if (this.owns) return Promise.resolve();
 		const promise = this.wanted?.promise ?? this.want();
 		this.asked = true;
+		this.askedAt = how.reclaim ?? (how.signIn ? Number.MAX_SAFE_INTEGER : Date.now());
+		if (!how.signIn && how.reclaim === undefined) this.pressedAt = this.askedAt;
 		// Holding it already, in the grace.
 		if (this.held) {
 			this.start();
 			return promise;
 		}
-		// Queued before the owner hears of it, so that it is first when the lock goes free.
+		// Queued before the others hear of it, so that it is first when the lock goes free.
 		this.enqueue();
-		this.tabs!.channel.postMessage({ type: 'take', from: this.id });
-		this.timers.answer ??= setTimeout(() => this.steal(), ANSWER_WITHIN);
+		this.hooks.taking('moving');
+		this.tabs!.channel.postMessage({
+			type: 'take',
+			from: this.id,
+			at: this.askedAt,
+			...(how.anyway || how.signIn ? { anyway: true } : {}),
+			...(how.reclaim === undefined ? {} : { reclaim: how.reclaim })
+		});
+		this.answerWithin(ANSWER_WITHIN);
 		return promise;
+	}
+
+	/** Not after all: the owner goes on, and this tab waits. */
+	cancel(): void {
+		if (this.owns || !this.wanted) return;
+		this.withdraw();
 	}
 
 	/** Gives the lock up: the client is closed. */
@@ -125,6 +171,8 @@ export class TabOwner {
 		this.ready = false;
 		this.handing = false;
 		this.asked = false;
+		this.askedAt = 0;
+		this.pressedAt = 0;
 		held?.release();
 	}
 
@@ -139,7 +187,21 @@ export class TabOwner {
 		if (this.queued) return;
 		const queued = new AbortController();
 		this.queued = queued;
-		this.request({ signal: queued.signal });
+		this.request({ signal: queued.signal }, queued);
+	}
+
+	private answerWithin(ms: number) {
+		clearTimeout(this.timers.answer);
+		this.timers.answer = setTimeout(() => this.steal(), ms);
+	}
+
+	/** Takes this tab's ask back; it keeps its place in the queue. */
+	private withdraw(state: TakeState = 'idle') {
+		clearTimeout(this.timers.answer);
+		delete this.timers.answer;
+		this.asked = false;
+		this.askedAt = 0;
+		this.hooks.taking(state);
 	}
 
 	private steal() {
@@ -150,10 +212,12 @@ export class TabOwner {
 		this.request({ steal: true });
 	}
 
-	private request(options: LockOptions) {
+	private request(options: LockOptions, queued?: AbortController) {
 		let mine: Held | undefined;
 		this.tabs!.locks
 			.request(OWNER_LOCK, options, () => {
+				// Given up on (too late to abort it): the next in the queue gets it.
+				if (queued && queued !== this.queued) return Promise.resolve();
 				return new Promise<void>((release) => {
 					mine = { release };
 					this.granted(mine);
@@ -178,6 +242,7 @@ export class TabOwner {
 		this.stopTimers();
 		this.ready = true;
 		this.show(false);
+		this.hooks.taking('idle');
 		this.wanted?.resolve();
 	}
 
@@ -188,6 +253,8 @@ export class TabOwner {
 		this.ready = false;
 		this.handing = false;
 		this.asked = false;
+		this.askedAt = 0;
+		this.pressedAt = 0;
 		if (running) {
 			this.wanted = undefined;
 			this.show(true);
@@ -200,21 +267,38 @@ export class TabOwner {
 	}
 
 	private heard(message: TabMessage) {
-		if (message.type === 'ack') {
-			if (message.to !== this.id) return;
-			clearTimeout(this.timers.answer);
-			delete this.timers.answer;
+		if (message.type !== 'take') {
+			// An answer to an ask that was given up meanwhile says nothing.
+			if (message.to !== this.id || !this.asked) return;
+			if (message.type === 'keep') return this.withdraw();
+			if (!message.unsent) return this.answerWithin(HAND_OVER_WITHIN);
+			// The person decides: nothing is taken by force, and the owner may still reload.
+			this.show(true);
+			this.withdraw(message.unsent);
 			return;
 		}
-		if (!this.held) return;
-		this.tabs!.channel.postMessage({ type: 'ack', from: this.id, to: message.from });
+		if (!this.held) {
+			this.giveWay(message.at, message.from);
+			return;
+		}
+		const answer = { from: this.id, to: message.from };
+		if (message.reclaim !== undefined && this.pressedAt > message.reclaim) {
+			this.tabs!.channel.postMessage({ type: 'keep', ...answer });
+			return;
+		}
 		if (this.ready) {
+			const unsent = message.anyway ? undefined : this.hooks.unsent();
+			this.tabs!.channel.postMessage({ type: 'ack', ...answer, ...(unsent ? { unsent } : {}) });
+			if (unsent) return;
 			// Once: the second asker waits in the queue.
 			this.ready = false;
 			this.handing = true;
 			this.show(true);
 			this.hooks.handOver();
-		} else if (this.timers.grace) {
+			return;
+		}
+		this.tabs!.channel.postMessage({ type: 'ack', ...answer });
+		if (this.timers.grace) {
 			// Nothing has started: the lock goes on to whoever asked, and this tab waits again.
 			this.stopTimers();
 			const held = this.held;
@@ -222,6 +306,19 @@ export class TabOwner {
 			held.release();
 			this.enqueue();
 		}
+	}
+
+	/** Another tab asked later than this one: this one goes behind it in the queue, so that the
+	 * asker is first when the lock goes free. */
+	private giveWay(at: number, from: string) {
+		// Asked in the same millisecond: one of the two, by name.
+		if (!this.wanted || at < this.askedAt || (at === this.askedAt && from < this.id)) return;
+		// Also takes away a warning that is shown.
+		this.withdraw();
+		if (!this.queued) return;
+		this.queued.abort();
+		this.queued = undefined;
+		this.enqueue();
 	}
 
 	private show(value: boolean) {

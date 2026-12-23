@@ -32,7 +32,7 @@ test('signing out leaves no key behind, also with a second tab open', async ({ b
 	await expect.poll(async () => (await stored(page)).records.filter((r) => r.startsWith('engine/')).length).toBe(1);
 	const other = await context.newPage();
 	await other.goto('/');
-	await expect(other.getByRole('heading', { name: 'Harmony is open in another tab' })).toBeVisible();
+	await expect(other.getByRole('heading', { name: 'Harmony was opened somewhere else' })).toBeVisible();
 
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Log out' }).click();

@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { mayAttach } from '../logic/files';
 	import Dialog from './Dialog.svelte';
+	import { onMount } from 'svelte';
+	import { unsentSource } from '../logic/unsent';
 
 	/** The dialogs of threads (desktop `view/dialog/thread.rs`, `Confirm::DeleteThread`): name a
 	 * thread, write a forum post, confirm deleting a thread. */
@@ -25,6 +27,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!posting && t.posting) t.posting = null;
 		if (!deleting && t.deleting) t.deleting = null;
 	});
+
+	// A forum post being written.
+	onMount(() =>
+		unsentSource(() => ({
+			drafts: t.posting && (t.posting.title + t.posting.body).trim() ? 1 : 0,
+			uploads: t.posting?.files.length ?? 0
+		}))
+	);
 
 	async function start(e: SubmitEvent) {
 		e.preventDefault();

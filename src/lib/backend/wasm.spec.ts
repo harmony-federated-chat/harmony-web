@@ -1595,7 +1595,7 @@ describe('WasmBackend: one tab runs the client', () => {
 		void waiting.getAuthStatus().then((s) => (status.is = s.authenticated));
 		await vi.advanceTimersByTimeAsync(1000);
 		const starts = () => f.log.filter((l) => l.startsWith('ChatClient.start')).length;
-		return { f, a, c, owner, waiting, shown, status, starts };
+		return { f, a, browser, owner, waiting, shown, status, starts };
 	}
 
 	it('the second tab opens and starts nothing', async () => {
@@ -1626,13 +1626,100 @@ describe('WasmBackend: one tab runs the client', () => {
 	});
 
 	it('a sign-in takes over without asking', async () => {
-		const { f, a, c, starts } = await two();
-		const signingIn = new WasmBackend(f.mod, c.env);
-		c.storage.setItem('harmony.login', 'saved');
-		void signingIn.completeLogin(`${ORIGIN}/auth/callback?code=c&state=s`);
+		const { f, a, owner, browser } = await two();
+		owner.onUnsent(() => ({ messages: 1, drafts: 0, uploads: 0 }));
+		// A third tab, back from the identity provider, while the second waits.
+		const d = env(browser.tab());
+		const signingIn = new WasmBackend(f.mod, d.env);
+		d.storage.setItem('harmony.login', 'saved');
+		let done = false;
+		void signingIn.completeLogin(`${ORIGIN}/auth/callback?code=c&state=s`).then(() => (done = true));
 		await vi.advanceTimersByTimeAsync(6000);
 		expect(a.visited).toContain('reload');
-		expect(starts()).toBeGreaterThanOrEqual(2);
+		expect(done).toBe(true);
+	});
+
+	it('a client that cannot be closed still gives the lock up', async () => {
+		const { f, a, waiting, status } = await two();
+		(f.chatRef() as { close: () => Promise<void> }).close = () => {
+			throw new Error('the module has crashed');
+		};
+		waiting.useHere();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(a.visited).toContain('reload');
+		expect(status.is).toBe(true);
+	});
+
+	it('a sign-out whose close throws gives the lock up', async () => {
+		const { f, owner, status } = await two();
+		(f.chatRef() as { close: () => Promise<void> }).close = () => {
+			throw new Error('the module has crashed');
+		};
+		await owner.logout().catch(() => {});
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(status.is).toBe(false);
+	});
+
+	it('a hand-over while the client starts waits for the start and closes it', async () => {
+		const browser = fakeBrowser();
+		const f = fake({ saved: true });
+		const start = f.mod.ChatClient.start;
+		let go!: () => void;
+		f.mod.ChatClient.start = async (...args) => {
+			await new Promise<void>((r) => (go = r));
+			return start(...args);
+		};
+		const [a, c] = [env(browser.tab()), env(browser.tab())];
+		const [owner, waiting] = [new WasmBackend(f.mod, a.env), new WasmBackend(f.mod, c.env)];
+		void owner.getAuthStatus().catch(() => {});
+		await vi.advanceTimersByTimeAsync(0);
+		const first = go;
+		void waiting.getAuthStatus().catch(() => {});
+		await vi.advanceTimersByTimeAsync(1000);
+		waiting.useHere();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(a.visited).toEqual([]);
+		first();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(f.log).toContain('close');
+		expect(a.visited).toContain('reload');
+	});
+
+	it('"Use it here" during a sign-out waits for it', async () => {
+		const { f, a, owner, waiting, status } = await two();
+		let done!: () => void;
+		(f.chatRef() as { signOut: () => Promise<string> }).signOut = () => new Promise((r) => (done = () => r('revoked')));
+		const out = owner.logout();
+		await vi.advanceTimersByTimeAsync(0);
+		waiting.useHere();
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(a.visited).toEqual([]);
+		done();
+		await out;
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(a.visited).toContain('reload');
+		expect(status.is).toBe(false);
+	});
+
+	it('unsent things in the owner are told first; a cancel changes nothing', async () => {
+		const { a, owner, waiting, status } = await two();
+		const unsent = { messages: 2, drafts: 0, uploads: 1 };
+		owner.onUnsent(() => unsent);
+		const takes: unknown[] = [];
+		waiting.watchTake((s) => takes.push(s));
+		waiting.useHere();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(takes.at(-1)).toEqual(unsent);
+		waiting.cancelUse();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(a.visited).toEqual([]);
+		expect(status.is).toBeUndefined();
+		waiting.useHere();
+		await vi.advanceTimersByTimeAsync(0);
+		waiting.useHere(true);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(a.visited).toContain('reload');
+		expect(status.is).toBe(true);
 	});
 
 	it('a refused store closes the client, says so, and "Use it here" reloads', async () => {
