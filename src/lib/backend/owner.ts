@@ -39,7 +39,7 @@ export type TabMessage =
 	| { type: 'take'; from: string; at: number; anyway?: boolean; reclaim?: number }
 	/** The owner hands over, or first says what would be lost. */
 	| { type: 'ack'; from: string; to: string; unsent?: Unsent }
-	/** The person chose the owner after the asking tab was left. */
+	/** The person chose this tab after the asking one was left or asked. */
 	| { type: 'keep'; from: string; to: string };
 
 /** What the browser gives for it; a test stands in for it. */
@@ -81,7 +81,7 @@ export class TabOwner {
 	private asked = false;
 	/** The time of that ask, 0 without one: a later one goes first. */
 	private askedAt = 0;
-	/** When the person last asked for it in this tab: it stays against an older owner. */
+	/** When the person last asked for it, or signed in, in this tab: it stays against an older owner. */
 	private pressedAt = 0;
 	private ready = false;
 	/** Closing the client for another tab. */
@@ -102,7 +102,8 @@ export class TabOwner {
 		if (left && Date.now() - left < RECLAIM_WITHIN) this.left = left;
 		tabs.channel.onmessage = (e) => this.heard(e.data);
 		tabs.onLeave(() => {
-			if (this.held) storage.setItem(WAS_OWNER, String(Date.now()));
+			// Not while it closes for another tab: that one was chosen.
+			if (this.ready) storage.setItem(WAS_OWNER, String(Date.now()));
 		});
 	}
 
@@ -134,7 +135,7 @@ export class TabOwner {
 		const promise = this.wanted?.promise ?? this.want();
 		this.asked = true;
 		this.askedAt = how.reclaim ?? (how.signIn ? Number.MAX_SAFE_INTEGER : Date.now());
-		if (!how.signIn && how.reclaim === undefined) this.pressedAt = this.askedAt;
+		if (how.reclaim === undefined) this.pressedAt = this.askedAt;
 		// Holding it already, in the grace.
 		if (this.held) {
 			this.start();
@@ -268,8 +269,8 @@ export class TabOwner {
 
 	private heard(message: TabMessage) {
 		if (message.type !== 'take') {
-			// An answer to an ask that was given up meanwhile says nothing.
-			if (message.to !== this.id || !this.asked) return;
+			// Too late: the ask was given up, or this tab has the lock (the owner was frozen).
+			if (message.to !== this.id || !this.asked || this.held) return;
 			if (message.type === 'keep') return this.withdraw();
 			if (!message.unsent) return this.answerWithin(HAND_OVER_WITHIN);
 			// The person decides: nothing is taken by force, and the owner may still reload.
@@ -312,7 +313,12 @@ export class TabOwner {
 	 * asker is first when the lock goes free. */
 	private giveWay(at: number, from: string) {
 		// Asked in the same millisecond: one of the two, by name.
-		if (!this.wanted || at < this.askedAt || (at === this.askedAt && from < this.id)) return;
+		if (!this.wanted) return;
+		if (at < this.askedAt || (at === this.askedAt && from < this.id)) {
+			// This one goes first. The other must not take it by force later.
+			this.tabs!.channel.postMessage({ type: 'keep', from: this.id, to: from });
+			return;
+		}
 		// Also takes away a warning that is shown.
 		this.withdraw();
 		if (!this.queued) return;

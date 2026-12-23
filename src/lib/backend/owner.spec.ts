@@ -88,7 +88,8 @@ describe('one tab runs the client', () => {
 		expect(second.done).toBe(false);
 		await run(1);
 		expect(second.done).toBe(true);
-		expect(a.log).toContain('lost');
+		a.port.thaw();
+		await run(0);
 		expect(a.owner.owns).toBe(false);
 	});
 
@@ -335,6 +336,60 @@ describe('one tab runs the client', () => {
 		void c.owner.take({ anyway: true });
 		await run(5000);
 		expect(c.owner.owns).toBe(true);
-		expect(a.log).toContain('lost');
+		a.port.thaw();
+		await run(0);
+		expect(a.owner.owns).toBe(false);
+	});
+
+	it('an owner that wakes up too late does not put its warning over the tab that runs', async () => {
+		const [a, c] = await running(fakeBrowser(), 1, { unsent: UNSENT });
+		a.port.freeze();
+		void c.owner.take();
+		await run(5000);
+		expect(c.owner.owns).toBe(true);
+		a.port.thaw();
+		await run(60_000);
+		expect(owners([a, c])).toEqual([false, true]);
+		expect(c.log.at(-1)).toBe('here');
+		expect(c.takes.at(-1)).toBe('idle');
+	});
+
+	it('a press after a sign-in in another tab does not take that tab by force', async () => {
+		const [a, c, d] = await running(fakeBrowser(), 2);
+		a.port.freeze();
+		void d.owner.take({ signIn: true });
+		await run(1000);
+		void c.owner.take();
+		await run(60_000);
+		expect(owners([c, d])).toEqual([false, true]);
+		expect(d.log).not.toContain('lost');
+		expect(c.takes.at(-1)).toBe('idle');
+	});
+
+	it('an owner that comes back leaves a tab that signed in meanwhile', async () => {
+		const b = fakeBrowser();
+		const [a, c] = await running(b, 1);
+		a.port.reload();
+		void c.owner.take({ signIn: true });
+		await run(1000);
+		const again = tab(b, a.storage);
+		void again.owner.acquire();
+		await run(60_000);
+		expect(owners([c, again])).toEqual([true, false]);
+		expect(c.log).not.toContain('handOver');
+	});
+
+	it('an owner reloaded while it closes does not take the client back', async () => {
+		const b = fakeBrowser();
+		const [a, c] = await running(b, 1, { stuck: true });
+		void c.owner.take();
+		await run(1000);
+		expect(a.log).toContain('handOver');
+		a.port.reload();
+		const again = tab(b, a.storage);
+		void again.owner.acquire();
+		await run(60_000);
+		expect(owners([c, again])).toEqual([true, false]);
+		expect(c.log).not.toContain('handOver');
 	});
 });

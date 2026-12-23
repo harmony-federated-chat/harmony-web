@@ -12,7 +12,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const shown = new Set<() => { id: string; text: string; files: number }>();
 	unsentSource(() => {
 		const now = [...shown].map((get) => get());
-		const ids = new Set(drafts.keys());
+		// An input field that changed its conversation leaves an empty one.
+		const ids = new Set([...drafts].filter(([, text]) => text.trim()).map(([id]) => id));
 		for (const n of now) {
 			if (n.text.trim()) ids.add(n.id);
 			else ids.delete(n.id);
