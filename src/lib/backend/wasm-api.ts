@@ -328,12 +328,73 @@ export interface Paged<T> {
 	next?: unknown;
 }
 
+/** What became of the key of a device that was signed out: `revoked` (nobody believes it any
+ * more), `no_key` (it had none), `pending` (it still counts; the client tries again at every
+ * connection), `unsupported` (it still counts; the server is too old) or `not_approved` (it still
+ * counts; this device may not take keys away). The session has ended in every case. */
+export type KeyRemoval = 'revoked' | 'no_key' | 'pending' | 'unsupported' | 'not_approved';
+
+/** The backup key after a loss: `none` (there is no backup), `replaced` (nothing left to do),
+ * `needs_new_way` (it has a new key, and the user needs a new recovery code or passkey; it can
+ * wait), `known` (the lost device knows the key and it still counts) or `unchecked` (it could not
+ * be told whether this device has the current key, so nothing was done about it). */
+export type LostBackup = 'none' | 'known' | 'replaced' | 'needs_new_way' | 'unchecked';
+
+/** What came of `reportLost`; `sessions` are all that were signed out. */
+export interface LostReport {
+	key: KeyRemoval;
+	sessions: string[];
+	backup: LostBackup;
+}
+
+/** What came of `signOutOthers`: how many sessions ended, and what became of their keys. */
+export interface OthersSignedOut {
+	count: number;
+	key: KeyRemoval;
+}
+
+/** A device that was approved through a lost one ("Are these yours?"). `by_backup`: with the
+ * recovery code or a passkey; `current`: this device, which always stays. */
+export interface ApprovedDevice {
+	session_id: string;
+	approved_at: number;
+	by_backup: boolean;
+	current: boolean;
+}
+
+/** Who signed out this device. `name` is null if this device never saw it in the list. */
+export interface SignedOutBy {
+	session_id: string | null;
+	name: string | null;
+	at: number;
+	reason: 'signed_out' | 'lost';
+}
+
+/** A key backup whose key was replaced after a loss: still readable with what opened it before.
+ * `finished`: all of it is in the new backup, and it goes after 30 days. `read`: how much of it
+ * this device has; null without its key. */
+export interface OldBackup {
+	vault_id: string;
+	frozen_at: number;
+	record_count: number;
+	has_recovery_code: boolean;
+	has_passkey: boolean;
+	finished: boolean;
+	read: 'unread' | 'read' | 'partly' | null;
+}
+
 export interface VaultStatus {
 	exists: boolean;
 	this_device_holds_key: boolean;
 	has_recovery_code: boolean;
 	has_passkey: boolean;
 	record_count: number;
+	/** The key was replaced after a loss: the user needs a new recovery code or passkey. */
+	needs_new_way: boolean;
+	/** The new key has not arrived here from the other devices. */
+	waits_for_key: boolean;
+	/** The backups whose key was replaced; `exists` is only about the one in use. */
+	old: OldBackup[];
 }
 
 export interface VaultWrapper {
@@ -391,6 +452,11 @@ export type ChatEvent =
 	| { type: 'deviceApproved'; session_id: string }
 	| { type: 'deviceRefused'; host: string; group_id: string; fid: string; session_id: string; reason: HoldReason; call: string | null }
 	| { type: 'participantsChanged'; channel_id: string }
+	/** After `closed`: another device signed this one out. */
+	| { type: 'signedOut'; by: SignedOutBy }
+	/** The devices signed out whose keys still count changed; empty when all is done. */
+	| { type: 'signOutsPending'; sessions: string[] }
+	| { type: 'backupChanged'; status: VaultStatus }
 	| { type: 'newSignIn'; sign_in: SignIn }
 	| { type: 'dmRequest'; request: DmRequest }
 	| { type: 'verificationCode'; session_id: string; code: string }
@@ -442,6 +508,12 @@ export type ChatErrorName =
 	| 'VaultLocked'
 	| 'NoPasskey'
 	| 'PrfUnavailable'
+	/** This device cannot start fresh again: sign in again first. */
+	| 'RootAlready'
+	/** That code or passkey is from before a loss: it opens the old history, approves nothing. */
+	| 'BackupReplaced'
+	/** The new backup key has not arrived here. */
+	| 'BackupKeyMissing'
 	| 'SignInRefused'
 	| 'SignInExpired';
 
@@ -527,6 +599,7 @@ export interface WasmChat extends WasmVoice {
 	readonly fid: string;
 	readonly sessionId: string;
 	close(): void;
+	/** Ends the session and leaves the key approved; the user's sign-out is `signOut`. */
 	logout(): Promise<void>;
 	listCommunities(): Promise<Community[]>;
 	unavailableHosts(): Promise<{ host: string; community_ids: string[] }[]>;
@@ -681,6 +754,15 @@ export interface WasmChat extends WasmVoice {
 	approveDevice(session: string, proof?: string | null): Promise<void>;
 	refuseDevice(session: string): Promise<void>;
 	startFresh(proof?: string | null): Promise<void>;
+	signOut(): Promise<KeyRemoval>;
+	signOutDevice(session: string): Promise<KeyRemoval>;
+	signOutOthers(proof?: string | null): Promise<OthersSignedOut>;
+	approvedThrough(sessions: string[]): Promise<ApprovedDevice[]>;
+	reportLost(sessions: string[], keep: string[], proof?: string | null): Promise<LostReport>;
+	pendingSignOuts(): Promise<string[]>;
+	signedOutBy(): Promise<SignedOutBy | null>;
+	replaceBackupKey(proof?: string | null): Promise<LostBackup>;
+	oldVaultWrappers(): Promise<VaultWrapper[]>;
 	vaultStatus(): Promise<VaultStatus>;
 	approveWithPasskey(provider: PrfProvider): Promise<void>;
 	approveWithRecoveryCode(code: string): Promise<void>;
@@ -815,5 +897,7 @@ export interface HarmonyWasm {
 	ChatClient: {
 		start(store: WasmKeyStore, session: WasmSession, onEvent: (event: ChatEvent) => void): Promise<WasmChat>;
 	};
+	/** Who signed out the device of `session`, asked without a client, before its keys are forgotten. */
+	signedOutBy(store: WasmKeyStore, session: WasmSession): Promise<SignedOutBy | null>;
 	webAuthnPrfProvider(options?: { rpId?: string; rpName?: string; userName?: string; userDisplayName?: string }): PrfProvider;
 }
