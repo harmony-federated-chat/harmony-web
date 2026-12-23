@@ -205,6 +205,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</p>
 		{/if}
 		{#if unread && !(status.exists && !status.holdsKey)}
+			<div class="stack">
 			{#if status.old.some((o) => o.hasPasskey)}
 				<div><button class="btn" disabled={busy} onclick={restorePasskey}>Open with your old passkey</button></div>
 			{/if}
@@ -216,10 +217,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						void restoreRecovery();
 					}}
 				>
-					<input class="input" aria-label="Old recovery code" autocomplete="off" bind:value={restoreCode} />
+					<input class="input" aria-label="Old recovery code" placeholder="Old recovery code" autocomplete="off" bind:value={restoreCode} />
 					<button class="btn" disabled={busy || !restoreCode.trim()}>Open with your old code</button>
 				</form>
 			{/if}
+			</div>
 		{/if}
 	{/if}
 
@@ -304,6 +306,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.row {
 		display: flex;
 		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.stack {
+		display: grid;
 		gap: 0.5rem;
 	}
 	.wrappers {

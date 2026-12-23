@@ -397,7 +397,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							<div class="muted">Signed in {when(s.createdAt)}</div>
 						</div>
 						{#if !s.current}
-							<button class="btn danger" aria-label="Sign out {s.device}" onclick={() => app.devices.signOut.ask(s)}>
+							<button class="btn danger sign-out" aria-label="Sign out {s.device}" onclick={() => app.devices.signOut.ask(s)}>
 								Sign out
 							</button>
 						{/if}
@@ -543,6 +543,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.back :global(svg) {
 		transform: rotate(90deg);
+	}
+	.sign-out {
+		flex: none;
+		white-space: nowrap;
 	}
 	.logout {
 		display: flex;
