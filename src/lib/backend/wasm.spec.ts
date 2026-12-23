@@ -852,6 +852,13 @@ describe('WasmBackend: key backup', () => {
 		]);
 	});
 
+	it('still hands over the code or passkey it made when the keys cannot be backed up just then', async () => {
+		const { f, b } = await signedIn();
+		f.chatRef().backUpKeys = async () => Promise.reject(new Error('offline'));
+		expect(await b.createRecoveryCode()).toBe('ABCD-EFGH');
+		expect(await b.addBackupPasskey()).toMatchObject({ id: 'w3' });
+	});
+
 	it('removes a wrapper, backs up and restores', async () => {
 		const { f, b } = await signedIn();
 		await b.removeBackupWrapper('w2');

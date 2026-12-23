@@ -518,14 +518,16 @@ export class WasmBackend implements Backend {
 	async addBackupPasskey(): Promise<BackupWrapper> {
 		const chat = this.client();
 		const added = await chat.addPasskey(this.passkeys()).catch((e) => Promise.reject(friendly(e)));
-		await chat.backUpKeys().catch((e) => Promise.reject(friendly(e)));
+		// The library tries again by itself; what was just made must reach the user either way.
+		await chat.backUpKeys().catch((e) => console.warn('the keys are not backed up yet', e));
 		return toWrapper(added);
 	}
 
 	async createRecoveryCode(): Promise<string> {
 		const chat = this.client();
 		const code = await chat.createRecoveryCode().catch((e) => Promise.reject(friendly(e)));
-		await chat.backUpKeys().catch((e) => Promise.reject(friendly(e)));
+		// The library tries again by itself; what was just made must reach the user either way.
+		await chat.backUpKeys().catch((e) => console.warn('the keys are not backed up yet', e));
 		return code;
 	}
 
