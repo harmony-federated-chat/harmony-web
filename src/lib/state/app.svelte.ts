@@ -40,6 +40,7 @@ import { compareMessages, insertMessage, markFailed, createPending, reconcile, r
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
+import { SvelteMap } from 'svelte/reactivity';
 import { disablePush, dmPushTrigger, pushStatus, syncHostPush } from '../logic/push';
 import { browserHostPush, browserPush } from '../logic/push-browser';
 import { PictureCache } from '../logic/pictures';
@@ -126,6 +127,8 @@ const CLOCK_SKEW_MS = 5 * 60_000;
 const SEARCH_PAGES = 10;
 const domainOf = (fid: Id) => fid.split('@')[1] ?? '';
 
+/** How many marks are kept for messages that are not shown yet. */
+const MAX_MARKS = 10_000;
 const worse = (a?: DeviceMark, b?: DeviceMark) => (a === 'unapproved' ? a : (b ?? a));
 
 const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false, hasNewer: false });
@@ -221,6 +224,8 @@ export class AppState {
 	private resyncHosts = new Set<string>();
 	/** Conversations from before a break that have to be listed again, with the messages they held. */
 	private stale = new Map<Id, { known: Set<Id> }>();
+	/** The marks the client library told, by channel and message. */
+	private marks = new SvelteMap<string, DeviceMark>();
 	/** What events touched while a conversation is being listed again: newer than the list. */
 	private refreshing = new Map<Id, { changed: Set<Id>; deleted: Set<Id> }>();
 	/** What failed and is tried again: conversations, parts of communities, thread lists. */
@@ -812,6 +817,7 @@ export class AppState {
 		this.failedRefresh.clear();
 		this.failedParts.clear();
 		this.failedThreads.clear();
+		this.marks.clear();
 		this.presenceSeen.clear();
 		this.lost.clear();
 		this.hostPauses.clear();
@@ -1887,8 +1893,19 @@ export class AppState {
 		);
 	}
 
+	/** What to say about the device of a message. A mark may have come before the page, pin or search
+	 * hit that shows the message, so this asks for it when it is drawn. */
+	deviceMark(m: Message): DeviceMark | undefined {
+		return worse(m.device, this.marks.get(`${m.channelId ?? m.conversationId} ${m.id}`));
+	}
+
 	/** Whether the author approved the device of a message is known now, or could not be found out. */
 	private applyCheck(conversationId: Id, messageId: Id, device?: DeviceMark) {
+		const key = `${conversationId} ${messageId}`;
+		this.marks.delete(key);
+		if (device) this.marks.set(key, device);
+		// The oldest goes: by now its message is shown with it.
+		if (this.marks.size > MAX_MARKS) this.marks.delete(this.marks.keys().next().value!);
 		this.touch(conversationId, messageId, 'changed');
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (conv) conv.messages = conv.messages.map((m) => (m.id === messageId ? { ...m, device } : m));

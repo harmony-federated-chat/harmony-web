@@ -137,6 +137,30 @@ describe('threads', () => {
 		expect(app.threads.isArchived(app.threads.list.get(channel, t.id)!)).toBe(true);
 	});
 
+	it('keeps a mark that comes before the page or the pin with its message is shown', async () => {
+		const { app, channel, origin } = await start();
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = 'T';
+		const t = (await app.threads.start())!;
+		const check = (messageId: string, device?: 'unapproved' | 'unchecked') =>
+			app.handleEvent({ type: 'message.checked', conversationId: channel, messageId, device });
+		// Nothing with these is loaded yet; then a page asked for before is.
+		check('late-1', 'unapproved');
+		check('late-2', 'unchecked');
+		const page = { ...origin, content: 'forged', device: undefined };
+		const inChannel = { ...page, id: 'late-1' };
+		const inThread = { ...page, id: 'late-1', conversationId: t.id, channelId: channel, inThread: true };
+		expect(app.deviceMark(inChannel)).toBe('unapproved');
+		expect(app.deviceMark(inThread)).toBe('unapproved');
+		expect(app.deviceMark({ ...page, id: 'late-2' })).toBe('unchecked');
+		// Another channel's message with the same id is another message, maybe another server's.
+		expect(app.deviceMark({ ...inChannel, conversationId: 'elsewhere' })).toBeUndefined();
+		// What the page itself says is not made milder.
+		expect(app.deviceMark({ ...page, id: 'late-2', device: 'unapproved' })).toBe('unapproved');
+		check('late-1');
+		expect(app.deviceMark(inChannel)).toBeUndefined();
+	});
+
 	it('a mark for the device of a message comes and goes, in the channel and in a thread', async () => {
 		const { app, channel, origin } = await start();
 		app.threads.askStart(channel, origin.id);

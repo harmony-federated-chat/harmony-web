@@ -98,7 +98,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<div class="starter" role="group" aria-label="Thread starter">
 				<strong>{app.userName(starter.authorId)}</strong>
 				<span>{starter.content}</span>
-				<DeviceNote device={starter.device} />
+				<DeviceNote message={starter} />
 			</div>
 		{/if}
 		{#if t.canEdit(open)}

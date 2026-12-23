@@ -81,7 +81,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<button onclick={() => pickMessage(h)}>
 							<span class="ctx">{h.label} · {app.userName(h.message.authorId)}</span>
 							<span class="label">{snippet(h.message.content, query)}</span>
-							<DeviceNote device={h.message.device} />
+							<DeviceNote message={h.message} />
 						</button>
 					</li>
 				{:else}

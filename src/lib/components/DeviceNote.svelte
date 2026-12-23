@@ -3,11 +3,14 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import type { DeviceMark } from '../backend/types';
+	import type { Message } from '../backend/types';
+	import { useApp } from '../state/context';
 	import Icon from './Icon.svelte';
 
 	/** What is said about the device of a message (harmony-chat §4.8.3), wherever its text is shown. */
-	let { device }: { device?: DeviceMark } = $props();
+	let { message }: { message: Message } = $props();
+	const app = useApp();
+	const device = $derived(app.deviceMark(message));
 </script>
 
 {#if device === 'unapproved'}

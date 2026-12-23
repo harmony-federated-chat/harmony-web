@@ -242,7 +242,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</ul>
 			{/if}
 
-			<DeviceNote device={message.device} />
+			<DeviceNote {message} />
 
 			{#if message.delivery === 'failed'}
 				<p class="status error" role="alert">
