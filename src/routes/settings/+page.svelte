@@ -77,6 +77,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let confirmOthers = $state(false);
 	let signingOut = $state(false);
 
+	// The list is read again each time it is opened: devices come and go meanwhile.
+	$effect(() => {
+		if (section === 'sessions') void app.loadSessions();
+	});
+
 	$effect(() => {
 		void app.loadSessions();
 		void account.load();

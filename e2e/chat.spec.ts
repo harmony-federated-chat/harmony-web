@@ -307,11 +307,12 @@ test('key backup and restore, sessions, a sign-in with a code, and the data expo
 	await a1.page.goto('/settings');
 	await a1.page.getByRole('button', { name: 'Sessions' }).click();
 	await expect(a1.page.getByText('This device', { exact: true })).toBeVisible();
-	const revokes = a1.page.getByRole('button', { name: 'Revoke', exact: true });
+	const revokes = a1.page.getByRole('button', { name: /^Sign out (?!all)/ });
 	await expect(revokes.first()).toBeVisible();
 	const others = await revokes.count();
 	expect(others).toBeGreaterThanOrEqual(2);
 	await revokes.first().click();
+	await a1.page.getByRole('button', { name: 'Yes, just sign it out' }).click();
 	await expect(revokes).toHaveCount(others - 1);
 
 	// Sign in with a code from another device: a new browser shows a code, Alice approves it.

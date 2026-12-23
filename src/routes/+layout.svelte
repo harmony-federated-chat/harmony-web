@@ -120,9 +120,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<PrefsDialogs />
 		<QuickSearch />
 		<ThreadDialogs />
-		<NewWayDialog />
+		{#if app.devices.newWayUi.open}
+			<NewWayDialog />
+		{/if}
 	{/if}
-	{#if app.devices.signedOutScreen}
+	{#if app.ready && app.devices.signedOutScreen}
 		<SignedOutScreen />
 	{:else if app.sessionEnded}
 		<div class="toast ended" role="alert">
