@@ -57,8 +57,11 @@ test('a session ended while the browser was closed says so, and its keys go at t
 	const laptop = await device(browser, user);
 	const notice = phone.page.getByRole('region', { name: 'New sign-ins' });
 	const passkeys = await idpPasskey(phone.context);
-	await notice.getByRole('button', { name: 'Approve', exact: true }).click();
-	await expect(notice.getByLabel('Comparison code')).toBeVisible();
+	// The notice comes a moment before the new device has asked; until then "Approve" says so.
+	await expect(async () => {
+		await notice.getByRole('button', { name: 'Approve', exact: true }).click({ timeout: 1000 });
+		await expect(notice.getByLabel('Comparison code')).toBeVisible({ timeout: 5000 });
+	}).toPass({ timeout: 30_000 });
 	await maybeStepUp(
 		phone.page,
 		passkeys,
