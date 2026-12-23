@@ -148,8 +148,9 @@ export class SignOutFlow {
 		await this.run(async () => {
 			const keep = this.ui.yours.map((y) => y.sessionId).filter((s) => this.ui.keep[s]);
 			this.ui.report = await this.backend.reportLost([id], keep);
+			// The loss is done, whether or not the list can be read; the result shows once it can be closed.
+			await this.reload().catch(() => {});
 			this.ui.step = 'result';
-			await this.reload();
 		});
 	}
 }

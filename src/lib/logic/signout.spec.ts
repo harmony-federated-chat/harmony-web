@@ -55,6 +55,21 @@ describe('signing out another device', () => {
 		expect((await backend.listSessions()).some((s) => s.id === phone.id)).toBe(true);
 	});
 
+	it('shows the result only when it can be closed, also if the list cannot be read', async () => {
+		const backend = new MockBackend({ latencyMs: 0, simulate: false });
+		const ui = initialSignOut();
+		const during: string[] = [];
+		const flow = new SignOutFlow(backend, ui, async () => {
+			during.push(ui.step);
+			throw new Error('offline');
+		});
+		const sessions = await backend.listSessions();
+		flow.ask(sessions[2]);
+		await flow.lost(sessions);
+		expect(during).toEqual(['ask']);
+		expect(ui).toMatchObject({ step: 'result', busy: false, error: null });
+	});
+
 	it('skips the question when nothing was approved through it', async () => {
 		const { ui, flow, phone, sessions } = await setup();
 		flow.ask(phone);
