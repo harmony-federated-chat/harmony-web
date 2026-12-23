@@ -173,6 +173,22 @@ describe('device approval', () => {
 		expect(ui.freshArmed).toBe(false);
 	});
 
+	it('an approved device starts fresh once confirmed, and says so when it fails', async () => {
+		let fail = true;
+		const { flow, ui } = setup({
+			startFresh: async () => {
+				if (fail) throw new Error('not confirmed');
+			}
+		});
+		ui.state = 'approved';
+		expect(await flow.confirmFresh()).toBe(false);
+		expect(ui.error).toBe('not confirmed');
+		fail = false;
+		expect(await flow.confirmFresh()).toBe(true);
+		expect(ui.error).toBe(null);
+		expect(ui.freshArmed).toBe(false);
+	});
+
 	it('loads its own state, the backup and the waiting sign-ins at start', async () => {
 		const { flow, ui } = setup({
 			approvalStatus: async () => 'waiting',

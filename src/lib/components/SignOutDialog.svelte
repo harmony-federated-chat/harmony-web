@@ -4,7 +4,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	// "Sign out" at another device (`SignOutFlow`): do you still have it, are these yours, the result.
-	import { backupAfterLoss, keyText } from '../logic/signout';
+	import { backupAfterLoss, keyText, reportLabel } from '../logic/signout';
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
 
@@ -72,7 +72,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<p class="muted">You may be asked to sign in again, to make sure it is you.</p>
 		<div class="choices">
 			<button class="btn danger" disabled={ui.busy} onclick={() => flow.report()}>
-				{ui.busy ? 'Working…' : 'Sign out'}
+				{ui.busy ? 'Working…' : reportLabel(ui.yours, ui.keep)}
 			</button>
 			<button class="btn" disabled={ui.busy} onclick={() => flow.cancel()}>Cancel</button>
 		</div>

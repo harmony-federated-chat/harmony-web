@@ -59,6 +59,14 @@ export function keyText(key: KeyRemoval, lost: boolean): string {
 	}
 }
 
+/** The button under "Are these yours?": it signs the unticked ones out as well. */
+export function reportLabel(yours: Yours[], keep: Record<Id, boolean>): string {
+	const unticked = yours.filter((y) => !keep[y.sessionId]).length;
+	if (unticked === 0) return 'Sign out the lost device';
+	if (unticked === 1) return 'Sign out the lost and the unticked device';
+	return `Sign out the lost device and ${unticked} unticked ones`;
+}
+
 /** What a loss leaves to say about the backup, and whether a new backup key helps. */
 export function backupAfterLoss(report: LostReport): { text: string; offerNewKey: boolean } {
 	switch (report.backup) {

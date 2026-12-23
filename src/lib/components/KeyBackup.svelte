@@ -178,7 +178,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 
 	{#if status.exists || status.old.length}
-		<div>
+		<div class="delete">
 			<button class="btn danger" disabled={busy} onclick={() => (confirmDelete = true)}>Delete the key backup</button>
 		</div>
 	{/if}
@@ -211,13 +211,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 			{#if status.old.some((o) => o.hasRecoveryCode)}
 				<form
-					class="row"
+					class="row old-code"
 					onsubmit={(e) => {
 						e.preventDefault();
 						void restoreRecovery();
 					}}
 				>
-					<input class="input" aria-label="Old recovery code" placeholder="Old recovery code" autocomplete="off" bind:value={restoreCode} />
+					<label>
+						Old recovery code
+						<input class="input" autocomplete="off" bind:value={restoreCode} />
+					</label>
 					<button class="btn" disabled={busy || !restoreCode.trim()}>Open with your old code</button>
 				</form>
 			{/if}
@@ -310,7 +313,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.stack {
 		display: grid;
-		gap: 0.5rem;
+		gap: 1rem;
+	}
+	.delete {
+		margin-top: 0.75rem;
+	}
+	.old-code {
+		align-items: flex-end;
+	}
+	.old-code label {
+		display: grid;
+		flex: 1 1 18rem;
+		gap: 0.25rem;
+		font-size: 0.9rem;
 	}
 	.wrappers {
 		display: grid;

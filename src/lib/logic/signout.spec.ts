@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { MockBackend } from '../backend/mock';
-import { backupAfterLoss, initialSignOut, keyText, PENDING_TEXT, SignOutFlow, UNKNOWN_DEVICE } from './signout';
+import { backupAfterLoss, initialSignOut, keyText, PENDING_TEXT, reportLabel, SignOutFlow, UNKNOWN_DEVICE } from './signout';
 
 async function setup() {
 	const backend = new MockBackend({ latencyMs: 0, simulate: false });
@@ -113,5 +113,15 @@ describe('what the sign-out tells', () => {
 		expect(backupAfterLoss({ key: 'unsupported', sessions: [], backup: 'known' }).offerNewKey).toBe(false);
 		expect(backupAfterLoss({ key: 'revoked', sessions: [], backup: 'unchecked' }).offerNewKey).toBe(true);
 		expect(backupAfterLoss({ key: 'revoked', sessions: [], backup: 'none' }).text).toBe('');
+	});
+});
+
+describe('the button under "Are these yours?"', () => {
+	const yours = ['a', 'b', 'c'].map((sessionId) => ({ sessionId, name: sessionId, approvedAt: 0 }));
+
+	it('says what it signs out', () => {
+		expect(reportLabel(yours, { a: true, b: true, c: true })).toBe('Sign out the lost device');
+		expect(reportLabel(yours, { a: true, b: true })).toBe('Sign out the lost and the unticked device');
+		expect(reportLabel(yours, { a: false })).toBe('Sign out the lost device and 3 unticked ones');
 	});
 });

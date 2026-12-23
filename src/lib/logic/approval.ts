@@ -228,6 +228,13 @@ export class ApprovalFlow {
 		await this.restore(() => this.backend.approveWithPasskey());
 	}
 
+	/** "Start fresh to be safe" on an approved device, after its dialog; says whether it did. */
+	async confirmFresh(): Promise<boolean> {
+		if (this.ui.busy) return false;
+		await this.restore(() => this.backend.startFresh());
+		return !this.ui.error;
+	}
+
 	async startFresh(): Promise<void> {
 		if (this.ui.busy) return;
 		if (!this.ui.freshArmed) {

@@ -16,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Qr from '../../lib/components/Qr.svelte';
 	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
 	import { adminLinkNote } from '../../lib/logic/admin';
+	import { FRESH_WARNING } from '../../lib/logic/approval';
 	import type { AdminLinkInfo } from '../../lib/backend/types';
 	import { AccountFlow, SHARE_WARNING, initialAccount } from '../../lib/logic/account';
 	import { bioText, checkImage } from '../../lib/logic/profile';
@@ -75,6 +76,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	// --- sessions
 	let confirmOthers = $state(false);
+	let confirmFresh = $state(false);
+
+	function askFresh() {
+		app.approvalUi.error = null;
+		confirmFresh = true;
+	}
+
+	async function startFresh() {
+		if (!(await app.approval.confirmFresh())) return;
+		confirmFresh = false;
+		note = 'You started fresh.';
+		await app.loadSessions();
+	}
 	let signingOut = $state(false);
 
 	// The list is read again each time it is opened: devices come and go meanwhile.
@@ -385,7 +399,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{:else if section === 'sessions'}
 			<h1>Sessions</h1>
 			<p class="muted">Devices that are signed in to your account. Sign out any you do not recognise.</p>
-			<div class="row"><button class="btn danger" onclick={() => (confirmOthers = true)}>Sign out all other devices</button></div>
+			<div class="row">
+				<button class="btn danger" onclick={() => (confirmOthers = true)}>Sign out all other devices</button>
+				{#if app.approvalUi.state === 'approved'}
+					<button class="btn" onclick={askFresh}>Start fresh to be safe</button>
+				{/if}
+			</div>
 			{#if note}<p class="muted" role="status">{note}</p>{/if}
 			<ul class="list">
 				{#each app.sessions as s (s.id)}
@@ -413,6 +432,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/each}
 			</ul>
 			<SignOutDialog note={(text) => (note = text)} />
+			<Dialog bind:open={confirmFresh} title="Start fresh?">
+				<p>{FRESH_WARNING}</p>
+				<p>Your browser may open and ask you to sign in again, to make sure it is you.</p>
+				{#if app.approvalUi.error}<p class="error" role="alert">{app.approvalUi.error}</p>{/if}
+				<div class="row end">
+					<button class="btn" onclick={() => (confirmFresh = false)}>Cancel</button>
+					<button class="btn danger" disabled={app.approvalUi.busy} onclick={startFresh}>
+						{app.approvalUi.busy ? 'Working…' : 'Start fresh'}
+					</button>
+				</div>
+			</Dialog>
 			<h2>Login links from administrators</h2>
 			<p class="muted">A server administrator can make a link that signs in as you. A device that signs in that way still needs your approval before it can read your messages.</p>
 			{#if adminLinks === null}
@@ -648,6 +678,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		inset: 0;
 		opacity: 0;
 		cursor: pointer;
+	}
+	.error {
+		color: var(--danger);
 	}
 	.warning {
 		margin: 0;
