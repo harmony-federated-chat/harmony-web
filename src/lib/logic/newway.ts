@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 /**
- * The backup after a loss: the step "Your backup needs a new recovery code"
- * (`NewWayDialog.svelte`), what settings say about replaced backups, and what the signed-out
+ * The backup after a loss: the step "Your backup needs a new recovery code" and the new backup
+ * after a fresh start (`NewWayDialog.svelte`, which also shows the settings' new recovery code), what settings say about replaced backups, and what the signed-out
  * screen says.
  */
 
@@ -12,22 +12,63 @@ import type { OldBackup, SignedOutBy } from '../backend/types';
 
 export interface NewWayUi {
 	open: boolean;
+	/** Why it is open: after a loss, for the settings' recovery code, or the offer of a new backup. */
+	kind: 'loss' | 'settings' | 'remake';
 	/** A new recovery code, shown until the user says it is saved. */
 	code: string | null;
 	busy: boolean;
 	error: string | null;
 }
 
-export const initialNewWay = (): NewWayUi => ({ open: false, code: null, busy: false, error: null });
+export const initialNewWay = (): NewWayUi => ({
+	open: false,
+	kind: 'loss',
+	code: null,
+	busy: false,
+	error: null
+});
 
 export class NewWayFlow {
 	constructor(
 		private backend: Backend,
-		public ui: NewWayUi
+		public ui: NewWayUi,
+		private remade: () => void = () => {}
 	) {}
 
+	/** Opens it, unless a code is being made or shown: that stays. */
+	private show(kind: NewWayUi['kind']): boolean {
+		if (this.ui.busy || this.ui.code) {
+			this.ui.open = true;
+			return false;
+		}
+		Object.assign(this.ui, initialNewWay(), { open: true, kind });
+		return true;
+	}
+
 	open(): void {
-		Object.assign(this.ui, initialNewWay(), { open: true });
+		this.show('loss');
+	}
+
+	/** Settings, "Create a recovery code". */
+	async makeInSettings(): Promise<void> {
+		if (this.show('settings')) await this.makeCode();
+	}
+
+	/** After a fresh start while a lost device may know the backup's key. */
+	offerRemake(): void {
+		this.show('remake');
+	}
+
+	/** "Delete it and make a new one". */
+	remake(): Promise<void> {
+		return this.run(async () => {
+			this.shown(await this.backend.remakeBackup());
+			this.remade();
+		});
+	}
+
+	private shown(code: string): void {
+		Object.assign(this.ui, { code, open: true });
 	}
 
 	/** "Later". Not while a code is shown: it is shown only once. */
@@ -55,7 +96,7 @@ export class NewWayFlow {
 
 	makeCode(): Promise<void> {
 		return this.run(async () => {
-			this.ui.code = await this.backend.createRecoveryCode();
+			this.shown(await this.backend.createRecoveryCode());
 		});
 	}
 

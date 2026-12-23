@@ -407,14 +407,15 @@ export class WasmBackend implements Backend {
 		return returnTo;
 	}
 
-	async logout(): Promise<void> {
+	async logout(): Promise<KeyRemoval | undefined> {
 		// Takes this device's key away and ends the session; offline, it signs out all the same.
-		await this.chat?.signOut().catch(() => {});
+		const key = await this.chat?.signOut().catch(() => undefined);
 		this.chat?.close();
 		this.chat = undefined;
 		this.session = undefined;
 		this.views.clear();
 		await (await this.keyStore()).remove(SESSION);
+		return key;
 	}
 
 	async signedOutBy(): Promise<SignedOutBy | null> {
@@ -472,6 +473,17 @@ export class WasmBackend implements Backend {
 		let result: LostBackup = 'unchecked';
 		await this.sensitive(async (proof) => void (result = await (proof ? chat.replaceBackupKey(proof) : chat.replaceBackupKey())));
 		return result;
+	}
+
+	takesRevocations(): Promise<boolean> {
+		return this.client().takesRevocations();
+	}
+
+	async remakeBackup(): Promise<string> {
+		const chat = this.client();
+		let code = '';
+		await this.sensitive(async (proof) => void (code = await (proof ? chat.remakeBackup(proof) : chat.remakeBackup())));
+		return code;
 	}
 
 	/** The passkeys of the key backup belong to this site; they are named by the account. */

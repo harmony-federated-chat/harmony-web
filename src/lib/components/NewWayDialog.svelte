@@ -3,7 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	// The step after a loss (`NewWayFlow`): a new recovery code or passkey, or "Later".
+	// `NewWayFlow`: the step after a loss, the offer of a new backup after a fresh start, and the
+	// settings' new recovery code. Nothing closes it while a code is being made or shown.
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
 
@@ -14,14 +15,39 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <Dialog
 	bind:open={() => ui.open, (open) => !open && flow.later()}
-	title="Your backup needs a new recovery code"
-	locked={!!ui.code}
+	title={ui.kind === 'loss'
+		? 'Your backup needs a new recovery code'
+		: ui.kind === 'remake' && !ui.code
+			? 'Make a new backup?'
+			: 'Your recovery code'}
+	locked={ui.busy || !!ui.code}
 >
 	{#if ui.code}
 		<p>Write it down and keep it safe. It is shown only now.</p>
 		<code data-testid="recovery-code">{ui.code}</code>
 		<div class="choices">
 			<button class="btn primary" onclick={() => flow.saved()}>I saved it</button>
+		</div>
+	{:else if ui.kind === 'settings'}
+		{#if ui.busy}
+			<p role="status">Making your recovery code…</p>
+		{:else}
+			<div class="choices">
+				<button class="btn primary" onclick={() => flow.makeCode()}>Try again</button>
+				<button class="btn" onclick={() => flow.later()}>Cancel</button>
+			</div>
+		{/if}
+	{:else if ui.kind === 'remake'}
+		<p>
+			The lost device may know the key of your backup. With it, or with your old recovery code, somebody could let a
+			new device in. Harmony reads the backup, deletes it and makes a new one. Your older backups are deleted too,
+			with any messages that are only in them.
+		</p>
+		<div class="choices">
+			<button class="btn danger" disabled={ui.busy} onclick={() => flow.remake()}>
+				{ui.busy ? 'Working…' : 'Delete it and make a new one'}
+			</button>
+			<button class="btn" disabled={ui.busy} onclick={() => flow.later()}>Later</button>
 		</div>
 	{:else}
 		<p>Your old recovery code and passkey now only open your older messages. New ones are kept only on your devices until you make a new way in.</p>

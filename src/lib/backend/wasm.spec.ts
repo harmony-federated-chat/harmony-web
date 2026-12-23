@@ -399,7 +399,7 @@ describe('WasmBackend: sign-in', () => {
 		const f = fake({ saved: true });
 		const b = new WasmBackend(f.mod, env().env);
 		await b.getAuthStatus();
-		await b.logout();
+		expect(await b.logout()).toBe('revoked');
 		expect(f.log.filter((l) => l === 'signOut' || l === 'close')).toEqual(['signOut', 'close']);
 		expect(f.saved.has('default')).toBe(false);
 		expect(await b.getAuthStatus()).toEqual({ authenticated: false });
@@ -991,6 +991,19 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 			}
 		});
 		await expect(b.replaceBackupKey()).rejects.toThrow('has not reached this device yet');
+	});
+
+	it('says whether the server takes keys away, and remakes the backup after the confirmation', async () => {
+		const { b, e } = await signedIn({
+			takesRevocations: async () => false,
+			remakeBackup: async (proof) => {
+				if (!proof) throw named('StepUpRequired', { nonce: 'n1' });
+				return 'AAAA-BBBB';
+			}
+		});
+		expect(await b.takesRevocations()).toBe(false);
+		expect(await b.remakeBackup()).toBe('AAAA-BBBB');
+		expect(e.popups).toEqual(['https://idp/step-up']);
 	});
 
 	it('says what the account has: name, email, passkeys', async () => {

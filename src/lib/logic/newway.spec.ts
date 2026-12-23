@@ -48,6 +48,62 @@ describe('the new way into the backup', () => {
 	});
 });
 
+describe('a code being made or shown', () => {
+	it('is not thrown away by opening the step again', async () => {
+		const { ui, flow } = await setup();
+		flow.open();
+		const making = flow.makeCode();
+		flow.open();
+		expect(ui.busy).toBe(true);
+		await making;
+		const code = ui.code;
+		flow.open();
+		flow.offerRemake();
+		void flow.makeInSettings();
+		expect(ui).toMatchObject({ open: true, code });
+	});
+
+	it('is made for the settings in the same dialog', async () => {
+		const { ui, flow } = await setup();
+		const making = flow.makeInSettings();
+		expect(ui).toMatchObject({ open: true, kind: 'settings', busy: true });
+		flow.later();
+		expect(ui.open).toBe(true);
+		await making;
+		expect(ui.code).toBeTruthy();
+	});
+});
+
+describe('a new backup after a fresh start', () => {
+	it('is made only when asked for, and says when it is done', async () => {
+		const { ui, backend } = await setup();
+		let done = 0;
+		const flow = new NewWayFlow(backend, ui, () => void done++);
+		flow.offerRemake();
+		expect(ui).toMatchObject({ open: true, kind: 'remake', code: null });
+		flow.later();
+		expect(ui.open).toBe(false);
+		flow.offerRemake();
+		await flow.remake();
+		expect(ui.code).toBeTruthy();
+		expect(done).toBe(1);
+		expect((await backend.backupStatus()).old).toEqual([]);
+	});
+
+	it('stays and can be tried again when it fails', async () => {
+		const { ui, backend } = await setup();
+		let done = 0;
+		const flow = new NewWayFlow(backend, ui, () => void done++);
+		backend.remakeBackup = async () => {
+			throw new Error('The confirmation was cancelled.');
+		};
+		flow.offerRemake();
+		await flow.remake();
+		expect(ui).toMatchObject({ open: true, busy: false, error: 'The confirmation was cancelled.' });
+		expect(done).toBe(0);
+	});
+});
+
 describe('texts', () => {
 	it('says who signed the device out', () => {
 		const at = new Date(2026, 11, 22, 12).getTime();

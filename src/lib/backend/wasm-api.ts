@@ -768,6 +768,9 @@ export interface WasmChat extends WasmVoice {
 	pendingSignOuts(): Promise<string[]>;
 	signedOutBy(): Promise<SignedOutBy | null>;
 	replaceBackupKey(proof?: string | null): Promise<LostBackup>;
+	takesRevocations(): Promise<boolean>;
+	/** Returns the new recovery code. */
+	remakeBackup(proof?: string | null): Promise<string>;
 	oldVaultWrappers(): Promise<VaultWrapper[]>;
 	vaultStatus(): Promise<VaultStatus>;
 	approveWithPasskey(provider: PrfProvider): Promise<void>;

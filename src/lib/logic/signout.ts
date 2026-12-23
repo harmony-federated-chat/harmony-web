@@ -29,6 +29,8 @@ export interface SignOutUi {
 	/** The ticked ones: those the user knows. */
 	keep: Record<Id, boolean>;
 	report: LostReport | null;
+	/** Names of unticked devices the loss did not sign out. */
+	stillIn: string[];
 	busy: boolean;
 	error: string | null;
 }
@@ -39,6 +41,7 @@ export const initialSignOut = (): SignOutUi => ({
 	yours: [],
 	keep: {},
 	report: null,
+	stillIn: [],
 	busy: false,
 	error: null
 });
@@ -53,10 +56,17 @@ export function keyText(key: KeyRemoval, lost: boolean): string {
 				? "Your server cannot take away this device's key yet. Start fresh to be safe."
 				: "Your server cannot take away this device's key yet.";
 		case 'not_approved':
-			return "This device isn't approved yet, so it cannot take away the other device's key. Do it from an approved device.";
+			return "This device isn't approved yet, so the other device's key still counts. It is taken away once this device is approved.";
 		default:
 			return '';
 	}
+}
+
+/** After the user's own sign-out: nothing when its key is gone or the server was not reached. */
+export function logoutText(key: KeyRemoval | undefined): string {
+	if (key === 'pending' || key === 'not_approved') return "Signed out, but this device's key still counts.";
+	if (key === 'unsupported') return "Signed out. Your server cannot take away this device's key yet.";
+	return '';
 }
 
 /** The button under "Are these yours?": it signs the unticked ones out as well. */
@@ -94,7 +104,8 @@ export class SignOutFlow {
 	constructor(
 		private backend: Backend,
 		public ui: SignOutUi,
-		private reload: () => Promise<void>
+		private reload: () => Promise<void>,
+		private sessions: () => Session[] = () => []
 	) {}
 
 	ask(target: Session): void {
@@ -118,30 +129,58 @@ export class SignOutFlow {
 		}
 	}
 
+	/** A session without a `session_id` may have become active since the dialog opened. */
+	private async current(target: Session): Promise<Session> {
+		if (target.sessionId) return target;
+		await this.reload().catch(() => {});
+		return this.sessions().find((s) => s.id === target.id) ?? target;
+	}
+
+	/** "Make a new backup key" in the result; one at a time, and it closes the dialog. */
+	async newKey(replace: () => Promise<string | undefined>): Promise<string | undefined> {
+		return this.run(async () => {
+			const said = await replace();
+			Object.assign(this.ui, initialSignOut());
+			return said;
+		});
+	}
+
 	/** "Yes, just sign it out"; returns what to say, or nothing when it failed. */
 	async justSignOut(): Promise<string | undefined> {
 		const target = this.ui.target;
 		if (!target) return;
 		return this.run(async () => {
-			const key = await this.backend.signOutDevice(target);
+			const key = await this.backend.signOutDevice(await this.current(target));
 			Object.assign(this.ui, initialSignOut());
-			await this.reload();
+			// Done, whether or not the list can be read.
+			await this.reload().catch(() => {});
 			return keyText(key, false) || 'Signed out.';
 		});
 	}
 
-	/** "It is lost, stolen or not mine". `sessions` are the listed ones, for the names. */
-	async lost(sessions: Session[]): Promise<void> {
-		const id = this.ui.target?.sessionId;
+	/** "It is lost, stolen or not mine"; returns what to say when it came to a plain sign-out. */
+	async lost(): Promise<string | undefined> {
+		const target = this.ui.target;
+		if (!target || this.ui.busy) return;
+		this.ui.busy = true;
+		const current = await this.current(target);
+		this.ui.busy = false;
+		this.ui.target = current;
+		const id = current.sessionId;
 		// A session that never activated has no key and approved nothing.
-		if (!id) return void (await this.justSignOut());
-		const found = await this.run(() => this.backend.approvedThrough([id]));
+		if (!id) return this.justSignOut();
+		const found = await this.run(async () => {
+			const found = await this.backend.approvedThrough([id]);
+			// The names as they are now, not as when the page was opened.
+			if (found.length > 0) await this.reload().catch(() => {});
+			return found;
+		});
 		if (!found) return;
 		this.ui.yours = found
 			.filter((d) => !d.current)
 			.map((d) => ({
 				sessionId: d.sessionId,
-				name: sessions.find((s) => s.sessionId === d.sessionId)?.device ?? UNKNOWN_DEVICE,
+				name: this.sessions().find((s) => s.sessionId === d.sessionId)?.device ?? UNKNOWN_DEVICE,
 				approvedAt: d.approvedAt
 			}));
 		this.ui.keep = {};
@@ -155,7 +194,11 @@ export class SignOutFlow {
 		if (!id) return;
 		await this.run(async () => {
 			const keep = this.ui.yours.map((y) => y.sessionId).filter((s) => this.ui.keep[s]);
-			this.ui.report = await this.backend.reportLost([id], keep);
+			const report = await this.backend.reportLost([id], keep);
+			this.ui.report = report;
+			this.ui.stillIn = this.ui.yours
+				.filter((y) => !this.ui.keep[y.sessionId] && !report.sessions.includes(y.sessionId))
+				.map((y) => y.name);
 			// The loss is done, whether or not the list can be read; the result shows once it can be closed.
 			await this.reload().catch(() => {});
 			this.ui.step = 'result';

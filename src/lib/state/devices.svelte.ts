@@ -34,6 +34,7 @@ export interface DevicesHost {
 	me(): Id | null;
 	ended(): string | null;
 	reloadSessions(): Promise<void>;
+	sessions(): Session[];
 }
 
 export class DevicesState {
@@ -45,6 +46,8 @@ export class DevicesState {
 	pending = $state<Id[]>([]);
 	/** The backup may be open to a lost device, until it has a new key. */
 	atRisk = $state(false);
+	/** The server can take keys away; until it has said so, no new backup key is offered. */
+	revocations = $state(false);
 	private putOff = $state(false);
 	/** Names of devices seen in the list, for those that left it. */
 	private names = new Map<Id, string>();
@@ -58,23 +61,39 @@ export class DevicesState {
 		private backend: Backend,
 		private host: DevicesHost
 	) {
-		this.newWay = new NewWayFlow(backend, this.newWayUi);
-		this.signOut = new SignOutFlow(backend, this.signOutUi, async () => {
-			this.afterLoss();
-			await host.reloadSessions();
-		});
+		this.newWay = new NewWayFlow(backend, this.newWayUi, () => this.setAtRisk(false));
+		this.signOut = new SignOutFlow(
+			backend,
+			this.signOutUi,
+			async () => {
+				this.afterLoss();
+				await host.reloadSessions();
+			},
+			() => host.sessions()
+		);
 	}
 
 	/** At sign-in: what the reminder and the banner go by. */
 	async load(): Promise<void> {
 		this.putOff = read(() => sessionStorage, PUT_OFF);
 		this.atRisk = read(() => localStorage, `${AT_RISK}.${this.host.me()}`);
+		void this.checkRevocations();
 		this.backup = await this.backend.backupStatus().catch(() => null);
+	}
+
+	async checkRevocations(): Promise<void> {
+		this.revocations = await this.backend.takesRevocations().catch(() => this.revocations);
+	}
+
+	/** After "Start fresh": the lost device may still know the key of the backup. */
+	freshStarted(): void {
+		if (this.atRisk) this.newWay.offerRemake();
 	}
 
 	/** With the list of sessions. */
 	async sessionsListed(sessions: Session[]): Promise<void> {
 		for (const s of sessions) if (s.sessionId) this.names.set(s.sessionId, s.device);
+		await this.checkRevocations();
 		this.pending = await this.backend.pendingSignOuts().catch(() => this.pending);
 	}
 
@@ -87,8 +106,12 @@ export class DevicesState {
 	}
 
 	dismissReminder(): void {
-		this.putOff = true;
-		write(() => sessionStorage, PUT_OFF, true);
+		this.setPutOff(true);
+	}
+
+	private setPutOff(on: boolean) {
+		this.putOff = on;
+		write(() => sessionStorage, PUT_OFF, on);
 	}
 
 	/** The plain "signed out" screen: at once when the session ends while the app is open, and at a
@@ -111,6 +134,8 @@ export class DevicesState {
 		const backup = this.signOutUi.report?.backup;
 		if (backup === 'known' || backup === 'unchecked') this.setAtRisk(true);
 		else if (backup === 'replaced' || backup === 'needs_new_way') this.setAtRisk(false);
+		// "Later" was about the loss before.
+		if (backup === 'needs_new_way') this.setPutOff(false);
 	}
 
 	/** "Make a new backup key"; returns what to say, if anything. */
@@ -120,6 +145,7 @@ export class DevicesState {
 			return 'The backup key could not be changed from this device. Try again from another of your devices.';
 		}
 		this.setAtRisk(false);
+		if (result === 'none') return 'There is no backup, so there is no key to change.';
 		if (result === 'needs_new_way') this.newWay.open();
 		else return 'Your backup has a new key.';
 	}
@@ -143,6 +169,9 @@ export class DevicesState {
 		this.signedOut = null;
 		this.pending = [];
 		this.names.clear();
+		this.atRisk = false;
+		this.revocations = false;
+		this.setPutOff(false);
 		this.newWay.saved();
 		Object.assign(this.signOutUi, initialSignOut());
 	}

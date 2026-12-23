@@ -18,8 +18,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
-	/** A new recovery code: shown once, until the user says it is saved. */
-	let newCode = $state<string | null>(null);
 	let restoreCode = $state('');
 	let confirmDelete = $state(false);
 	/** What opens the replaced backups. */
@@ -34,9 +32,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		oldWrappers = s.old.length ? await app.backend.oldBackupWrappers() : [];
 	}
 
+	void app.devices.checkRevocations();
+
 	$effect(() => {
 		// Again when the backup changed here or through another device.
 		void app.devices.backup;
+		void app.devices.newWayUi.open;
 		load().catch((e) => (error = message(e)));
 	});
 
@@ -65,10 +66,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			await app.backend.addBackupPasskey();
 			return 'Passkey added. It opens your key backup on a new device.';
 		});
-	const createCode = () =>
-		run(async () => {
-			newCode = await app.backend.createRecoveryCode();
-		});
+	const createCode = () => app.devices.newWay.makeInSettings();
 	const backUp = () => run(async () => `Backed up ${keys(await app.backend.backUpKeys())}.`);
 	const remove = (w: BackupWrapper) => run(() => app.backend.removeBackupWrapper(w.id));
 	const deleteBackup = () =>
@@ -117,15 +115,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if status.waitsForKey}
 		<div class="card warning">
 			<p>
-				The new key for your backup has not arrived on this device yet. Open Harmony on another of your devices. If
-				you have none left, make a new one.
+				The new key for your backup has not arrived on this device yet. Open Harmony on another of your devices.
+				{#if app.devices.revocations}If you have none left, make a new one.{/if}
 			</p>
-			<button class="btn" disabled={busy} onclick={newKey}>Make a new backup key</button>
+			{#if app.devices.revocations}
+				<button class="btn" disabled={busy} onclick={newKey}>Make a new backup key</button>
+			{/if}
 		</div>
 	{:else if app.devices.atRisk}
 		<div class="card warning">
 			<p>Your backup may still be open to the lost device.</p>
-			<button class="btn" disabled={busy} onclick={newKey}>Make a new backup key</button>
+			{#if app.devices.revocations}
+				<button class="btn" disabled={busy} onclick={newKey}>Make a new backup key</button>
+			{/if}
 		</div>
 	{/if}
 	{#if status.foreign}
@@ -135,15 +137,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				make a new recovery code or passkey.
 			</p>
 			<button class="btn danger" disabled={busy} onclick={() => (confirmDelete = true)}>Delete the key backup</button>
-		</div>
-	{/if}
-
-	{#if newCode}
-		<div class="card code" role="status">
-			<strong>Your recovery code</strong>
-			<code data-testid="recovery-code">{newCode}</code>
-			<span class="muted">Write it down and keep it safe. It is shown only now.</span>
-			<div><button class="btn primary" onclick={() => (newCode = null)}>I saved it</button></div>
 		</div>
 	{/if}
 
@@ -294,17 +287,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0;
 	}
 	.status,
-	.code,
 	.old {
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 0.3rem;
 		margin-bottom: 1rem;
-	}
-	code {
-		font-size: 1.1rem;
-		letter-spacing: 0.05em;
-		user-select: all;
 	}
 	.row {
 		display: flex;

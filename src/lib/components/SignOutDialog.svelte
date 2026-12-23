@@ -20,21 +20,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	);
 	const when = (ts: number) => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
 
-	async function just() {
-		const said = await flow.justSignOut();
+	/** For the calls that may end in a plain sign-out, or in a new backup key. */
+	async function say(action: Promise<string | undefined>) {
+		const said = await action;
 		if (said) note(said);
 	}
-
-	let problem = $state<string | null>(null);
-	async function newKey() {
-		try {
-			const said = await app.devices.replaceKey();
-			flow.cancel();
-			if (said) note(said);
-		} catch (e) {
-			problem = e instanceof Error ? e.message : String(e);
-		}
-	}
+	const just = () => say(flow.justSignOut());
+	const newKey = () => say(flow.newKey(() => app.devices.replaceKey()));
 
 	function next() {
 		const needed = ui.report?.backup === 'needs_new_way';
@@ -43,13 +35,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<Dialog bind:open={() => ui.step !== 'closed', (open) => !open && flow.cancel()} {title}>
+<Dialog bind:open={() => ui.step !== 'closed', (open) => !open && flow.cancel()} {title} locked={ui.busy}>
 	{#if ui.step === 'ask'}
 		<p>Do you still have this device?</p>
 		<p class="muted">If it is lost, you may be asked to sign in again, to make sure it is you.</p>
 		<div class="choices">
 			<button class="btn primary" disabled={ui.busy} onclick={just}>Yes, just sign it out</button>
-			<button class="btn danger" disabled={ui.busy} onclick={() => flow.lost(app.sessions)}>
+			<button class="btn danger" disabled={ui.busy} onclick={() => say(flow.lost())}>
 				It is lost, stolen or not mine
 			</button>
 			<button class="btn" disabled={ui.busy} onclick={() => flow.cancel()}>Cancel</button>
@@ -79,21 +71,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{:else if ui.step === 'result' && ui.report}
 		{@const backup = backupAfterLoss(ui.report)}
 		{@const key = keyText(ui.report.key, true)}
+		{@const offer = backup.offerNewKey && app.devices.revocations}
 		<p role="status">
 			{ui.report.sessions.length === 1 ? '1 device is' : `${ui.report.sessions.length} devices are`} signed out.
 		</p>
 		{#if key}<p class="warn">{key}</p>{/if}
+		{#each ui.stillIn as name, i (i)}
+			<p class="warn">{name} is still signed in. Sign it out from the list.</p>
+		{/each}
 		{#if backup.text}<p class:warn={ui.report.backup === 'known' || ui.report.backup === 'unchecked'}>{backup.text}</p>{/if}
 		<div class="choices">
-			{#if backup.offerNewKey}
-				<button class="btn primary" onclick={newKey}>Make a new backup key</button>
+			{#if offer}
+				<button class="btn primary" disabled={ui.busy} onclick={newKey}>
+					{ui.busy ? 'Working…' : 'Make a new backup key'}
+				</button>
 			{/if}
-			<button class="btn" class:primary={!backup.offerNewKey} onclick={next}>
+			<button class="btn" class:primary={!offer} disabled={ui.busy} onclick={next}>
 				{ui.report.backup === 'needs_new_way' ? 'Continue' : 'Done'}
 			</button>
 		</div>
 	{/if}
-	{#if ui.error ?? problem}<p class="error" role="alert">{ui.error ?? problem}</p>{/if}
+	{#if ui.error}<p class="error" role="alert">{ui.error}</p>{/if}
 </Dialog>
 
 <style>

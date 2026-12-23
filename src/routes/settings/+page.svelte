@@ -87,7 +87,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!(await app.approval.confirmFresh())) return;
 		confirmFresh = false;
 		note = 'You started fresh.';
-		await app.loadSessions();
+		app.devices.freshStarted();
+		await app.loadSessions().catch(() => {});
 	}
 	let signingOut = $state(false);
 
@@ -108,7 +109,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		signingOut = true;
 		try {
 			const { count, key } = await app.backend.signOutOthers();
-			await app.loadSessions();
+			// Done, whether or not the list can be read.
+			await app.loadSessions().catch(() => {});
 			note = `Signed out ${count} other device(s). ${keyText(key, false)}`.trim();
 			confirmOthers = false;
 		} catch (e) {
@@ -148,7 +150,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 	}
 
+	/** Asked first while a signed-out device's key still counts: signing out ends the trying. */
+	let confirmOwn = $state(false);
+
 	async function logout() {
+		if (app.devices.pending.length > 0 && !confirmOwn) {
+			confirmOwn = true;
+			return;
+		}
+		confirmOwn = false;
 		await app.logout();
 		await goto('/login');
 	}
@@ -434,6 +444,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<SignOutDialog note={(text) => (note = text)} />
 			<Dialog bind:open={confirmFresh} title="Start fresh?">
 				<p>{FRESH_WARNING}</p>
+				{#if app.devices.atRisk}
+					<p>
+						The lost device may still be able to open your key backup. Afterwards you can delete the backup and make a
+						new one.
+					</p>
+				{/if}
 				<p>Your browser may open and ask you to sign in again, to make sure it is you.</p>
 				{#if app.approvalUi.error}<p class="error" role="alert">{app.approvalUi.error}</p>{/if}
 				<div class="row end">
@@ -530,6 +546,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</fieldset>
 			{/if}
 		{/if}
+		<Dialog bind:open={confirmOwn} title="Sign out now?">
+			<p>
+				A device you signed out still has a key that counts, and this device is still trying to take it away. If you
+				sign out now, that stops. You can wait a moment, or approve another device first: it looks for such keys too.
+			</p>
+			<div class="row end">
+				<button class="btn" onclick={() => (confirmOwn = false)}>Cancel</button>
+				<button class="btn danger" onclick={logout}>Sign out anyway</button>
+			</div>
+		</Dialog>
 	</main>
 </div>
 

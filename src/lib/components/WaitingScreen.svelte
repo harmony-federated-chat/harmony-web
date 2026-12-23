@@ -10,6 +10,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const ui = $derived(app.approvalUi);
+
+	/** The first press only shows the warning. */
+	async function startFresh() {
+		const armed = ui.freshArmed;
+		await app.approval.startFresh();
+		if (armed && !ui.error) app.devices.freshStarted();
+	}
 </script>
 
 <main>
@@ -58,9 +65,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<p class="muted">No device and no recovery code?</p>
 		{#if ui.freshArmed}
 			<p class="warn">{FRESH_WARNING}</p>
+			{#if app.devices.atRisk}
+				<p class="warn">
+					The lost device may still be able to open your key backup. Afterwards you can delete the backup and make a
+					new one.
+				</p>
+			{/if}
 		{/if}
 		<div>
-			<button class="btn danger" disabled={ui.busy} onclick={() => app.approval.startFresh()}>
+			<button class="btn danger" disabled={ui.busy} onclick={startFresh}>
 				{ui.freshArmed ? 'Yes, start fresh' : 'Start fresh'}
 			</button>
 		</div>

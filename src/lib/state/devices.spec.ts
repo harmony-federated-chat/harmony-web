@@ -67,12 +67,71 @@ describe('signed-out devices and the backup in the app', () => {
 		await app.loadSessions();
 		backend.mockOutcome({ key: 'revoked', backup: 'unchecked' });
 		app.devices.signOut.ask(app.sessions[1]);
-		await app.devices.signOut.lost(app.sessions);
+		await app.devices.signOut.lost();
 		await app.devices.signOut.report();
 		expect(app.devices.atRisk).toBe(true);
 		backend.mockOutcome({ key: 'revoked' });
 		await app.devices.replaceKey();
 		expect(app.devices.atRisk).toBe(false);
 		expect(app.devices.newWayUi.open).toBe(true);
+	});
+
+	it('offers a new backup key only when the server can take keys away', async () => {
+		const backend = new MockBackend({ latencyMs: 0, simulate: false });
+		backend.mockRevocations(false);
+		const app = new AppState(backend);
+		await app.init();
+		await app.loadSessions();
+		expect(app.devices.revocations).toBe(false);
+		backend.mockRevocations(true);
+		await app.loadSessions();
+		expect(app.devices.revocations).toBe(true);
+	});
+
+	it('offers a new backup after a fresh start while the old one may be open, until it is made', async () => {
+		const { app, backend } = await start();
+		app.devices.freshStarted();
+		expect(app.devices.newWayUi.open).toBe(false);
+		await app.loadSessions();
+		await backend.createRecoveryCode();
+		backend.mockOutcome({ key: 'unsupported', backup: 'known' });
+		app.devices.signOut.ask(app.sessions[1]);
+		await app.devices.signOut.lost();
+		await app.devices.signOut.report();
+		app.devices.signOut.cancel();
+		app.devices.freshStarted();
+		expect(app.devices.newWayUi).toMatchObject({ open: true, kind: 'remake' });
+		await app.devices.newWay.remake();
+		expect(app.devices.newWayUi.code).toBeTruthy();
+		expect(app.devices.atRisk).toBe(false);
+	});
+
+	it('says nothing about a new key when there is no backup', async () => {
+		const { app, backend } = await start();
+		backend.replaceBackupKey = async () => 'none';
+		expect(await app.devices.replaceKey()).toBe('There is no backup, so there is no key to change.');
+	});
+
+	it('forgets "Later" at a sign-out and at a new loss', async () => {
+		const { app, backend } = await start();
+		backend.mockBackup({ needsNewWay: true });
+		app.devices.dismissReminder();
+		app.devices.reset();
+		backend.mockBackup({ needsNewWay: true });
+		expect(app.devices.remind).toBe(true);
+		app.devices.dismissReminder();
+		await app.loadSessions();
+		backend.mockOutcome({ key: 'revoked', backup: 'needs_new_way' });
+		app.devices.signOut.ask(app.sessions[1]);
+		await app.devices.signOut.lost();
+		await app.devices.signOut.report();
+		expect(app.devices.remind).toBe(true);
+	});
+
+	it('says after the own sign-out that the key still counts', async () => {
+		const { app, backend } = await start();
+		backend.mockOutcome({ key: 'pending' });
+		await app.logout();
+		expect(app.error).toBe("Signed out, but this device's key still counts.");
 	});
 });

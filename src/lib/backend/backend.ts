@@ -104,7 +104,8 @@ export interface Backend {
 	 */
 	completeLogin(callbackUrl: string): Promise<string | undefined>;
 	/** Signs out this device and takes its key away. */
-	logout(): Promise<void>;
+	/** Returns what became of this device's own key, if the server was reached. */
+	logout(): Promise<KeyRemoval | undefined>;
 	/** Who signed this device out, if a statement says so. */
 	signedOutBy(): Promise<SignedOutBy | null>;
 
@@ -328,6 +329,11 @@ export interface Backend {
 	reportLost(lost: Id[], keep: Id[]): Promise<LostReport>;
 	/** A new key for the backup (a sensitive action); the old one stays readable. */
 	replaceBackupKey(): Promise<LostBackup>;
+	/** Whether the server can take a key away; where it cannot, a new backup key helps nothing. */
+	takesRevocations(): Promise<boolean>;
+	/** Reads the backup, deletes it and the older ones, and makes a new one; returns its recovery
+	 * code, shown once (a sensitive action). */
+	remakeBackup(): Promise<string>;
 	/** What opens the replaced backups. */
 	oldBackupWrappers(): Promise<BackupWrapper[]>;
 	securityInfo(): Promise<SecurityInfo>;

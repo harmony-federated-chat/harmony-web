@@ -213,6 +213,8 @@ export class MockBackend implements Backend {
 	private backupFlags = { needsNewWay: false, waitsForKey: false, foreign: false };
 	private pending: Id[] = [];
 	private signedOut: SignedOutBy | null = null;
+	/** Whether the server can take keys away (`mockRevocations` sets it). */
+	private revocations = true;
 	/** Which sessions were approved through which; one of them has ended since. */
 	private approvals: { through: Id; sessionId: Id; approvedAt: number }[] = [];
 	/** What a sign-out or a loss does with the key (`mockOutcome` sets it). */
@@ -542,9 +544,10 @@ export class MockBackend implements Backend {
 		return this.delay(undefined);
 	}
 
-	async logout(): Promise<void> {
+	async logout(): Promise<KeyRemoval | undefined> {
 		this.loggedIn = false;
 		await this.delay(null);
+		return this.outcome.key;
 	}
 
 	// --- device approval: the mock's one device is approved ----------------
@@ -1675,6 +1678,15 @@ export class MockBackend implements Backend {
 		return this.delay('needs_new_way' as LostBackup);
 	}
 
+	takesRevocations(): Promise<boolean> {
+		return this.delay(this.revocations);
+	}
+
+	async remakeBackup(): Promise<string> {
+		await this.deleteBackup();
+		return this.createRecoveryCode();
+	}
+
 	oldBackupWrappers(): Promise<BackupWrapper[]> {
 		return this.delay(this.oldWrappers);
 	}
@@ -1699,6 +1711,10 @@ export class MockBackend implements Backend {
 		if (old) this.oldBackups = structuredClone(old);
 		Object.assign(this.backupFlags, flags);
 		this.backupChanged();
+	}
+
+	mockRevocations(on: boolean) {
+		this.revocations = on;
 	}
 
 	/** What the next sign-outs and losses do with the keys. */

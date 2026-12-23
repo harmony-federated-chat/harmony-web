@@ -44,6 +44,7 @@ import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
 import { DevicesState } from './devices.svelte';
+import { logoutText } from '../logic/signout';
 import type { MdContext } from '../logic/markdown';
 import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
@@ -298,6 +299,7 @@ export class AppState {
 		this.devices = new DevicesState(this.backend, {
 			me: () => this.meId,
 			ended: () => this.sessionEnded,
+			sessions: () => this.sessions,
 			reloadSessions: () => this.loadSessions()
 		});
 	}
@@ -793,7 +795,7 @@ export class AppState {
 		// While the session still works: delete this device's push registration.
 		await syncHostPush(browserHostPush(this.backend), []).catch(() => {});
 		await disablePush(browserPush(this.backend)).catch(() => {});
-		await this.backend.logout();
+		const key = await this.backend.logout();
 		this.unsubscribe?.();
 		this.meId = null;
 		this.sessionEnded = null;
@@ -821,6 +823,8 @@ export class AppState {
 		this.devices.reset();
 		this.approvalUi = initialApproval();
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
+		// Said on the sign-in page: nobody tries again once the keys here are gone.
+		this.error = logoutText(key) || this.error;
 	}
 
 	// --- lookups ---------------------------------------------------------
