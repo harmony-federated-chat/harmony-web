@@ -9,7 +9,7 @@
  */
 
 import type { Backend } from '../backend/backend';
-import type { Approval, BackendEvent, BackupStatus, Id, SignInNotice } from '../backend/types';
+import type { Approval, BackendEvent, BackupStatus, Id, SignInNotice, Held } from '../backend/types';
 
 /** What the user is told before starting fresh. */
 export const FRESH_WARNING =
@@ -91,13 +91,28 @@ export function refusedText(e: Extract<BackendEvent, { type: 'signin.refused' }>
 	);
 }
 
+/** The line in a chat in which nothing can be sent: why, and what can be done. */
+export function heldLine({ userId, mine, reason }: Held): string {
+	const why = {
+		unapproved: mine
+			? `A sign-in on your account (${userId}) that you did not approve can read it. Approve or remove it in the settings`
+			: `${userId} has a device here that they did not approve. Sending works again when ${userId} approves or removes it`,
+		not_in_dm: `${userId} can read this direct message without being part of it. Sending works again when they are removed; if it stays, do not use this chat`,
+		not_member: `${userId} can read it, but the server says they are not a member. Sending works again when they are removed; if it stays, tell an admin of the community`,
+		unchecked: `${userId}'s server does not answer, so their device cannot be checked. Sending works again when it does`
+	}[reason];
+	return `Nothing can be sent here. ${why}.`;
+}
+
 /** The approval state of the app and what the user does with it. `ui` may be a reactive proxy:
  * every change goes through it. */
 export class ApprovalFlow {
 	constructor(
 		private backend: Backend,
 		public ui: ApprovalUi,
-		private toast: (text: string) => void
+		private toast: (text: string) => void,
+		/** What a notice calls the chats with these ids, if any. */
+		private chatName: (conversations: Id[]) => string | undefined = () => undefined
 	) {}
 
 	/** What a signed-in app asks at start: its own approval, the sign-ins that wait, and on a
@@ -124,7 +139,8 @@ export class ApprovalFlow {
 				this.addNotice(e.notice);
 				break;
 			case 'signin.refused':
-				this.toast(refusedText(e));
+				const chat = this.chatName(e.conversations);
+				this.toast(chat ? `${chat}: ${refusedText(e)}` : refusedText(e));
 				break;
 			case 'signin.approved':
 				this.markApproved(e.session);

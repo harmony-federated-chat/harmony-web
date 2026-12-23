@@ -69,6 +69,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 	// What the store noted of an ended session, and who the server says ended it.
 	const signedOut: { note?: boolean; by: W.SignedOutBy | null } = { by: null };
 	const chat: Partial<W.WasmChat> = {
+		held: async (channel) => (channel === 'ch1' ? { fid: BOB, session_id: 's', reason: 'unapproved' } : null),
 		fid: ME,
 		sessionId: 'sess-1',
 		close: () => void log.push('close'),
@@ -1476,5 +1477,15 @@ describe('WasmBackend: another server', () => {
 		chat.putSpace = async (s: W.Space) => void puts.push(s);
 		await b.saveRail([{ community: 'g0' }]);
 		expect(puts.map((s) => s.key)).toEqual(['b.example/g0']);
+	});
+});
+
+describe('WasmBackend: a held chat', () => {
+	it('says who keeps a chat from sending', async () => {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		expect(await b.held('ch1')).toEqual({ userId: BOB, mine: false, reason: 'unapproved' });
+		expect(await b.held('other')).toBeNull();
 	});
 });

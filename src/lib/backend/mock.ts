@@ -86,7 +86,8 @@ import type {
 	WebhookInfo,
 	ThreadEdit,
 	ThreadInfo,
-	UnavailableHost
+	UnavailableHost,
+	Held
 } from './types';
 
 export interface MockOptions {
@@ -1304,6 +1305,10 @@ export class MockBackend implements Backend {
 
 	async downloadAttachment(_conversationId: Id, attachment: Attachment): Promise<Blob> {
 		return this.delay(new Blob([attachment.name], { type: attachment.mime }));
+	}
+
+	async held(): Promise<Held | null> {
+		return null;
 	}
 
 	async participantChanges(): Promise<ParticipantChange[]> {

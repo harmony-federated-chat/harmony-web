@@ -83,7 +83,8 @@ import type {
 	RoleSet,
 	RuleSpec,
 	WebhookInfo,
-	UnavailableHost
+	UnavailableHost,
+	Held
 } from './types';
 import type * as W from './wasm-api';
 import { WasmVoiceEngine } from '../voice/engine';
@@ -1235,6 +1236,11 @@ export class WasmBackend implements Backend {
 
 	deleteThread(channelId: Id, threadId: Id): Promise<void> {
 		return this.client().deleteThread(channelId, threadId);
+	}
+
+	async held(conversationId: Id): Promise<Held | null> {
+		const held = await this.client().held(this.chan(conversationId));
+		return held && { userId: held.fid, mine: held.fid === this.client().fid, reason: held.reason };
 	}
 
 	participantChanges(conversationId: Id): Promise<ParticipantChange[]> {

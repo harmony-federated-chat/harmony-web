@@ -386,7 +386,7 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		case 'verificationCode':
 			return e.session_id === me.sessionId ? [{ type: 'approval.code', code: e.code }] : [];
 		case 'deviceRefused':
-			return [{ type: 'signin.refused', userId: e.fid, mine: e.fid === me.fid, reason: e.reason, inCall: e.call !== null }];
+			return [{ type: 'signin.refused', userId: e.fid, mine: e.fid === me.fid, reason: e.reason, inCall: e.call !== null, conversations: e.channel_ids }];
 		case 'participantsChanged':
 			return [{ type: 'participants.changed', conversationId: e.channel_id }];
 		case 'deviceApproved': {

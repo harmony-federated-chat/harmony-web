@@ -488,6 +488,16 @@ export interface DmRequest {
 	createdAt: number;
 }
 
+export type HoldReason = 'unapproved' | 'not_in_dm' | 'not_member' | 'unchecked';
+
+/** The device that keeps this one from sending in a chat. */
+export interface Held {
+	userId: Id;
+	/** A device of this account. */
+	mine: boolean;
+	reason: HoldReason;
+}
+
 export type BackendEvent =
 	| { type: 'message.created'; message: Message }
 	| { type: 'message.updated'; message: Message }
@@ -519,7 +529,7 @@ export type BackendEvent =
 	| { type: 'signin.approved'; session: Id }
 	/** A device that does not belong there is in an encrypted group (its user did not approve it, or
 	 * is not in the DM): nothing is sent there, and a call there (`inCall`) goes silent. */
-	| { type: 'signin.refused'; userId: Id; mine: boolean; reason: 'unapproved' | 'not_in_dm' | 'not_member' | 'unchecked'; inCall: boolean }
+	| { type: 'signin.refused'; userId: Id; mine: boolean; reason: HoldReason; inCall: boolean; conversations: Id[] }
 	/** Someone came to a group DM or left it. */
 	| { type: 'participants.changed'; conversationId: Id }
 	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }

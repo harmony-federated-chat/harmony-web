@@ -83,7 +83,8 @@ import type {
 	Session,
 	SignInNotice,
 	User,
-	UnavailableHost
+	UnavailableHost,
+	Held
 } from './types';
 
 export type Unsubscribe = () => void;
@@ -302,6 +303,8 @@ export interface Backend {
 	deleteThread(channelId: Id, threadId: Id): Promise<void>;
 	/** How the people of a group DM changed, the oldest first. */
 	participantChanges(conversationId: Id): Promise<ParticipantChange[]>;
+	/** Why nothing can be sent in the chat, if so. */
+	held(conversationId: Id): Promise<Held | null>;
 	/** The pinned messages of a channel or DM, newest pin first. */
 	listPins(conversationId: Id): Promise<Pin[]>;
 	setPinned(conversationId: Id, messageId: Id, pinned: boolean): Promise<void>;

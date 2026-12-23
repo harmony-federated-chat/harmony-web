@@ -456,7 +456,7 @@ export type ChatEvent =
 	| { type: 'groupLeft'; group_id: string }
 	| { type: 'approvalNeeded' }
 	| { type: 'deviceApproved'; session_id: string }
-	| { type: 'deviceRefused'; host: string; group_id: string; fid: string; session_id: string; reason: HoldReason; call: string | null }
+	| { type: 'deviceRefused'; host: string; group_id: string; fid: string; session_id: string; reason: HoldReason; call: string | null; channel_ids: string[] }
 	| { type: 'participantsChanged'; channel_id: string }
 	/** After `closed`: another device signed this one out. */
 	| { type: 'signedOut'; by: SignedOutBy }
@@ -686,6 +686,8 @@ export interface WasmChat extends WasmVoice {
 	listReactors(channel: string, message: string, tag: string): Promise<string[]>;
 	uploadAttachment(channel: string, name: string, mime: string, data: Uint8Array): Promise<AttachmentRef>;
 	downloadAttachment(channel: string, attachment: AttachmentRef): Promise<Uint8Array>;
+	/** What keeps this device from sending in the channel or DM; null if nothing. */
+	held(channel: string): Promise<{ fid: string; session_id: string; reason: HoldReason } | null>;
 	participantChanges(channel: string): Promise<ParticipantChange[]>;
 	listPins(channel: string): Promise<Pin[]>;
 	pinMessage(channel: string, message: string): Promise<void>;

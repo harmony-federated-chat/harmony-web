@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Backend } from '../backend/backend';
 import type { SignInNotice } from '../backend/types';
-import { ApprovalFlow, initialApproval } from './approval';
+import { ApprovalFlow, initialApproval, heldLine } from './approval';
 
 const notice = (session: string, approved = false): SignInNotice => ({
 	session,
@@ -139,25 +139,46 @@ describe('device approval', () => {
 	it('says why nothing is sent when a device without approval is in a chat', () => {
 		const toasts: string[] = [];
 		const flow = new ApprovalFlow({} as never, initialApproval(), (t) => toasts.push(t));
-		flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false, reason: 'unapproved', inCall: false });
-		flow.event({ type: 'signin.refused', userId: 'me@a.example', mine: true, reason: 'unapproved', inCall: false });
-		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_in_dm', inCall: false });
-		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_in_dm', inCall: true });
+		flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false, reason: 'unapproved', inCall: false, conversations: [] });
+		flow.event({ type: 'signin.refused', userId: 'me@a.example', mine: true, reason: 'unapproved', inCall: false, conversations: [] });
+		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_in_dm', inCall: false, conversations: [] });
+		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_in_dm', inCall: true, conversations: [] });
 		expect(toasts[0]).toContain('bob@b.example has a device');
 		expect(toasts[1]).toContain('on your account');
 		expect(toasts[2]).toContain('eve@b.example is in the encrypted group of a DM');
 		expect(toasts.slice(0, 3).some((t) => t.includes('call'))).toBe(false);
 		expect(toasts[3]).toContain('eve@b.example');
 		expect(toasts[3]).toContain('Your call sends no sound or picture');
-		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_member', inCall: false });
+		flow.event({ type: 'signin.refused', userId: 'eve@b.example', mine: false, reason: 'not_member', inCall: false, conversations: [] });
 		expect(toasts[4]).toContain('eve@b.example can read encrypted chats of a community');
 		expect(toasts[4]).toContain('not a member');
 		const unchecked = "Cannot check bob@b.example's device, their server does not answer. Nothing is sent there until it does.";
 		for (const inCall of [false, true]) {
-			flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false, reason: 'unchecked', inCall });
+			flow.event({ type: 'signin.refused', userId: 'bob@b.example', mine: false, reason: 'unchecked', inCall, conversations: [] });
 		}
 		expect(toasts[5]).toBe(unchecked);
 		expect(toasts[6]).toBe(`${unchecked} Your call sends no sound or picture until then.`);
+	});
+
+	it('names the chat that a notice is about', () => {
+		const toasts: string[] = [];
+		const flow = new ApprovalFlow({} as never, initialApproval(), (t) => toasts.push(t), (ids) => ids.map((i) => `#${i}`).join(', ') || undefined);
+		const e = { type: 'signin.refused' as const, userId: 'bob@b.example', mine: false, reason: 'unapproved' as const, inCall: false };
+		flow.event({ ...e, conversations: ['general'] });
+		flow.event({ ...e, conversations: [] });
+		expect(toasts[0]).toBe(`#general: ${toasts[1]}`);
+	});
+
+	it('says in the chat why nothing can be sent and what can be done', () => {
+		const line = (reason: 'unapproved' | 'not_in_dm' | 'not_member' | 'unchecked', mine = false) =>
+			heldLine({ userId: 'bob@b.example', mine, reason });
+		for (const reason of ['unapproved', 'not_in_dm', 'not_member', 'unchecked'] as const) {
+			expect(line(reason)).toMatch(/^Nothing can be sent here\./);
+			expect(line(reason)).toContain('bob@b.example');
+		}
+		expect(line('unapproved')).toContain('approves or removes');
+		expect(line('unapproved', true)).toContain('in the settings');
+		expect(line('not_member')).toContain('admin');
 	});
 
 	it('waits again after another device started fresh, and can start fresh itself after asking', async () => {

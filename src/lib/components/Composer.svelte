@@ -9,6 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 <script lang="ts">
+	import { heldLine } from '../logic/approval';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { formatBytes } from '../logic/text';
@@ -50,6 +51,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void app.sendSticker(conversationId, id);
 	}
 
+	const hold = $derived(app.holds[conversationId]);
+	// Asked while the chat is open: a hold begins and ends without the user doing anything.
+	$effect(() => {
+		const id = conversationId;
+		untrack(() => void app.loadHold(id));
+		const timer = setInterval(() => void app.loadHold(id), 3000);
+		return () => clearInterval(timer);
+	});
 	const replyId = $derived(app.replyTo[conversationId]);
 	const replyMsg = $derived(app.conversation(conversationId).messages.find((m) => m.id === replyId));
 	const typing = $derived(app.typingNames(conversationId));
@@ -223,6 +232,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 <div class="composer">
+	{#if hold}
+		<p class="held" role="status">{heldLine(hold)}</p>
+	{/if}
 	{#if replyId}
 		<div class="reply">
 			<Icon name="reply" size={14} />
@@ -294,6 +306,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </div>
 
 <style>
+	.held {
+		margin: 0 0 6px;
+		padding: 6px 10px;
+		border-left: 3px solid var(--danger);
+		background: var(--bg-elev);
+		font-size: 0.875rem;
+	}
 	.mentions {
 		list-style: none;
 		margin: 0 0 0.25rem;

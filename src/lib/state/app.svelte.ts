@@ -32,7 +32,8 @@ import type {
 	Role,
 	Session,
 	Sticker,
-	User
+	User,
+	Held
 } from '../backend/types';
 import { filterCommands, mentionsIn, parseCommand, resolve, toDisplay, type Mentionable } from '../logic/mentions';
 import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
@@ -265,6 +266,8 @@ export class AppState {
 	pins = $state<Record<Id, Pin[]>>({});
 	/** How the people of a group DM changed: lines in its chat. */
 	participantChanges = $state<Record<Id, ParticipantChange[]>>({});
+	/** The chats in which nothing can be sent, and why (`loadHold`). */
+	holds = $state<Record<Id, Held | null>>({});
 	/** Who reacted, by `message emoji`, once asked. */
 	private reactors = $state<Record<string, Id[]>>({});
 	private asking = new Set<string>();
@@ -296,7 +299,7 @@ export class AppState {
 	async boot(): Promise<void> {
 		if (this.backend) return;
 		this.backend = await this.backendPromise;
-		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
+		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		this.devices = new DevicesState(this.backend, {
 			me: () => this.meId,
 			ended: () => this.sessionEnded,
@@ -823,7 +826,7 @@ export class AppState {
 		this.statuses = {};
 		this.devices.reset();
 		this.approvalUi = initialApproval();
-		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text));
+		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		// Said on the sign-in page: nobody tries again once the keys here are gone.
 		this.error = logoutText(key) || this.error;
 	}
@@ -1258,6 +1261,8 @@ export class AppState {
 				}
 			}
 			conv.messages = markFailed(conv.messages, nonce);
+			// A held chat says why above the input field.
+			void this.loadHold(conversationId);
 			if (channelOpened(e)) {
 				this.error = e.message;
 				// Its text goes back into the input field, if that is empty; files stay with the message.
@@ -2101,6 +2106,19 @@ export class AppState {
 			if (ch) return `#${ch.name} - ${this.community(community)?.name ?? ''}`;
 		}
 		return 'Harmony';
+	}
+
+	/** The chats of a notice: the first by name, and how many more. */
+	private chatNames(ids: Id[]): string | undefined {
+		if (!ids.length) return undefined;
+		const first = this.conversationTitle(ids[0]!);
+		return ids.length === 1 ? first : `${first} and ${ids.length - 1} more`;
+	}
+
+	/** Asks whether something keeps this device from sending in the chat. */
+	async loadHold(conversationId: Id): Promise<void> {
+		if (isDraft(conversationId)) return;
+		this.holds[conversationId] = await this.backend.held(conversationId).catch(() => this.holds[conversationId] ?? null);
 	}
 
 	private placeholder(id: Id): User {
