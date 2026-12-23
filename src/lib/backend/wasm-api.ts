@@ -499,7 +499,15 @@ export interface WasmStepUp {
 export interface WasmKeyStore {
 	load(name: string): Promise<WasmSession | undefined>;
 	save(name: string, session: WasmSession): Promise<void>;
-	remove(name: string): Promise<void>;
+	/** The user signs out: the session, its encryption state and, with the last session, the
+	 * local storage key are deleted. With `sessionId` only if that is the session saved. */
+	remove(name: string, sessionId?: string): Promise<void>;
+	/** The server ended the session: deletes the same, and notes what `ended` asks with. */
+	end(name: string, sessionId: string): Promise<void>;
+	/** Who signed out the ended session; null if nobody says, undefined if none was ended. */
+	ended(): Promise<SignedOutBy | null | undefined>;
+	/** Deletes the encryption state that no saved session needs. */
+	sweep(): Promise<void>;
 	/** Puts a renewed certificate into the saved session; nothing if it is gone or newer. */
 	saveCertificate(name: string, certPem: string): Promise<void>;
 }
@@ -908,7 +916,5 @@ export interface HarmonyWasm {
 	ChatClient: {
 		start(store: WasmKeyStore, session: WasmSession, onEvent: (event: ChatEvent) => void): Promise<WasmChat>;
 	};
-	/** Who signed out the device of `session`, asked without a client, before its keys are forgotten. */
-	signedOutBy(store: WasmKeyStore, session: WasmSession): Promise<SignedOutBy | null>;
 	webAuthnPrfProvider(options?: { rpId?: string; rpName?: string; userName?: string; userDisplayName?: string }): PrfProvider;
 }

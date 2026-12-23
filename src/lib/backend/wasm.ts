@@ -153,6 +153,8 @@ const PROFILE_TTL_MS = 5 * 60_000;
 const LOGIN_KEY = 'harmony.login';
 /** The secret of a pasted new-device link, proven once the sign-in is done (§4.2.7). */
 const PAIR_KEY = 'harmony.pair';
+/** How long the client may take to learn who signed it out, before its keys go. */
+const END_AFTER = 35_000;
 const PAIR_PARAM = 'harmony-pair';
 const RETURN_KEY = 'harmony.returnTo';
 /** The name of the session in the key store; one account per browser profile for now. */
@@ -206,6 +208,7 @@ const notAvailable = (what: string) => Promise.reject(new Error(`${what} is not 
 export class WasmBackend implements Backend {
 	private store?: W.WasmKeyStore;
 	private session?: W.WasmSession;
+	private ending?: ReturnType<typeof setTimeout>;
 	private chat?: W.WasmChat;
 	private voiceEngine?: WasmVoiceEngine;
 	private listeners = new Set<(e: BackendEvent) => void>();
@@ -259,6 +262,9 @@ export class WasmBackend implements Backend {
 			// Saved at once: a reload before that would start with the old certificate again. A failed
 			// save is made up for by the next renewal or start.
 			if (event.type === 'certRenewed') void store.saveCertificate(SESSION, event.cert_pem).catch(() => {});
+			// The server ended the session: the keys go, at once when who did it is known.
+			if (event.type === 'signedOut') void this.end(session);
+			if (event.type === 'sessionEnded') this.ending = setTimeout(() => void this.end(session), END_AFTER);
 			if (event.type.startsWith('voice') || event.type.startsWith('call')) this.voiceEngine?.handle(event as VoiceWireEvent);
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') {
 				this.note(event.message);
@@ -282,6 +288,25 @@ export class WasmBackend implements Backend {
 			this.env.storage.removeItem(PAIR_KEY);
 			await this.chat.requestApproval(secret).catch(() => {});
 		}
+	}
+
+	/** Deletes what this browser keeps for `session`, which the server has ended. */
+	private async end(session: W.WasmSession): Promise<void> {
+		if (this.session !== session) return;
+		clearTimeout(this.ending);
+		// Else the next start does it.
+		await (await this.keyStore()).end(SESSION, session.sessionId).catch(() => {});
+	}
+
+	/** At a start without a usable session: whether the server ended one, and who did it. */
+	private async endedStatus(): Promise<AuthStatus> {
+		const by = await (await this.keyStore()).ended().catch(() => undefined);
+		if (by === undefined) return { authenticated: false };
+		return {
+			authenticated: false,
+			ended: 'Your sign-in on this device has expired. Sign in again to continue.',
+			...(by ? { signedOut: toSignedOut(by) } : {})
+		};
 	}
 
 	/** The community view that holds a channel, if it is a community's. */
@@ -364,20 +389,18 @@ export class WasmBackend implements Backend {
 
 	async getAuthStatus(): Promise<AuthStatus> {
 		if (!this.chat) {
-			const saved = await (await this.keyStore()).load(SESSION);
-			if (!saved) return { authenticated: false };
+			const store = await this.keyStore();
+			// What a session that is gone left behind.
+			await store.sweep().catch(() => {});
+			const saved = await store.load(SESSION);
+			if (!saved) return this.endedStatus();
 			try {
 				await this.start(saved);
 			} catch (e) {
 				if (!(e instanceof Error) || e.name !== 'SessionExpired') throw e;
-				// Asked before the next sign-in replaces the keys.
-				const by = await this.mod.signedOutBy(await this.keyStore(), saved).catch(() => null);
-				// The session stays saved, and with it the encryption state of this device.
-				return {
-					authenticated: false,
-					ended: 'Your sign-in on this device has expired. Sign in again to continue.',
-					...(by ? { signedOut: toSignedOut(by) } : {})
-				};
+				// The server dropped the session: it is of no use any more, and nor are its keys.
+				await store.end(SESSION, saved.sessionId);
+				return this.endedStatus();
 			}
 		}
 		return { authenticated: true, user: this.me() };
@@ -401,20 +424,31 @@ export class WasmBackend implements Backend {
 		this.env.storage.removeItem(RETURN_KEY);
 		const signedIn = await this.mod.Login.restore(saved).finish(callbackUrl);
 		const session = await signedIn.enroll();
-		await (await this.keyStore()).save(SESSION, session);
+		await this.adoptSession(session);
+		return returnTo;
+	}
+
+	private async adoptSession(session: W.WasmSession): Promise<void> {
+		const store = await this.keyStore();
+		await store.save(SESSION, session);
+		// The keys of a session this one replaces.
+		await store.sweep().catch(() => {});
 		this.chat?.close();
 		await this.start(session);
-		return returnTo;
 	}
 
 	async logout(): Promise<KeyRemoval | undefined> {
 		// Takes this device's key away and ends the session; offline, it signs out all the same.
 		const key = await this.chat?.signOut().catch(() => undefined);
 		this.chat?.close();
+		clearTimeout(this.ending);
+		const sessionId = this.session?.sessionId;
 		this.chat = undefined;
 		this.session = undefined;
 		this.views.clear();
-		await (await this.keyStore()).remove(SESSION);
+		this.env.storage.removeItem(PAIR_KEY);
+		// Its keys too; only this session's, if another tab has signed in since.
+		await (await this.keyStore()).remove(SESSION, sessionId);
 		return key;
 	}
 
@@ -1655,9 +1689,7 @@ export class WasmBackend implements Backend {
 			if (!signedIn) continue;
 			this.device = undefined;
 			const session = await signedIn.enroll();
-			await (await this.keyStore()).save(SESSION, session);
-			this.chat?.close();
-			await this.start(session);
+			await this.adoptSession(session);
 			return;
 		}
 	}
