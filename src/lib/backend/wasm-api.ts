@@ -496,15 +496,19 @@ export interface WasmStepUp {
 	matchesState(query: string): boolean;
 }
 
+export type EndCheck = 'goesOn' | 'unknown' | 'ended' | 'deleted';
+
 export interface WasmKeyStore {
 	load(name: string): Promise<WasmSession | undefined>;
 	save(name: string, session: WasmSession): Promise<void>;
 	/** The user signs out: the session, its encryption state and, with the last session, the
 	 * local storage key are deleted. With `sessionId` only if that is the session saved. */
 	remove(name: string, sessionId?: string): Promise<void>;
-	/** The server ended the session: deletes the same, and notes what `ended` asks with. */
-	end(name: string, sessionId: string): Promise<void>;
-	/** Who signed out the ended session; null if nobody says, undefined if none was ended. */
+	/** Asks the server whether a session that the user did not sign out of is over. `ended`: it said
+	 * so for the first time and nothing is deleted yet; ask again after 30 s or more, also at a later
+	 * start. `deleted`: it said so again, or the session was gone. `unknown`: it did not say. */
+	checkEnded(name: string, sessionId: string): Promise<EndCheck>;
+	/** Who signed out the session the server ended; null if nobody says, undefined if none was. */
 	ended(): Promise<SignedOutBy | null | undefined>;
 	/** Deletes the encryption state that no saved session needs. */
 	sweep(): Promise<void>;
@@ -515,6 +519,10 @@ export interface WasmKeyStore {
 /** Errors a `ChatClient` promise rejects with carry a `name` where the app reacts to them. */
 export type ChatErrorName =
 	| 'StepUpRequired'
+	/** `start`: by this computer's clock the certificate has run out. */
+	| 'SessionExpired'
+	/** `start`: a 401, from the server or something in between. */
+	| 'SessionRefused'
 	| 'NoVault'
 	/** The channel was private when the send began and is not any more; nothing was sent. */
 	| 'ChannelOpened'

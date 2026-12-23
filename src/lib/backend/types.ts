@@ -294,7 +294,7 @@ export interface InvitePreview {
 export interface AuthStatus {
 	authenticated: boolean;
 	user?: User;
-	/** The saved session ended (its certificate lapsed): the user has to sign in again. */
+	/** The saved session is over, or its certificate has run out: the user has to sign in again. */
 	ended?: string;
 	/** With `ended`: another device signed this one out. */
 	signedOut?: SignedOutBy;

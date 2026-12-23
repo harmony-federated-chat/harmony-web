@@ -545,7 +545,8 @@ export class MockBackend implements Backend {
 		return this.delay(undefined);
 	}
 
-	async logout(): Promise<KeyRemoval | undefined> {
+	async logout(first?: () => Promise<void>): Promise<KeyRemoval | undefined> {
+		await first?.();
 		this.loggedIn = false;
 		await this.delay(null);
 		return this.outcome.key;

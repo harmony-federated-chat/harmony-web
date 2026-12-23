@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Backend } from './backend';
 import type { BackendEvent } from './types';
 import type * as W from './wasm-api';
@@ -61,13 +61,15 @@ function thread(id: string, channel: string, extra: Partial<W.ChatThread> = {}):
 }
 
 /** A fake harmony-wasm module that records what the backend asks of it. */
-function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = {}) {
+function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; hangs?: boolean; refused?: boolean } = {}) {
 	const log: string[] = [];
 	const saved = new Map<string, W.WasmSession>(opts.saved ? [['default', session]] : []);
 	let onEvent: (e: W.ChatEvent) => void = () => {};
 	let proofs: (string | null | undefined)[] = [];
 	// What the store noted of an ended session, and who the server says ended it.
 	const signedOut: { note?: boolean; by: W.SignedOutBy | null } = { by: null };
+	// What the server says when asked whether the session goes on, and when it first said no.
+	const server: { says: 'goesOn' | 'over' | 'nothing'; first?: number } = { says: 'goesOn' };
 	const chat: Partial<W.WasmChat> = {
 		held: async (channel) => (channel === 'ch1' ? { fid: BOB, session_id: 's', reason: 'unapproved' } : null),
 		fid: ME,
@@ -78,6 +80,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 			log.push('logout');
 		},
 		signOut: async () => {
+			if (opts.hangs) await new Promise(() => {});
 			if (opts.offline) throw new Error('offline');
 			log.push('signOut');
 			return 'revoked';
@@ -304,10 +307,15 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 					saved.delete(name);
 					signedOut.note = false;
 				},
-				end: async (name, sessionId) => {
-					log.push(`end ${name} ${sessionId}`);
+				checkEnded: async (name) => {
+					log.push(`ask ${server.says}`);
+					if (server.says === 'nothing') return 'unknown';
+					signedOut.note = server.says === 'over';
+					if (server.says === 'goesOn') return 'goesOn';
+					server.first ??= Date.now();
+					if (Date.now() - server.first < 30_000) return 'ended';
 					saved.delete(name);
-					signedOut.note = true;
+					return 'deleted';
 				},
 				ended: async () => (signedOut.note ? signedOut.by : undefined),
 				sweep: async () => void log.push('sweep'),
@@ -318,6 +326,8 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 			start: async (_store, s, cb) => {
 				log.push(`ChatClient.start ${s.sessionId}`);
 				if (opts.expired) throw named('SessionExpired');
+				// Revoked, or something in between that refuses.
+				if (server.says === 'over' || opts.refused) throw named('SessionRefused');
 				onEvent = cb;
 				return chat as W.WasmChat;
 			}
@@ -335,6 +345,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean } = 
 	return {
 		mod,
 		signedOut,
+		server,
 		log,
 		saved,
 		chatRef: () => chat as W.WasmChat,
@@ -427,6 +438,35 @@ describe('WasmBackend: sign-in', () => {
 		const f = fake();
 		await new WasmBackend(f.mod, env().env).getAuthStatus();
 		expect(f.log).toContain('sweep');
+	});
+
+	it('deletes the keys before it talks to the server, and does not wait for long', async () => {
+		vi.useFakeTimers();
+		try {
+			const f = fake({ saved: true, hangs: true });
+			const b = new WasmBackend(f.mod, env().env);
+			await b.getAuthStatus();
+			let done = false;
+			void b.logout(() => new Promise(() => {})).then(() => (done = true));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(f.log).toContain('remove default sess-1');
+			await vi.advanceTimersByTimeAsync(12_000);
+			expect(done).toBe(true);
+			expect(f.log).toContain('close');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('takes the push registration away while the session still works', async () => {
+		const f = fake({ saved: true });
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		await b.logout(async () => {
+			await b.listCommunities();
+			f.log.push('push');
+		});
+		expect(f.log.filter((l) => ['push', 'signOut', 'close'].includes(l))).toEqual(['push', 'signOut', 'close']);
 	});
 
 	it('signs out on this device even when the server cannot be reached', async () => {
@@ -799,42 +839,98 @@ describe('WasmBackend: approval', () => {
 describe('WasmBackend: signed out by another device', () => {
 	const by = { session_id: 's-9', name: 'Phone', at: 7, reason: 'lost' as const };
 
-	it('deletes the keys when the session is over at start, and says who did it', async () => {
-		const f = fake({ saved: true, expired: true });
-		f.signedOut.by = by;
-		const b = new WasmBackend(f.mod, env().env);
-		expect((await b.getAuthStatus()).signedOut).toEqual({ name: 'Phone', at: 7, reason: 'lost' });
-		expect(f.log).toContain('end default sess-1');
-		expect(f.saved.has('default')).toBe(false);
-		// Also at the start after, when there is no session any more.
-		const next = await new WasmBackend(f.mod, env().env).getAuthStatus();
-		expect(next).toMatchObject({ authenticated: false, signedOut: { name: 'Phone' } });
-		expect(next.ended).toMatch(/sign in again/i);
-	});
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
 
-	it('deletes the keys once it has heard who signed this device out', async () => {
-		const f = fake({ saved: true });
+	const start = async (opts: Parameters<typeof fake>[0] = {}) => {
+		const f = fake({ saved: true, ...opts });
 		const b = new WasmBackend(f.mod, env().env);
 		await b.getAuthStatus();
-		f.emit({ type: 'sessionEnded', reason: 'gone' });
-		f.emit({ type: 'signedOut', by });
-		await vi.waitFor(() => expect(f.log).toContain('end default sess-1'));
+		return { f, b };
+	};
+	const kept = (f: ReturnType<typeof fake>) => f.saved.has('default');
+	const again = (f: ReturnType<typeof fake>) => new WasmBackend(f.mod, env().env).getAuthStatus();
+
+	it('a session revoked while the browser was closed: says who did it, and deletes the keys at the second answer', async () => {
+		const f = fake({ saved: true });
+		f.server.says = 'over';
+		f.signedOut.by = by;
+		const status = await again(f);
+		expect(status).toMatchObject({ authenticated: false, signedOut: { name: 'Phone', at: 7, reason: 'lost' } });
+		expect(status.ended).toMatch(/sign in again/i);
+		expect(kept(f)).toBe(true);
+		await vi.advanceTimersByTimeAsync(29_000);
+		expect(kept(f)).toBe(true);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(kept(f)).toBe(false);
+		// Also at the start after, when there is no session any more.
+		expect(await again(f)).toMatchObject({ authenticated: false, signedOut: { name: 'Phone' } });
 	});
 
-	it('deletes the keys after 35 s when nobody says who ended the session', async () => {
-		vi.useFakeTimers();
-		try {
-			const f = fake({ saved: true });
-			const b = new WasmBackend(f.mod, env().env);
-			await b.getAuthStatus();
-			f.emit({ type: 'sessionEnded', reason: 'gone' });
-			await vi.advanceTimersByTimeAsync(34_000);
-			expect(f.log).not.toContain('end default sess-1');
-			await vi.advanceTimersByTimeAsync(1_000);
-			expect(f.log).toContain('end default sess-1');
-		} finally {
-			vi.useRealTimers();
-		}
+	it('the second answer may come at a later start', async () => {
+		const f = fake({ saved: true });
+		f.server.says = 'over';
+		f.server.first = Date.now() - 60_000;
+		expect((await again(f)).ended).toMatch(/sign in again/i);
+		expect(kept(f)).toBe(false);
+	});
+
+	it('a 401 that is not from the server is an error of the start, and deletes nothing', async () => {
+		const f = fake({ saved: true, refused: true });
+		f.server.says = 'nothing';
+		await expect(again(f)).rejects.toMatchObject({ name: 'SessionRefused' });
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(kept(f)).toBe(true);
+	});
+
+	it('a lapsed date only makes it ask: no answer says "expired" and keeps the keys', async () => {
+		const f = fake({ saved: true, expired: true });
+		f.server.says = 'nothing';
+		expect((await again(f)).ended).toMatch(/expired/i);
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(kept(f)).toBe(true);
+		// The server is back, and says so twice.
+		f.server.says = 'over';
+		await vi.advanceTimersByTimeAsync(80_000);
+		expect(kept(f)).toBe(false);
+	});
+
+	it('a wrong clock is named as such when the server accepts the session', async () => {
+		const f = fake({ saved: true, expired: true });
+		await expect(again(f)).rejects.toThrow(/clock/);
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(kept(f)).toBe(true);
+	});
+
+	for (const event of [
+		{ type: 'sessionEnded', reason: 'gone' },
+		{ type: 'signedOut', by },
+		{ type: 'closed', reason: '4004' }
+	] as const) {
+		it(`${event.type} with the page open deletes the keys at the second answer only`, async () => {
+			const { f, b } = await start();
+			const events: { type: string }[] = [];
+			b.subscribe((e) => events.push(e));
+			f.server.says = 'over';
+			f.emit(event);
+			await vi.advanceTimersByTimeAsync(25_000);
+			expect(kept(f)).toBe(true);
+			expect(events.map((e) => e.type)).toContain(event.type === 'signedOut' ? 'signed.out' : 'session.ended');
+			await vi.advanceTimersByTimeAsync(15_000);
+			expect(kept(f)).toBe(false);
+		});
+	}
+
+	it('a closed gateway alone ends nothing', async () => {
+		const { f, b } = await start();
+		const events: { type: string }[] = [];
+		b.subscribe((e) => events.push(e));
+		f.emit({ type: 'closed', reason: 'x' });
+		f.emit({ type: 'sessionEnded', reason: 'a proxy' });
+		f.emit({ type: 'closed', reason: 'x' });
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(kept(f)).toBe(true);
+		expect(events.map((e) => e.type)).toEqual(['session.ended']);
 	});
 
 	it('passes on the events of the sign-out, the pending keys and the backup', async () => {
@@ -1436,17 +1532,6 @@ describe('WasmBackend: downloads, reconnecting and the certificate', () => {
 		await Promise.resolve();
 		expect(f.log).toContain('saveCertificate default PEM');
 		expect(events).toContainEqual({ type: 'session.ended', message: 'Sign in again.' });
-	});
-
-	it('a start with a lapsed certificate asks to sign in again and deletes the keys', async () => {
-		const f = fake({ saved: true, expired: true });
-		const b = new WasmBackend(f.mod, env().env);
-		const status = await b.getAuthStatus();
-		expect(status.authenticated).toBe(false);
-		expect(status.ended).toMatch(/sign in again/i);
-		expect(await (await f.mod.WebKeyStore.open()).load('default')).toBeUndefined();
-		expect(f.log).toContain('end default sess-1');
-		expect(f.log).not.toContain('logout');
 	});
 });
 

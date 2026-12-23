@@ -115,7 +115,7 @@ export class DevicesState {
 	}
 
 	/** The plain "signed out" screen: at once when the session ends while the app is open, and at a
-	 * start only when a statement says who ended it (else it may just have run out). */
+	 * start only when a statement says who ended it (else the sign-in page says that it ended). */
 	get signedOutScreen(): boolean {
 		return !!this.host.ended() && (!!this.host.me() || !!this.signedOut);
 	}

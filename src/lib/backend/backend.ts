@@ -104,9 +104,10 @@ export interface Backend {
 	 * enrols this device. Returns the path the user started from, if any.
 	 */
 	completeLogin(callbackUrl: string): Promise<string | undefined>;
-	/** Signs out this device and takes its key away. */
-	/** Returns what became of this device's own key, if the server was reached. */
-	logout(): Promise<KeyRemoval | undefined>;
+	/** Signs out this device: its keys go from this browser at once, then the server takes its key
+	 * away, which has some seconds. `first` runs before that, while the session still works.
+	 * Returns what became of this device's own key, if the server was reached. */
+	logout(first?: () => Promise<void>): Promise<KeyRemoval | undefined>;
 	/** Who signed this device out, if a statement says so. */
 	signedOutBy(): Promise<SignedOutBy | null>;
 

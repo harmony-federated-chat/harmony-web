@@ -798,10 +798,11 @@ export class AppState {
 	}
 
 	async logout() {
-		// While the session still works: delete this device's push registration.
-		await syncHostPush(browserHostPush(this.backend), []).catch(() => {});
-		await disablePush(browserPush(this.backend)).catch(() => {});
-		const key = await this.backend.logout();
+		const key = await this.backend.logout(async () => {
+			// While the session still works: delete this device's push registration.
+			await syncHostPush(browserHostPush(this.backend), []).catch(() => {});
+			await disablePush(browserPush(this.backend)).catch(() => {});
+		});
 		this.unsubscribe?.();
 		this.meId = null;
 		this.sessionEnded = null;

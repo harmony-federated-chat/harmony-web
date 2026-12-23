@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- Signing out, or being signed out, removes your keys from the browser, also when the server cannot be reached.
+- Signing out removes your keys from the browser at once, also when the server cannot be reached or does not answer.
+- When a session was ended from elsewhere, also while the browser was closed, the app says so and removes your keys once the server has said so twice. A wrong clock or an error page on the way no longer removes them.
 - A chat in which nothing can be sent says why and what can be done, and the notice about it names the chat.
 - When a server lets a device into an encrypted chat that its user did not approve, nothing is sent there, and a notice says why. It goes on by itself once the device is approved or removed.
 - When a device in an encrypted chat cannot be checked because its user's server does not answer, nothing is sent there, and a notice says so.
