@@ -303,6 +303,7 @@ export class AppState {
 	blocked = $state<Id[]>([]);
 	/** Counts the blocks and unblocks made here: a list read before one is out of date. */
 	private blocksRev = 0;
+	private blocksFailed = false;
 	private tick = $state(0);
 	/** Bumped when who can read a channel may have changed, so an open list asks again. */
 	readersRev = $state(0);
@@ -516,6 +517,12 @@ export class AppState {
 			delete this.roster[c.id];
 			delete this.loadFailed[c.id];
 			this.failedParts.delete(c.id);
+			// Gone while nobody told: the reason is not known.
+			if (this.shownCommunity === c.id) {
+				this.shownCommunity = null;
+				this.goHome++;
+				this.error = `You are no longer in ${c.name}`;
+			}
 		}
 		this.communities = [...listed, ...kept];
 		for (const u of unreached) this.addUnreached(u.host, u.communityIds);
@@ -537,6 +544,7 @@ export class AppState {
 	private pending(): boolean {
 		return (
 			this.listsFailed ||
+			this.blocksFailed ||
 			[...this.failedParts.keys()].some((id) => !this.unavailable(id)) ||
 			this.failedThreads.size > 0 ||
 			this.prefs.loadFailed ||
@@ -571,6 +579,7 @@ export class AppState {
 				const down = (id: Id) => !!this.unavailable(id);
 				await Promise.all([...this.failedParts.keys()].filter((id) => !down(id)).map((id) => this.tryCommunity(id)));
 				if (this.prefs.loadFailed) await this.loadPrefs(true);
+				if (this.blocksFailed) await this.loadBlocks();
 			}
 			await Promise.all([...this.failedThreads].map((id) => this.reloadThreads(id)));
 			await Promise.all([...this.stale.keys()].filter((id) => this.isWatched(id)).map((id) => this.refresh(id)));
@@ -884,6 +893,7 @@ export class AppState {
 		this.meId = null;
 		this.sessionEnded = null;
 		this.blocked = [];
+		this.blocksFailed = false;
 		this.stopRetrying();
 		this.outbox.clear();
 		this.stale.clear();
@@ -2416,14 +2426,26 @@ export class AppState {
 		return this.blocked.includes(userId);
 	}
 
-	async loadBlocks() {
+	async loadBlocks(): Promise<void> {
 		const rev = this.blocksRev;
 		try {
 			const blocked = await this.backend.listBlocks();
-			if (rev === this.blocksRev) this.blocked = blocked;
+			// Overtaken by a change made here: the answer may lack it, so ask again.
+			if (rev !== this.blocksRev) return await this.loadBlocks();
+			this.blocked = blocked;
+			this.blocksFailed = false;
 		} catch {
-			// The list from before stays; blocking again is harmless.
+			// The list from before stays until it is read.
+			if (!this.blocksFailed) this.freshFailure();
+			this.blocksFailed = true;
+			this.scheduleRetry();
 		}
+	}
+
+	/** A block was made somewhere else than here: the list is read again. */
+	blocksChanged(): Promise<void> {
+		this.blocksRev++;
+		return this.loadBlocks();
 	}
 
 	askBlock(userId: Id) {

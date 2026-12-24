@@ -86,6 +86,53 @@ describe('the ways out in the app', () => {
 	});
 });
 
+describe('the list of blocks and lost communities', () => {
+	it('is read again after blocking the sender of a request', async () => {
+		const { app, backend } = await start();
+		vi.spyOn(backend, 'listBlocks').mockResolvedValue(['u-cy']);
+		await app.prefs.blockRequest('r1', false);
+		await vi.waitFor(() => expect(app.isBlocked('u-cy')).toBe(true));
+	});
+
+	it('is tried again when reading it failed', async () => {
+		const { app, backend } = await start();
+		vi.useFakeTimers();
+		try {
+			vi.spyOn(backend, 'listBlocks').mockRejectedValueOnce(new Error('500')).mockResolvedValue(['u-cy']);
+			await app.loadBlocks();
+			await vi.advanceTimersByTimeAsync(60_000);
+			expect(app.blocked).toEqual(['u-cy']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('is asked again when the answer was overtaken by a block', async () => {
+		const { app, backend } = await start();
+		let answer!: (list: string[]) => void;
+		vi.spyOn(backend, 'listBlocks')
+			.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+			.mockResolvedValue(['u-old', 'u-cy']);
+		const read = app.loadBlocks();
+		await app.block('u-cy');
+		answer(['u-old']);
+		await read;
+		expect(app.blocked).toEqual(['u-old', 'u-cy']);
+	});
+
+	it('says so and goes home when the community on screen is gone after a break', async () => {
+		const { app, backend, c } = await start();
+		app.shownCommunity = c.id;
+		const rest = app.communities.filter((x) => x.id !== c.id);
+		vi.spyOn(backend, 'listCommunities').mockResolvedValue(rest);
+		app.handleEvent({ type: 'connection', connected: false });
+		app.handleEvent({ type: 'connection', connected: true, resumed: false });
+		await vi.waitFor(() => expect(app.goHome).toBe(1));
+		expect(app.error).toBe(`You are no longer in ${c.name}`);
+		expect(app.communities.some((x) => x.id === c.id)).toBe(false);
+	});
+});
+
 describe('what a block hides in the app', () => {
 	const incoming = (conversationId: string, authorId: string, content = 'hi') => ({
 		type: 'message.created' as const,

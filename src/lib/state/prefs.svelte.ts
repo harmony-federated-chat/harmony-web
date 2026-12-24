@@ -397,6 +397,8 @@ export class PrefsState {
 	/** Blocks the sender of a request, and reports them if asked. */
 	async blockRequest(id: Id, report: boolean) {
 		await this.requestJob(() => this.backend.blockDmRequest(id, report));
+		// Also after a failure: the report may be what failed.
+		void this.app.blocksChanged();
 	}
 
 	private async requestJob(job: () => Promise<void>) {
