@@ -76,3 +76,11 @@ describe('message requests', () => {
 		expect(app.dmRequests.map((r) => r.id)).toEqual(['r2']);
 	});
 });
+
+describe("a webhook's name", () => {
+	it('is marked where only the name is shown', async () => {
+		const { app } = await start();
+		const message = { id: 'm', conversationId: 'c', authorId: 'webhook:1', webhook: 'Alice', content: '', createdAt: 0 };
+		expect(app.writerName(message as never)).toBe('Alice (webhook)');
+	});
+});

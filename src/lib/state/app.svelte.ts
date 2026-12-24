@@ -890,9 +890,10 @@ export class AppState {
 		return shownAs(user ?? base, mark);
 	}
 
-	/** Who a message is from: a webhook's own name, else the account's. */
+	/** Who a message is from: the account's name, or a webhook's own, marked so that it cannot
+	 * pass for a person. */
 	writerName(m: Message): string {
-		return m.webhook ?? this.userName(m.authorId);
+		return m.webhook ? `${m.webhook} (webhook)` : this.userName(m.authorId);
 	}
 
 	/** The place a conversation belongs to: its community, or the conversation itself for a DM. */

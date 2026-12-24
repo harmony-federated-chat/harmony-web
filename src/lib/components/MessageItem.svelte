@@ -71,7 +71,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		picker = false;
 	}
 
-	let saving = false;
+	let saving = $state(false);
 
 	/** The field stays open until the server has the edit: a refused one keeps its text. */
 	async function saveEdit() {
@@ -119,7 +119,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<button class="reply-ref" onclick={() => onjump(message.replyTo!)}>
 			<Icon name="reply" size={12} />
 			{#if replied}
-				<strong>{replied.webhook ?? app.shownAt(replied.conversationId, replied.authorId).name}</strong>
+				<strong>{replied.webhook ? app.writerName(replied) : app.shownAt(replied.conversationId, replied.authorId).name}</strong>
 				<span>{app.snippetOf(replied) || 'Attachment'}</span>
 			{:else}
 				<span>Original message not loaded</span>
@@ -155,7 +155,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 			{#if editing}
 				<!-- svelte-ignore a11y_autofocus -->
-				<textarea class="input edit" bind:value={draft} onkeydown={editKey} rows="2" aria-label="Edit message" autofocus></textarea>
+				<textarea class="input edit" bind:value={draft} onkeydown={editKey} readonly={saving} rows="2" aria-label="Edit message" autofocus></textarea>
 				<small class="hint">Enter to save, Escape to cancel</small>
 			{:else if message.delivery === 'problem'}
 				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->
