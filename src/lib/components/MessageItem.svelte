@@ -71,15 +71,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		picker = false;
 	}
 
+	let saving = false;
+
+	/** The field stays open until the server has the edit: a refused one keeps its text. */
 	async function saveEdit() {
 		const text = draft.trim();
-		editing = false;
-		if (!text || text === app.mentionText(message.content)) return;
-		if (!(await app.edit(message.conversationId, message.id, text))) {
-			// The channel is no longer private: the text stays, to be sent knowingly.
-			draft = text;
-			editing = true;
+		if (saving) return;
+		if (!text || text === app.mentionText(message.content)) {
+			editing = false;
+			return;
 		}
+		saving = true;
+		const saved = await app.edit(message.conversationId, message.id, text);
+		saving = false;
+		if (saved) editing = false;
 	}
 
 	function editKey(e: KeyboardEvent) {

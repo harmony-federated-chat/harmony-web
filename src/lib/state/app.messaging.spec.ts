@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
 
@@ -53,6 +53,16 @@ describe('edit and reactions', () => {
 		await app.edit(channel, m.id, 'second');
 		expect(app.conversation(channel).messages.at(-1)).toMatchObject({ content: 'second' });
 		expect(app.conversation(channel).messages.at(-1)!.editedAt).toBeDefined();
+	});
+
+	it('a refused edit is told and reported as not done', async () => {
+		const { app, backend, channel } = await start();
+		await app.send(channel, 'first');
+		const m = app.conversation(channel).messages.at(-1)!;
+		vi.spyOn(backend, 'editMessage').mockRejectedValue(new Error('the server is busy'));
+		expect(await app.edit(channel, m.id, 'second')).toBe(false);
+		expect(app.error).toBe('Could not save the edit: the server is busy');
+		expect(app.conversation(channel).messages.at(-1)!.content).toBe('first');
 	});
 
 	it('a reaction toggles on and off and who reacted is asked once', async () => {

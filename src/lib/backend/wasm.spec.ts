@@ -938,6 +938,15 @@ describe('WasmBackend: signed out by another device', () => {
 		expect(events.map((e) => e.type)).toEqual(['session.ended']);
 	});
 
+	it('leaves the page for the sign-in and says once what was left to say', async () => {
+		const e = env();
+		const b = new WasmBackend(fake().mod, e.env);
+		b.leavePage('Signed out.');
+		expect(e.visited).toEqual([`${ORIGIN}/login`]);
+		expect(b.takeNote()).toBe('Signed out.');
+		expect(b.takeNote()).toBeNull();
+	});
+
 	it('a closed gateway alone ends nothing', async () => {
 		const { f, b } = await start();
 		const events: { type: string }[] = [];

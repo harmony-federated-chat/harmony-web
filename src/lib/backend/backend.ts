@@ -122,6 +122,10 @@ export interface Backend {
 	 * away, which has some seconds. `first` runs before that, while the session still works.
 	 * Returns what became of this device's own key, if the server was reached. */
 	logout(first?: () => Promise<void>): Promise<KeyRemoval | undefined>;
+	/** Loads the page anew after a sign-out, saying `note` there. Not in the mock. */
+	leavePage?(note: string): void;
+	/** What the page before this one left to say, once. */
+	takeNote?(): string | null;
 	/** Who signed this device out, if a statement says so. */
 	signedOutBy(): Promise<SignedOutBy | null>;
 

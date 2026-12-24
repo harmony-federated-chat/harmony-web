@@ -347,6 +347,7 @@ export class AppState {
 		try {
 			await this.boot();
 			const auth = await this.backend.getAuthStatus();
+			this.error = this.backend.takeNote?.() ?? this.error;
 			this.sessionEnded = auth.ended ?? null;
 			this.devices.signedOut = auth.signedOut ?? null;
 			if (auth.authenticated && auth.user) await this.signedIn(auth.user);
@@ -871,6 +872,7 @@ export class AppState {
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		// Said on the sign-in page: nobody tries again once the keys here are gone.
 		this.error = logoutText(key) || this.error;
+		this.backend.leavePage?.(this.error ?? '');
 	}
 
 	// --- lookups ---------------------------------------------------------
@@ -1403,8 +1405,7 @@ export class AppState {
 		try {
 			await this.backend.editMessage(conversationId, messageId, content);
 		} catch (e) {
-			if (!channelOpened(e)) throw e;
-			this.error = e.message;
+			this.error = channelOpened(e) ? e.message : `Could not save the edit: ${e instanceof Error ? e.message : String(e)}`;
 			return false;
 		}
 		this.applyEdit(conversationId, messageId, content);

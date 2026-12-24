@@ -3,6 +3,7 @@
 
 // Signed-out devices and the backup after a loss, in the app state.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Backend } from '../backend/backend';
 import { MockBackend } from '../backend/mock';
 import { UNKNOWN_DEVICE } from '../logic/signout';
 import { AppState } from './app.svelte';
@@ -174,6 +175,15 @@ describe('signed-out devices and the backup in the app', () => {
 		await app.devices.signOut.lost();
 		await app.devices.signOut.report();
 		expect(app.devices.remind).toBe(true);
+	});
+
+	it('loads the page anew after signing out, with what there is to say', async () => {
+		const { app, backend } = await start();
+		const left = vi.fn();
+		(backend as Backend).leavePage = left;
+		backend.mockOutcome({ key: 'pending' });
+		await app.logout();
+		expect(left).toHaveBeenCalledWith("Signed out, but this device's key still counts.");
 	});
 
 	it('says after the own sign-out that the key still counts', async () => {

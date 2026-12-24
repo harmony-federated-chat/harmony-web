@@ -159,6 +159,7 @@ const PROFILE_TTL_MS = 5 * 60_000;
 const LOGIN_KEY = 'harmony.login';
 /** The secret of a pasted new-device link, proven once the sign-in is done (§4.2.7). */
 const PAIR_KEY = 'harmony.pair';
+const NOTE_KEY = 'harmony.signOutNote';
 /** When to ask the server again whether a session is over (the library wants 30 s in between). */
 const ASK_AGAIN = 35_000;
 /** How long the push registrations may take at a sign-out, and then the server in all. */
@@ -603,6 +604,19 @@ export class WasmBackend implements Backend {
 		await store.sweep().catch(() => {});
 		if (this.chat) await within(CLOSE_LIMIT, this.chat.close());
 		await this.start(session);
+	}
+
+	/** Loads the page anew at the sign-in page: nothing that was decrypted stays in it. `note` is
+	 * said there. */
+	leavePage(note: string): void {
+		if (note) this.env.storage.setItem(NOTE_KEY, note);
+		this.env.navigate(`${this.env.origin}/login`);
+	}
+
+	takeNote(): string | null {
+		const note = this.env.storage.getItem(NOTE_KEY);
+		this.env.storage.removeItem(NOTE_KEY);
+		return note;
 	}
 
 	async logout(first?: () => Promise<void>): Promise<KeyRemoval | undefined> {
