@@ -27,7 +27,7 @@ const media = ['**/voice.spec.ts', '**/calls.spec.ts'];
 
 export default defineConfig({
 	testDir: 'e2e',
-	timeout: 900_000,
+	timeout: 300_000,
 	expect: { timeout: 30_000 },
 	workers: Number(process.env.E2E_WORKERS ?? 4),
 	reporter: 'list',

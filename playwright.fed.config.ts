@@ -7,7 +7,7 @@ import { writeTone } from './e2e/tone';
 // The web app across two servers (e2e-fed/), run by scripts/e2e-fed.sh (npm run test:e2e-fed).
 export default defineConfig({
 	testDir: 'e2e-fed',
-	timeout: 900_000,
+	timeout: 300_000,
 	expect: { timeout: 30_000 },
 	workers: 1,
 	reporter: 'list',
