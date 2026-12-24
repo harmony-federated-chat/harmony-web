@@ -219,6 +219,22 @@ describe('people and DMs', () => {
 		});
 	});
 
+	it('names the server of a request whose DM is not on the sender’s', () => {
+		const item = {
+			id: 'q1',
+			from: BOB,
+			channel_id: 'd1',
+			channel_type: 'group_dm' as const,
+			created_at: 9,
+			ignored: false,
+			display_name: null,
+			avatar: null,
+			message: null
+		};
+		expect(toDmRequest({ ...item, host: 'third.example' }).server).toBe('third.example');
+		expect(toDmRequest({ ...item, host: BOB.split('@')[1] }).server).toBeUndefined();
+	});
+
 	it('maps a sign-in notice like the desktop', () => {
 		const n = toSignIn({
 			session_id: 's2',

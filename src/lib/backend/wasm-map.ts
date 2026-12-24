@@ -220,6 +220,7 @@ export function toDmRequest(r: W.DmRequest): DmRequest {
 		ignored: r.ignored,
 		createdAt: r.created_at
 	};
+	if (r.host !== r.from.slice(r.from.lastIndexOf('@') + 1)) out.server = r.host;
 	const text = r.message?.text;
 	if (text?.trim()) out.text = text;
 	return out;

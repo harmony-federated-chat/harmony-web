@@ -484,6 +484,8 @@ export interface DmRequest {
 	from: Id;
 	conversationId: Id;
 	name: string;
+	/** The server the conversation is on, when it is not the sender's. */
+	server?: string;
 	/** The first message, as the sender wrote it (not verified). */
 	text?: string;
 	ignored: boolean;

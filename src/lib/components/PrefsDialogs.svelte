@@ -94,6 +94,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<div class="what">
 					<strong>{r.name}</strong>
 					<small>{r.from}</small>
+					{#if r.server}
+						<small>The conversation is on {r.server}. Your app connects there when you accept.</small>
+					{/if}
 					{#if r.text}
 						<p>{r.text}</p>
 						<small class="faint">Unverified until you accept</small>
