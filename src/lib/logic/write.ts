@@ -37,3 +37,10 @@ export function lookupProblem(found: Lookup, address: string): string | null {
 	if (found === 'missing') return `There is no account ${address}.`;
 	return `Could not reach ${address.slice(address.lastIndexOf('@') + 1)}. Check the address and try again.`;
 }
+
+/** Why the conversation could not be started, in words. */
+export function startProblem(message: string): string {
+	const silent = /(\S+@\S+) cannot receive DMs/.exec(message);
+	if (silent) return `${silent[1]} cannot receive messages yet. They have to sign in to Harmony once.`;
+	return `Could not start the conversation: ${message}`;
+}

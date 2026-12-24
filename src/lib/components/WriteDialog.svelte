@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { dmPath } from '../logic/routes';
-	import { lookupProblem, parseAddress, suggestions } from '../logic/write';
+	import { lookupProblem, parseAddress, startProblem, suggestions } from '../logic/write';
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
 
@@ -76,7 +76,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			app.navOpen = false;
 			await goto(dmPath(dm.id));
 		} catch (err) {
-			error = `Could not start the conversation: ${err instanceof Error ? err.message : String(err)}`;
+			error = startProblem(err instanceof Error ? err.message : String(err));
 		} finally {
 			busy = false;
 		}

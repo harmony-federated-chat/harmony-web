@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { accountExists, lookupProblem, parseAddress, suggestions } from './write';
+import { accountExists, lookupProblem, parseAddress, startProblem, suggestions } from './write';
 
 describe('"Write to somebody"', () => {
 	it('reads an address name@server', () => {
@@ -29,6 +29,13 @@ describe('"Write to somebody"', () => {
 		expect(who('b.exam')).toEqual(['nina@b.example']);
 		expect(who('', ['nina@b.example'])).toEqual(['oskar@a.example']);
 		expect(suggestions(Array.from({ length: 20 }, (_, i) => ({ id: `u${i}@a.example`, displayName: `U${i}` })), { me: '', blocked: [], chosen: [], query: '' })).toHaveLength(6);
+	});
+
+	it('says plainly that somebody who never signed in cannot be written to', () => {
+		expect(startProblem('unexpected answer: emil@a.example cannot receive DMs: no harmony-chat provider is registered')).toBe(
+			'emil@a.example cannot receive messages yet. They have to sign in to Harmony once.'
+		);
+		expect(startProblem('Too many tries')).toBe('Could not start the conversation: Too many tries');
 	});
 
 	it('tells an account that is not there from a server that does not answer', () => {
