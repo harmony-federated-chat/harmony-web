@@ -3,7 +3,7 @@
 
 // The thread flows of the desktop's `threads.rs` app tests, on the mock backend: a thread is a
 // conversation of its own, started from a message, read when open, deleted after asking.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
 
@@ -110,6 +110,25 @@ describe('threads', () => {
 		app.threads.askPost(channel);
 		expect(await app.threads.post()).toBeUndefined();
 		expect(app.threads.posting?.error).toBe('A post needs a title and a first message.');
+	});
+
+	it('a post sent again after a lost answer keeps its name', async () => {
+		const { app, channel } = await start();
+		const names: string[] = [];
+		vi.spyOn(app.backend, 'createForumPost').mockImplementation(async (_c, _t, m) => {
+			names.push(m.nonce);
+			throw new Error('lost');
+		});
+		app.threads.askPost(channel);
+		app.threads.posting!.title = 'Question';
+		app.threads.posting!.body = 'How?';
+		await app.threads.post();
+		await app.threads.post();
+		app.threads.posting!.body = 'How else?';
+		await app.threads.post();
+		expect(atob(names[0].replaceAll('-', '+').replaceAll('_', '/'))).toHaveLength(16);
+		expect(names[1]).toBe(names[0]);
+		expect(names[2]).not.toBe(names[0]);
 	});
 
 	it('a forum post takes attachments for its first message', async () => {

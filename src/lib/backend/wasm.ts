@@ -1443,7 +1443,7 @@ export class WasmBackend implements Backend {
 
 	async createForumPost(channelId: Id, title: string, message: NewMessage): Promise<ThreadInfo> {
 		await this.checkRules(channelId, message.content);
-		const draft: Parameters<W.WasmChat['createForumPost']>[2] = { text: message.content };
+		const draft: Parameters<W.WasmChat['createForumPost']>[2] = { text: message.content, client_ref: message.nonce };
 		if (message.mentions) draft.mentions = message.mentions;
 		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
 		return this.thread(await this.client().createForumPost(channelId, title, draft));

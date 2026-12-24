@@ -154,7 +154,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 			return thread('t2', c, { name, origin_message_id: m });
 		},
 		createForumPost: async (c, title, draft) => {
-			log.push(`createForumPost ${c} ${title} ${draft.text}`);
+			log.push(`createForumPost ${c} ${title} ${draft.text} ${draft.client_ref}`);
 			return thread('t3', c, { name: title });
 		},
 		sendThreadMessage: async (c, t, draft) => {
@@ -657,7 +657,7 @@ describe('WasmBackend: messaging', () => {
 		expect(started).toMatchObject({ id: 't2', name: 'Ideas', origin: 'm1' });
 		const post = await b.createForumPost('c1', 'Question', { content: 'How?', nonce: 'n' });
 		expect(post.id).toBe('t3');
-		expect(f.log).toContain('createForumPost c1 Question How?');
+		expect(f.log).toContain('createForumPost c1 Question How? n');
 		// The thread's id is the conversation: messages are written to it and marked read in it.
 		const sent = await b.sendMessage('t2', { content: 'in the thread', nonce: 'n' });
 		expect(sent).toMatchObject({ conversationId: 't2', inThread: true, content: 'in the thread' });

@@ -7,6 +7,7 @@
  * thread's id, so the timeline and the composer work on it like on a channel. The widgets are
  * in `components/`. */
 
+import { messageName } from '../logic/optimistic';
 import type { BackendEvent, Id, Message, ThreadEdit, ThreadInfo } from '../backend/types';
 import { resolve } from '../logic/mentions';
 import { expandShortcodes } from '../logic/expressions';
@@ -28,7 +29,7 @@ export class ThreadState {
 	/** "Start a thread" on a message: the name being typed. */
 	starting = $state<(Form & { channel: Id; message: Id; name: string }) | null>(null);
 	/** "New post" in a forum. */
-	posting = $state<(Form & { channel: Id; title: string; body: string; files: File[] }) | null>(null);
+	posting = $state<(Form & { channel: Id; title: string; body: string; files: File[]; sent?: { key: string; nonce: string } }) | null>(null);
 	/** "Delete this thread?" */
 	deleting = $state<{ channel: Id; thread: Id } | null>(null);
 	/** The channels whose first page is on its way. */
@@ -180,13 +181,17 @@ export class ThreadState {
 		}
 		f.busy = true;
 		f.error = null;
+		// The same post again keeps its name, so that a lost answer does not post it twice (§2.9.1).
+		const key = JSON.stringify([title, text, f.files.map((x) => x.name)]);
+		if (f.sent?.key !== key) f.sent = { key, nonce: messageName() };
+		const { nonce } = f.sent;
 		try {
 			const attachments = await Promise.all(f.files.map((x) => this.backend.uploadAttachment(f.channel, x)));
 			const t = await this.backend.createForumPost(f.channel, title, {
 				content: text,
 				attachments,
 				mentions: { users: resolved.users, roles: resolved.roles, everyone: resolved.everyone },
-				nonce: `post-${Date.now()}`
+				nonce
 			});
 			this.list.upsertEvent(t);
 			this.posting = null;
