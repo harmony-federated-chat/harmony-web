@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Message requests name the server a conversation is on when it is not the sender's.
+- Webhook messages show the webhook's name and are marked as from a webhook.
+- A refusal of the server is shown as a sentence, and the permissions dialog greys out choices the server would refuse.
+- An edit stays open until the server has it, and a failed one is told.
+- After signing out the page is loaded anew. A session that ended is told also when the server answered late, and of two sign-ins at the same moment one is told.
+
 ### Security
 
 - Harmony runs in one tab or window of a browser at a time, so that two cannot overwrite each other's encryption keys. Another tab says that it was opened somewhere else, with a button "Use it here"; if the other tab has unsent messages, drafts or files, it says so before they are lost. After the first start of this version there is no way back to an older one without signing in again, which makes new keys. A tab that signs in takes over, and a waiting tab starts by itself when the other one is closed. A click on a notification goes to the tab that runs it.
