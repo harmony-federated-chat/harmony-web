@@ -65,6 +65,6 @@ describe('an invite link', () => {
 
 	it('returns only to a path of this app after signing in', () => {
 		expect(safeNext('/invite/k3j?host=a.example')).toBe('/invite/k3j?host=a.example');
-		for (const bad of [null, 'https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example', '/\n\\evil.example', 'x']) expect(safeNext(bad)).toBe('/channels/@me');
+		for (const bad of [null, 'https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example', '/\n\\evil.example', 'x', '//', '/\\', '/\t/']) expect(safeNext(bad)).toBe('/channels/@me');
 	});
 });

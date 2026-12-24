@@ -60,5 +60,10 @@ export function inviteOnServer(origin: string, code: string, here: string): stri
 export function safeNext(next: string | null): string {
 	// Read as the browser reads it, which drops tabs and line breaks.
 	const here = 'https://app.invalid';
-	return next?.startsWith('/') && new URL(next, here).origin === here ? next : '/channels/@me';
+	try {
+		if (next?.startsWith('/') && new URL(next, here).origin === here) return next;
+	} catch {
+		// `//` and the like name no address at all.
+	}
+	return '/channels/@me';
 }
