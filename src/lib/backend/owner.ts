@@ -64,6 +64,8 @@ export interface OwnerHooks {
 	taking(state: TakeState): void;
 	/** What a hand-over would lose here; undefined if nothing. */
 	unsent(): Unsent | undefined;
+	/** Whether a sign-in is registering its device here: another one gives way to it. */
+	signingIn?(): boolean;
 }
 
 interface Held {
@@ -291,6 +293,10 @@ export class TabOwner {
 			return;
 		}
 		const answer = { from: this.id, to: message.from };
+		if (message.at === Number.MAX_SAFE_INTEGER && this.hooks.signingIn?.()) {
+			this.tabs!.channel.postMessage({ type: 'keep', ...answer });
+			return;
+		}
 		if (message.reclaim !== undefined && this.pressedAt > message.reclaim) {
 			this.tabs!.channel.postMessage({ type: 'keep', ...answer });
 			return;

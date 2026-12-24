@@ -283,7 +283,8 @@ export class WasmBackend implements Backend {
 			elsewhere: (value) => this.setElsewhere(value),
 			taking: (state) => this.setTake(state),
 			// A sign-out has already taken the keys: nothing to ask about.
-			unsent: () => (this.signingOut ? undefined : this.unsent?.())
+			unsent: () => (this.signingOut ? undefined : this.unsent?.()),
+			signingIn: () => !!this.signingIn
 		});
 	}
 
@@ -600,11 +601,12 @@ export class WasmBackend implements Backend {
 	/** Registers the device, once this tab has the client: a sign-in that gives way must not
 	 * leave one on the account. */
 	private async signIn(signedIn: { enroll(): Promise<W.WasmSession> }): Promise<void> {
+		// A tab that signs in takes over without asking.
+		const taken = this.owner.take({ signIn: true });
+		// Set before the lock is here: from then on other sign-ins hear of this one.
+		const signing = taken.then(async () => this.adoptSession(await signedIn.enroll()));
+		this.signingIn = signing;
 		try {
-			// A tab that signs in takes over without asking.
-			await this.owner.take({ signIn: true });
-			const signing = signedIn.enroll().then((session) => this.adoptSession(session));
-			this.signingIn = signing;
 			await signing;
 		} catch (e) {
 			// Out of the lock's queue, unless a client runs here.

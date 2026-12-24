@@ -1806,18 +1806,16 @@ describe('a sign-in and the tab lock', () => {
 		await starts(browser);
 	}, 10_000);
 
-	it('a second sign-in waits until the first one is through', async () => {
+	it('a sign-in that comes while another one registers its device gives way', async () => {
 		const browser = fakeBrowser();
 		let finish!: () => void;
 		const first = signingIn(browser, () => new Promise((r) => (finish = () => r({}))));
 		const one = first.done();
 		await vi.waitFor(() => expect(finish).toBeDefined());
 		const enroll = vi.fn(async () => ({}));
-		const two = signingIn(browser, enroll).done();
-		await new Promise((r) => setTimeout(r, 50));
-		expect(enroll).not.toHaveBeenCalled();
+		await expect(signingIn(browser, enroll).done()).rejects.toThrow('You signed in in another tab.');
 		finish();
-		await Promise.all([one, two]);
-		expect(enroll).toHaveBeenCalledTimes(1);
+		await one;
+		expect(enroll).not.toHaveBeenCalled();
 	});
 });
