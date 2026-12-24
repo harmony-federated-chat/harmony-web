@@ -131,6 +131,28 @@ describe('threads', () => {
 		expect(names[2]).not.toBe(names[0]);
 	});
 
+	it('a post with another file of the same name is another post', async () => {
+		const { app, channel } = await start();
+		const names: string[] = [];
+		vi.spyOn(app.backend, 'createForumPost').mockImplementation(async (_c, _t, m) => {
+			names.push(m.nonce);
+			throw new Error('lost');
+		});
+		app.threads.askPost(channel);
+		app.threads.posting!.title = 'Question';
+		app.threads.posting!.body = 'How?';
+		const post = async (content: string, lastModified: number) => {
+			app.threads.posting!.files = [new File([content], 'photo.jpg', { lastModified })];
+			await app.threads.post();
+		};
+		await post('old', 1);
+		await post('old', 1);
+		await post('better', 1);
+		await post('better', 2);
+		expect(names[1]).toBe(names[0]);
+		expect(new Set(names).size).toBe(3);
+	});
+
 	it('a forum post takes attachments for its first message', async () => {
 		const { app, channel } = await start();
 		app.threads.askPost(channel);

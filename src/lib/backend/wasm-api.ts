@@ -486,6 +486,8 @@ export interface WasmSession {
 	readonly fid: string;
 	readonly sessionId: string;
 	readonly serverUrl: string;
+	/** Ends this session on the server: for one that is not going to be used. */
+	end(): Promise<void>;
 }
 
 export interface WasmSignedIn {

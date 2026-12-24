@@ -628,7 +628,11 @@ export class WasmBackend implements Backend {
 	private async adoptSession(session: W.WasmSession): Promise<void> {
 		const store = await this.keyStore();
 		// Another tab may have signed in while the server was asked: its session stays.
-		if (!(await this.owner.stillHeld())) throw new Error('You signed in in another tab.');
+		if (!(await this.owner.stillHeld())) {
+			// The device just registered is of no use: end it, so it does not stay on the account.
+			await within(CLOSE_LIMIT, session.end().catch(() => {}));
+			throw new Error('You signed in in another tab.');
+		}
 		await store.save(SESSION, session);
 		// The keys of a session this one replaces.
 		await store.sweep().catch(() => {});

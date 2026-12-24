@@ -1319,8 +1319,9 @@ export class AppState {
 				this.outbox.delete(nonce);
 				return;
 			}
-			if (UPLOADS_GONE.test(e instanceof Error ? e.message : '') && job.files.length > 0) {
-				// The server may have them in the message already, if an earlier answer was lost.
+			const uploadsGone = UPLOADS_GONE.test(e instanceof Error ? e.message : '') && job.files.length > 0;
+			if (uploadsGone || channelOpened(e)) {
+				// The server may have it already, if an earlier answer was lost.
 				const since = conv.messages.find((m) => m.nonce === nonce)?.createdAt ?? 0;
 				const found = await this.findSent(conversationId, nonce, since).catch(() => undefined);
 				if (found) {
@@ -1329,7 +1330,7 @@ export class AppState {
 					return;
 				}
 				// Not to be told: the uploads stay, and the next try looks again.
-				if (found === null) {
+				if (uploadsGone && found === null) {
 					job.uploaded = [];
 					this.error = 'The server no longer has the uploaded files. Retry to upload them again.';
 				}

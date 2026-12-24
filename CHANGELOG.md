@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - A forum post sent again after a lost answer is not posted twice.
+- A message that was stored although its answer was lost does not come back into the input field when its channel is no longer private.
+- A forum post with another file of the same name is a new post.
+- A sign-in that lost to one in another tab no longer leaves its device on the account.
 - A tab that was taken over while it signed in saves nothing and says what happened.
 
 - After a break in the connection, an edit no longer stays hidden because the device of the message was checked, or somebody reacted, at the same moment.

@@ -182,7 +182,7 @@ export class ThreadState {
 		f.busy = true;
 		f.error = null;
 		// The same post again keeps its name, so that a lost answer does not post it twice (§2.9.1).
-		const key = JSON.stringify([title, text, f.files.map((x) => x.name)]);
+		const key = JSON.stringify([title, text, f.files.map((x) => [x.name, x.size, x.lastModified])]);
 		if (f.sent?.key !== key) f.sent = { key, nonce: messageName() };
 		const { nonce } = f.sent;
 		try {

@@ -22,7 +22,7 @@ function memoryStorage() {
 	};
 }
 
-const session: W.WasmSession = { fid: ME, sessionId: 'sess-1', serverUrl: ORIGIN };
+const session: W.WasmSession = { fid: ME, sessionId: 'sess-1', serverUrl: ORIGIN, end: async () => {} };
 
 function named(name: string, extra: Record<string, unknown> = {}) {
 	return Object.assign(new Error(name), { name }, extra);
@@ -1825,7 +1825,8 @@ describe('a sign-in and the tab lock', () => {
 	it('a tab that wakes up after another one took over saves nothing', async () => {
 		const browser = fakeBrowser();
 		let finish!: () => void;
-		const first = signingIn(browser, () => new Promise((r) => (finish = () => r({}))));
+		const end = vi.fn(async () => {});
+		const first = signingIn(browser, () => new Promise((r) => (finish = () => r({ end }))));
 		const one = first.done();
 		await vi.waitFor(() => expect(finish).toBeDefined());
 		first.port.freeze();
@@ -1835,6 +1836,8 @@ describe('a sign-in and the tab lock', () => {
 		finish();
 		await expect(one).rejects.toThrow('You signed in in another tab.');
 		expect(first.saved).toEqual([]);
+		// The device it registered does not stay on the account.
+		expect(end).toHaveBeenCalledTimes(1);
 	}, 10_000);
 
 	it('a tab taken over while it signs in says so where it lands', async () => {

@@ -215,6 +215,25 @@ describe('K10: one community fails at the start', () => {
 		send.mockRestore();
 	});
 
+	it('gives nothing back when an earlier try stored the message', async () => {
+		const { app, backend, channel } = await start();
+		let nonce = '';
+		vi.spyOn(backend, 'sendMessage').mockImplementation(async (_c, m) => {
+			nonce = m.nonce;
+			throw Object.assign(new Error('no longer private'), { name: 'ChannelOpened' });
+		});
+		const page = backend.getMessages.bind(backend);
+		vi.spyOn(backend, 'getMessages').mockImplementation(async (c, o) => {
+			const got = await page(c, o);
+			const stored = { ...got.messages.at(-1)!, id: 'stored', authorId: app.me!.id, content: 'for us only', createdAt: Date.now(), nonce };
+			return { ...got, messages: [...got.messages, stored] };
+		});
+		await app.send(channel, 'for us only');
+		expect(app.returned).toBeNull();
+		const mine = app.conversation(channel).messages.filter((m) => m.content === 'for us only');
+		expect(mine.map((m) => m.id)).toEqual(['stored']);
+	});
+
 	it('gives a reply back as a reply', async () => {
 		const { app, backend, channel } = await start();
 		const other = app.conversation(channel).messages.at(-1)!.id;
