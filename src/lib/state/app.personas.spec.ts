@@ -148,3 +148,22 @@ describe('a draft DM started as a persona', () => {
 		expect(app.shownIn(started!.id, app.meId!).name).toBe('Work Mira');
 	});
 });
+
+describe('a first message that fails', () => {
+	it('goes back into the input field, and is not given back once it was sent', async () => {
+		const { app, backend } = await start();
+		const asking = app.messageChoosing('u-new');
+		await tick();
+		const dm = (await asking)!;
+		const first = backend.sendFirstMessage.bind(backend);
+		backend.sendFirstMessage = async () => Promise.reject(new Error('no answer'));
+		await app.send(dm.id, 'a long first message');
+		expect(app.error).toBe('no answer');
+		expect(app.returned?.conversationId).toBe(dm.id);
+		expect(app.takeReturned(dm.id)).toBe('a long first message');
+		backend.sendFirstMessage = first;
+		await app.send(dm.id, 'a long first message');
+		expect(app.returned).toBeNull();
+		expect(app.dms.some((d) => d.memberIds.includes('u-new'))).toBe(true);
+	});
+});

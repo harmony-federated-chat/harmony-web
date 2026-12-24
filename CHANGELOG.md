@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Nobody can read a community's encrypted chats without being seen: the member list also shows people the server leaves out, and when the server says that somebody in the encrypted chats is no member, nothing is sent there and a notice says who it is.
 
 ### Fixed
+- A first message that could not be sent goes back into the input field.
 -- "Join with an invite" and "Create a community" on the start page also work on a phone after the Messages tab was used.
 - Writing to somebody: a group is only made when everyone in it can be reached, a persona shows from the first request, blocked people and people who already asked are handled, and closing the dialog stops it.
 - Invites: a server that does not answer is no longer called an expired invite, a look-alike server name is shown as it is, and the invitation stays through a cancelled sign-in.

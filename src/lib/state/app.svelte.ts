@@ -209,7 +209,7 @@ export class AppState {
 	/** The slash commands of the bots of each community. */
 	commands = $state<Record<Id, BotCommand[]>>({});
 	dms = $state<DirectConversation[]>([]);
-	/** A message that was not sent because its channel is no longer private: for the input field. */
+	/** A message that was not sent (its channel is no longer private, or it was the first one and failed): for the input field. */
 	returned = $state<{ conversationId: Id; nonce: string; text: string; replyTo?: Id } | null>(null);
 	/** DMs with someone new that start with their first message (`logic/dm-draft.ts`). */
 	drafts = $state<Record<Id, DirectConversation>>({});
@@ -1331,6 +1331,7 @@ export class AppState {
 	private async sendFirst(draftId: Id, content: string, files: File[]) {
 		if (files.length > 0) {
 			this.error = 'No attachments until they accept your message.';
+			this.giveBack(draftId, content);
 			return;
 		}
 		const text = content.trim();
@@ -1348,7 +1349,13 @@ export class AppState {
 			this.lanes.draftStarted(draftId, dm.id);
 		} catch (e) {
 			this.error = e instanceof Error ? e.message : String(e);
+			this.giveBack(draftId, content);
 		}
+	}
+
+	/** A first message that did not go out: its text goes back into the input field. */
+	private giveBack(draftId: Id, text: string) {
+		this.returned = { conversationId: draftId, nonce: messageName(), text };
 	}
 
 	async send(conversationId: Id, content: string, files: File[] = []): Promise<void> {
