@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { Category, Channel } from '../backend/types';
+
 export const ME = '@me';
 
 export type Route =
@@ -72,4 +74,12 @@ export function parseInvite(input: string, homeHosts: string[]): { code: string;
 /** The page of an invite, on this app, for the invite of `host` (`null`: the home server). */
 export function invitePath(code: string, host: string | null): string {
 	return `/invite/${enc(code)}${host ? `?host=${encodeURIComponent(host)}` : ''}`;
+}
+
+/** Where picking a community leads: its first channel. */
+export function communityEntry(communityId: string, s: { categories: Category[]; channels: Channel[] } | undefined): string {
+	const cats = s ? [...s.categories].sort((a, b) => a.position - b.position) : [];
+	const ordered = cats.flatMap((c) => s!.channels.filter((ch) => ch.categoryId === c.id).sort((a, b) => a.position - b.position));
+	const first = ordered[0] ?? s?.channels[0];
+	return first ? channelPath(communityId, first.id) : `/channels/${communityId}`;
 }

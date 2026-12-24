@@ -24,6 +24,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ElsewhereScreen from '../lib/components/ElsewhereScreen.svelte';
 	import SignedOutScreen from '../lib/components/SignedOutScreen.svelte';
 	import QuickSearch from '../lib/components/QuickSearch.svelte';
+	import CommunityDialogs from '../lib/components/CommunityDialogs.svelte';
 	import WriteDialog from '../lib/components/WriteDialog.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
 	import { placeOf } from '../lib/logic/recent';
@@ -127,6 +128,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<PrefsDialogs />
 		<WayOutDialogs />
 		<QuickSearch />
+		<CommunityDialogs />
 		<WriteDialog />
 		<ThreadDialogs />
 		{#if app.devices.newWayUi.open}
