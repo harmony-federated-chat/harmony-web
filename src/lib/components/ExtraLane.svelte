@@ -17,6 +17,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const conversationId = $derived(place?.channel ?? '');
 	const title = $derived(app.lanes.titleOf(id));
 
+	// A conversation with a person who is now blocked goes.
+	$effect(() => {
+		if (app.dmHidden(conversationId)) app.lanes.close(extraLane(id));
+	});
 	// While the lane shows it, the conversation loads and counts as read.
 	$effect(() => {
 		const c = conversationId;

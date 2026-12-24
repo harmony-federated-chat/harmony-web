@@ -50,7 +50,7 @@ export class NavState {
 	exists(path: string): boolean {
 		const r = parseRoute(path.split('?')[0]);
 		if (r.kind === 'channel') return !!this.app.channel(r.communityId, r.channelId);
-		if (r.kind === 'dm') return !!this.app.dm(r.dmId);
+		if (r.kind === 'dm') return !!this.app.dm(r.dmId) && !this.app.dmHidden(r.dmId);
 		if (r.kind === 'community') return !!this.app.community(r.communityId);
 		return true;
 	}
@@ -107,7 +107,7 @@ export class NavState {
 		const channels = this.app.communities.flatMap((c) =>
 			(this.app.structure[c.id]?.channels ?? []).map((ch) => ({ community: c.id, communityName: c.name, id: ch.id, name: ch.name }))
 		);
-		const dms = this.app.dms.filter((d) => !d.draft).map((d) => ({ id: d.id, title: this.app.dmTitle(d) }));
+		const dms = this.app.listedDms.filter((d) => !d.draft).map((d) => ({ id: d.id, title: this.app.dmTitle(d) }));
 		return { channels, dms, recent: this.recent.list, current: this.app.lanes.main };
 	}
 

@@ -18,12 +18,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const places = $derived(query.trim() ? app.nav.search(query).slice(0, 10) : app.nav.recents());
 	const messages = $derived.by(() => {
 		if (!query.trim()) return [];
-		const convs = Object.entries(app.conversations).map(([id, c]) => {
+		const listed = Object.entries(app.conversations).filter(([id]) => !app.dmHidden(id));
+		const convs = listed.map(([id, c]) => {
 			const thread = app.threads.list.find(id);
 			const label = thread
 				? thread.name
 				: (app.dm(id) ? app.dmTitle(app.dm(id)!) : (channelName(id) ?? id));
-			return { id, label, messages: c.messages };
+			return { id, label, messages: c.messages.filter((m) => !app.isHidden(m)) };
 		});
 		return searchMessages(convs, query);
 	});

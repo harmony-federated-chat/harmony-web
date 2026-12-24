@@ -22,7 +22,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</button>
 	{/if}
 	<div class="list" role="group" aria-label="Direct messages">
-		{#each app.dms as dm (dm.id)}
+		{#each app.listedDms as dm (dm.id)}
 			{@const u = app.unreadFor(dm.id)}
 			{@const active = page.params.dm === dm.id}
 			{@const peer = app.dmPeer(dm)}

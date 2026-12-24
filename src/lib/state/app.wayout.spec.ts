@@ -85,3 +85,82 @@ describe('the ways out in the app', () => {
 		expect(await app.logoutRisk()).toBe('unknown');
 	});
 });
+
+describe('what a block hides in the app', () => {
+	const incoming = (conversationId: string, authorId: string, content = 'hi') => ({
+		type: 'message.created' as const,
+		message: { id: `z-${conversationId}-${authorId}`, conversationId, authorId, content, createdAt: Date.now(), reactions: [], attachments: [], delivery: 'sent' as const }
+	});
+
+	it('takes the two-person conversation off the list and its badge, and back', async () => {
+		const { app } = await start();
+		app.handleEvent(incoming('dm-ada', 'u-ada'));
+		const before = app.dmUnread().unread;
+		expect(before).toBeGreaterThan(0);
+		await app.block('u-ada');
+		expect(app.listedDms.map((d) => d.id)).not.toContain('dm-ada');
+		expect(app.dmHidden('dm-ada')).toBe(true);
+		expect(app.dmUnread().unread).toBeLessThan(before);
+		expect(app.nav.search('').some((h) => h.target.channel === 'dm-ada')).toBe(false);
+		await app.unblock('u-ada');
+		expect(app.listedDms.map((d) => d.id)).toContain('dm-ada');
+	});
+
+	it('gives a blocked person no unread mark, mention number, notification or typing', async () => {
+		const { app } = await start();
+		await app.block('u-cy');
+		const ch = app.structure[app.communities[0].id].channels[1].id;
+		const notify = vi.fn();
+		vi.stubGlobal('Notification', Object.assign(notify, { permission: 'granted' }));
+		app.prefs.permission = 'granted';
+		app.prefs.notif.apply({ scope: 'channel', id: ch, setting: { level: 'all', mutedUntil: null } });
+		const before = app.unreadFor(ch);
+		app.handleEvent(incoming(ch, 'u-cy', '@everyone <@u-me>'));
+		expect(app.unreadFor(ch)).toEqual(before);
+		expect(notify).not.toHaveBeenCalled();
+		app.handleEvent({ type: 'typing', conversationId: ch, userId: 'u-cy' });
+		expect(app.typingNames(ch)).toBe('');
+		app.handleEvent(incoming(ch, 'u-bo'));
+		expect(app.unreadFor(ch).unread).toBe(before.unread + 1);
+		expect(notify).toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+
+	it('reads the list at the start and again after a reconnect', async () => {
+		const backend = new MockBackend({ latencyMs: 0, simulate: false });
+		await backend.block('u-ada');
+		const app = new AppState(backend);
+		await app.init();
+		expect(app.blocked).toEqual(['u-ada']);
+		await backend.block('u-bo');
+		app.handleEvent({ type: 'connection', connected: false });
+		app.handleEvent({ type: 'connection', connected: true, resumed: true });
+		await vi.waitFor(() => expect(app.blocked).toEqual(['u-ada', 'u-bo']));
+	});
+
+	it('keeps a block made while the list is being read', async () => {
+		const { app, backend } = await start();
+		let answer!: (v: string[]) => void;
+		vi.spyOn(backend, 'listBlocks').mockReturnValueOnce(new Promise((done) => (answer = done)));
+		const reading = app.loadBlocks();
+		await app.block('u-cy');
+		answer([]);
+		await reading;
+		expect(app.blocked).toEqual(['u-cy']);
+	});
+
+	it('leaves a thread without a dot when a blocked person replies', async () => {
+		const { app } = await start();
+		const channel = app.structure[app.communities[0].id].channels[1].id;
+		await app.open(channel);
+		const origin = app.conversation(channel).messages[0];
+		app.askBlock('u-cy');
+		await app.block('u-cy');
+		app.threads.askStart(channel, origin.id);
+		app.threads.starting!.name = 'T';
+		const t = (await app.threads.start())!;
+		const reply = incoming(t.id, 'u-cy');
+		app.handleEvent({ ...reply, message: { ...reply.message, inThread: true } });
+		expect(app.threads.list.unreadIn(channel)).toBe(0);
+	});
+});

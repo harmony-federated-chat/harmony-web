@@ -4,6 +4,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { useApp } from '../state/context';
+	import BlockedLine from './BlockedLine.svelte';
 	import DeviceNote from './DeviceNote.svelte';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
@@ -15,6 +16,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// Opening the panel lists the pins again: there is no event for a pin of someone else.
 	$effect(() => {
 		void app.loadPins(conversationId);
+	});
+	/** Pins of a blocked person asked for with "Show". */
+	let revealed = $state<string[]>([]);
+	$effect.pre(() => {
+		void conversationId;
+		revealed = [];
 	});
 	const time = (ts: number) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 </script>
@@ -31,17 +38,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{/if}
 		{#each pins as p (p.message.id)}
 			<li>
-				<button class="head" onclick={() => onjump(p.message.id)}>
-					<strong>{app.writerName(p.message)}</strong>
-					<time>{time(p.message.createdAt)}</time>
-					<span class="jump">Jump</span>
-				</button>
-				{#if p.message.content}<div class="pinned-text"><Markdown blocks={app.markdown(p.message.content)} ctx={app.mdContext(p.message.conversationId)} /></div>{:else if p.message.sticker}<p>[sticker]</p>{:else}<p>Attachment</p>{/if}
-				<DeviceNote message={p.message} />
-				<div class="foot">
-					<small>Pinned by {app.userName(p.pinnedBy)}</small>
-					<button class="linklike" onclick={() => app.setPinned(conversationId, p.message.id, false)}>Unpin</button>
-				</div>
+				{#if app.isHidden(p.message) && !revealed.includes(p.message.id)}
+					<BlockedLine onshow={() => (revealed = [...revealed, p.message.id])} />
+				{:else}
+					<button class="head" onclick={() => onjump(p.message.id)}>
+						<strong>{app.writerName(p.message)}</strong>
+						<time>{time(p.message.createdAt)}</time>
+						<span class="jump">Jump</span>
+					</button>
+					{#if p.message.content}<div class="pinned-text"><Markdown blocks={app.markdown(p.message.content)} ctx={app.mdContext(p.message.conversationId)} /></div>{:else if p.message.sticker}<p>[sticker]</p>{:else}<p>Attachment</p>{/if}
+					<DeviceNote message={p.message} />
+					<div class="foot">
+						<small>Pinned by {app.userName(p.pinnedBy)}</small>
+						<button class="linklike" onclick={() => app.setPinned(conversationId, p.message.id, false)}>Unpin</button>
+					</div>
+				{/if}
 			</li>
 		{/each}
 	</ul>

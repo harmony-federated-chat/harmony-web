@@ -197,6 +197,7 @@ export class PrefsState {
 
 	/** Shows a browser notification for a message that arrived, if the settings say so. */
 	notify(m: Message, title: string) {
+		if (this.app.isHidden(m)) return;
 		const community = this.app.communityOf(m.conversationId) ?? null;
 		const mine = community ? this.app.roster[community]?.members.find((x) => x.userId === this.app.me?.id) : undefined;
 		const watching = this.app.isWatched(m.conversationId) && typeof document !== 'undefined' && document.hasFocus();

@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import type { Attachment, Message } from '../backend/types';
 	import { useApp } from '../state/context';
+	import { blockedLine } from '../logic/blocks';
 	import { hasReacted, reactionCount } from '../logic/reactions';
 	import { isImage } from '../logic/files';
 	import { formatBytes } from '../logic/text';
@@ -22,12 +23,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		message,
 		compact,
 		replied,
+		onshowreplied,
 		onjump
 	}: {
 		message: Message;
 		/** Continuation of a group: no avatar or name. */
 		compact: boolean;
 		replied?: Message;
+		/** Set when the quoted message is hidden: shows it. */
+		onshowreplied?: () => void;
 		onjump: (id: string) => void;
 	} = $props();
 
@@ -115,7 +119,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	role="article"
 	aria-label="Message from {author.name}"
 >
-	{#if message.replyTo}
+	{#if message.replyTo && onshowreplied}
+		<div class="reply-blocked">
+			<button class="reply-ref" onclick={() => onjump(message.replyTo!)}>
+				<Icon name="reply" size={12} />
+				<span>{blockedLine(1)}</span>
+			</button>
+			<button class="linklike" onclick={onshowreplied}>Show</button>
+		</div>
+	{:else if message.replyTo}
 		<button class="reply-ref" onclick={() => onjump(message.replyTo!)}>
 			<Icon name="reply" size={12} />
 			{#if replied}
@@ -336,6 +348,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {/if}
 
 <style>
+	.reply-blocked {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
 	.thumb {
 		padding: 0;
 		border: 0;

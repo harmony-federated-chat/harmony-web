@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// The ways out: blocking and unblocking from the profile, leaving a community, being kicked from
+// The ways out: blocking and unblocking from the profile and what a block hides, leaving a community, being kicked from
 // the community on the screen, and the question before logging out on the only device.
 import { expect, type Page } from '@playwright/test';
 import { test } from './csp';
@@ -35,6 +35,36 @@ test('block, unblock, leave, kicked and log out', async ({ browser }) => {
 	await send(a, 'welcome');
 	await expect(timeline(b).getByText('welcome')).toBeVisible();
 
+	// A conversation of the two of them, to see it go and come back.
+	await a.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: new RegExp(`^${rolf.name}, .*open profile`) }).click();
+	await a.getByRole('button', { name: 'Message', exact: true }).click();
+	// It opens beside the channel.
+	const note = a.getByRole('textbox', { name: `Message ${rolf.name}` });
+	await note.fill('just us');
+	await note.press('Enter');
+	await expect(a.getByRole('log', { name: `Messages in ${rolf.name}` }).getByText('just us')).toBeVisible();
+	await a.getByRole('button', { name: `Hide ${rolf.name}` }).first().click();
+	const dms = b.getByRole('group', { name: 'Direct messages' });
+	await b.goto('/channels/@me');
+	await b.getByRole('button', { name: /Message requests/ }).click();
+	await b.getByRole('dialog', { name: 'Message requests' }).getByRole('button', { name: 'Accept' }).click();
+	await expect(timeline(b).getByText('just us')).toBeVisible();
+	const dmUrl = b.url();
+
+	// Blocked while it is open: the start page, and the conversation is off the list.
+	await timeline(b).getByRole('button', { name: ulla.name }).first().click();
+	await b.getByRole('button', { name: 'Block', exact: true }).click();
+	await b.getByRole('dialog', { name: `Block ${ulla.name}?` }).getByRole('button', { name: 'Block', exact: true }).click();
+	await expect(b).toHaveURL(/\/channels\/@me$/);
+	await expect(dms.getByRole('link', { name: new RegExp(`^${ulla.name}`) })).toHaveCount(0);
+	await b.getByRole('button', { name: 'Unblock', exact: true }).click();
+	await b.keyboard.press('Escape');
+	await dms.getByRole('link', { name: new RegExp(`^${ulla.name}`) }).click();
+	await expect(b).toHaveURL(dmUrl);
+	await expect(timeline(b).getByText('just us')).toBeVisible();
+	await b.goto(channel);
+	await expect(timeline(b).getByText('welcome')).toBeVisible();
+
 	// Block from the profile, by keyboard at the question; unblock in the same place.
 	const members = b.getByRole('complementary', { name: 'Members' });
 	await members.getByRole('button', { name: new RegExp(`^${ulla.name}, .*open profile`) }).click();
@@ -50,6 +80,17 @@ test('block, unblock, leave, kicked and log out', async ({ browser }) => {
 	await expect(b.getByRole('button', { name: 'Unblock', exact: true })).toBeVisible();
 	await b.keyboard.press('Escape');
 
+	// The message in the shared channel is one quiet line, shown by keyboard when asked.
+	const line = timeline(b).getByText('Message from somebody you blocked');
+	await expect(line).toBeVisible();
+	await expect(timeline(b).getByText('welcome')).toHaveCount(0);
+	await timeline(b).getByRole('button', { name: 'Show', exact: true }).press('Enter');
+	await expect(timeline(b).getByText('welcome')).toBeVisible();
+	await expect(line).toHaveCount(0);
+	// Hidden again after leaving the conversation.
+	await b.goto(channel);
+	await expect(line).toBeVisible();
+
 	// The list in the settings, under "Who can message me".
 	await b.goto('/settings');
 	await b.getByRole('button', { name: 'Who can message me' }).click();
@@ -57,6 +98,11 @@ test('block, unblock, leave, kicked and log out', async ({ browser }) => {
 	await privacy.getByRole('button', { name: `Unblock ${ulla.name}` }).click();
 	await expect(privacy.getByText('You have not blocked anybody.')).toBeVisible();
 	await privacy.getByRole('button', { name: 'Done' }).click();
+
+	// Unblocked: the message is back.
+	await b.goto(channel);
+	await expect(timeline(b).getByText('welcome')).toBeVisible();
+	await b.goto('/settings');
 
 	// The only device and no key backup: logging out asks first.
 	await b.getByRole('button', { name: 'Log out' }).click();

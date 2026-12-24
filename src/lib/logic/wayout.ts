@@ -44,7 +44,7 @@ export const leaveWords = (name: string, owner: boolean): { title: string; body:
 
 export const blockWords = (name: string) => ({
 	title: `Block ${name}?`,
-	body: 'They can no longer send you a message request, start a new chat with you or use your invite link, and they are not told. Messages in chats you already share still arrive.',
+	body: 'They can no longer send you a message request, start a new chat with you or use your invite link, and they are not told.',
 	button: 'Block'
 });
 

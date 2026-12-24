@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { TakeState, Unsent } from '../backend/owner';
+import { isBlockedDm, isBlockedMessage, listedDms } from '../logic/blocks';
 import { logoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
 import { countUnsent } from '../logic/unsent';
 import { untrack } from 'svelte';
@@ -299,6 +300,8 @@ export class AppState {
 	/** The person "Block" asks about. */
 	blockAsk = $state<Id | null>(null);
 	blocked = $state<Id[]>([]);
+	/** Counts the blocks and unblocks made here: a list read before one is out of date. */
+	private blocksRev = 0;
 	private tick = $state(0);
 	/** Bumped when who can read a channel may have changed, so an open list asks again. */
 	readersRev = $state(0);
@@ -418,7 +421,9 @@ export class AppState {
 			this.tried(this.backend.listDirectConversations()),
 			this.tried(this.backend.getReadStates()),
 			this.backend.listDmRequests().catch(() => [] as DmRequest[]),
-			this.tried(this.approval.load())
+			this.tried(this.approval.load()),
+			// Before what arrived meanwhile is applied.
+			this.loadBlocks()
 		]);
 		if (communities) await this.takeCommunities(communities);
 		await this.loadPrefs(!!communities);
@@ -1111,12 +1116,27 @@ export class AppState {
 	}
 
 	dmUnread() {
-		return this.sumBadges(this.dms.map((d) => d.id));
+		return this.sumBadges(this.listedDms.map((d) => d.id));
+	}
+
+	/** The conversations to list: not one with only a blocked person in it. */
+	get listedDms(): DirectConversation[] {
+		return listedDms(this.dms, this.blocked, this.meId ?? '');
+	}
+
+	dmHidden(id: Id): boolean {
+		const dm = this.dm(id);
+		return !!dm && isBlockedDm(dm, this.blocked, this.meId ?? '');
+	}
+
+	/** Whether the message is from a blocked person. */
+	isHidden(m: Message): boolean {
+		return isBlockedMessage(m, this.blocked, this.meId ?? '');
 	}
 
 	typingNames(conversationId: Id): string {
 		void this.tick; // re-evaluate when the timer fires
-		const ids = this.typing.who(conversationId, Date.now()).filter((u) => u !== this.me?.id);
+		const ids = this.typing.who(conversationId, Date.now()).filter((u) => u !== this.me?.id && !this.isBlocked(u));
 		return typingLabel(ids.map((u) => this.userName(u)));
 	}
 
@@ -1983,7 +2003,7 @@ export class AppState {
 		if (this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);
 		// It was counted when it arrived, but a mention could not be seen then.
 		const state = this.readStates[m.conversationId];
-		if (m.authorId === this.meId || m.inThread || !state?.unread || m.id <= (state.lastReadId ?? '')) return;
+		if (m.authorId === this.meId || this.isHidden(m) || m.inThread || !state?.unread || m.id <= (state.lastReadId ?? '')) return;
 		const community = this.communityOf(m.conversationId);
 		const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.meId) : undefined;
 		if (!mentionsUser(m.content, this.meId ?? '', mine?.roleIds ?? [])) return;
@@ -2049,7 +2069,7 @@ export class AppState {
 				this.refreshExpressionsFor(m);
 				this.refreshing.get(m.conversationId)?.changed.add(m.id);
 				if (m.nonce && m.authorId === this.meId && m.delivery === 'sent') this.outbox.delete(m.nonce);
-				if (m.inThread) this.threads.onMessage(m, this.isWatched(m.conversationId));
+				if (m.inThread) this.threads.onMessage(m, this.isWatched(m.conversationId), this.isHidden(m));
 				// After a jump the loaded page is not at the end: a newer message would leave a gap.
 				if (conv && !conv.hasNewer) conv.messages = insertMessage(conv.messages, m);
 				if (conv && this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);
@@ -2058,7 +2078,7 @@ export class AppState {
 					dm.lastMessageAt = m.createdAt;
 					this.dms = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 				}
-				if (m.authorId !== this.me?.id && !m.inThread) {
+				if (m.authorId !== this.me?.id && !m.inThread && !this.isHidden(m)) {
 					const community = this.communityOf(m.conversationId);
 					const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.me?.id) : undefined;
 					this.readStates = applyIncoming(this.readStates, m, {
@@ -2193,6 +2213,8 @@ export class AppState {
 				}
 				if (host) delete this.downHosts[host];
 				this.stopRetrying();
+				// The blocks are kept by the home server.
+				if (!host) void this.loadBlocks();
 				if (this.lost.delete(host) && e.resumed === false) {
 					// The resync loads the home server's lists itself.
 					if (!host) this.listsFailed = false;
@@ -2394,8 +2416,10 @@ export class AppState {
 	}
 
 	async loadBlocks() {
+		const rev = this.blocksRev;
 		try {
-			this.blocked = await this.backend.listBlocks();
+			const blocked = await this.backend.listBlocks();
+			if (rev === this.blocksRev) this.blocked = blocked;
 		} catch {
 			// The list from before stays; blocking again is harmless.
 		}
@@ -2409,6 +2433,7 @@ export class AppState {
 		this.blockAsk = null;
 		try {
 			await this.backend.block(userId);
+			this.blocksRev++;
 			if (!this.isBlocked(userId)) this.blocked = [...this.blocked, userId];
 		} catch (e) {
 			this.error = e instanceof Error ? e.message : String(e);
@@ -2418,6 +2443,7 @@ export class AppState {
 	async unblock(userId: Id) {
 		try {
 			await this.backend.unblock(userId);
+			this.blocksRev++;
 			this.blocked = this.blocked.filter((u) => u !== userId);
 		} catch (e) {
 			this.error = e instanceof Error ? e.message : String(e);

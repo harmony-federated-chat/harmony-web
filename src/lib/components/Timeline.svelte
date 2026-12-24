@@ -8,10 +8,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { groupTimeline, participantText } from '../logic/grouping';
 	import { callRecordText } from '../logic/voice';
 	import Avatar from './Avatar.svelte';
+	import BlockedLine from './BlockedLine.svelte';
 	import Icon from './Icon.svelte';
 	import MessageItem from './MessageItem.svelte';
 	import { split } from '../logic/receipts.svelte';
 	import { formatAgo } from '../logic/text';
+	import type { Message } from '../backend/types';
 
 	let { conversationId, title }: { conversationId: string; title: string } = $props();
 	const app = useApp();
@@ -32,7 +34,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					}))
 				]
 	);
-	const items = $derived(groupTimeline(conv.messages, undefined, callLines));
+	/** Messages of a blocked person asked for with "Show", until the conversation is left. */
+	let revealed = $state<string[]>([]);
+	$effect.pre(() => {
+		void conversationId;
+		revealed = [];
+	});
+	const hidden = (m: Message) => app.isHidden(m) && !revealed.includes(m.id);
+	const show = (messages: Message[]) => (revealed = [...revealed, ...messages.map((m) => m.id)]);
+	const items = $derived(groupTimeline(conv.messages, undefined, callLines, hidden));
 	$effect(() => {
 		const id = conversationId;
 		if (!app.communityOf(id) && app.voice.supported) void app.voice.loadRecords(id);
@@ -96,6 +106,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!el) return;
 		const first = msgs[0]?.id;
 		const last = msgs.at(-1)?.id;
+		const quiet = !!msgs.at(-1) && app.isHidden(msgs.at(-1)!);
 		const lastMine = msgs.at(-1)?.authorId === app.me?.id;
 		void tick().then(() => {
 			if (firstId === undefined && last) {
@@ -104,7 +115,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				el.scrollTop += el.scrollHeight - prevHeight; // older page prepended
 			} else if (last !== lastId) {
 				if (atBottom || lastMine) toBottom();
-				else newBelow = true;
+				else if (!quiet) newBelow = true;
 			}
 			firstId = first;
 			lastId = last;
@@ -134,6 +145,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
+{#snippet readersOf(id: string)}
+	{@const readers = under.get(id)}
+	{#if readers?.length}
+		{@const [shown, more] = split(readers, inCommunity)}
+		<button
+			class="readers"
+			aria-label="Read by {readers.map((r) => app.userName(r.user)).join(', ')}"
+			title={readers.slice(0, 12).map((r) => `${app.userName(r.user)} ${r.at ? 'read ' + formatAgo(app.prefs.now, r.at) : 'read'}`).join('\n')}
+			onclick={() => (app.prefs.readers = { conversationId, messageId: id })}
+		>
+			{#each shown as r (r.user)}
+				<Avatar id={r.user} name={app.userName(r.user)} size={16} picture={{ user: r.user }} />
+			{/each}
+			{#if more > 0}<span class="more">+{more}</span>{/if}
+		</button>
+	{/if}
+{/snippet}
+
 <div class="timeline">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div class="scroller" bind:this={scroller} {onscroll} onwheel={userMoves} ontouchmove={userMoves} onpointerdown={userMoves} onkeydown={userMoves} role="log" aria-label="Messages in {title}" aria-live="polite">
@@ -155,30 +184,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<div class="day" role="separator"><span>{dayLabel(item.timestamp)}</span></div>
 			{:else if item.kind === 'call'}
 				<div class="callline" role="status"><Icon name={item.people ? 'users' : 'phone'} size={14} /> {item.text}</div>
+			{:else if item.kind === 'blocked'}
+				<div class="group">
+					{#each item.messages as m (m.id)}<span id="msg-{m.id}"></span>{/each}
+					<BlockedLine count={item.messages.length} onshow={() => show(item.messages)} />
+					{#each item.messages as m (m.id)}{@render readersOf(m.id)}{/each}
+				</div>
 			{:else}
 				<div class="group">
 					{#each item.messages as m, i (m.id)}
+						{@const replied = m.replyTo ? byId.get(m.replyTo) : undefined}
 						<MessageItem
 							message={m}
 							compact={i > 0}
-							replied={m.replyTo ? byId.get(m.replyTo) : undefined}
+							{replied}
+							onshowreplied={replied && hidden(replied) ? () => show([replied]) : undefined}
 							onjump={jump}
 						/>
-						{@const readers = under.get(m.id)}
-						{#if readers?.length}
-							{@const [shown, more] = split(readers, inCommunity)}
-							<button
-								class="readers"
-								aria-label="Read by {readers.map((r) => app.userName(r.user)).join(', ')}"
-								title={readers.slice(0, 12).map((r) => `${app.userName(r.user)} ${r.at ? 'read ' + formatAgo(app.prefs.now, r.at) : 'read'}`).join('\n')}
-								onclick={() => (app.prefs.readers = { conversationId, messageId: m.id })}
-							>
-								{#each shown as r (r.user)}
-									<Avatar id={r.user} name={app.userName(r.user)} size={16} picture={{ user: r.user }} />
-								{/each}
-								{#if more > 0}<span class="more">+{more}</span>{/if}
-							</button>
-						{/if}
+						{@render readersOf(m.id)}
 					{/each}
 				</div>
 			{/if}

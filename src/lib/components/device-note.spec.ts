@@ -10,6 +10,7 @@ import PinsPanel from './PinsPanel.svelte';
 const shown: { device?: DeviceMark } = {};
 vi.mock('../state/context', () => ({
 	useApp: () => ({
+		isHidden: () => false,
 		pinsOf: () => [{ pinnedBy: 'b', message: { id: 'm', authorId: 'a', conversationId: 'c', content: 'hi', createdAt: 1, device: shown.device } }],
 		deviceMark: (m: { device?: DeviceMark }) => m.device,
 		userName: (id: string) => id,

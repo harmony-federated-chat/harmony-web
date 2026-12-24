@@ -137,11 +137,12 @@ export class Threads {
 	/**
 	 * A message of a thread arrived (or was sent here). Returns whether to mark it read on the
 	 * host: the thread is open, or the message is our own (else the next list load shows it
-	 * unread).
+	 * unread). A `quiet` one (from a blocked person) leaves a read thread read, here only.
 	 */
-	onMessage(m: Message, me: Id, open: boolean): boolean {
+	onMessage(m: Message, me: Id, open: boolean, quiet = false): boolean {
 		const info = this.find(m.conversationId);
 		if (!info) return false;
+		if (quiet && !isUnread(info)) info.lastRead = m.id;
 		if (info.lastMessage !== m.id) info.messageCount += 1;
 		info.lastActivity = Math.max(info.lastActivity, m.createdAt);
 		info.lastMessage = m.id;

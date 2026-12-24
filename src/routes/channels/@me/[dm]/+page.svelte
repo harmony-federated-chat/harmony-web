@@ -12,6 +12,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const dm = $derived(app.dm(page.params.dm ?? ''));
+	// A block takes the conversation with only that person away.
+	$effect(() => {
+		if (dm && app.dmHidden(dm.id)) void goto('/channels/@me', { replaceState: true });
+	});
 	// A draft whose first message went out is the real DM now.
 	$effect(() => {
 		const real = app.draftStarted[page.params.dm ?? ''];

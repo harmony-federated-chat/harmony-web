@@ -316,7 +316,7 @@ export class LaneState {
 	/** The DMs the "+" offers to open beside the main chat: the most recently active first, not the
 	 * main chat or an open extra, not drafts. */
 	besideDms(): string[] {
-		return this.app.dms
+		return this.app.listedDms
 			.filter((d) => !d.draft)
 			.filter((d) => !(this.main && !this.main.community && this.main.channel === d.id) && this.extras.find({ community: null, channel: d.id }) === undefined)
 			.sort((a, b) => b.lastMessageAt - a.lastMessageAt)

@@ -8,6 +8,29 @@ import { msg } from './fixtures';
 const t = (h: number, m = 0, day = 10) => new Date(2026, 5, day, h, m).getTime();
 
 describe('groupTimeline', () => {
+	it('puts hidden messages in a row into one line, whoever of them wrote', () => {
+		const items = groupTimeline(
+			[
+				msg('1', { authorId: 'a', createdAt: t(10, 0) }),
+				msg('2', { authorId: 'x', createdAt: t(10, 1) }),
+				msg('3', { authorId: 'z', createdAt: t(10, 2) }),
+				msg('4', { authorId: 'a', createdAt: t(10, 3) }),
+				msg('5', { authorId: 'x', createdAt: t(10, 4) }),
+				msg('6', { authorId: 'x', createdAt: t(10, 5, 11) })
+			],
+			undefined,
+			[],
+			(m) => m.authorId !== 'a'
+		);
+		expect(items.filter((i) => i.kind !== 'day').map((i) => (i.kind === 'call' ? '' : `${i.kind}:${i.messages.map((m) => m.id).join('')}`))).toEqual([
+			'group:1',
+			'blocked:23',
+			'group:4',
+			'blocked:5',
+			'blocked:6'
+		]);
+	});
+
 	it('groups consecutive messages of one author within the gap', () => {
 		const items = groupTimeline([
 			msg('1', { createdAt: t(10, 0) }),

@@ -6,6 +6,8 @@ import type { Id, Message, ParticipantChange } from '../backend/types';
 export type TimelineItem =
 	| { kind: 'day'; key: string; timestamp: number }
 	| { kind: 'group'; key: string; authorId: Id; messages: Message[] }
+	/** Messages in a row that the reader does not want to see, as one line. */
+	| { kind: 'blocked'; key: string; messages: Message[] }
 	| { kind: 'call'; key: string; timestamp: number; text: string; people?: boolean };
 
 /** An ended call shown in the timeline at its start (harmony-voice §3.4), or a change of a group
@@ -44,7 +46,7 @@ function dayKey(ts: number): string {
  * group continues while the author, the day and the time gap stay the same
  * and the next message is not a reply.
  */
-export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS, calls: CallLine[] = []): TimelineItem[] {
+export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS, calls: CallLine[] = [], hidden: (m: Message) => boolean = () => false): TimelineItem[] {
 	const items: TimelineItem[] = [];
 	let lastDay = '';
 	let current = null as Extract<TimelineItem, { kind: 'group' }> | null;
@@ -69,6 +71,13 @@ export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS, calls: 
 	for (const m of messages) {
 		callsBefore(m.createdAt);
 		day(m.createdAt);
+		if (hidden(m)) {
+			const last = items.at(-1);
+			if (last?.kind === 'blocked') last.messages.push(m);
+			else items.push({ kind: 'blocked', key: 'blocked:' + m.id, messages: [m] });
+			current = null;
+			continue;
+		}
 		const continues =
 			current !== null &&
 			prev !== null &&

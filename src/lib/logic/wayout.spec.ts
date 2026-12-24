@@ -64,7 +64,7 @@ describe('the words of the ways out', () => {
 	it('blocking says what it does', () => {
 		const w = blockWords('Oskar');
 		expect(w.title).toBe('Block Oskar?');
-		expect(w.body).toContain('still arrive');
+		expect(w.body).not.toContain('arrive');
 	});
 
 	it('only a kick and a ban are told', () => {

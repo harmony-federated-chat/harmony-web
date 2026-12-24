@@ -235,8 +235,8 @@ export class ThreadState {
 	}
 
 	/** A message of a thread arrived; tells the host when it counts as read. */
-	onMessage(m: Message, open: boolean) {
-		const mark = this.list.onMessage(m, this.app.meId ?? '', open);
+	onMessage(m: Message, open: boolean, quiet = false) {
+		const mark = this.list.onMessage(m, this.app.meId ?? '', open, quiet);
 		if (mark) void this.backend.markRead(m.conversationId, m.id).catch(() => {});
 	}
 
