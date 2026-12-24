@@ -145,6 +145,17 @@ describe('administration while a confirmation is open', () => {
 		expect(ui.notice).toContain('Bea');
 	});
 
+	it('a user that failed to load leaves the one on the screen picked', async () => {
+		const { flow, ui } = setup({
+			adminUser: async (id: never) => (id === 'u2' ? Promise.reject(new Error('gone')) : users(id)),
+			adminLoginLink: async () => link
+		});
+		await flow.select('u1');
+		await flow.select('u2');
+		await flow.userLink('u1');
+		expect(ui.link?.who).toBe('Bea');
+	});
+
 	it('a login link carries the name from the click', async () => {
 		const { flow, ui } = setup({ adminUser: users, adminLoginLink: async () => link });
 		await flow.select('u1');

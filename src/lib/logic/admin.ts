@@ -147,6 +147,9 @@ export class AdminFlow {
 		if (d) {
 			this.ui.edit = [d.user.name, d.user.email];
 			this.ui.selected = d;
+		} else if (this.picked === id) {
+			// The one on the screen stays the chosen one.
+			this.picked = this.ui.selected?.user.id ?? null;
 		}
 	}
 
