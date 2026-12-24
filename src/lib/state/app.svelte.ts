@@ -153,6 +153,17 @@ function writePref(key: string, value: string) {
 /** The channel was private when the user wrote and is not any more: nothing was sent. */
 const channelOpened = (e: unknown): e is Error => e instanceof Error && e.name === 'ChannelOpened';
 
+/** What events did to the messages of a conversation while it is listed again. */
+interface Touched {
+	/** The message itself, with its text. */
+	changed: Set<Id>;
+	deleted: Set<Id>;
+	/** Only its reactions. */
+	reacted: Set<Id>;
+	/** Only the mark for its device. */
+	checked: Set<Id>;
+}
+
 export class AppState {
 	ready = $state(false);
 	meId = $state<Id | null>(null);
@@ -233,7 +244,7 @@ export class AppState {
 	/** The marks the client library told, by channel and message. */
 	private marks = new SvelteMap<string, DeviceMark>();
 	/** What events touched while a conversation is being listed again: newer than the list. */
-	private refreshing = new Map<Id, { changed: Set<Id>; deleted: Set<Id> }>();
+	private refreshing = new Map<Id, Touched>();
 	/** What failed and is tried again: conversations, parts of communities, thread lists. */
 	private failedRefresh = new Set<Id>();
 	private failedParts = new Map<Id, Set<Part>>();
@@ -667,7 +678,7 @@ export class AppState {
 		const entry = this.stale.get(id);
 		const conv = this.conversations[id];
 		if (!entry || !conv || conv.loading || this.refreshing.has(id)) return;
-		const touched = { changed: new Set<Id>(), deleted: new Set<Id>() };
+		const touched: Touched = { changed: new Set(), deleted: new Set(), reacted: new Set(), checked: new Set() };
 		this.refreshing.set(id, touched);
 		conv.loading = true;
 		const confirmed = (m: Message) => !m.id.startsWith('pending:');
@@ -698,7 +709,15 @@ export class AppState {
 			const live = new Map(conv.messages.map((m) => [m.id, m]));
 			// A change to a message the view does not hold (after a jump) is not here to be taken.
 			if (fetched.some((m) => touched.changed.has(m.id) && !live.has(m.id))) this.markStale(id);
-			fetched = fetched.flatMap((m) => (touched.deleted.has(m.id) ? [] : [(touched.changed.has(m.id) && live.get(m.id)) || m]));
+			fetched = fetched.flatMap((m) => {
+				if (touched.deleted.has(m.id)) return [];
+				const shown = live.get(m.id);
+				if (!shown || touched.changed.has(m.id)) return [shown ?? m];
+				// Only a part of it changed: the text here may be older than the listed one. The mark may
+				// be for either text, so the list is asked again if it says something else.
+				if (touched.checked.has(m.id) && shown.device !== m.device) this.markStale(id);
+				return [touched.reacted.has(m.id) ? { ...m, reactions: shown.reactions } : m];
+			});
 			const newest = fetched.at(-1);
 			const listed = new Set(fetched.map((m) => m.id));
 			const nonces = new Set(fetched.flatMap((m) => (m.nonce ? [m.nonce] : [])));
@@ -1888,12 +1907,12 @@ export class AppState {
 
 	/** Notes for running refreshes that an event touched a message. One that changed a message
 	 * that is not loaded has nothing to keep: the conversation is listed once more. */
-	private touch(conversationId: Id, messageId: Id, kind: 'changed' | 'deleted') {
+	private touch(conversationId: Id, messageId: Id, kind: keyof Touched) {
 		for (const [id, touched] of this.refreshing) {
 			if (id !== conversationId && this.threads.list.find(id)?.channelId !== conversationId) continue;
 			touched[kind].add(messageId);
 			const loaded = this.conversations[this.holder(conversationId, messageId)]?.messages.some((m) => m.id === messageId);
-			if (kind === 'changed' && !loaded) this.markStale(id);
+			if ((kind === 'changed' || kind === 'reacted') && !loaded) this.markStale(id);
 		}
 	}
 
@@ -1954,7 +1973,7 @@ export class AppState {
 		if (device) this.marks.set(key, device);
 		// The oldest goes: by now its message is shown with it.
 		if (this.marks.size > MAX_MARKS) this.marks.delete(this.marks.keys().next().value!);
-		this.touch(conversationId, messageId, 'changed');
+		this.touch(conversationId, messageId, 'checked');
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (conv) conv.messages = conv.messages.map((m) => (m.id === messageId ? { ...m, device } : m));
 		if (this.pins[conversationId]) {
@@ -2012,7 +2031,7 @@ export class AppState {
 				this.threads.onEvent(e);
 				break;
 			case 'reaction.changed': {
-				this.touch(e.conversationId, e.messageId, 'changed');
+				this.touch(e.conversationId, e.messageId, 'reacted');
 				const m = this.conversations[this.holder(e.conversationId, e.messageId)]?.messages.find((x) => x.id === e.messageId);
 				if (m && this.meId) m.reactions = applyReactionEvent(m.reactions, e, this.meId);
 				if (m?.reactions) for (const r of m.reactions) delete this.reactors[`${m.id} ${r.emoji}`];

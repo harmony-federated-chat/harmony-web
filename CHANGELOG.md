@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- After a break in the connection, an edit no longer stays hidden because the device of the message was checked, or somebody reacted, at the same moment.
 - A call that ends while the conversation is loading is no longer missing from it.
 - A message you send is no longer shown twice for a moment, and sending it again after a lost answer no longer posts it twice.
 - A message that could only be read later no longer counts as unread twice, or notifies twice.

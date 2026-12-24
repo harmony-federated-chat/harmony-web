@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
-import type { MessagePage } from '../backend/types';
+import type { Message, MessagePage } from '../backend/types';
 import { AppState } from './app.svelte';
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
@@ -105,17 +105,22 @@ describe('P6: a server that is down at the start', () => {
 	});
 });
 
-/** A conversation whose refresh waits until `answer` is called. */
-async function heldRefresh() {
+/** A conversation whose refresh waits until `answer` is called. `now`: how the server has the
+ * messages by then. */
+async function heldRefresh(now: (m: Message) => Message = (m) => m) {
 	const env = await twoServers();
 	const { app, backend, homeChannel } = env;
 	await app.open(homeChannel);
 	await app.send(homeChannel, 'one');
 	await app.send(homeChannel, 'two');
-	const real = backend.getMessages.bind(backend);
+	const list = backend.getMessages.bind(backend);
+	const real: typeof list = async (id, o) => {
+		const p = await list(id, o);
+		return { ...p, messages: p.messages.map(now) };
+	};
 	let answer!: () => void;
 	let page!: Promise<MessagePage>;
-	const get = vi.spyOn(backend, 'getMessages').mockImplementationOnce((id, o) => {
+	const get = vi.spyOn(backend, 'getMessages').mockImplementation(real).mockImplementationOnce((id, o) => {
 		// The page as it is now, delivered later.
 		page = real(id, o).then((p) => structuredClone(p));
 		return new Promise((done) => (answer = () => done(page)));
@@ -142,6 +147,27 @@ describe('P2: what arrives while a conversation is listed again', () => {
 		answer();
 		await tick();
 		expect(get.mock.calls.filter((c) => !c[1].before)).toHaveLength(2);
+	});
+
+	const edited = (m: Message) => ({ ...m, content: `${m.content}, edited` });
+	const shown = (app: AppState, id: string, m: Message) => app.conversation(id).messages.find((x) => x.id === m.id)!;
+
+	it('keeps no old text because the device of a message was checked', async () => {
+		const { app, homeChannel, answer, one } = await heldRefresh(edited);
+		app.handleEvent({ type: 'message.checked', conversationId: homeChannel, messageId: one.id, device: 'unapproved' });
+		answer();
+		await tick();
+		expect(shown(app, homeChannel, one).content).toBe('one, edited');
+		expect(app.deviceMark(shown(app, homeChannel, one))).toBe('unapproved');
+	});
+
+	it('keeps no old text because somebody reacted', async () => {
+		const { app, homeChannel, answer, two } = await heldRefresh(edited);
+		app.handleEvent({ type: 'reaction.changed', conversationId: homeChannel, messageId: two.id, tag: 't', emoji: '🎉', userId: 'other', added: true, count: 1 });
+		answer();
+		await tick();
+		expect(shown(app, homeChannel, two).content).toBe('two, edited');
+		expect(shown(app, homeChannel, two).reactions?.map((r) => r.emoji)).toEqual(['🎉']);
 	});
 
 	it('does not undo a jump made meanwhile', async () => {
