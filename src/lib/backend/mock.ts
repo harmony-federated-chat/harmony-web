@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { Lookup } from '../logic/write';
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import type { VoiceEngine } from '../voice/types';
@@ -1250,7 +1251,11 @@ export class MockBackend implements Backend {
 		return this.delay((await this.listDirectConversations()).conversations.find((d) => d.id === dm.id) ?? dm);
 	}
 
-	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {
+	async lookupAccount(userId: Id): Promise<Lookup> {
+		return this.delay(this.users.has(userId) ? 'found' : 'missing');
+	}
+
+	async openDirectConversation(userIds: Id[], name?: string): Promise<DirectConversation> {
 		const members = [ME, ...userIds.filter((u) => u !== ME)];
 		const existing = this.dms.find(
 			(d) => d.memberIds.length === members.length && members.every((m) => d.memberIds.includes(m))
@@ -1261,6 +1266,7 @@ export class MockBackend implements Backend {
 		const dm: DirectConversation = {
 			id: this.nextId('dm-'),
 			kind: members.length > 2 ? 'group' : 'dm',
+			...(name?.trim() ? { name: name.trim() } : {}),
 			memberIds: members,
 			lastMessageAt: Date.now()
 		};
@@ -1452,8 +1458,8 @@ export class MockBackend implements Backend {
 		return c;
 	}
 
-	async openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation> {
-		const dm = await this.openDirectConversation(userIds);
+	async openDirectConversationAs(userIds: Id[], persona: string | null, name?: string): Promise<DirectConversation> {
+		const dm = await this.openDirectConversation(userIds, name);
 		return persona ? { ...dm, myPersona: persona } : dm;
 	}
 

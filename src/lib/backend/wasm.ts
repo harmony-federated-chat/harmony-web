@@ -4,6 +4,7 @@
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink } from './wasm-admin';
+import { accountExists, type Lookup } from '../logic/write';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
 import type {
 	SignedOutBy,
@@ -1217,7 +1218,15 @@ export class WasmBackend implements Backend {
 		return { conversations, users: [...people].map((f) => userOf(f)) };
 	}
 
-	async openDirectConversation(userIds: Id[]): Promise<DirectConversation> {
+	async lookupAccount(userId: Id): Promise<Lookup> {
+		try {
+			return accountExists(await this.client().getProfile(userId)) ? 'found' : 'missing';
+		} catch (e) {
+			return [400, 404].includes((e as { status?: number }).status ?? 0) ? 'missing' : 'unreachable';
+		}
+	}
+
+	async openDirectConversation(userIds: Id[], name?: string): Promise<DirectConversation> {
 		const me = this.client().fid;
 		const others = userIds.filter((u) => u !== me);
 		if (others.length === 1) {
@@ -1225,7 +1234,7 @@ export class WasmBackend implements Backend {
 			const found = await this.client().findDm(others[0]);
 			return found ? toDm(found) : draftOf(me, others[0], Date.now());
 		}
-		return toDm(await this.client().createDm(others));
+		return toDm(await this.client().createDm(others, name?.trim() || undefined));
 	}
 
 	async sendFirstMessage(to: Id, content: string, persona: string | null = null): Promise<DirectConversation> {
@@ -1623,8 +1632,8 @@ export class WasmBackend implements Backend {
 		return community;
 	}
 
-	async openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation> {
-		const dm = await this.openDirectConversation(userIds);
+	async openDirectConversationAs(userIds: Id[], persona: string | null, name?: string): Promise<DirectConversation> {
+		const dm = await this.openDirectConversation(userIds, name);
 		// A draft has no channel yet: its first message carries the persona (the app sends it then).
 		if (persona && !dm.draft) await this.setDmPersona(dm.id, persona);
 		return persona ? { ...dm, myPersona: persona } : dm;

@@ -649,7 +649,7 @@ export interface WasmChat extends WasmVoice {
 	allMembers(community: string): Promise<Member[]>;
 	channelReaders(channel: string): Promise<string[] | undefined>;
 	listDms(): Promise<Channel[]>;
-	createDm(recipients: string[]): Promise<Channel>;
+	createDm(recipients: string[], name?: string): Promise<Channel>;
 	findDm(peer: string): Promise<Channel | null>;
 	startDm(peer: string, first: string): Promise<Channel>;
 	/** As `startDm`, presenting persona `pid` from the first message. */

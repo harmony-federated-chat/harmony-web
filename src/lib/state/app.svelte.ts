@@ -284,6 +284,10 @@ export class AppState {
 	private watching = $state<Record<Id, number>>({});
 	theme = $state<Theme>('dark');
 	navOpen = $state(false);
+	/** "Write to somebody" is open, with this in its address field. */
+	writing = $state<string | null>(null);
+	/** A dialog of the community rail that was asked for elsewhere. */
+	railAsk = $state<'create' | 'join' | null>(null);
 	/** On a phone: what the navigation drawer shows, the communities or the direct messages. */
 	navTab = $state<'servers' | 'messages'>('servers');
 	/** On a phone: the Threads or Search tab covering the chat (null: the chat itself). */
@@ -1004,9 +1008,14 @@ export class AppState {
 
 	/** "Message": the conversation with a person, as the identity the person chooses. */
 	async messageChoosing(userId: Id): Promise<DirectConversation | undefined> {
-		const chosen = await this.personas.ask({ kind: 'dm', users: [userId] });
+		return this.writeChoosing([userId]);
+	}
+
+	/** The conversation with these people (a group for several, with an optional name). */
+	async writeChoosing(userIds: Id[], name?: string): Promise<DirectConversation | undefined> {
+		const chosen = await this.personas.ask({ kind: 'dm', users: userIds });
 		if (!chosen) return undefined;
-		const dm = await this.backend.openDirectConversationAs([userId], chosen.persona);
+		const dm = await this.backend.openDirectConversationAs(userIds, chosen.persona, name);
 		if (dm.draft) this.drafts[dm.id] = dm;
 		else if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
 		else await this.refreshPersonas();

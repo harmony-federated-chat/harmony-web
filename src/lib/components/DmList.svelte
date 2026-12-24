@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { dmPath } from '../logic/routes';
 	import Avatar from './Avatar.svelte';
+	import Icon from './Icon.svelte';
 
 	let { onnavigate }: { onnavigate?: () => void } = $props();
 	const app = useApp();
@@ -15,6 +16,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <div class="sidebar">
 	<header><h2>Direct messages</h2></header>
+	<button class="requests" onclick={() => (app.writing = '')}>
+		<span>Write to somebody</span>
+		<Icon name="plus" size={16} />
+	</button>
 	{#if app.dmRequests.length > 0}
 		<button class="requests" onclick={() => app.prefs.openRequests()}>
 			<span>Message requests</span>
@@ -51,7 +56,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/if}
 			</a>
 		{:else}
-			<p class="empty">No conversations yet. Open a member's profile in a community to say hello.</p>
+			<p class="empty">No conversations yet.</p>
 		{/each}
 	</div>
 </div>

@@ -7,6 +7,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../../../lib/state/context';
 
 	const app = useApp();
+	/** A new account: nothing in the list and no community to open. */
+	const empty = $derived(!app.communities.length && !app.listedDms.length && !app.loadError);
+	/** "Create a community" only where the home server lets this account. */
+	let mayCreate = $state(false);
+	$effect(() => {
+		if (empty && app.me) void app.backend.creationCheck(null).then((c) => (mayCreate = c.allowed), () => {});
+	});
 </script>
 
 <svelte:head><title>Direct messages · Harmony</title></svelte:head>
@@ -18,7 +25,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<div class="hero">
 		<Icon name="chat" size={48} />
 		<h1>Direct messages</h1>
-		<p>Pick a conversation from the list, or open a community and select a member to start a new one.</p>
+		{#if empty}
+			<p>You have no conversations or communities yet.</p>
+			<div class="ways">
+				<button class="btn primary" onclick={() => (app.railAsk = 'join')}>Join with an invite</button>
+				{#if mayCreate}<button class="btn" onclick={() => (app.railAsk = 'create')}>Create a community</button>{/if}
+				<button class="btn" onclick={() => (app.writing = '')}>Write to somebody</button>
+			</div>
+		{:else}
+			<p>Pick a conversation from the list, or open a community and select a member to start a new one.</p>
+		{/if}
 	</div>
 </section>
 
@@ -51,6 +67,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	p {
 		margin: 0;
+	}
+	.ways {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.5rem;
+		margin-top: 0.5rem;
 	}
 	@media (max-width: 760px) {
 		.menu {

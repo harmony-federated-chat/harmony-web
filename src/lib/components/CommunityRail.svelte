@@ -139,6 +139,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		creating = true;
 		app.backend.creationCheck(null).then((c) => f.homeChecked(c), () => {});
 	}
+
+	// The start page's buttons open these dialogs too.
+	$effect(() => {
+		if (app.railAsk === 'create') openCreate();
+		else if (app.railAsk === 'join') joining = true;
+		if (app.railAsk) app.railAsk = null;
+	});
 </script>
 
 <nav class="rail" aria-label="Communities">

@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
+	import { parseAddress } from '../logic/write';
 
 	/** Quick search (Ctrl+K; desktop `Dialog::Switcher`): an empty search lists the places opened
 	 * last, typing lists the channels and conversations whose name matches. */
@@ -29,6 +30,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 
 	const hits = $derived(app.nav.search(query));
+	/** Something that looks like an address can be written to, before the places. */
+	const address = $derived(parseAddress(query));
+	const first = $derived(address ? 1 : 0);
+	function write() {
+		open = false;
+		app.writing = address;
+	}
 	const recent = $derived(!query.trim() && app.nav.recents().length > 0);
 	$effect(() => {
 		void query;
@@ -38,14 +46,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
-			selected = Math.min(selected + 1, hits.length - 1);
+			selected = Math.min(selected + 1, hits.length + first - 1);
 		} else if (e.key === 'ArrowUp') {
 			e.preventDefault();
 			selected = Math.max(selected - 1, 0);
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
-			const h = hits[selected];
-			if (h) app.nav.pick(h);
+			const h = hits[selected - first];
+			if (address && selected === 0) write();
+			else if (h) app.nav.pick(h);
 		}
 	}
 </script>
@@ -62,15 +71,22 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/>
 	{#if recent}<p class="head">Recent</p>{/if}
 	<ul role="listbox" aria-label="Results">
+		{#if address}
+			<li role="option" aria-selected={selected === 0}>
+				<button class:selected={selected === 0} onclick={write} onmousemove={() => (selected = 0)}>
+					<span class="label">Write to {address}</span>
+				</button>
+			</li>
+		{/if}
 		{#each hits.slice(0, 30) as h, i (h.target.community + '/' + h.target.channel)}
-			<li role="option" aria-selected={i === selected}>
-				<button class:selected={i === selected} onclick={() => app.nav.pick(h)} onmousemove={() => (selected = i)}>
+			<li role="option" aria-selected={i + first === selected}>
+				<button class:selected={i + first === selected} onclick={() => app.nav.pick(h)} onmousemove={() => (selected = i + first)}>
 					<span class="label">{h.target.community ? '#' : ''}{h.label}</span>
 					<span class="ctx">{h.context}</span>
 				</button>
 			</li>
 		{:else}
-			<li class="none">Nothing matches.</li>
+			{#if !address}<li class="none">Nothing matches.</li>{/if}
 		{/each}
 	</ul>
 </Dialog>

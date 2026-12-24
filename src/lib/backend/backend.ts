@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { Lookup } from '../logic/write';
 import type { TakeState, Unsent } from './owner';
 import type { Restored } from '../logic/backup';
 import type { UserStatus } from '../logic/status';
@@ -244,7 +245,9 @@ export interface Backend {
 	// Direct conversations
 	listDirectConversations(): Promise<{ conversations: DirectConversation[]; users: User[] }>;
 	/** The DM with these people; with one person nobody has a DM with yet, a draft (`draft: true`). */
-	openDirectConversation(userIds: Id[]): Promise<DirectConversation>;
+	openDirectConversation(userIds: Id[], name?: string): Promise<DirectConversation>;
+	/** Whether there is an account at this address, or its server does not answer. */
+	lookupAccount(userId: Id): Promise<Lookup>;
 	/** Sends the first message of a draft: the DM starts, as a message request if they do not know the user. */
 	/** `persona`: the persona the DM is started as; it is carried from the first moment, not set afterwards. */
 	sendFirstMessage(to: Id, content: string, persona?: string | null): Promise<DirectConversation>;
@@ -452,7 +455,7 @@ export interface Backend {
 	/** Joins with an invite and presents `persona` there. */
 	joinInviteAs(code: string, persona: string | null, host?: string | null): Promise<Community>;
 	createCommunityAs(name: string, host: string | null, persona: string | null): Promise<Community>;
-	openDirectConversationAs(userIds: Id[], persona: string | null): Promise<DirectConversation>;
+	openDirectConversationAs(userIds: Id[], persona: string | null, name?: string): Promise<DirectConversation>;
 
 	// Profiles and status
 	profileOf(user: Id, scope: ProfileScope): Promise<ProfileView>;
