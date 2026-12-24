@@ -339,6 +339,22 @@ export class ManageState {
 		this.chanPerms = { community, editor };
 		try {
 			editor.load(await this.backend.channelPerms(community, id));
+			// Without the roles nothing is locked, and the host refuses what it must.
+			const set = await this.backend.roles(community).catch(() => null);
+			const me = this.app.meId;
+			if (set && me) {
+				const memberRoles = Object.fromEntries((r?.members ?? []).map((m) => [m.userId, m.roleIds]));
+				editor.rights = {
+					owner: set.owner,
+					me,
+					ownerId: this.app.communities.find((c) => c.id === community)?.ownerId ?? '',
+					base: set.permissions,
+					position: set.position,
+					myRoles: memberRoles[me] ?? [],
+					rolePositions: Object.fromEntries(set.roles.map((x) => [x.id, x.position])),
+					memberRoles
+				};
+			}
 		} catch (e) {
 			editor.error = `Could not load the permissions: ${message(e)}`;
 		}

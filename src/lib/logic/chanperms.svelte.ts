@@ -74,6 +74,68 @@ export const subjects = (list: Overwrite[]): [Kind, string][] =>
 const sameList = (a: Overwrite[], b: Overwrite[]) =>
 	a.length === b.length && a.every((o, i) => o.kind === b[i].kind && o.id === b[i].id && o.allow === b[i].allow && o.deny === b[i].deny);
 
+const ADMINISTRATOR = 1n << 31n;
+const SEND_MESSAGES = 1n << 1n;
+/** `EMBED_LINKS`, `ATTACH_FILES` and `MENTION_EVERYONE`, which go with sending. */
+const WITH_SENDING = (1n << 4n) | (1n << 5n) | (1n << 6n);
+
+/** Where the signed-in member stands: what the host goes by when it takes a change. */
+export interface Rights {
+	owner: boolean;
+	me: string;
+	ownerId: string;
+	/** The member's permissions in the community. */
+	base: bigint;
+	/** The position of their highest role. */
+	position: number;
+	myRoles: string[];
+	rolePositions: Record<string, number>;
+	/** The roles of each member, by fid. */
+	memberRoles: Record<string, string[]>;
+}
+
+/** The permissions the member holds in a channel with these overwrites (spec §2.5.4; the
+ * host's `perms::resolve`). All bits set for the owner and administrators. */
+function held(r: Rights, everyone: string, list: Overwrite[]): bigint {
+	if (r.owner || (r.base & ADMINISTRATOR) !== 0n) return -1n;
+	let p = r.base;
+	const apply = (allow: bigint, deny: bigint) => (p = (p & ~deny) | allow);
+	const one = (o: Overwrite | undefined) => o && apply(o.allow, o.deny);
+	one(find(list, 'role', everyone));
+	const roles = list.filter((o) => o.kind === 'role' && r.myRoles.includes(o.id));
+	apply(
+		roles.reduce((bits, o) => bits | o.allow, 0n),
+		roles.reduce((bits, o) => bits | o.deny, 0n)
+	);
+	one(find(list, 'member', r.me));
+	if ((p & VIEW_CHANNEL) === 0n) return p & ~CHANNEL_SCOPE;
+	return (p & SEND_MESSAGES) === 0n ? p & ~WITH_SENDING : p;
+}
+
+/** Whether a role or member is below the signed-in member's highest role. */
+function below(r: Rights, kind: Kind, id: string): boolean {
+	if (kind === 'role') return !(id in r.rolePositions) || r.rolePositions[id] < r.position;
+	if (id === r.me) return true;
+	if (id === r.ownerId) return false;
+	const roles = r.memberRoles[id];
+	return !roles || Math.max(0, ...roles.map((x) => r.rolePositions[x] ?? 0)) < r.position;
+}
+
+/** Whether the host takes the change from `was` to `next` (spec §2.5.3): only bits held in the
+ * channel change, and denying, or taking an allowance away, is for those below. */
+export function mayChange(r: Rights, everyone: string, was: Overwrite[], next: Overwrite[]): boolean {
+	if (r.owner) return true;
+	const mine = held(r, everyone, was);
+	const keys = new Map([...was, ...next].map((o) => [`${o.kind} ${o.id}`, [o.kind, o.id] as const]));
+	return [...keys.values()].every(([kind, id]) => {
+		const a = find(was, kind, id) ?? { allow: 0n, deny: 0n };
+		const b = find(next, kind, id) ?? { allow: 0n, deny: 0n };
+		const changed = (a.allow ^ b.allow) | (a.deny ^ b.deny);
+		if ((changed & ~mine) !== 0n) return false;
+		return ((b.deny & ~a.deny) | (a.allow & ~b.allow)) === 0n || below(r, kind, id);
+	});
+}
+
 /** The state of the Permissions dialog. */
 export class ChanPermsEditor {
 	/** `null` while loading. */
@@ -88,6 +150,8 @@ export class ChanPermsEditor {
 	filter = $state('');
 	busy = $state(false);
 	error = $state<string | null>(null);
+	/** `null` while unknown: then nothing is locked, and the host refuses what it must. */
+	rights = $state<Rights | null>(null);
 
 	/**
 	 * @param everyone `@everyone`'s role ID (the community's)
@@ -107,6 +171,19 @@ export class ChanPermsEditor {
 		this.list = perms.overwrites.map((o) => ({ ...o }));
 		this.inherit = perms.inherit && perms.hasParent;
 		this.loaded = perms;
+	}
+
+	/** Whether the overwrites may become `next`, going by what is in force on the host. */
+	may(next: Overwrite[]): boolean {
+		const p = this.loaded;
+		if (!p || !this.rights) return true;
+		return mayChange(this.rights, this.everyone, p.inherit && p.hasParent ? p.parent : p.overwrites, next);
+	}
+
+	/** Whether the sync with the category may be turned on or off. */
+	maySync(on: boolean): boolean {
+		const p = this.loaded;
+		return !p || this.may(on ? p.parent : p.overwrites);
 	}
 
 	/** The channel uses its category's overwrites. */

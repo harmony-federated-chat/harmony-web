@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	`ChanPermsEditor`; opening and saving are in `ManageState`. -->
 <script lang="ts">
 	import { useApp } from '../state/context';
-	import { CHANNEL_SCOPE, canView, memberViewers, subjects, tri, type Kind, type Tri } from '../logic/chanperms.svelte';
+	import { CHANNEL_SCOPE, VIEW_CHANNEL, canView, memberViewers, setPrivate, setTri, subjects, tri, type Kind, type Tri } from '../logic/chanperms.svelte';
 	import { GROUPS } from '../logic/roles.svelte';
 	import Dialog from './Dialog.svelte';
 
@@ -40,6 +40,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		e.picking = kind;
 		e.filter = '';
 	}
+	/** A choice the host would refuse; the one that is made already stays. */
+	const locked = (kind: Kind, id: string, bit: bigint, to: Tri) => !!e && !e.may(setTri(list, kind, id, bit, to));
+	const lockedView = (kind: Kind, id: string, on: boolean) => locked(kind, id, VIEW_CHANNEL, on ? 'allow' : 'inherit');
 	const TRIS: [Tri, string][] = [
 		['allow', 'Allow'],
 		['inherit', 'Inherit'],
@@ -66,7 +69,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{:else}
 			{#if e.loaded.hasParent}
 				<label class="toggle">
-					<input type="checkbox" checked={e.synced} onchange={(ev) => e.setSynced(ev.currentTarget.checked)} />
+					<input type="checkbox" checked={e.synced} disabled={!e.maySync(!e.synced)} onchange={(ev) => e.setSynced(ev.currentTarget.checked)} />
 					Synced with category
 				</label>
 				<p class="muted">
@@ -76,7 +79,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</p>
 			{/if}
 			<label class="toggle">
-				<input type="checkbox" checked={e.private} onchange={(ev) => e.setPrivate(ev.currentTarget.checked)} />
+				<input type="checkbox" checked={e.private} disabled={!e.may(setPrivate(list, e.everyone, !e.private))} onchange={(ev) => e.setPrivate(ev.currentTarget.checked)} />
 				Private {what}
 			</label>
 			<p class="muted">Only the roles and people chosen below can see this {what}. Admins always can.</p>
@@ -86,14 +89,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{#if e.roles.length === 0}<p class="muted">This community has no roles yet. Make one in Roles.</p>{/if}
 					{#each e.roles as [id, name] (id)}
 						<label class="toggle">
-							<input type="checkbox" checked={canView(list, 'role', id)} onchange={(ev) => e.setRoleView(id, ev.currentTarget.checked)} />
+							<input type="checkbox" checked={canView(list, 'role', id)} disabled={lockedView('role', id, !canView(list, 'role', id))} onchange={(ev) => e.setRoleView(id, ev.currentTarget.checked)} />
 							{name}
 						</label>
 					{/each}
 					{#each memberViewers(list) as fid (fid)}
 						<div class="line">
 							<span>{e.label('member', fid)}</span>
-							<button class="link small" onclick={() => e.setMemberView(fid, false)}>Remove</button>
+							<button class="link small" disabled={lockedView('member', fid, false)} onclick={() => e.setMemberView(fid, false)}>Remove</button>
 						</div>
 					{/each}
 					{#if e.picking === 'viewer'}
@@ -127,7 +130,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						{@const [kind, id] = e.subject}
 						<div class="line">
 							<strong>{e.label(kind, id)}</strong>
-							<button class="link small" onclick={() => e.clear(kind, id)}>Reset all</button>
+							<button class="link small" disabled={!e.may(list.filter((o) => !(o.kind === kind && o.id === id)))} onclick={() => e.clear(kind, id)}>Reset all</button>
 						</div>
 						{#each perms as p (p.bit)}
 							{@const now = tri(list, kind, id, p.bit)}
@@ -138,7 +141,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 								</div>
 								<div class="seg">
 									{#each TRIS as [to, label]}
-										<button class:on={now === to} class:allow={to === 'allow'} class:deny={to === 'deny'} aria-pressed={now === to} onclick={() => e.setPerm(kind, id, p.bit, to)}>{label}</button>
+										<button class:on={now === to} class:allow={to === 'allow'} class:deny={to === 'deny'} aria-pressed={now === to} disabled={now !== to && locked(kind, id, p.bit, to)} onclick={() => e.setPerm(kind, id, p.bit, to)}>{label}</button>
 									{/each}
 								</div>
 							</div>
@@ -149,6 +152,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</div>
 			{/if}
 		{/if}
+		{#if e.rights && !e.rights.owner}<p class="muted">Greyed out choices are ones you may not make: you can only change what you may do here yourself, and only deny or take away from roles and people below your highest role.</p>{/if}
 		{#if e.error}<p class="error" role="alert">{e.error}</p>{/if}
 		<div class="actions">
 			<button class="btn" onclick={() => (m.chanPerms = null)}>Cancel</button>
@@ -245,6 +249,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: none;
 		color: var(--text-muted);
 		font-size: 0.8rem;
+	}
+	.seg button:disabled,
+	.link:disabled {
+		opacity: 0.4;
+		cursor: default;
 	}
 	.seg button.on {
 		color: var(--text);

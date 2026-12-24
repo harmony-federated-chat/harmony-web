@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChannelPerms, Overwrite } from '../backend/types';
 import {
 	ChanPermsEditor,
+	type Rights,
 	VIEW_CHANNEL,
 	canView,
 	isPrivate,
@@ -151,5 +152,65 @@ describe('chanperms', () => {
 		expect(e.label('role', 'R1')).toBe('Mods');
 		expect(e.label('member', 'bob@x.org')).toBe('Bob');
 		expect(e.label('member', 'zed@x.org')).toBe('zed@x.org');
+	});
+});
+
+describe('what the host would refuse', () => {
+	const ADD = 1n << 3n;
+	const rights = (over: Partial<Rights> = {}): Rights => ({
+		owner: false,
+		me: 'me@x.org',
+		ownerId: 'boss@x.org',
+		// VIEW_CHANNEL and SEND, in the community.
+		base: VIEW_CHANNEL | SEND,
+		position: 2,
+		myRoles: ['MODS'],
+		rolePositions: { [EVERYONE]: 0, R1: 1, MODS: 2, ADMINS: 3 },
+		memberRoles: { 'bob@x.org': ['ADMINS'] },
+		...over
+	});
+	const at = (list: Overwrite[], over: Partial<Rights> = {}) => {
+		const e = editor(own(list));
+		e.rights = rights(over);
+		return e;
+	};
+	const may = (e: ChanPermsEditor, kind: 'role' | 'member', id: string, bit: bigint, to: 'allow' | 'inherit' | 'deny') =>
+		e.may(setTri(e.effective, kind, id, bit, to));
+
+	it('only bits held in the channel can be changed', () => {
+		const e = at([]);
+		expect(may(e, 'role', 'R1', SEND, 'deny')).toBe(true);
+		expect(may(e, 'role', 'R1', ADD, 'allow')).toBe(false);
+		// Held in the community but taken away in this channel.
+		expect(may(at([ow('role', 'MODS', 0n, SEND)]), 'role', 'R1', SEND, 'allow')).toBe(false);
+	});
+
+	it('anybody may be newly allowed, but denied or taken from only when below', () => {
+		for (const [kind, id] of [['role', 'ADMINS'], ['member', 'bob@x.org'], ['member', 'boss@x.org']] as const) {
+			const e = at([]);
+			expect(may(e, kind, id, SEND, 'allow'), id).toBe(true);
+			expect(may(e, kind, id, SEND, 'deny'), id).toBe(false);
+			const allowed = at([ow(kind, id, SEND, 0n)]);
+			expect(may(allowed, kind, id, SEND, 'inherit'), id).toBe(false);
+			const denied = at([ow(kind, id, 0n, SEND)]);
+			expect(may(denied, kind, id, SEND, 'inherit'), id).toBe(true);
+		}
+		// The own highest role is not below.
+		expect(may(at([]), 'role', 'MODS', SEND, 'deny')).toBe(false);
+		expect(may(at([]), 'role', 'R1', SEND, 'deny')).toBe(true);
+		expect(may(at([]), 'member', 'me@x.org', SEND, 'deny')).toBe(true);
+		// An unsaved allowance can be taken back.
+		const e = at([]);
+		e.setPerm('role', 'ADMINS', SEND, 'allow');
+		expect(may(e, 'role', 'ADMINS', SEND, 'inherit')).toBe(true);
+	});
+
+	it('the owner and administrators are not held to the bits, the owner to nothing', () => {
+		expect(may(at([], { owner: true }), 'role', 'ADMINS', ADD, 'deny')).toBe(true);
+		expect(may(at([], { base: 1n << 31n }), 'role', 'R1', ADD, 'deny')).toBe(true);
+	});
+
+	it('nothing is locked before the roles are known', () => {
+		expect(may(editor(own([])), 'role', 'ADMINS', ADD, 'deny')).toBe(true);
 	});
 });
