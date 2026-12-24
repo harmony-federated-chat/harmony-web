@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A server that keeps coming and going no longer reloads everything each time, and what is gone is not tried for ever.
 - Messages missed during a long break are not marked as read without having been scrolled to.
 - "Retry" no longer sends a message a second time when the app could not look whether it had arrived.
+- "Synced with category" can be turned off again, "Try again" after a failed sign-in works, a request goes from the list once its conversation is open, and a webhook's name is marked in replies, pins, search and notifications.
+- During a server outage, conversations stay listed by the server that keeps them, and one that could not be loaded is loaded when the server is back.
 
 ### Added
 
