@@ -69,7 +69,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{:else}
 			{#if e.loaded.hasParent}
 				<label class="toggle">
-					<input type="checkbox" checked={e.synced} disabled={!e.maySync(!e.synced)} onchange={(ev) => e.setSynced(ev.currentTarget.checked)} />
+					<input type="checkbox" checked={e.synced} disabled={!e.maySync()} onchange={(ev) => e.setSynced(ev.currentTarget.checked)} />
 					Synced with category
 				</label>
 				<p class="muted">

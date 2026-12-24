@@ -180,10 +180,11 @@ export class ChanPermsEditor {
 		return mayChange(this.rights, this.everyone, p.inherit && p.hasParent ? p.parent : p.overwrites, next);
 	}
 
-	/** Whether the sync with the category may be turned on or off. */
-	maySync(on: boolean): boolean {
+	/** Whether the sync with the category may be turned on or off: both end with the category's
+	 * overwrites in force. */
+	maySync(): boolean {
 		const p = this.loaded;
-		return !p || this.may(on ? p.parent : p.overwrites);
+		return !p || this.may(p.parent);
 	}
 
 	/** The channel uses its category's overwrites. */

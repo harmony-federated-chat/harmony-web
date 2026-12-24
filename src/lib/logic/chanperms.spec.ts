@@ -210,6 +210,13 @@ describe('what the host would refuse', () => {
 		expect(may(at([], { base: 1n << 31n }), 'role', 'R1', ADD, 'deny')).toBe(true);
 	});
 
+	it('the sync with the category may be changed whatever the channel stored before', () => {
+		// Synced, with old overwrites of its own that hold a bit the moderator lacks.
+		const e = editor({ overwrites: [ow('role', 'R1', ADD, 0n)], inherit: true, hasParent: true, parentName: 'c', parent: [] });
+		e.rights = rights();
+		expect(e.maySync()).toBe(true);
+	});
+
 	it('nothing is locked before the roles are known', () => {
 		expect(may(editor(own([])), 'role', 'ADMINS', ADD, 'deny')).toBe(true);
 	});
