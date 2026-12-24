@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - You can leave a community, from the menu of its icon or its settings, and block or unblock people from their profile and the member menu; blocked people are listed under "Who can message me".
+- "Show as..." in the menu of a community's icon opens for that community.
 - Being kicked or banned from the community on the screen takes you to the start page and says so.
 - Logging out on your only device without a key backup asks first, and the settings no longer name other devices when there are none.
 - Administration: after a user failed to load, a login link for the one on the screen is shown.
