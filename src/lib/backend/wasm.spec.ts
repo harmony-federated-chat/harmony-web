@@ -1885,9 +1885,32 @@ describe('WasmBackend: writing to somebody and invites that cannot be read', () 
 
 	it('gives back a conversation that is still their request, as it is', async () => {
 		const set = vi.fn(async () => {});
-		const b = await signedIn({ findDm: async () => dm('d7', { request: true }), setDmPersona: set });
+		const listDmRequests = async () => [{ id: 'r1', from: BOB, host: 'b.example', channel_id: 'd7', channel_type: 'dm', created_at: 1, ignored: false }] as never;
+		const b = await signedIn({ findDm: async () => dm('d7', { request: true }), setDmPersona: set, listDmRequests });
 		expect(await b.openDirectConversationAs([BOB], 'work')).toMatchObject({ id: 'd7', request: true });
 		expect(set).not.toHaveBeenCalled();
+	});
+
+	it('their request that is no longer listed opens as a draft: writing accepts it, opening does not', async () => {
+		const calls: string[] = [];
+		const b = await signedIn({
+			findDm: async () => dm('d7', { request: true }),
+			listDmRequests: async () => [],
+			startDm: async () => (calls.push('startDm'), dm('d7'))
+		});
+		const opened = await b.openDirectConversationAs([BOB], null);
+		expect(opened).toMatchObject({ draft: true, id: `draft:${BOB}` });
+		expect(opened.request).toBeUndefined();
+		expect(calls).toEqual([]);
+		await b.sendFirstMessage(BOB, 'sorry');
+		expect(calls).toEqual(['startDm']);
+	});
+
+	it('asks somebody of a group again', async () => {
+		const calls: unknown[] = [];
+		const b = await signedIn({ addDmRecipient: async (...args) => (calls.push(args), dm('g9')) });
+		await b.askAgain('g9', BOB);
+		expect(calls).toEqual([['g9', BOB]]);
 	});
 
 	it('calls an invite of another server invalid only when that server does', async () => {

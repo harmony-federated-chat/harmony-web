@@ -1085,6 +1085,10 @@ export class MockBackend implements Backend {
 		return this.delay({ conversations, users });
 	}
 
+	askAgain(_conversationId: Id, _userId: Id): Promise<void> {
+		return this.delay(undefined);
+	}
+
 	listDmRequests(): Promise<DmRequest[]> {
 		return this.delay([]);
 	}

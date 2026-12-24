@@ -21,6 +21,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let added = $state('');
 	/** Who is being looked up. */
 	let looking = $state('');
+	/** The conversation is being made: closing the dialog no longer stops it. */
+	let starting = $state(false);
 	/** Closing or reopening the dialog drops the attempt that runs. */
 	let attempt = 0;
 	let field = $state<HTMLInputElement>();
@@ -30,6 +32,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		attempt++;
 		busy = false;
 		looking = '';
+		starting = false;
 		if (app.writing === null) return;
 		query = app.writing;
 		chosen = [];
@@ -95,7 +98,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				error = why;
 				return;
 			}
-			const dm = await app.writeChoosing(ids, ids.length > 1 ? name : undefined);
+			const dm = await app.writeChoosing(ids, ids.length > 1 ? name : undefined, {
+				wanted: () => mine === attempt,
+				starting: () => (starting = true)
+			});
 			if (!dm || mine !== attempt) return;
 			open = false;
 			app.navOpen = false;
@@ -106,6 +112,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			if (mine === attempt) {
 				busy = false;
 				looking = '';
+				starting = false;
 			}
 		}
 	}
@@ -141,7 +148,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<input id="write-name" class="input" bind:value={name} maxlength="100" autocomplete="off" />
 			</div>
 		{/if}
-		<p class="status" role="status">{looking ? `Looking up ${looking}…` : added}</p>
+		<p class="status" role="status">{starting ? 'Starting the conversation…' : looking ? `Looking up ${looking}…` : added}</p>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 		<button class="btn primary" disabled={busy || (!query.trim() && !chosen.length)}>{targets.length > 1 ? 'Start group' : 'Write'}</button>
 	</form>

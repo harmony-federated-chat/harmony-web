@@ -255,6 +255,8 @@ export interface Backend {
 	/** `persona`: the persona the DM is started as; it is carried from the first moment, not set afterwards. */
 	sendFirstMessage(to: Id, content: string, persona?: string | null): Promise<DirectConversation>;
 	/** The message requests (harmony-chat §3.3.1). */
+	/** Sends somebody of a group who has not accepted the message request again. */
+	askAgain(conversationId: Id, userId: Id): Promise<void>;
 	listDmRequests(): Promise<DmRequest[]>;
 	/** Accepts a request: the conversation opens. */
 	acceptDmRequest(id: Id): Promise<DirectConversation>;

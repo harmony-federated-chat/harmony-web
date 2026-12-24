@@ -1245,6 +1245,11 @@ export class WasmBackend implements Backend {
 			// Someone new: nothing is created until the first message (a request).
 			const found = await this.client().findDm(others[0]);
 			if (!found) return draftOf(me, others[0], Date.now());
+			// Their request is gone from the list (they were blocked, say): it opens to be written in,
+			// and the first message accepts it.
+			if (found.request && !(await this.client().listDmRequests()).some((r) => r.channel_id === found.id)) {
+				return draftOf(me, others[0], Date.now());
+			}
 			return { ...toDm(found), ...(found.request ? { request: true } : {}) };
 		}
 		return this.startGroup(others, name, null);
@@ -1265,6 +1270,10 @@ export class WasmBackend implements Backend {
 		// A DM that existed already comes back as it was: present the persona there.
 		if (dm.myPersona !== persona) await this.setDmPersona(dm.id, persona);
 		return { ...dm, myPersona: persona };
+	}
+
+	async askAgain(conversationId: Id, userId: Id): Promise<void> {
+		await this.client().addDmRecipient(conversationId, userId);
 	}
 
 	async listDmRequests(): Promise<DmRequest[]> {

@@ -57,7 +57,7 @@ import type { MdContext } from '../logic/markdown';
 import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
 import { NO_PERMS } from '../logic/moderation';
-import { draftPeer, isDraft, requestNote } from '../logic/dm-draft';
+import { draftPeer, isDraft, notAskedLine, requestNote } from '../logic/dm-draft';
 import { threadPath } from '../logic/routes';
 import { ManageState } from './manage.svelte';
 import { markIn, shownAs } from '../logic/personas';
@@ -296,7 +296,29 @@ export class AppState {
 	/** Who the sender of a message request still waits for, or `null`. */
 	requestNoteOf(conversationId: Id): string | null {
 		const pending = this.dm(conversationId)?.pending ?? [];
-		return requestNote(pending.filter((p) => p !== this.meId).map((p) => this.shownIn(conversationId, p).name));
+		const left = this.notAsked[conversationId] ?? [];
+		return requestNote(pending.filter((p) => p !== this.meId && !left.includes(p)).map((p) => this.shownIn(conversationId, p).name));
+	}
+
+	/** Who of a new group has had no request, by conversation, as long as the app runs. */
+	notAsked = $state<Record<Id, Id[]>>({});
+
+	private stillNotAsked(conversationId: Id): Id[] {
+		const pending = this.dm(conversationId)?.pending ?? [];
+		return (this.notAsked[conversationId] ?? []).filter((p) => pending.includes(p));
+	}
+
+	notAskedOf(conversationId: Id): string | null {
+		return notAskedLine(this.stillNotAsked(conversationId).map((p) => this.shownIn(conversationId, p).name));
+	}
+
+	async askAgain(conversationId: Id): Promise<void> {
+		const failed: Id[] = [];
+		for (const userId of this.stillNotAsked(conversationId)) {
+			await this.backend.askAgain(conversationId, userId).catch(() => failed.push(userId));
+		}
+		this.notAsked[conversationId] = failed;
+		if (failed.length) this.error = notAskedNote(failed.map((id) => this.userName(id)));
 	}
 	/** "Write to somebody" is open, with this in its address field. */
 	writing = $state<string | null>(null);
@@ -933,6 +955,7 @@ export class AppState {
 		this.personas = new PersonasState(this);
 		this.dms = [];
 		this.dmRequests = [];
+		this.notAsked = {};
 		this.statuses = {};
 		this.devices.reset();
 		this.approvalUi = initialApproval();
@@ -1026,21 +1049,28 @@ export class AppState {
 	}
 
 	/** The conversation with these people (a group for several, with an optional name).
-	 * `undefined` also when it is still their request: the requests are shown instead. */
-	async writeChoosing(userIds: Id[], name?: string): Promise<DirectConversation | undefined> {
+	 * `undefined` also when it is still their request: the requests are shown instead. An attempt
+	 * that is no longer `wanted` shows nothing; once `starting`, what is made cannot be stopped. */
+	async writeChoosing(userIds: Id[], name?: string, attempt?: { wanted(): boolean; starting(): void }): Promise<DirectConversation | undefined> {
+		const wanted = () => attempt?.wanted() ?? true;
 		const chosen = await this.personas.ask({ kind: 'dm', users: userIds });
-		if (!chosen) return undefined;
+		if (!chosen || !wanted()) return undefined;
+		attempt?.starting();
 		const dm = await this.backend.openDirectConversationAs(userIds, chosen.persona, name);
 		if (dm.request) {
 			this.dmRequests = await this.backend.listDmRequests().catch(() => this.dmRequests);
+			if (!wanted()) return undefined;
 			this.writing = null;
 			this.prefs.openRequests();
 			return undefined;
 		}
-		if (dm.notAsked) this.error = notAskedNote(dm.notAsked.map((id) => this.userName(id)));
+		if (dm.draft && !wanted()) return undefined;
+		if (dm.notAsked) this.notAsked[dm.id] = dm.notAsked;
 		if (dm.draft) this.drafts[dm.id] = dm;
 		else if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
 		else await this.refreshPersonas();
+		if (!wanted()) return undefined;
+		if (dm.notAsked) this.error = notAskedNote(dm.notAsked.map((id) => this.userName(id)));
 		return dm;
 	}
 

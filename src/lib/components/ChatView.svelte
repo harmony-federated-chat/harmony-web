@@ -200,6 +200,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Timeline bind:this={timeline} {conversationId} {title} />
 			{@const asked = isChannel ? null : app.requestNoteOf(conversationId)}
 			{#if asked}<p class="note" role="status">{asked}</p>{/if}
+			{@const left = isChannel ? null : app.notAskedOf(conversationId)}
+			{#if left}
+				<p class="note" role="status">{left} <button type="button" class="btn" onclick={() => app.askAgain(conversationId)}>Ask again</button></p>
+			{/if}
 			{#if announceNote}
 				<p class="note">{announceNote}</p>
 			{:else}
