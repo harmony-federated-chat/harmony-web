@@ -10,7 +10,8 @@
 //    and the sound, write `seen-<n>`, and bob stops (`screen-off-<n>`).
 // 2. After `shares-done` we share a screen (the same bars, noise in the middle like a playing
 //    video); bob checks every picture he decodes and writes `bob-watched`; then `web-done`.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { call, community, connected, room } from './helpers';
 

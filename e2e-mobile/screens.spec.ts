@@ -3,7 +3,8 @@
 
 // The phone screens on the mock backend: channel, thread, the Threads tab, the Search tab, and the
 // composer above the on-screen keyboard (emulated by shrinking the viewport).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';

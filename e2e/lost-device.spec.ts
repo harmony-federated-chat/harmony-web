@@ -3,7 +3,8 @@
 
 // A lost device: one of two reports the other lost, confirms, makes a new recovery code; the lost
 // one says who signed it out; an older message is still read with the new code.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './csp';
 import { PAUL, device, idpPasskey, maybeStepUp, send, timeline } from './helpers';
 
 const home = (page: Page) => page.getByRole('heading', { name: 'Direct messages', level: 2 });

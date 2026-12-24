@@ -8,7 +8,8 @@
 // needs a bot session with an enrolled certificate and its own end-to-end encryption state, which
 // only the Rust client has. harmony-client's `a_bot_registers_a_command_and_receives_its_invocation_decrypted`
 // covers the bot side; `app.commands.spec.ts` covers the web client sending the command.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './csp';
 import { HEIDI, device, idpPasskey, maybeStepUp } from './helpers';
 
 const base = process.env.HARMONY_URL!;

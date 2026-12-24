@@ -3,10 +3,9 @@
 
 // DM calls (V1h) on the real stack: Oscar calls Pia, Pia's client rings, she declines; Oscar
 // calls again, she accepts and both are in the call. The ended calls show in the DM timeline.
-import { expect, test, type Page } from '@playwright/test';
-import { OSCAR, PIA, composer, cspViolations, device, send, timeline } from './helpers';
-
-test.afterEach(() => void expect.soft(cspViolations.splice(0), 'refused by the Content-Security-Policy').toEqual([]));
+import { expect, type Page } from '@playwright/test';
+import { test } from './csp';
+import { OSCAR, PIA, composer, device, send, timeline } from './helpers';
 
 const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
 const ring = (page: Page) => page.getByRole('alertdialog', { name: 'Incoming call' });

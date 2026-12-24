@@ -3,7 +3,8 @@
 
 // A personal (DM) invite link of another server (V1m): ada (server a) makes a link; berit, signed in
 // at b, pastes it into "Join with an invite" and starts the chat with ada on a, not on b.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { device, origin } from './helpers';
 
 test('a personal invite link of another server starts the chat with its maker', async ({ browser }) => {

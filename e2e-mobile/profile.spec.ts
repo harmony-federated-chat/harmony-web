@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The profile page on the mock backend: the banner is above the avatar, which does not overlap it.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';

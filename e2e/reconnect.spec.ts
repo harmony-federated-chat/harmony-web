@@ -3,7 +3,8 @@
 
 // A break the gateway session does not survive (K2): what was said, changed and removed meanwhile
 // is shown once the app is back, without a reload of the page.
-import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
+import { expect, type BrowserContext, type Page, type WebSocketRoute } from '@playwright/test';
+import { test } from './csp';
 import { VICTOR, WENDY, composer, device, slow, timeline } from './helpers';
 
 /** Passes the gateway sockets through the test, which can then end the session for good: the app

@@ -5,10 +5,9 @@
 // with fake microphones and cameras (Chromium's fake devices; the sine "microphone" beeps), each
 // seeing the other in the channel list and hearing audio that decrypted (the receiver counts
 // decrypted frames and the audio level of the inbound stream is above zero).
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { KATE, LEO, MIA, NOAH, QUINN, RUBY, SAM, TINA, UMA, cspViolations, device } from './helpers';
-
-test.afterEach(() => void expect.soft(cspViolations.splice(0), 'refused by the Content-Security-Policy').toEqual([]));
+import { expect, type Browser, type Page } from '@playwright/test';
+import { test } from './csp';
+import { KATE, LEO, MIA, NOAH, QUINN, RUBY, SAM, TINA, UMA, device } from './helpers';
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */

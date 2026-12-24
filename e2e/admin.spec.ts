@@ -5,7 +5,8 @@
 // administrator) makes and revokes a signup link, changes a server setting, and makes a login
 // link for another user, who then sees it under Settings, Sessions. Sensitive changes may open
 // the step-up popup, where the administrator confirms with a passkey.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './csp';
 import { ADMIN, IVAN, device, idpPasskey, maybeStepUp, stepUp } from './helpers';
 
 test('an administrator: signup links, a server setting and a login link', async ({ browser }) => {

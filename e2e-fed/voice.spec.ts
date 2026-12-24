@@ -3,7 +3,8 @@
 
 // Voice in the web app across two servers (V1l): a user of server b is in a voice channel of a
 // community that server a hosts, with SFrame on, TURN credentials from a, and the real SFU of a.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { bothHear, call, community, connected, gatewayStats, iceServers, killGateways, localCandidates, room, stats, turnPort, video } from './helpers';
 
 test('a user of b joins a voice channel of a community on a: audio, camera and screen share, TURN from a', async ({ browser }) => {

@@ -3,7 +3,8 @@
 
 // Threads, forum posts, announcements, lanes, a DM beside a channel, quick search and the back and
 // forward buttons, on the real backend (F2g). Frank owns a community; Grace is a member.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './csp';
 import { FRANK, GRACE, device, send } from './helpers';
 
 /** The main chat's column (the lanes are beside it). */

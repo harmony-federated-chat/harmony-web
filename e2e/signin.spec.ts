@@ -3,7 +3,8 @@
 
 // Signing in with a one-time code pasted on the sign-in page, on the real backend: the app opens
 // the identity provider with the code, and the next "Sign in" finds the browser signed in there.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './csp';
 import { XENA, apiKey, pocketId } from './helpers';
 
 test('a pasted one-time code signs in at the identity provider', async ({ browser }) => {

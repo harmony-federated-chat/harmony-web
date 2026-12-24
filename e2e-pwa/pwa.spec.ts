@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The installable app on a production build: manifest, service worker, offline shell, Cache Storage.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../e2e/csp';
 
 async function controlled(page: Page) {
 	await page.goto('/login');

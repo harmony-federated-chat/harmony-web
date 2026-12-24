@@ -3,7 +3,8 @@
 
 // Signing out leaves no key in the browser: no encryption state, no session, no storage key. Nor does a session
 // that was ended from another device while the browser was closed.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './csp';
 import { SVEN, device, idpPasskey, maybeStepUp, person } from './helpers';
 
 /** The names of the records in the browser's store, and of its keys. */

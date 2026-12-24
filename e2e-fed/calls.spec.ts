@@ -4,7 +4,8 @@
 // A DM call across the servers (V1h, V1l): bruno (server b) and arne (server a) share a community,
 // bruno writes to arne (a DM between two servers), calls; arne's client rings, she declines, then
 // accepts a second call and both hear each other.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { bothHear, call, community, connected, origin } from './helpers';
 
 const ring = (page: Page) => page.getByRole('alertdialog', { name: 'Incoming call' });

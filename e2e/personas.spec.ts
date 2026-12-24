@@ -4,7 +4,8 @@
 // Personas on the real backend (F2h): make one, use it in a community and in a DM, change its
 // picture, delete it while it is in use (the account shows again). Judy owns the persona; Niaj
 // joins her community and sees it there.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './csp';
 import { JUDY, NIAJ, device, send } from './helpers';
 
 /** An 8x8 PNG, for a picture. */

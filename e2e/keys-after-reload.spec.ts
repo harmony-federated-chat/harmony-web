@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './csp';
 import { VERA, WALT, YARA, ZOE, device, send, timeline } from './helpers';
 
 /** Somebody accepts an invite and the inviter, whose device has to add them to the encryption

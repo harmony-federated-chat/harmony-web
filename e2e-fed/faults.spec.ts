@@ -4,7 +4,8 @@
 // Across two servers: boel (server b) is in a community of agnes (server a). The community is
 // still there after a reload (U1), and a file posted in it opens (K1).
 import { readFile, rm, writeFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { community } from './helpers';
 
 test('a community of another server survives a reload and its files open', async ({ browser }) => {

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // One tab of a browser runs the client, on the real backend: two pages of one context.
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { test } from './csp';
 import { composer, device, person, send, timeline } from './helpers';
 
 const home = (page: Page) => page.getByRole('heading', { name: 'Direct messages', level: 2 });
@@ -190,4 +191,12 @@ test('a call ends for the others when another tab takes over', async ({ browser 
 	await expect(members(r.page)).toHaveCount(1);
 	await o.context.close();
 	await r.context.close();
+});
+
+test('"Try again" after a failed sign-in loads the page anew', async ({ browser }) => {
+	const page = await (await browser.newContext()).newPage();
+	await page.goto('/auth/callback?code=none');
+	await expect(page.getByRole('heading', { name: 'Sign-in failed' })).toBeVisible();
+	await page.getByRole('link', { name: 'Try again' }).click();
+	await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 });

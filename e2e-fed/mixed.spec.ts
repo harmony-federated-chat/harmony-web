@@ -5,7 +5,8 @@
 // `bob_on_b_is_in_a_voice_channel_with_a_web_user_of_a` of harmony-desktop, run at the same time by
 // its scripts/desktop-fed-smoke.sh (FED_SMOKE_MIXED_WEB=1) with MIXED_DIR shared: this side writes
 // the invite link, bob writes `bob-in` once he hears us, we write `web-done` once we decrypted him.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from '../e2e/csp';
 import { writeFileSync, existsSync } from 'node:fs';
 import { bothHear, call, community, connected, room } from './helpers';
 
