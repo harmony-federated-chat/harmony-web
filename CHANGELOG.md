@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Nobody can read a community's encrypted chats without being seen: the member list also shows people the server leaves out, and when the server says that somebody in the encrypted chats is no member, nothing is sent there and a notice says who it is.
 
 ### Fixed
+- A forum post sent again after a lost answer is not posted twice.
+- A tab that was taken over while it signed in saves nothing and says what happened.
 
 - After a break in the connection, an edit no longer stays hidden because the device of the message was checked, or somebody reacted, at the same moment.
 - A call that ends while the conversation is loading is no longer missing from it.
