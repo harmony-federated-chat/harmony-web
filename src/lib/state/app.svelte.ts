@@ -712,7 +712,11 @@ export class AppState {
 			fetched = fetched.flatMap((m) => {
 				if (touched.deleted.has(m.id)) return [];
 				const shown = live.get(m.id);
-				if (!shown || touched.changed.has(m.id)) return [shown ?? m];
+				if (!shown) return [m];
+				// One that was read late may be shown without an edit made during the break. An edit is
+				// never undone, so then the page is the newer one.
+				const missedEdit = m.editedAt !== undefined && shown.editedAt === undefined;
+				if (touched.changed.has(m.id) && !missedEdit) return [shown];
 				// Only a part of it changed: the text here may be older than the listed one. The mark may
 				// be for either text, so the list is asked again if it says something else.
 				if (touched.checked.has(m.id) && shown.device !== m.device) this.markStale(id);

@@ -170,6 +170,17 @@ describe('P2: what arrives while a conversation is listed again', () => {
 		expect(shown(app, homeChannel, two).reactions?.map((r) => r.emoji)).toEqual(['🎉']);
 	});
 
+	it('keeps no old text because a message could be read late', async () => {
+		const { app, homeChannel, answer, one, two } = await heldRefresh((m) => ({ ...edited(m), editedAt: 1 }));
+		app.handleEvent({ type: 'message.created', message: { ...one }, late: true });
+		// An edit seen here is newer than the page.
+		app.handleEvent({ type: 'message.edited', conversationId: homeChannel, messageId: two.id, authorId: two.authorId, content: 'newest' });
+		answer();
+		await tick();
+		expect(shown(app, homeChannel, one).content).toBe('one, edited');
+		expect(shown(app, homeChannel, two).content).toBe('newest');
+	});
+
 	it('does not undo a jump made meanwhile', async () => {
 		const { app, backend, homeChannel, answer, one } = await heldRefresh();
 		vi.spyOn(backend, 'getMessages').mockResolvedValueOnce({ messages: [{ ...one, id: 'old', content: 'found' }], hasMore: false, hasMoreAfter: true });
