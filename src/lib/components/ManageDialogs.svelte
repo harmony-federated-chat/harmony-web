@@ -119,6 +119,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{/if}
 		{#if settings.error}<p class="error" role="alert">{settings.error}</p>{/if}
 		{#if settings.note}<p class="note" role="status">{settings.note}</p>{/if}
+		<button class="btn danger" onclick={() => ((app.leaveAsk = settings.community), (m.settings = null))}>Leave community</button>
 		{#if isOwner}
 			<h3 class="danger-title">Danger zone</h3>
 			<button class="btn danger" onclick={() => m.openDeleteCommunity(settings.community)}>Delete community...</button>

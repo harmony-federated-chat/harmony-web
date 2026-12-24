@@ -347,7 +347,7 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		case 'communityCreated':
 			return [{ type: 'community.created', community: toCommunity(e.community.community), ...toStructure(e.community) }];
 		case 'communityRemoved':
-			return [{ type: 'community.removed', communityId: e.community_id }];
+			return [{ type: 'community.removed', communityId: e.community_id, reason: e.reason }];
 		case 'channelCreated':
 			if (!e.channel.community_id) return [];
 			// A category (or another kind) is not in the list: the community's structure loads again.

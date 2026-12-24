@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
@@ -31,6 +32,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const communityId = $derived(page.params.community);
 	const isDm = $derived(page.url.pathname.startsWith('/channels/@me'));
+
+	// The community on the screen is taken away: the start page.
+	$effect(() => {
+		app.shownCommunity = communityId ?? null;
+		return () => (app.shownCommunity = null);
+	});
+	let gone = app.goHome;
+	$effect(() => {
+		if (app.goHome === gone) return;
+		gone = app.goHome;
+		void goto('/channels/@me');
+	});
 
 	// A phone: the drawer shows the communities or the direct messages, by the bottom tab.
 	let phone = $state(false);

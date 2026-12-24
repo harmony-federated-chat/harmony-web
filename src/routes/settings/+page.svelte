@@ -22,6 +22,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { bioText, checkImage } from '../../lib/logic/profile';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
 	import { keyText, PENDING_TEXT } from '../../lib/logic/signout';
+	import { logoutWords, type LogoutRisk } from '../../lib/logic/wayout';
 	import { formatAgo } from '../../lib/logic/text';
 	import type { QrModules, SecurityInfo } from '../../lib/backend/types';
 	import { useApp } from '../../lib/state/context';
@@ -159,8 +160,32 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			return;
 		}
 		confirmOwn = false;
+		if (checking) return;
+		checking = true;
+		const risk = await app.logoutRisk();
+		checking = false;
+		if (risk !== 'none') {
+			lossAsk = risk;
+			return;
+		}
+		await logoutNow();
+	}
+
+	async function logoutNow() {
+		lossAsk = null;
 		await app.logout();
 		await goto('/login');
+	}
+
+	/** The question before logging out would, or may, lose the messages. */
+	let lossAsk = $state<Exclude<LogoutRisk, 'none'> | null>(null);
+	let checking = false;
+	const lossWords = $derived(lossAsk ? logoutWords(lossAsk) : null);
+
+	function makeCodeFirst() {
+		lossAsk = null;
+		section = 'backup';
+		void app.devices.newWay.makeInSettings();
 	}
 
 	const when = (ts: number) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -553,6 +578,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<div class="row end">
 				<button class="btn" onclick={() => (confirmOwn = false)}>Cancel</button>
 				<button class="btn danger" onclick={logout}>Sign out anyway</button>
+			</div>
+		</Dialog>
+		<Dialog bind:open={() => !!lossAsk, (v) => { if (!v) lossAsk = null; }} title={lossWords?.title ?? 'Log out?'}>
+			<p>{lossWords?.body}</p>
+			<div class="row end">
+				<button class="btn" onclick={() => (lossAsk = null)}>Cancel</button>
+				<button class="btn danger" onclick={logoutNow}>Log out anyway</button>
+				<button class="btn primary" onclick={makeCodeFirst}>Make a recovery code</button>
 			</div>
 		</Dialog>
 	</main>

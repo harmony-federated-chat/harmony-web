@@ -243,6 +243,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{@const current = prefs.rail.folderOf(c)}
 			<button role="menuitem" onclick={() => prefs.openNotifications('community', c)}>Notifications...</button>
 			<button role="menuitem" onclick={() => (prefs.railMenu = null, void app.showAs({ kind: 'community', id: c }))}>Show as...</button>
+			<button role="menuitem" class="danger" onclick={() => ((app.leaveAsk = c), (prefs.railMenu = null))}>Leave community</button>
 			{#if prefs.rail.folderCount() < MAX_FOLDERS}
 				<button role="menuitem" onclick={() => prefs.railAction({ newFolder: c })}>New folder</button>
 			{/if}
@@ -429,6 +430,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: transparent;
 		color: var(--text);
 		text-align: left;
+	}
+	.menu button.danger {
+		color: var(--danger);
 	}
 	.menu button:hover {
 		background: var(--bg-hover);

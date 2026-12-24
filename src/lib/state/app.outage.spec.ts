@@ -411,7 +411,7 @@ describe('the second review', () => {
 		expect(members).toHaveBeenCalledTimes(1);
 		members.mockRejectedValue(new Error('Internal (500): later'));
 		await app.loadCommunity(home.id, ['members']);
-		app.handleEvent({ type: 'community.removed', communityId: home.id });
+		app.handleEvent({ type: 'community.removed', communityId: home.id, reason: 'left' });
 		members.mockClear();
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(members).not.toHaveBeenCalled();

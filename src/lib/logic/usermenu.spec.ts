@@ -4,7 +4,7 @@
 // The tests of the desktop's `usermenu.rs`, ported.
 import { describe, expect, it } from 'vitest';
 import { NO_PERMS } from './moderation';
-import { TIMEOUTS, confirmWords, items, subjectOf, type Subject } from './usermenu';
+import { TIMEOUTS, confirmWords, itemLabel, items, subjectOf, type Subject } from './usermenu';
 
 const subject = (perms: Partial<typeof NO_PERMS>, myRank: number, theirRank: number): Subject => ({
 	isMe: false,
@@ -19,8 +19,11 @@ const hasMod = (v: ReturnType<typeof items>) => v.some((i) => i.kind === 'roles'
 const kinds = (v: ReturnType<typeof items>) => v.map((i) => i.kind);
 
 describe('the user menu', () => {
-	it('gives everybody profile, message and mention', () => {
-		expect(kinds(items(subject({}, 0, 0)))).toEqual(['profile', 'message', 'mention']);
+	it('gives everybody profile, message, mention and block', () => {
+		expect(kinds(items(subject({}, 0, 0)))).toEqual(['profile', 'message', 'mention', 'block']);
+		const blocked = items({ ...subject({}, 0, 0), blocked: true });
+		expect(kinds(blocked)).toEqual(['profile', 'message', 'mention', 'unblock']);
+		expect(blocked.map(itemLabel).at(-1)).toBe('Unblock');
 	});
 
 	it('gives a moderator the actions their permissions allow', () => {

@@ -37,6 +37,8 @@ test('signing out leaves no key behind, also with a second tab open', async ({ b
 
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Log out' }).click();
+	// Sven's only device, without a key backup: logging out asks.
+	await page.getByRole('button', { name: 'Log out anyway' }).click();
 	// The page loads again after the sign-out, which may cut a look at its storage short.
 	await expect(async () => {
 		expect((await stored(page)).records.filter((r) => /^(engine|session)\//.test(r))).toEqual([]);

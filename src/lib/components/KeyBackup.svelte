@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { noBackupText } from '../logic/wayout';
 	import { restoredText } from '../logic/backup';
 	import { oldBackupText } from '../logic/newway';
 	import type { BackupStatus, BackupWrapper } from '../backend/types';
@@ -25,7 +26,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** A replaced backup this device has not read all of. */
 	const unread = $derived(status?.old.some((o) => o.read !== 'read') ?? false);
 
+	/** Other approved devices, or `null` while not known. */
+	let others = $state<number | null>(null);
+
 	async function load() {
+		others = await app.backend.otherApprovedDevices().catch(() => null);
 		const [s, w] = await Promise.all([app.backend.backupStatus(), app.backend.backupWrappers()]);
 		status = s;
 		wrappers = w;
@@ -104,7 +109,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{:else if status.old.length}
 				Only an older backup is on the server.
 			{:else}
-				No backup on the server. Your other devices are your backup.
+				{noBackupText(others)}
 			{/if}
 		</strong>
 		<span class="muted">

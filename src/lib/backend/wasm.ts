@@ -1248,6 +1248,26 @@ export class WasmBackend implements Backend {
 		return this.client().ignoreDmRequest(id, ignored);
 	}
 
+	leaveCommunity(communityId: Id): Promise<void> {
+		return this.client().leaveCommunity(communityId);
+	}
+
+	listBlocks(): Promise<Id[]> {
+		return this.client().listBlocks();
+	}
+
+	block(userId: Id): Promise<void> {
+		return this.client().block(userId);
+	}
+
+	unblock(userId: Id): Promise<void> {
+		return this.client().unblock(userId);
+	}
+
+	otherApprovedDevices(): Promise<number> {
+		return this.client().approvedElsewhere();
+	}
+
 	blockDmRequest(id: Id, report: boolean): Promise<void> {
 		return this.client().blockDmRequest(id, report);
 	}

@@ -57,6 +57,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			app.error = 'Could not copy. Select the link and copy it yourself.';
 		}
 	}
+
+	const privacyOpen = $derived(!!p.privacy);
+	$effect(() => {
+		if (privacyOpen) void app.loadBlocks();
+	});
 </script>
 
 <Dialog bind:open={() => !!p.notifDialog, (v) => { if (!v) p.notifDialog = null; }} title="Notifications">
@@ -143,6 +148,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/each}
 			</div>
 		{/if}
+		<div class="group">
+			<strong>Blocked people</strong>
+			{#each app.blocked as id (id)}
+				<div class="blocked">
+					<span>{app.userName(id)} <span class="muted">{id}</span></span>
+					<button class="btn" aria-label="Unblock {app.userName(id)}" onclick={() => app.unblock(id)}>Unblock</button>
+				</div>
+			{:else}
+				<p class="muted">You have not blocked anybody.</p>
+			{/each}
+		</div>
 		{#if p.privacy.error}<p class="error" role="alert">{p.privacy.error}</p>{/if}
 		<div class="actions"><button class="btn primary" onclick={() => (p.privacy = null)}>Done</button></div>
 	{/if}
@@ -213,6 +229,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
+	.blocked {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.blocked > span {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
 	.muted {
 		color: var(--text-muted);
 	}

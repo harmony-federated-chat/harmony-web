@@ -166,6 +166,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<a class="btn" href="/settings" onclick={() => (app.profileOpen = null)}>Edit profile</a>
 			{:else}
 				<button class="btn primary" disabled={busy} onclick={message}>Message</button>
+				{#if app.isBlocked(target.userId)}
+					<button class="btn" onclick={() => app.unblock(target.userId)}>Unblock</button>
+				{:else}
+					<button class="btn danger" onclick={() => app.askBlock(target.userId)}>Block</button>
+				{/if}
 			{/if}
 			<button class="btn" onclick={() => (open = false)}>Close</button>
 		</div>

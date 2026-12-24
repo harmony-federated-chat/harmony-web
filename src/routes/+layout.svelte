@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ModDialogs from '../lib/components/ModDialogs.svelte';
 	import PersonaDialogs from '../lib/components/PersonaDialogs.svelte';
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
+	import WayOutDialogs from '../lib/components/WayOutDialogs.svelte';
 	import PwaBanner from '../lib/components/PwaBanner.svelte';
 	import NewWayDialog from '../lib/components/NewWayDialog.svelte';
 	import ElsewhereScreen from '../lib/components/ElsewhereScreen.svelte';
@@ -121,6 +122,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ModDialogs />
 		<PersonaDialogs />
 		<PrefsDialogs />
+		<WayOutDialogs />
 		<QuickSearch />
 		<ThreadDialogs />
 		{#if app.devices.newWayUi.open}

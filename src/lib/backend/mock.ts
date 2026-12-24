@@ -782,7 +782,7 @@ export class MockBackend implements Backend {
 
 	async deleteCommunity(communityId: Id): Promise<void> {
 		this.communities.delete(communityId);
-		this.emit({ type: 'community.removed', communityId });
+		this.emit({ type: 'community.removed', communityId, reason: 'deleted' });
 		return this.delay(undefined);
 	}
 
@@ -1091,6 +1091,32 @@ export class MockBackend implements Backend {
 	async ignoreDmRequest(): Promise<void> {}
 
 	async blockDmRequest(): Promise<void> {}
+
+	async leaveCommunity(communityId: Id): Promise<void> {
+		this.communities.delete(communityId);
+		this.emit({ type: 'community.removed', communityId, reason: 'left' });
+		return this.delay(undefined);
+	}
+
+	private blocks = new Set<Id>();
+
+	async listBlocks(): Promise<Id[]> {
+		return this.delay([...this.blocks]);
+	}
+
+	async block(userId: Id): Promise<void> {
+		this.blocks.add(userId);
+		return this.delay(undefined);
+	}
+
+	async unblock(userId: Id): Promise<void> {
+		this.blocks.delete(userId);
+		return this.delay(undefined);
+	}
+
+	async otherApprovedDevices(): Promise<number> {
+		return this.delay(this.sessions.filter((s) => !s.current).length);
+	}
 
 	private privacy: DmPrivacy = { dmFrom: 'nobody', communities: {} };
 

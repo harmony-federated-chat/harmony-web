@@ -829,6 +829,11 @@ export interface WasmChat extends WasmVoice {
 	deleteRole(id: string): Promise<void>;
 	setMemberRoles(community: string, fid: string, roles: string[]): Promise<Member>;
 	kickMember(community: string, fid: string): Promise<void>;
+	leaveCommunity(community: string): Promise<void>;
+	listBlocks(): Promise<string[]>;
+	block(fid: string): Promise<void>;
+	unblock(fid: string): Promise<void>;
+	approvedElsewhere(): Promise<number>;
 	banMember(community: string, fid: string, reason: string | null): Promise<void>;
 	timeoutMember(community: string, fid: string, until: number, reason: string | null): Promise<void>;
 	reportMessage(channel: string, message: string, reason: string, comment: string | null): Promise<RawReport>;

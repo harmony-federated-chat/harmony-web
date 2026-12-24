@@ -360,8 +360,8 @@ describe('events', () => {
 		};
 		const [created] = toEvents({ type: 'communityCreated', community: view }, me);
 		expect(created).toMatchObject({ type: 'community.created', community: { id: 'g1' } });
-		expect(toEvents({ type: 'communityRemoved', community_id: 'g1', reason: 'left' }, me)).toEqual([
-			{ type: 'community.removed', communityId: 'g1' }
+		expect(toEvents({ type: 'communityRemoved', community_id: 'g1', reason: 'kicked' }, me)).toEqual([
+			{ type: 'community.removed', communityId: 'g1', reason: 'kicked' }
 		]);
 		const [ch] = toEvents(
 			{ type: 'channelCreated', channel: { id: 'c2', type: 'text', community_id: 'g1', name: 'x', position: 1 } },

@@ -256,6 +256,13 @@ export interface Backend {
 	ignoreDmRequest(id: Id, ignored: boolean): Promise<void>;
 	/** Blocks the sender of a request; with \`report\` the sender is reported too. */
 	blockDmRequest(id: Id, report: boolean): Promise<void>;
+	leaveCommunity(communityId: Id): Promise<void>;
+	/** The people this account blocked. */
+	listBlocks(): Promise<Id[]>;
+	block(userId: Id): Promise<void>;
+	unblock(userId: Id): Promise<void>;
+	/** How many other devices are signed in and approved. */
+	otherApprovedDevices(): Promise<number>;
 	/** Who may message the user without a request (harmony-chat §5.6). */
 	dmPrivacy(): Promise<DmPrivacy>;
 	setDmFrom(value: string): Promise<DmPrivacy>;

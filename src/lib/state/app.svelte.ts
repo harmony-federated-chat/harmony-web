@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { TakeState, Unsent } from '../backend/owner';
+import { logoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
 import { countUnsent } from '../logic/unsent';
 import { untrack } from 'svelte';
 import { VoiceUi } from './voice.svelte';
@@ -288,6 +289,16 @@ export class AppState {
 	/** On a phone: the on-screen keyboard is open (the tab bar gives its row to it). */
 	keyboardOpen = $state(false);
 	error = $state<string | null>(null);
+
+	/** The community the screen is at (set by the layout), to leave it when it is taken away. */
+	shownCommunity: Id | null = null;
+	/** Counts up when the screen's community is gone: the layout goes to the start page. */
+	goHome = $state(0);
+	/** The community "Leave community" asks about. */
+	leaveAsk = $state<Id | null>(null);
+	/** The person "Block" asks about. */
+	blockAsk = $state<Id | null>(null);
+	blocked = $state<Id[]>([]);
 	private tick = $state(0);
 	/** Bumped when who can read a channel may have changed, so an open list asks again. */
 	readersRev = $state(0);
@@ -866,6 +877,7 @@ export class AppState {
 		this.unsubscribe?.();
 		this.meId = null;
 		this.sessionEnded = null;
+		this.blocked = [];
 		this.stopRetrying();
 		this.outbox.clear();
 		this.stale.clear();
@@ -2143,12 +2155,7 @@ export class AppState {
 				}
 				break;
 			case 'community.removed':
-				for (const c of this.structure[e.communityId]?.channels ?? []) this.failedThreads.delete(c.id);
-				this.failedParts.delete(e.communityId);
-				delete this.loadFailed[e.communityId];
-				this.communities = this.communities.filter((c) => c.id !== e.communityId);
-				this.prefs.syncRail();
-				void this.syncPush();
+				this.dropCommunity(e.communityId, e.reason);
 				break;
 			case 'readers.changed':
 				this.readersRev++;
@@ -2353,6 +2360,77 @@ export class AppState {
 
 	openProfile(userId: Id, communityId?: Id) {
 		this.profileOpen = { userId, ...(communityId ? { communityId } : {}) };
+		void this.loadBlocks();
+	}
+
+	private dropCommunity(communityId: Id, reason: string) {
+		const gone = this.community(communityId);
+		for (const c of this.structure[communityId]?.channels ?? []) this.failedThreads.delete(c.id);
+		this.failedParts.delete(communityId);
+		delete this.loadFailed[communityId];
+		this.communities = this.communities.filter((c) => c.id !== communityId);
+		this.prefs.syncRail();
+		void this.syncPush();
+		// Told once: the event of a community left from here comes after it is gone.
+		if (!gone || this.shownCommunity !== communityId) return;
+		this.shownCommunity = null;
+		this.goHome++;
+		const text = removedText(reason, gone.name);
+		if (text) this.error = text;
+	}
+
+	async leaveCommunity(communityId: Id) {
+		this.leaveAsk = null;
+		try {
+			await this.backend.leaveCommunity(communityId);
+			this.dropCommunity(communityId, 'left');
+		} catch (e) {
+			this.error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	isBlocked(userId: Id): boolean {
+		return this.blocked.includes(userId);
+	}
+
+	async loadBlocks() {
+		try {
+			this.blocked = await this.backend.listBlocks();
+		} catch {
+			// The list from before stays; blocking again is harmless.
+		}
+	}
+
+	askBlock(userId: Id) {
+		this.blockAsk = userId;
+	}
+
+	async block(userId: Id) {
+		this.blockAsk = null;
+		try {
+			await this.backend.block(userId);
+			if (!this.isBlocked(userId)) this.blocked = [...this.blocked, userId];
+		} catch (e) {
+			this.error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	async unblock(userId: Id) {
+		try {
+			await this.backend.unblock(userId);
+			this.blocked = this.blocked.filter((u) => u !== userId);
+		} catch (e) {
+			this.error = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	/** What logging out would lose, asked anew each time. */
+	async logoutRisk(): Promise<LogoutRisk> {
+		const [others, backup] = await Promise.all([
+			this.backend.otherApprovedDevices().catch(() => null),
+			this.backend.backupStatus().catch(() => null)
+		]);
+		return logoutRisk(others, backup);
 	}
 
 	/** A new icon or banner of a community: the pictures are fetched again. */

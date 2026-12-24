@@ -30,7 +30,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				roles: r?.roles ?? [],
 				members: r?.members ?? [],
 				perms: c ? app.permsOf(c) : NO_PERMS,
-				inCommunity: !!c
+				inCommunity: !!c,
+				blocked: app.isBlocked(menu.user)
 			})
 		);
 	});
@@ -72,6 +73,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				}
 				break;
 			}
+			case 'block':
+				app.askBlock(mm.user);
+				break;
+			case 'unblock':
+				await app.unblock(mm.user);
+				break;
 			case 'mention':
 				app.mentionRequest = { name, n: (app.mentionRequest?.n ?? 0) + 1 };
 				break;
@@ -89,6 +96,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const words = $derived(confirm ? confirmWords(confirm.target) : null);
 	const report = $derived(m.reporting);
 
+	// The list may have changed on another device.
+	$effect(() => {
+		if (menu) void app.loadBlocks();
+	});
+
 	$effect(() => {
 		if (!m.modNote) return;
 		const t = setTimeout(() => (m.modNote = null), 6000);
@@ -104,7 +116,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<div class="menu" role="menu" tabindex="-1" aria-label="Menu for {app.userName(menu.user)}" style:left="{left}px" style:top="{top}px" onclick={(e) => e.stopPropagation()}>
 			<small>{app.userName(menu.user)}</small>
 			{#each lines as it (it.kind + (it.kind === 'timeout' ? it.seconds : ''))}
-				<button role="menuitem" class:danger={it.kind === 'kick' || it.kind === 'ban'} onclick={() => pick(it)}>{itemLabel(it)}</button>
+				<button role="menuitem" class:danger={it.kind === 'kick' || it.kind === 'ban' || it.kind === 'block'} onclick={() => pick(it)}>{itemLabel(it)}</button>
 			{/each}
 			{#each voiceLines as it (it.kind + (it.kind === 'move' ? it.to : ''))}
 				<button role="menuitem" class:danger={it.kind === 'disconnect'} onclick={() => pickVoice(it)}>{voiceItemLabel(it, voiceSubject!)}</button>

@@ -12,7 +12,7 @@ export const TIMEOUTS: [number, string][] = [
 	[604_800, '1 week']
 ];
 
-export type Item = { kind: 'profile' | 'message' | 'mention' | 'roles' | 'kick' | 'ban' } | { kind: 'timeout'; seconds: number };
+export type Item = { kind: 'profile' | 'message' | 'mention' | 'block' | 'unblock' | 'roles' | 'kick' | 'ban' } | { kind: 'timeout'; seconds: number };
 
 /** Who the menu is about, and what the user may do to them. */
 export interface Subject {
@@ -22,6 +22,8 @@ export interface Subject {
 	myRank: number;
 	theirRank: number;
 	theirOwner: boolean;
+	/** The user blocked them. */
+	blocked?: boolean;
 }
 
 /** Whether the user may moderate this one (not themselves, not the owner, only below their rank). */
@@ -30,7 +32,7 @@ export const mayAct = (s: Subject) => s.inCommunity && !s.isMe && !s.theirOwner 
 /** The lines of the menu, by permission. */
 export function items(s: Subject): Item[] {
 	const out: Item[] = [{ kind: 'profile' }];
-	if (!s.isMe) out.push({ kind: 'message' }, { kind: 'mention' });
+	if (!s.isMe) out.push({ kind: 'message' }, { kind: 'mention' }, { kind: s.blocked ? 'unblock' : 'block' });
 	if (mayAct(s)) {
 		if (s.perms.manageRoles) out.push({ kind: 'roles' });
 		if (s.perms.kick) {
@@ -43,7 +45,7 @@ export function items(s: Subject): Item[] {
 }
 
 /** Reads the subject from a community's roster; `community` absent (a DM) leaves no mod actions. */
-export function subjectOf(c: { me: Id; user: Id; owner?: Id; roles: Role[]; members: Member[]; perms: ModPerms; inCommunity?: boolean }): Subject {
+export function subjectOf(c: { me: Id; user: Id; owner?: Id; roles: Role[]; members: Member[]; perms: ModPerms; inCommunity?: boolean; blocked?: boolean }): Subject {
 	const rank = (u: Id) => {
 		const m = c.members.find((m) => m.userId === u);
 		return Math.max(0, ...c.roles.filter((r) => m?.roleIds.includes(r.id)).map((r) => r.position));
@@ -54,7 +56,8 @@ export function subjectOf(c: { me: Id; user: Id; owner?: Id; roles: Role[]; memb
 		perms: c.perms,
 		myRank: rank(c.me),
 		theirRank: rank(c.user),
-		theirOwner: c.owner === c.user
+		theirOwner: c.owner === c.user,
+		blocked: c.blocked
 	};
 }
 
@@ -68,6 +71,10 @@ export const itemLabel = (i: Item): string => {
 			return 'Message';
 		case 'mention':
 			return 'Mention';
+		case 'block':
+			return 'Block';
+		case 'unblock':
+			return 'Unblock';
 		case 'roles':
 			return 'Roles...';
 		case 'timeout':

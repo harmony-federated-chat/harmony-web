@@ -529,7 +529,7 @@ export type BackendEvent =
 	/** Only the mark of a message changes: it is no new one. */
 	| { type: 'message.checked'; conversationId: Id; messageId: Id; device?: DeviceMark }
 	| { type: 'community.created'; community: Community; categories: Category[]; channels: Channel[]; voice?: Channel[] }
-	| { type: 'community.removed'; communityId: Id }
+	| { type: 'community.removed'; communityId: Id; reason: string }
 	| { type: 'channel.deleted'; communityId: Id; channelId: Id }
 	| { type: 'dm.request'; request: DmRequest }
 	| { type: 'approval.changed'; approval: Approval }

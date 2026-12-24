@@ -187,7 +187,7 @@ export class ManageState {
 	async deleteCommunityConfirmed(community: Id, name: string, typed: string) {
 		if (typed !== name) throw new Error("Type the community's name exactly to delete it.");
 		await this.backend.deleteCommunity(community);
-		this.app.handleEvent({ type: 'community.removed', communityId: community });
+		this.app.handleEvent({ type: 'community.removed', communityId: community, reason: 'deleted' });
 		this.deleteCommunity = null;
 		this.settings = null;
 	}
