@@ -7,8 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../../../lib/state/context';
 
 	const app = useApp();
-	/** A new account: nothing in the list and no community to open. */
-	const empty = $derived(!app.communities.length && !app.listedDms.length && !app.loadError);
+	const empty = $derived(app.empty);
 	/** "Create a community" only where the home server lets this account. */
 	let mayCreate = $state(false);
 	$effect(() => {

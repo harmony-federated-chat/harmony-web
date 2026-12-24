@@ -284,6 +284,10 @@ export class AppState {
 	private watching = $state<Record<Id, number>>({});
 	theme = $state<Theme>('dark');
 	navOpen = $state(false);
+	/** A new account: nothing to list and no community to open (not known after a failed load). */
+	get empty(): boolean {
+		return !this.communities.length && !this.listedDms.length && !this.error;
+	}
 	/** "Write to somebody" is open, with this in its address field. */
 	writing = $state<string | null>(null);
 	/** A dialog of the community rail that was asked for elsewhere. */
