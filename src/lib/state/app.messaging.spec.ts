@@ -205,6 +205,23 @@ describe('a message that could be read late (K14)', () => {
 	});
 });
 
+describe('a message sent', () => {
+	it('has a name of 16 random bytes, under which its event replaces the waiting copy', async () => {
+		const { app, backend, channel } = await start();
+		let nonce = '';
+		backend.sendMessage = async (c, m) => {
+			nonce = m.nonce;
+			// The server's event comes before the answer.
+			app.handleEvent({ type: 'message.created', message: { id: 'zz-mine', conversationId: c, authorId: app.me!.id, content: m.content, createdAt: Date.now(), reactions: [], attachments: [], delivery: 'sent', nonce: m.nonce } });
+			expect(app.conversation(c).messages.filter((x) => x.content === 'once')).toHaveLength(1);
+			throw new Error('the answer is lost');
+		};
+		await app.send(channel, 'once');
+		expect(nonce).toMatch(/^[A-Za-z0-9_-]{21}[AQgw]$/);
+		expect(app.conversation(channel).messages.filter((x) => x.content === 'once').map((x) => [x.id, x.delivery])).toEqual([['zz-mine', 'sent']]);
+	});
+});
+
 // Ported from the desktop's state_tests.rs mention and command tests.
 describe('mentions and commands', () => {
 	it('sending turns @names into <@fid> and sends who is mentioned', async () => {

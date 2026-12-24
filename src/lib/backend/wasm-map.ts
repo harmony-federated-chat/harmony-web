@@ -66,6 +66,8 @@ export function toMessage(m: W.ChatMessage, me?: string): Message {
 		attachments: [],
 		delivery: 'sent'
 	};
+	// Finds the copy that waits for this one, when the event comes before the answer or instead of it.
+	if (m.client_ref && m.author === me) out.nonce = m.client_ref;
 	// A reaction whose emoji cannot be read is left out (desktop `map::reactions`).
 	for (const r of m.reactions ?? []) {
 		if (r.emoji) out.reactions.push({ emoji: r.emoji, userIds: r.me && me ? [me] : [], count: r.count, tag: r.tag, me: r.me });

@@ -197,6 +197,8 @@ export interface ChatMessageBody {
 /** `state` `ready` has `body`; `pending` may become readable (a `messageDecrypted` event);
  * `rejected` must not be shown. */
 export interface ChatMessage {
+	/** The name its sender gave it (`sendMessage`'s `client_ref`); not on a webhook's. */
+	client_ref?: string;
 	id: string;
 	channel_id: string;
 	author: string;
@@ -672,19 +674,19 @@ export interface WasmChat extends WasmVoice {
 	revokeInvite(code: string): Promise<void>;
 	sendMessage(
 		channel: string,
-		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }
+		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string; client_ref?: string }
 	): Promise<ChatMessage>;
 	listThreads(channel: string, before?: number | null): Promise<ChatThread[]>;
 	startThread(channel: string, message: string, name: string): Promise<ChatThread>;
 	createForumPost(
 		channel: string,
 		title: string,
-		draft: { text?: string; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }
+		draft: { text?: string; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string; client_ref?: string }
 	): Promise<ChatThread>;
 	sendThreadMessage(
 		channel: string,
 		thread: string,
-		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string }
+		draft: { text?: string; reply_to?: string | null; attachments?: AttachmentRef[]; mentions?: { users: string[]; roles: string[]; everyone: boolean }; sticker?: string; client_ref?: string }
 	): Promise<ChatMessage>;
 	updateThread(channel: string, thread: string, patch: ThreadPatch): Promise<ChatThread>;
 	deleteThread(channel: string, thread: string): Promise<void>;

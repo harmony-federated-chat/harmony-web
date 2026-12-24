@@ -1356,6 +1356,8 @@ export class WasmBackend implements Backend {
 		if (message.mentions) draft.mentions = message.mentions;
 		if (message.attachments?.length) draft.attachments = message.attachments.map((a) => a.ref as W.AttachmentRef);
 		if (message.sticker) draft.sticker = message.sticker;
+		// The same for every try, so that a lost answer does not post it twice (§2.9.1).
+		draft.client_ref = message.nonce;
 		if (channel !== conversationId) return this.shown(await this.client().sendThreadMessage(channel, conversationId, draft));
 		return this.shown(await this.client().sendMessage(conversationId, draft).catch((e) => Promise.reject(friendly(e))));
 	}

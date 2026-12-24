@@ -7,6 +7,15 @@ export function compareMessages(a: Message, b: Message): number {
 	return a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
+/** A new message's name: 16 random bytes in base64url, its `client_ref` on the wire. */
+export function messageName(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return btoa(String.fromCharCode(...bytes))
+		.replaceAll('+', '-')
+		.replaceAll('/', '_')
+		.replace(/=+$/, '');
+}
+
 export function createPending(p: {
 	nonce: string;
 	conversationId: Id;

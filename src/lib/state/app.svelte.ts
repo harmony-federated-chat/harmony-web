@@ -38,7 +38,7 @@ import type {
 	Held
 } from '../backend/types';
 import { filterCommands, mentionsIn, parseCommand, resolve, toDisplay, type Mentionable } from '../logic/mentions';
-import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending } from '../logic/optimistic';
+import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending, messageName } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
@@ -295,7 +295,6 @@ export class AppState {
 	private typing = new TypingTracker(TYPING_TIMEOUT);
 	private throttle = new TypingThrottle(TYPING_SEND_INTERVAL);
 	private unsubscribe?: () => void;
-	private nonceCounter = 0;
 
 	/** Set once `boot` has it; the UI renders only after that (`ready`). */
 	backend!: Backend;
@@ -1215,7 +1214,7 @@ export class AppState {
 				return;
 			}
 		}
-		const nonce = `${Date.now().toString(36)}-${++this.nonceCounter}`;
+		const nonce = messageName();
 		const replyTo = this.replyTo[conversationId];
 		this.replyTo[conversationId] = undefined;
 		const conv = this.ensure(conversationId);
@@ -1491,7 +1490,7 @@ export class AppState {
 	/** Sends a sticker of the community as a message without text. */
 	async sendSticker(conversationId: Id, stickerId: Id): Promise<void> {
 		if (!this.me || !this.pickerStickers(conversationId).some((s) => s.id === stickerId)) return;
-		const nonce = `${Date.now().toString(36)}-${++this.nonceCounter}`;
+		const nonce = messageName();
 		const conv = this.ensure(conversationId);
 		conv.messages = insertMessage(conv.messages, createPending({ nonce, conversationId, authorId: this.me.id, content: '', now: Date.now(), sticker: stickerId }));
 		try {
