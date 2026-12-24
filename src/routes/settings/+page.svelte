@@ -162,8 +162,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		confirmOwn = false;
 		if (checking) return;
 		checking = true;
-		const risk = await app.logoutRisk();
-		checking = false;
+		let risk: LogoutRisk;
+		try {
+			risk = await app.logoutRisk();
+		} finally {
+			checking = false;
+		}
 		if (risk !== 'none') {
 			lossAsk = risk;
 			return;
@@ -179,8 +183,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	/** The question before logging out would, or may, lose the messages. */
 	let lossAsk = $state<Exclude<LogoutRisk, 'none'> | null>(null);
-	let checking = false;
+	let checking = $state(false);
 	const lossWords = $derived(lossAsk ? logoutWords(lossAsk) : null);
+
+	function openBackup() {
+		lossAsk = null;
+		section = 'backup';
+	}
 
 	function makeCodeFirst() {
 		lossAsk = null;
@@ -207,7 +216,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				onclick={() => (section = id as Section)}>{label}</button
 			>
 		{/each}
-		<button class="logout" onclick={logout}><Icon name="logout" size={16} /> Log out</button>
+		<button class="logout" disabled={checking} onclick={logout}>
+			<Icon name="logout" size={16} /> {checking ? 'Checking...' : 'Log out'}
+		</button>
 	</nav>
 
 	<main>
@@ -585,7 +596,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<div class="row end">
 				<button class="btn" onclick={() => (lossAsk = null)}>Cancel</button>
 				<button class="btn danger" onclick={logoutNow}>Log out anyway</button>
-				<button class="btn primary" onclick={makeCodeFirst}>Make a recovery code</button>
+				{#if lossAsk === 'unopened'}
+					<button class="btn primary" onclick={openBackup}>Open the backup</button>
+				{:else if lossAsk !== 'unsaved'}
+					<button class="btn primary" onclick={makeCodeFirst}>Make a recovery code</button>
+				{/if}
 			</div>
 		</Dialog>
 	</main>

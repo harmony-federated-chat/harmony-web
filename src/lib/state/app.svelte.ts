@@ -3,7 +3,7 @@
 
 import type { TakeState, Unsent } from '../backend/owner';
 import { isBlockedDm, isBlockedMessage, listedDms } from '../logic/blocks';
-import { logoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
+import { askLogoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
 import { countUnsent } from '../logic/unsent';
 import { untrack } from 'svelte';
 import { VoiceUi } from './voice.svelte';
@@ -2452,12 +2452,12 @@ export class AppState {
 	}
 
 	/** What logging out would lose, asked anew each time. */
-	async logoutRisk(): Promise<LogoutRisk> {
-		const [others, backup] = await Promise.all([
-			this.backend.otherApprovedDevices().catch(() => null),
-			this.backend.backupStatus().catch(() => null)
-		]);
-		return logoutRisk(others, backup);
+	logoutRisk(): Promise<LogoutRisk> {
+		return askLogoutRisk({
+			others: () => this.backend.otherApprovedDevices(),
+			backup: () => this.backend.backupStatus(),
+			upload: () => this.backend.backUpKeys()
+		});
 	}
 
 	/** A new icon or banner of a community: the pictures are fetched again. */

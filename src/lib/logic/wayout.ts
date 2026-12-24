@@ -5,25 +5,77 @@
 
 import type { BackupStatus } from '../backend/types';
 
-export type LogoutRisk = 'none' | 'lose' | 'unknown';
+export type LogoutRisk = 'none' | 'lose' | 'unopened' | 'unsaved' | 'unknown';
 
-/** `others`: other approved devices; `backup`: the key backup. `null`: not known. */
+/** `others`: other approved devices; `backup`: the key backup. `null`: not known. A backup only
+ * counts when this device holds its key: without it nothing is added to it. */
 export function logoutRisk(others: number | null, backup: BackupStatus | null): LogoutRisk {
-	const usable = !!backup?.exists && (backup.hasPasskey || backup.hasRecoveryCode) && !backup.needsNewWay && !backup.foreign;
-	if (usable || (others ?? 0) > 0) return 'none';
-	return others === null || backup === null ? 'unknown' : 'lose';
+	const openable = !!backup?.exists && (backup.hasPasskey || backup.hasRecoveryCode) && !backup.needsNewWay && !backup.foreign;
+	if ((openable && backup.holdsKey) || (others ?? 0) > 0) return 'none';
+	if (others === null || backup === null) return 'unknown';
+	return openable ? 'unopened' : 'lose';
 }
 
-export const logoutWords = (risk: Exclude<LogoutRisk, 'none'>) =>
-	risk === 'lose'
-		? {
-				title: 'You will lose your messages',
-				body: 'This is your only device and you have no key backup. If you log out, you cannot read your messages again.'
-			}
-		: {
-				title: 'Log out?',
-				body: 'Harmony does not know whether you have another device or a key backup. Without either, you lose your messages when you log out.'
-			};
+const LOOKUP_LIMIT = 5000;
+const UPLOAD_LIMIT = 10_000;
+
+export interface LogoutLookups {
+	others: () => Promise<number>;
+	backup: () => Promise<BackupStatus>;
+	/** Adds what the backup lacks; resolves once the server has it. */
+	upload: () => Promise<unknown>;
+}
+
+/** What logging out risks now. It always answers: a server that does not is not waited for. */
+export async function askLogoutRisk({ others, backup, upload }: LogoutLookups): Promise<LogoutRisk> {
+	const late = after(LOOKUP_LIMIT);
+	const answer = <T>(lookup: () => Promise<T>) =>
+		Promise.race([Promise.resolve().then(lookup).catch(() => null), late.done]);
+	const [n, status] = await Promise.all([answer(others), answer(backup)]);
+	late.cancel();
+	const risk = logoutRisk(n, status);
+	// With no other device to rely on, the backup has to have the newest keys too.
+	if (risk !== 'none' || (n ?? 0) > 0) return risk;
+	const slow = after(UPLOAD_LIMIT);
+	const saved = await Promise.race([
+		Promise.resolve()
+			.then(upload)
+			.then(
+				() => true,
+				() => false
+			),
+		slow.done
+	]);
+	slow.cancel();
+	return saved ? 'none' : 'unsaved';
+}
+
+function after(ms: number) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const done = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ms)));
+	return { done, cancel: () => clearTimeout(timer) };
+}
+
+const WORDS: Record<Exclude<LogoutRisk, 'none'>, { title: string; body: string }> = {
+	lose: {
+		title: 'You will lose your messages',
+		body: 'This is your only device and you have no key backup. If you log out, you cannot read your messages again.'
+	},
+	unopened: {
+		title: 'This device is not using your key backup',
+		body: 'This is your only device and it does not have the key of your backup. If you log out, you may not be able to read your messages again.'
+	},
+	unsaved: {
+		title: 'Your newest messages may not be in the backup yet',
+		body: 'They could not be added to it just now. If you log out, you may not be able to read them again.'
+	},
+	unknown: {
+		title: 'Log out?',
+		body: 'Harmony does not know whether you have another device or a key backup. Without either, you lose your messages when you log out.'
+	}
+};
+
+export const logoutWords = (risk: Exclude<LogoutRisk, 'none'>) => WORDS[risk];
 
 export function noBackupText(others: number | null): string {
 	if (others === null) return 'No backup on the server.';
