@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A message that could only be read later no longer counts as unread twice, or notifies twice.
 - A server that does not answer no longer keeps messages and direct messages of other servers from arriving.
 - An edit that could not be read at once shows up as soon as it can, without a reload. Before, the old text stayed.
 - A folder or pinned channel no longer disappears when it is made right after another change to the server list.

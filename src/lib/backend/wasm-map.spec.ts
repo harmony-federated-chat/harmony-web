@@ -272,7 +272,7 @@ describe('events', () => {
 		expect(toEvents({ type: 'messageCreated', message: wire() }, me)).toEqual([
 			{ type: 'message.created', message: toMessage(wire()) }
 		]);
-		expect(toEvents({ type: 'messageDecrypted', message: wire() }, me)[0].type).toBe('message.created');
+		expect(toEvents({ type: 'messageDecrypted', message: wire() }, me)[0]).toMatchObject({ type: 'message.created', late: true });
 	});
 
 	it('marks a message of a device that is not approved, or could not be checked', () => {

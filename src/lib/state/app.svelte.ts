@@ -76,7 +76,7 @@ import {
 	parseToken
 } from '../logic/expressions';
 import { noStatus, statusLine, type UserStatus } from '../logic/status';
-import { applyIncoming, markReadState, sumUnread, type ReadStates } from '../logic/unread';
+import { applyIncoming, markReadState, sumUnread, type ReadStates, mentionsUser } from '../logic/unread';
 
 export const PAGE_SIZE = 40;
 const TYPING_TIMEOUT = 8000;
@@ -1894,6 +1894,24 @@ export class AppState {
 		}
 	}
 
+	/** A message that waited for its keys can be read: it takes the place of the waiting one. */
+	private readLate(m: Message) {
+		this.learnAuthors([m]);
+		this.refreshExpressionsFor(m);
+		this.refreshing.get(m.conversationId)?.changed.add(m.id);
+		const conv = this.conversations[this.holder(m.conversationId, m.id)];
+		if (conv) conv.messages = conv.messages.map((x) => (x.id === m.id ? m : x));
+		if (this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);
+		// It was counted when it arrived, but a mention could not be seen then.
+		const state = this.readStates[m.conversationId];
+		if (m.authorId === this.meId || m.inThread || !state?.unread) return;
+		const community = this.communityOf(m.conversationId);
+		const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.meId) : undefined;
+		if (!mentionsUser(m.content, this.meId ?? '', mine?.roleIds ?? [])) return;
+		this.readStates = { ...this.readStates, [m.conversationId]: { ...state, mentions: state.mentions + 1 } };
+		this.prefs.notify(m, this.conversationTitle(m.conversationId));
+	}
+
 	/** `by`: who signed the edit, if it came from the server. It changes no message of anybody else. */
 	/** An edit can add a mark for its device. It takes none away: `message.checked` does that. */
 	private applyEdit(conversationId: Id, messageId: Id, content: string, by?: Id, device?: DeviceMark) {
@@ -1942,6 +1960,10 @@ export class AppState {
 		switch (e.type) {
 			case 'message.created': {
 				const m = e.message;
+				if (e.late) {
+					this.readLate(m);
+					break;
+				}
 				this.typing.clear(m.conversationId, m.authorId);
 				const conv = this.conversations[m.conversationId];
 				this.learnAuthors([m]);

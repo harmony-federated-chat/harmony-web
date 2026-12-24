@@ -174,6 +174,37 @@ describe('reconnecting', () => {
 	});
 });
 
+describe('a message that could be read late (K14)', () => {
+	const message = (conversationId: string, content: string) => ({ id: 'zz-late', conversationId, authorId: 'u-ada', content, createdAt: Date.now(), reactions: [], attachments: [], delivery: 'sent' as const });
+
+	it('takes the place of the waiting one and is not counted again', async () => {
+		const { app } = await start();
+		const [, other] = app.structure[app.communities[0].id].channels;
+		await app.open(other.id);
+		await app.open(app.structure[app.communities[0].id].channels[0].id);
+		app.readStates = {};
+		app.handleEvent({ type: 'message.created', message: message(other.id, 'Waiting') });
+		app.handleEvent({ type: 'message.created', message: message(other.id, 'readable'), late: true });
+		expect(app.conversation(other.id).messages.filter((m) => m.id === 'zz-late').map((m) => m.content)).toEqual(['readable']);
+		expect(app.unreadFor(other.id)).toMatchObject({ unread: 1, mentions: 0 });
+	});
+
+	it('is not added where it is not shown', async () => {
+		const { app, channel } = await start();
+		app.handleEvent({ type: 'message.created', message: message(channel, 'readable'), late: true });
+		expect(app.conversation(channel).messages.some((m) => m.id === 'zz-late')).toBe(false);
+	});
+
+	it('counts a mention that could not be seen before', async () => {
+		const { app } = await start();
+		const [, other] = app.structure[app.communities[0].id].channels;
+		app.readStates = {};
+		app.handleEvent({ type: 'message.created', message: message(other.id, 'Waiting') });
+		app.handleEvent({ type: 'message.created', message: message(other.id, `hi <@${app.me!.id}>`), late: true });
+		expect(app.unreadFor(other.id)).toMatchObject({ unread: 1, mentions: 1 });
+	});
+});
+
 // Ported from the desktop's state_tests.rs mention and command tests.
 describe('mentions and commands', () => {
 	it('sending turns @names into <@fid> and sends who is mentioned', async () => {

@@ -262,9 +262,9 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 		case 'hostAvailable':
 			return [{ type: 'host.available', host: e.host }];
 		case 'messageCreated':
-		case 'messageDecrypted':
-			// The list replaces a message with the same id: a decrypted one takes its place.
 			return [{ type: 'message.created', message: toMessage(e.message, me.fid) }];
+		case 'messageDecrypted':
+			return [{ type: 'message.created', message: toMessage(e.message, me.fid), late: true }];
 		case 'messageUpdated':
 			return e.body
 				? [

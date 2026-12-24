@@ -501,7 +501,8 @@ export interface Held {
 }
 
 export type BackendEvent =
-	| { type: 'message.created'; message: Message }
+	/** `late`: it was here already, unreadable; it takes its place and is nothing new. */
+	| { type: 'message.created'; message: Message; late?: boolean }
 	| { type: 'message.updated'; message: Message }
 	| { type: 'message.deleted'; conversationId: Id; messageId: Id }
 	| { type: 'typing'; conversationId: Id; userId: Id }
