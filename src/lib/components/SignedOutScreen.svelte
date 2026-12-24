@@ -33,7 +33,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<p class="muted">Messages that were not sent are lost when you sign in again.</p>
 			<div><button class="btn" onclick={() => app.copyUnsent()}>Copy unsent messages</button></div>
 		{/if}
-		<div><button class="btn primary" onclick={() => app.login(page.url.pathname)}>Sign in again</button></div>
+		<div><button class="btn primary" onclick={() => app.login(page.url.pathname + page.url.search)}>Sign in again</button></div>
 	</section>
 </main>
 

@@ -541,6 +541,10 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
+	pendingReturn(): string | undefined {
+		return undefined;
+	}
+
 	async completeLogin(): Promise<string | undefined> {
 		this.loggedIn = true;
 		return this.delay(undefined);

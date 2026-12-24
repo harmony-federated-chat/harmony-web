@@ -16,7 +16,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let busy = $state(false);
 	let failed = $state(false);
 	/** Someone who followed an invite link may have no account yet. */
-	const signup = $derived(inviteSignupPath(page.url.searchParams.get('next')));
+	const signupPath = $derived(inviteSignupPath(page.url.searchParams.get('next')));
+	/** Only where the server lets the invite make an account. */
+	let signup = $state<string | null>(null);
+	$effect(() => {
+		const path = signupPath;
+		signup = null;
+		if (!path) return;
+		void app.backend.getInvite(decodeURIComponent(path.split('/')[2])).then(
+			(i) => (signup = i?.signup ? path : null),
+			() => {}
+		);
+	});
 
 	const next = () => safeNext(page.url.searchParams.get('next'));
 	// Sign in on this device with a code another, signed-in device approves.

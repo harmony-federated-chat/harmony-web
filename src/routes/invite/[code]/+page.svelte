@@ -16,34 +16,41 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const code = $derived(page.params.code ?? '');
 	/** The server of an invite of another server (`?host=`), when the person is signed in at this one. */
 	const host = $derived(page.url.searchParams.get('host'));
+	/** That server as the browser reads it: what is shown, asked and joined. */
+	const server = $derived(host === null ? null : linkHost(host));
 	let invite = $state<InvitePreview | null | undefined>(undefined);
 	let unreachable = $state(false);
 	let busy = $state(false);
 	let error = $state('');
+	let tries = $state(0);
 
 	$effect(() => {
 		const c = code;
 		const h = host;
-		const server = h === null ? null : linkHost(h);
+		const at = server;
+		void tries;
 		invite = undefined;
 		unreachable = false;
 		// Signed out, another server's invite waits for the sign-in (the layout sends there).
-		if (h !== null && server !== null && !app.me) return;
-		if (!validCode(c) || (h !== null && server === null)) {
+		if (h !== null && at !== null && !app.me) return;
+		if (!validCode(c) || (h !== null && at === null)) {
 			invite = null;
 			return;
 		}
-		void app.backend.getInvite(c, server).then(
-			(i: InvitePreview | null) => (invite = i),
-			() => (unreachable = true)
+		// A late answer for an earlier link is dropped.
+		let stale = false;
+		void app.backend.getInvite(c, at).then(
+			(i: InvitePreview | null) => stale || (invite = i),
+			() => stale || (unreachable = true)
 		);
+		return () => (stale = true);
 	});
 
 	async function chat() {
 		busy = true;
 		error = '';
 		try {
-			const dm = await app.joinDmInvite(code, host);
+			const dm = await app.joinDmInvite(code, server);
 			await goto(dmPath(dm.id));
 		} catch {
 			error = 'Could not start the chat. The link may have been revoked.';
@@ -56,7 +63,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		busy = true;
 		error = '';
 		try {
-			const c = await app.joinInviteChoosing(code, host);
+			const c = await app.joinInviteChoosing(code, server);
 			if (!c) return;
 			const ch = app.structure[c.id]?.channels[0];
 			await goto(ch ? channelPath(c.id, ch.id) : `/channels/${c.id}`);
@@ -73,7 +80,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <main>
 	<div class="card">
 		{#if unreachable}
-			<p role="alert">Could not look up the invite. Reload to try again.</p>
+			<p role="alert">Could not reach {server ?? location.host}.</p>
+			<button class="btn primary" onclick={() => tries++}>Try again</button>
 		{:else if invite === undefined}
 			<p role="status">Looking up the invite…</p>
 		{:else if invite === null}

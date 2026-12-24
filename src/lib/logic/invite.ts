@@ -31,9 +31,15 @@ export function serverOrigin(input: string): string | null {
 	return url.origin;
 }
 
-/** The `?host=` of an invite link: a host and maybe a port, or `null`. */
+/** The `?host=` of an invite link, as the browser would go to it (a look-alike name comes out
+ * in punycode), or `null`. */
 export function linkHost(host: string): string | null {
-	return host.length <= MAX_SERVER && AUTHORITY.test(host) ? host.toLowerCase() : null;
+	if (host.length > MAX_SERVER || !AUTHORITY.test(host)) return null;
+	try {
+		return new URL(`https://${host}`).host;
+	} catch {
+		return null;
+	}
 }
 
 export const validCode = (code: string) => /^[^/\\?#%\s]{1,128}$/.test(code) && code !== '.' && code !== '..';
@@ -52,5 +58,7 @@ export function inviteOnServer(origin: string, code: string, here: string): stri
 
 /** Where to go after signing in: a path of this app, never another site. */
 export function safeNext(next: string | null): string {
-	return next && /^\/(?![/\\])/.test(next) ? next : '/channels/@me';
+	// Read as the browser reads it, which drops tabs and line breaks.
+	const here = 'https://app.invalid';
+	return next?.startsWith('/') && new URL(next, here).origin === here ? next : '/channels/@me';
 }

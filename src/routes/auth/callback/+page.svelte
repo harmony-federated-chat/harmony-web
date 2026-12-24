@@ -14,6 +14,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// page that opened it.
 	const app = useApp();
 	let failed = $state('');
+	/** "Try again" keeps the way back, an invitation for one. */
+	let again = $state('/login');
 
 	onMount(() => {
 		const opener = window.opener as Window | null;
@@ -25,7 +27,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		app
 			.completeLogin(location.href)
 			.then((back) => goto(safeNext(back ?? null), { replaceState: true }))
-			.catch((e) => (failed = e instanceof Error ? e.message : String(e)));
+			.catch((e) => {
+				const back = app.backend.pendingReturn();
+				if (back) again = `/login?next=${encodeURIComponent(back)}`;
+				failed = e instanceof Error ? e.message : String(e);
+			});
 	});
 </script>
 
@@ -36,7 +42,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<div class="card">
 			<h1>Sign-in failed</h1>
 			<p role="alert">{failed}</p>
-			<a class="btn primary" href="/login" data-sveltekit-reload>Try again</a>
+			<a class="btn primary" href={again} data-sveltekit-reload>Try again</a>
 		</div>
 	{:else}
 		<p role="status">Signing in… Harmony closes in your other tabs.</p>

@@ -119,6 +119,8 @@ export interface Backend {
 	 * enrols this device. Returns the path the user started from, if any.
 	 */
 	completeLogin(callbackUrl: string): Promise<string | undefined>;
+	/** Where the started sign-in was to return to, while it has not worked. */
+	pendingReturn(): string | undefined;
 	/** Signs out this device: its keys go from this browser at once, then the server takes its key
 	 * away, which has some seconds. `first` runs before that, while the session still works.
 	 * Returns what became of this device's own key, if the server was reached. */
@@ -237,6 +239,7 @@ export interface Backend {
 	/** The link that opens an invite: on the community's own server (not necessarily this one). */
 	inviteLink(communityId: Id, code: string): string;
 	/** `host`: the server of the invite, when it is not the home server. */
+	/** `null` for an invite that does not work; rejects when its server does not answer. */
 	getInvite(code: string, host?: string | null): Promise<InvitePreview | null>;
 	acceptInvite(code: string, host?: string | null): Promise<Community>;
 	/** Accepts a personal invite link: the chat with the person who made it (`host`: their server, when not the home one). */

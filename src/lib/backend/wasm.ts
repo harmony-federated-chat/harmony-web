@@ -599,12 +599,17 @@ export class WasmBackend implements Backend {
 	async completeLogin(callbackUrl: string): Promise<string | undefined> {
 		const saved = this.env.storage.getItem(LOGIN_KEY);
 		if (!saved) throw new Error('No sign-in was started in this tab.');
-		const returnTo = this.env.storage.getItem(RETURN_KEY) ?? undefined;
+		const returnTo = this.pendingReturn();
 		this.env.storage.removeItem(LOGIN_KEY);
-		this.env.storage.removeItem(RETURN_KEY);
 		const signedIn = await this.mod.Login.restore(saved).finish(callbackUrl);
 		await this.signIn(signedIn);
+		// Kept until here: a cancelled or failed sign-in can be tried again.
+		this.env.storage.removeItem(RETURN_KEY);
 		return returnTo;
+	}
+
+	pendingReturn(): string | undefined {
+		return this.env.storage.getItem(RETURN_KEY) ?? undefined;
 	}
 
 	/** Registers the device, once this tab has the client: a sign-in that gives way must not
@@ -1169,16 +1174,20 @@ export class WasmBackend implements Backend {
 		};
 		let p: Preview;
 		const foreign = host && !this.isHome(host) ? host : undefined;
+		// Only the server's "no such invite" (404, 410) says that it does not work.
+		const gone = (status?: number) => status === 404 || status === 410;
 		if (foreign) {
 			try {
 				// Anonymous in core: no FSAT, no connection to that server until Accept.
 				p = (await this.client().previewInviteOn(foreign, code)) as Preview;
-			} catch {
-				return null;
+			} catch (e) {
+				if (gone((e as { status?: number }).status)) return null;
+				throw e;
 			}
 		} else {
 			const res = await this.env.fetch(`${this.env.origin}/.p2/harmony-chat/v0/invites/${encodeURIComponent(code)}`);
-			if (!res.ok) return null;
+			if (gone(res.status)) return null;
+			if (!res.ok) throw new Error(`invite: ${res.status}`);
 			p = (await res.json()) as Preview;
 		}
 		return {

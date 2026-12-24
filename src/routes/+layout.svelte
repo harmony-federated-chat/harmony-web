@@ -150,7 +150,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<button class="btn" onclick={() => app.copyUnsent()}>Copy unsent messages</button>
 				{/if}
 			</div>
-			<button class="btn primary" onclick={() => app.login(page.url.pathname)}>Sign in again</button>
+			<button class="btn primary" onclick={() => app.login(page.url.pathname + page.url.search)}>Sign in again</button>
 		</div>
 	{/if}
 	{#if app.error}

@@ -46,6 +46,13 @@ describe('an invite link', () => {
 		for (const bad of ['a.example/x', 'x@a.example', 'https://a.example', 'a b', '', `${'a'.repeat(300)}.example`]) expect(linkHost(bad), bad).toBeNull();
 	});
 
+	it('names the server a link leads to, not one that looks like it', () => {
+		// A Cyrillic "а".
+		expect(linkHost('exаmple.org')).toBe('xn--exmple-4nf.org');
+		expect(linkHost('a.example:443')).toBe('a.example');
+		expect(linkHost('a.example:99999')).toBeNull();
+	});
+
 	it('checks the code', () => {
 		expect(validCode('k3J_-x')).toBe(true);
 		for (const bad of ['', '.', '..', 'a/b', 'a?b', 'a b', 'x'.repeat(129)]) expect(validCode(bad), bad).toBe(false);
@@ -58,6 +65,6 @@ describe('an invite link', () => {
 
 	it('returns only to a path of this app after signing in', () => {
 		expect(safeNext('/invite/k3j?host=a.example')).toBe('/invite/k3j?host=a.example');
-		for (const bad of [null, 'https://evil.example', '//evil.example', '/\\evil.example', 'x']) expect(safeNext(bad)).toBe('/channels/@me');
+		for (const bad of [null, 'https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example', '/\n\\evil.example', 'x']) expect(safeNext(bad)).toBe('/channels/@me');
 	});
 });
