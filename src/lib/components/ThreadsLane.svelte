@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { channelPath } from '../logic/routes';
 	import { formatAgo } from '../logic/text';
 	import type { ThreadInfo } from '../backend/types';
+	import BlockedLine from './BlockedLine.svelte';
 	import Composer from './Composer.svelte';
 	import DeviceNote from './DeviceNote.svelte';
 	import Timeline from './Timeline.svelte';
@@ -60,6 +61,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 	const isArchivedNow = $derived(open ? t.isArchived(open) : false);
 	// A phone's thread screen pins the message the thread started from.
+	/** A starter from a blocked person shown with "Show", until the thread is left. */
+	let shownStarter = $state<string | null>(null);
+	$effect(() => {
+		void openId;
+		shownStarter = null;
+	});
 	const starter = $derived(open?.origin ? app.conversations[channelId]?.messages.find((m) => m.id === open.origin) : undefined);
 	const showList = () => app.lanes.navigate(channelPath(communityId, channelId));
 </script>
@@ -95,11 +102,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<h3>{open.name}</h3>
 		{/if}
 		{#if screen && starter}
-			<div class="starter" role="group" aria-label="Thread starter">
-				<strong>{app.writerName(starter)}</strong>
-				<span>{starter.content}</span>
-				<DeviceNote message={starter} />
-			</div>
+			{#if app.isHidden(starter) && shownStarter !== starter.id}
+				<BlockedLine shows="starter-{starter.id}" onshow={() => (shownStarter = starter.id)} />
+			{:else}
+				<div class="starter" id="starter-{starter.id}" role="group" aria-label="Thread starter">
+					<strong>{app.writerName(starter)}</strong>
+					<span>{starter.content}</span>
+					<DeviceNote message={starter} />
+				</div>
+			{/if}
 		{/if}
 		{#if t.canEdit(open)}
 			<div class="tools">

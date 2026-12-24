@@ -39,9 +39,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#each pins as p (p.message.id)}
 			<li>
 				{#if app.isHidden(p.message) && !revealed.includes(p.message.id)}
-					<BlockedLine onshow={() => (revealed = [...revealed, p.message.id])} />
+					<BlockedLine shows="pin-{p.message.id}" onshow={() => (revealed = [...revealed, p.message.id])} />
 				{:else}
-					<button class="head" onclick={() => onjump(p.message.id)}>
+					<button class="head" id="pin-{p.message.id}" onclick={() => onjump(p.message.id)}>
 						<strong>{app.writerName(p.message)}</strong>
 						<time>{time(p.message.createdAt)}</time>
 						<span class="jump">Jump</span>

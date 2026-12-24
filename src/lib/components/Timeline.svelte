@@ -187,7 +187,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{:else if item.kind === 'blocked'}
 				<div class="group">
 					{#each item.messages as m (m.id)}<span id="msg-{m.id}"></span>{/each}
-					<BlockedLine count={item.messages.length} onshow={() => show(item.messages)} />
+					<BlockedLine count={item.messages.length} shows="msg-{item.messages[0].id}" onshow={() => show(item.messages)} />
 					{#each item.messages as m (m.id)}{@render readersOf(m.id)}{/each}
 				</div>
 			{:else}

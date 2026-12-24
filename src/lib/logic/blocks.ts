@@ -19,3 +19,14 @@ export const listedDms = (dms: DirectConversation[], blocked: readonly Id[], me:
 
 /** The line in the place of one or several hidden messages in a row. */
 export const blockedLine = (n: number): string => (n === 1 ? 'Message from somebody you blocked' : `${n} messages from somebody you blocked`);
+
+/** What "Show" is called where it is read out. */
+export const showLabel = (count: number) => `Show ${blockedLine(count).replace(/^M/, 'm')}`;
+
+/** Gives the keyboard to what "Show" brought back. */
+export function focusShown(id: string) {
+	const el = document.getElementById(id);
+	if (!el) return;
+	if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
+	el.focus();
+}

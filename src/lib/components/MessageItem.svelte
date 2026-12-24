@@ -3,9 +3,10 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { Attachment, Message } from '../backend/types';
 	import { useApp } from '../state/context';
-	import { blockedLine } from '../logic/blocks';
+	import { blockedLine, focusShown, showLabel } from '../logic/blocks';
 	import { hasReacted, reactionCount } from '../logic/reactions';
 	import { isImage } from '../logic/files';
 	import { formatBytes } from '../logic/text';
@@ -106,6 +107,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 
 	const pending = $derived(message.delivery === 'pending');
+
+	async function showQuote() {
+		onshowreplied?.();
+		await tick();
+		focusShown(`quote-${message.id}`);
+	}
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -125,10 +132,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<Icon name="reply" size={12} />
 				<span>{blockedLine(1)}</span>
 			</button>
-			<button class="linklike" onclick={onshowreplied}>Show</button>
+			<button class="linklike" aria-label={showLabel(1)} onclick={showQuote}>Show</button>
 		</div>
 	{:else if message.replyTo}
-		<button class="reply-ref" onclick={() => onjump(message.replyTo!)}>
+		<button class="reply-ref" id="quote-{message.id}" onclick={() => onjump(message.replyTo!)}>
 			<Icon name="reply" size={12} />
 			{#if replied}
 				<strong>{replied.webhook ? app.writerName(replied) : app.shownAt(replied.conversationId, replied.authorId).name}</strong>
