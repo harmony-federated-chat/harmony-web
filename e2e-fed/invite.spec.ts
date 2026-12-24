@@ -8,6 +8,8 @@ import { test } from '../e2e/csp';
 import { authenticator, stepUp } from '../e2e/helpers';
 import { community, device, idpSignIn, origin } from './helpers';
 
+// The people here are in no other test: a second sign-in would wait for approval.
+
 const there = async (page: Page) => {
 	await expect(page.getByRole('heading', { name: 'lounge', exact: true }).or(page.getByRole('button', { name: 'Join voice channel lounge' })).first()).toBeVisible();
 	await expect(page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: /^Fed voice/ })).toBeVisible();
@@ -33,7 +35,7 @@ async function approve(first: Page, second: Page) {
 
 test('a community of another server is still there after a reload, also in a second browser', async ({ browser }) => {
 	test.setTimeout(240_000);
-	const { k } = await community(browser, 'bea', 'aino');
+	const { k } = await community(browser, 'bodil', 'anja');
 	const channel = k.page.url();
 	expect(channel.startsWith(origin('b'))).toBe(true);
 	await there(k.page);
@@ -41,7 +43,7 @@ test('a community of another server is still there after a reload, also in a sec
 	await there(k.page);
 	await expect(k.page.getByText('This channel does not exist.')).toHaveCount(0);
 
-	const second = await device(browser, 'bea', undefined, true);
+	const second = await device(browser, 'bodil', undefined, true);
 	await expect(second.page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible();
 	await approve(k.page, second.page);
 	await second.page.goto(channel);
@@ -55,14 +57,14 @@ test('a community of another server is still there after a reload, also in a sec
 
 test('an invite link opened signed out shows the invitation and leads to the own server', async ({ browser }) => {
 	test.setTimeout(240_000);
-	const { invite } = await community(browser, 'arne');
+	const { invite } = await community(browser, 'arild');
 	const code = invite.split('/invite/')[1];
 	const a = new URL(origin('a')).host;
 	const b = new URL(origin('b')).host;
 
-	// Nina (berit, of b) is signed in at b's identity provider, not at a.
+	// Britt (of b) is signed in at b's identity provider, not at a.
 	const context = await browser.newContext({ ignoreHTTPSErrors: true });
-	await idpSignIn(context, 'berit');
+	await idpSignIn(context, 'britt');
 	const page = await context.newPage();
 	const toB: string[] = [];
 	page.on('request', (r) => {
@@ -72,7 +74,7 @@ test('an invite link opened signed out shows the invitation and leads to the own
 	await expect(page.getByRole('heading', { name: 'This invite does not work' })).toBeVisible();
 	await page.goto(invite);
 	await expect(page.getByRole('heading', { name: 'Fed voice' })).toBeVisible();
-	await expect(page.getByText('arne Test invited you to join')).toBeVisible();
+	await expect(page.getByText('arild Test invited you to join')).toBeVisible();
 	await expect(page.getByTestId('invite-host')).toHaveText(`on ${a}`);
 	await expect(page.getByRole('link', { name: 'I have an account here' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'I am new here' })).toHaveAttribute('href', `/invite/${code}/signup`);
@@ -84,7 +86,7 @@ test('an invite link opened signed out shows the invitation and leads to the own
 	await expect(page.getByRole('alert')).toContainText('Enter a server');
 	expect(toB).toEqual([]);
 
-	await field.fill(`berit@${b}`);
+	await field.fill(`britt@${b}`);
 	await page.getByRole('button', { name: 'Continue' }).click();
 	// At b: signed out there, so the sign-in comes first; no account is offered for a's code.
 	await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
@@ -97,11 +99,11 @@ test('an invite link opened signed out shows the invitation and leads to the own
 
 	// With an account at a: the usual sign-in, and the invitation is open again, not accepted.
 	const own = await browser.newContext({ ignoreHTTPSErrors: true });
-	await idpSignIn(own, 'asta');
-	const asta = await own.newPage();
-	await asta.goto(invite);
-	await asta.getByRole('link', { name: 'I have an account here' }).click();
-	await asta.getByRole('button', { name: 'Sign in', exact: true }).click();
-	await expect(asta.getByRole('button', { name: 'Accept invite' })).toBeVisible();
-	expect(asta.url()).toBe(invite);
+	await idpSignIn(own, 'arvid');
+	const arvid = await own.newPage();
+	await arvid.goto(invite);
+	await arvid.getByRole('link', { name: 'I have an account here' }).click();
+	await arvid.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(arvid.getByRole('button', { name: 'Accept invite' })).toBeVisible();
+	expect(arvid.url()).toBe(invite);
 });
