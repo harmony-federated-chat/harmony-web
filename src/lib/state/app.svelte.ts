@@ -118,9 +118,12 @@ type Part = (typeof PARTS)[number];
 const RETRY_FIRST = 1000;
 const RETRY_MAX = 60_000;
 /** The server's refusal of an upload it no longer has, or that a message already took. */
-const UPLOADS_GONE = /unattached blob|attachment_ids/;
-/** An answer that asking again does not change. */
-const GONE = /\((403|404)\)/;
+const UPLOADS_GONE = /unattached blob|attachment_ids/i;
+/** An answer that asking again does not change: the server's status, or one named in the text. */
+function gone(e: unknown): boolean {
+	const status = (e as { status?: number } | null)?.status;
+	return status === 403 || status === 404 || /\((403|404)\)/.test(e instanceof Error ? e.message : '');
+}
 /** A server that keeps coming and going is listed again at most this often. */
 const HOST_RELOAD_MS = 10_000;
 /** How far the clocks of this device and a server may differ, and how many pages are searched
@@ -744,7 +747,7 @@ export class AppState {
 			// Given up meanwhile (a jump, or the channel is gone).
 			if (!this.stale.has(id)) return;
 			// Gone, or no longer to be seen: asking again does not help.
-			if (GONE.test(e instanceof Error ? e.message : '')) {
+			if (gone(e)) {
 				this.stale.delete(id);
 				this.failedRefresh.delete(id);
 				return;
@@ -794,7 +797,7 @@ export class AppState {
 			else {
 				why = r.reason instanceof Error ? r.reason.message : String(r.reason);
 				// What is gone or not to be seen is not asked for again.
-				if (GONE.test(why ?? '')) failed.delete(parts[i]);
+				if (gone(r.reason)) failed.delete(parts[i]);
 				else failed.add(parts[i]);
 			}
 		});

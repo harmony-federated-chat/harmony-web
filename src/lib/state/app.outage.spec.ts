@@ -405,7 +405,7 @@ describe('the second review', () => {
 	it('T7: what is gone is not tried for ever', async () => {
 		const { app, backend, home } = await twoServers();
 		vi.useFakeTimers();
-		const members = vi.spyOn(backend, 'listMembers').mockRejectedValue(new Error('NotFound (404): no such community'));
+		const members = vi.spyOn(backend, 'listMembers').mockRejectedValue(Object.assign(new Error('No such community.'), { status: 404 }));
 		await app.loadCommunity(home.id, ['members']);
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(members).toHaveBeenCalledTimes(1);
