@@ -79,6 +79,7 @@ export class TabOwner {
 	private wanted?: { promise: Promise<void>; resolve: () => void };
 	/** The person, or a sign-in, asked for the lock: no grace then. */
 	private asked = false;
+	private outbid?: () => void;
 	/** The time of that ask, 0 without one: a later one goes first. */
 	private askedAt = 0;
 	/** When the person last asked for it, or signed in, in this tab: it stays against an older owner. */
@@ -141,6 +142,13 @@ export class TabOwner {
 			this.start();
 			return promise;
 		}
+		// Of two sign-ins at the same moment one gives way, and is told so.
+		const result = how.signIn
+			? new Promise<void>((resolve, reject) => {
+					this.outbid = () => reject(new Error('You signed in in another tab.'));
+					void promise.then(resolve);
+				})
+			: promise;
 		// Queued before the others hear of it, so that it is first when the lock goes free.
 		this.enqueue();
 		this.hooks.taking('moving');
@@ -152,7 +160,7 @@ export class TabOwner {
 			...(how.reclaim === undefined ? {} : { reclaim: how.reclaim })
 		});
 		this.answerWithin(ANSWER_WITHIN);
-		return promise;
+		return result;
 	}
 
 	/** Not after all: the owner goes on, and this tab waits. */
@@ -271,7 +279,7 @@ export class TabOwner {
 		if (message.type !== 'take') {
 			// Too late: the ask was given up, or this tab has the lock (the owner was frozen).
 			if (message.to !== this.id || !this.asked || this.held) return;
-			if (message.type === 'keep') return this.withdraw();
+			if (message.type === 'keep') return this.yieldSignIn();
 			if (!message.unsent) return this.answerWithin(HAND_OVER_WITHIN);
 			// The person decides: nothing is taken by force, and the owner may still reload.
 			this.show(true);
@@ -320,11 +328,18 @@ export class TabOwner {
 			return;
 		}
 		// Also takes away a warning that is shown.
-		this.withdraw();
+		if (at === this.askedAt) this.yieldSignIn();
+		else this.withdraw();
 		if (!this.queued) return;
 		this.queued.abort();
 		this.queued = undefined;
 		this.enqueue();
+	}
+
+	/** Withdraws; a sign-in that another one goes before fails. */
+	private yieldSignIn() {
+		if (this.askedAt === Number.MAX_SAFE_INTEGER) this.outbid?.();
+		this.withdraw();
 	}
 
 	private show(value: boolean) {

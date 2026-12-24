@@ -243,6 +243,17 @@ describe('one tab runs the client', () => {
 		expect(owners([a, c, d])).toEqual([false, false, true]);
 	});
 
+	it('of two sign-ins at the same moment one is told and the other gets the client', async () => {
+		const b = fakeBrowser();
+		const [a] = await running(b, 0);
+		const [c, d] = [tab(b), tab(b)];
+		const ends = [c, d].map((t) => t.owner.take({ signIn: true }).then(() => 'here', (e: Error) => e.message));
+		await run(60_000);
+		expect((await Promise.all(ends)).sort()).toEqual(['You signed in in another tab.', 'here']);
+		expect([c.owner.owns, d.owner.owns].filter(Boolean)).toHaveLength(1);
+		expect(a.owner.owns).toBe(false);
+	});
+
 	it('the later of two presses wins, and the earlier one does not take it by force later', async () => {
 		const [a, c, d] = await running(fakeBrowser(), 2);
 		void c.owner.take();
