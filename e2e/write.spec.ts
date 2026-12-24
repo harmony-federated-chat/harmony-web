@@ -9,11 +9,13 @@ import { composer, device, person, send, timeline } from './helpers';
 test('an empty account says what to do, and writes to one person and to a group by address', async ({ browser }) => {
 	test.setTimeout(180_000);
 	// Those written to have signed in once (their account can receive messages).
+	const others = [];
 	for (const name of ['emil', 'frida']) {
 		const other = await device(browser, person(name).id);
 		await expect(other.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-		await other.context.close();
+		others.push(other.page);
 	}
+	const [emil] = others;
 	const { page } = await device(browser, person('dora').id);
 	const ways = page.locator('.ways');
 	await expect(ways.getByRole('button', { name: 'Join with an invite' })).toBeVisible();
@@ -41,6 +43,19 @@ test('an empty account says what to do, and writes to one person and to a group 
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await send(page, 'hello emil');
 	await expect(timeline(page).getByText('hello emil')).toBeVisible();
+
+	// U14: both know that it waits, until it is accepted.
+	const asked = page.getByText('emil Test sees this as a request until they accept');
+	await expect(asked).toBeVisible();
+	const messages = emil.getByRole('link', { name: 'Direct messages, a message request waits' });
+	await expect(messages).toBeVisible({ timeout: 30_000 });
+	await emil.setViewportSize({ width: 390, height: 800 });
+	await expect(emil.getByRole('button', { name: 'Messages, a message request waits' })).toBeVisible();
+	await emil.getByRole('button', { name: 'Messages, a message request waits' }).click();
+	await emil.getByRole('button', { name: /^Message requests/ }).click();
+	await emil.getByRole('button', { name: 'Accept' }).click();
+	await expect(asked).toHaveCount(0, { timeout: 30_000 });
+	await expect(emil.getByRole('button', { name: 'Messages', exact: true })).toBeVisible();
 
 	// Ctrl+K with an address offers to write to it.
 	await page.keyboard.press('Control+k');

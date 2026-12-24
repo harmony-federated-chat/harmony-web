@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A mark on the messages icon says that a message request waits, and the sender reads "<name> sees this as a request until they accept" until it is accepted.
 - An account without conversations and communities sees three buttons: "Join with an invite", "Create a community" (where the server allows it) and "Write to somebody".
 - "Write to somebody", also above the list of conversations and in Ctrl+K for an address: type `name@server` or pick somebody you know. Several people start a group conversation, with an optional name.
 - An invite link opened without being signed in shows the invitation first, then: "I have an account here", "I have an account on another server" (type it and go there with the invite) and, where the server allows it, "I am new here".

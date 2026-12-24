@@ -56,7 +56,7 @@ import type { MdContext } from '../logic/markdown';
 import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
 import { NO_PERMS } from '../logic/moderation';
-import { draftPeer, isDraft } from '../logic/dm-draft';
+import { draftPeer, isDraft, requestNote } from '../logic/dm-draft';
 import { threadPath } from '../logic/routes';
 import { ManageState } from './manage.svelte';
 import { markIn, shownAs } from '../logic/personas';
@@ -287,6 +287,15 @@ export class AppState {
 	/** A new account: nothing to list and no community to open (not known after a failed load). */
 	get empty(): boolean {
 		return !this.communities.length && !this.listedDms.length && !this.error;
+	}
+	/** A message request waits for an answer (the quiet mark on the messages icon). */
+	get requestWaiting(): boolean {
+		return this.dmRequests.some((r) => !r.ignored);
+	}
+	/** Who the sender of a message request still waits for, or `null`. */
+	requestNoteOf(conversationId: Id): string | null {
+		const pending = this.dm(conversationId)?.pending ?? [];
+		return requestNote(pending.filter((p) => p !== this.meId).map((p) => this.shownIn(conversationId, p).name));
 	}
 	/** "Write to somebody" is open, with this in its address field. */
 	writing = $state<string | null>(null);
@@ -2183,6 +2192,11 @@ export class AppState {
 				// Opened another way (a reading of the inbox): nothing is left to answer.
 				this.dmRequests = this.dmRequests.filter((r) => r.conversationId !== e.conversation.id);
 				break;
+			case 'conversation.pending': {
+				const dm = this.dms.find((d) => d.id === e.conversationId);
+				if (dm) dm.pending = e.pending.filter((p) => p !== this.meId);
+				break;
+			}
 			case 'message.edited':
 				this.applyEdit(e.conversationId, e.messageId, e.content, e.authorId, e.device);
 				break;

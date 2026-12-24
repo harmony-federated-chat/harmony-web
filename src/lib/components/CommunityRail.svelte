@@ -153,13 +153,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		class="item home"
 		class:active={inDm}
 		href={dmPath()}
-		aria-label="Direct messages"
+		aria-label={app.requestWaiting ? 'Direct messages, a message request waits' : 'Direct messages'}
 		aria-current={inDm ? 'page' : undefined}
 		onclick={() => onnavigate?.()}
 	>
 		<Icon name="chat" size={22} />
 		{#if app.dmUnread().unread > 0}
 			<span class="badge" aria-label="{app.dmUnread().unread} unread">{app.dmUnread().unread}</span>
+		{:else if app.requestWaiting}
+			<span class="waiting" aria-hidden="true"></span>
 		{/if}
 	</a>
 	<hr />
@@ -348,6 +350,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
+	.waiting {
+		position: absolute;
+		top: 4px;
+		right: 4px;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--cta);
+	}
 	.muted {
 		color: var(--text-muted);
 	}

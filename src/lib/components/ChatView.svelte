@@ -198,6 +198,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<ForumView channelId={conversationId} />
 		{:else}
 			<Timeline bind:this={timeline} {conversationId} {title} />
+			{@const asked = isChannel ? null : app.requestNoteOf(conversationId)}
+			{#if asked}<p class="note" role="status">{asked}</p>{/if}
 			{#if announceNote}
 				<p class="note">{announceNote}</p>
 			{:else}

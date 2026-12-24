@@ -432,3 +432,13 @@ describe('events', () => {
 		expect(toEvents({ type: 'other', name: 'TYPING_START' }, me)).toEqual([]);
 	});
 });
+
+describe('who has not accepted a DM yet', () => {
+	it('is kept from the DM and follows its updates', () => {
+		const channel = { id: 'd1', type: 'dm', recipients: [ME, BOB], created_at: 5 } as const;
+		expect(toDm({ ...channel, recipients: [ME, BOB], pending_recipients: [BOB] }).pending).toEqual([BOB]);
+		expect(toDm({ ...channel, recipients: [ME, BOB], pending_recipients: [] }).pending).toBeUndefined();
+		const events = toEvents({ type: 'dmUpdated', channel: { ...channel, recipients: [ME, BOB] } }, { fid: ME, sessionId: 's' });
+		expect(events).toEqual([{ type: 'conversation.pending', conversationId: 'd1', pending: [] }]);
+	});
+});

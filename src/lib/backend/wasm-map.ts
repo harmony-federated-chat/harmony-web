@@ -210,7 +210,8 @@ export const toDm = (c: W.Channel): DirectConversation => ({
 	name: c.name?.trim() || undefined,
 	memberIds: c.recipients ?? [],
 	lastMessageAt: c.created_at ?? 0,
-	...(c.host ? { host: c.host } : {})
+	...(c.host ? { host: c.host } : {}),
+	...(c.pending_recipients?.length ? { pending: c.pending_recipients } : {})
 });
 
 export function toDmRequest(r: W.DmRequest): DmRequest {
@@ -382,6 +383,9 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			];
 		case 'dmCreated':
 			return [{ type: 'conversation.created', conversation: toDm(e.channel) }];
+		// Only who has yet to accept is taken from an update.
+		case 'dmUpdated':
+			return [{ type: 'conversation.pending', conversationId: e.channel.id, pending: e.channel.pending_recipients ?? [] }];
 		case 'dmRequest':
 			return [{ type: 'dm.request', request: toDmRequest(e.request) }];
 		case 'approvalNeeded':

@@ -45,8 +45,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<button aria-current={current === 'servers' ? 'page' : undefined} onclick={servers}>
 		<Icon name="hash" /><span>Servers</span>
 	</button>
-	<button aria-current={current === 'messages' ? 'page' : undefined} onclick={messages}>
+	<button aria-current={current === 'messages' ? 'page' : undefined} onclick={messages} aria-label={app.requestWaiting ? 'Messages, a message request waits' : 'Messages'}>
 		<Icon name="chat" /><span>Messages</span>
+		{#if app.requestWaiting}<i class="waiting" aria-hidden="true"></i>{/if}
 	</button>
 	<button aria-current={current === 'threads' ? 'page' : undefined} onclick={threads}>
 		<Icon name="thread" /><span>Threads</span>
@@ -58,6 +59,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {/if}
 
 <style>
+	.waiting {
+		position: absolute;
+		top: 6px;
+		left: calc(50% + 8px);
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: var(--cta);
+	}
+	button {
+		position: relative;
+	}
 	.tabs {
 		display: none;
 	}

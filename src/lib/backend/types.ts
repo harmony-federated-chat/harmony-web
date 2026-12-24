@@ -86,6 +86,8 @@ export interface DirectConversation {
 	lastMessageAt: number;
 	/** The server that keeps the conversation, once it was listed. */
 	host?: string;
+	/** Who has not accepted the conversation yet (it is a message request for them). */
+	pending?: Id[];
 	/** Not created yet: its first message starts it as a message request. */
 	draft?: boolean;
 	/** The personas the participants present here, verified, by FID. */
@@ -526,6 +528,7 @@ export type BackendEvent =
 	/** Who can read some channel may have changed ({@link Backend.channelReaders}). */
 	| { type: 'readers.changed' }
 	| { type: 'conversation.created'; conversation: DirectConversation }
+	| { type: 'conversation.pending'; conversationId: Id; pending: Id[] }
 	/** `device`: a mark that the edit adds. Without one the message keeps its own, until `message.checked`. */
 	| { type: 'message.edited'; conversationId: Id; messageId: Id; authorId: Id; content: string; device?: DeviceMark }
 	/** Only the mark of a message changes: it is no new one. */
