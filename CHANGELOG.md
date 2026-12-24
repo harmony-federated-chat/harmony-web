@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An edit that could not be read at once shows up as soon as it can, without a reload. Before, the old text stayed.
 - A folder or pinned channel no longer disappears when it is made right after another change to the server list.
 - A message written right after a reload is read within a few seconds also when somebody had just joined. Before, it could take 40 seconds, or was not sent (`e2e/keys-after-reload.spec.ts`).
 - "Add or rename passkeys" and "Sign in with a one-time code or link" work: the browser did not let the app look up the identity provider, so both failed. They now go through the server.
