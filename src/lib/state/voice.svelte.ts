@@ -60,7 +60,9 @@ export class VoiceUi {
 	constructor(
 		private engineOf: () => VoiceEngine | undefined,
 		private nameOf: (fid: string) => string,
-		private meOf: () => string = () => ''
+		private meOf: () => string = () => '',
+		/** Who is blocked: their calls do not ring (empty while the list is not known). */
+		private blockedOf: () => readonly string[] = () => []
 	) {}
 
 	/** The backend has voice (a browser build with the client library). */
@@ -84,7 +86,7 @@ export class VoiceUi {
 	get ringing(): Incoming | undefined {
 		// Reading the ring is what listens for rings, on every page the ring is shown on.
 		void this.get();
-		return this.incoming[0];
+		return this.incoming.find((i) => !this.blockedOf().includes(i.from));
 	}
 
 	/** The live call of a DM, if there is one. */

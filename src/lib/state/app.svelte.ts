@@ -193,7 +193,8 @@ export class AppState {
 	voice = new VoiceUi(
 		() => this.backend?.voice?.(),
 		(fid) => this.userName(fid),
-		() => this.meId ?? ''
+		() => this.meId ?? '',
+		() => this.blocked
 	);
 	/** The lanes beside the chat, and the extra chats in them. */
 	lanes = new LaneState(this);

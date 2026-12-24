@@ -141,9 +141,9 @@ class FakeEngine implements VoiceEngine {
 	}
 }
 
-const start = () => {
+const start = (blocked: () => readonly string[] = () => []) => {
 	const engine = new FakeEngine();
-	const ui = new VoiceUi(() => engine, (fid) => fid.split('@')[0], () => 'bob@x');
+	const ui = new VoiceUi(() => engine, (fid) => fid.split('@')[0], () => 'bob@x', blocked);
 	return { engine, ui };
 };
 
@@ -481,6 +481,18 @@ describe('VoiceUi incoming calls', () => {
 		expect(ui.ringing?.muted).toBe(true);
 		engine.say({ type: 'ringStop', channelId: 'dm1', callId: 'k1', reason: 'answered' });
 		expect(ui.ringing).toBeUndefined();
+	});
+
+	it('a call from somebody blocked does not ring, also when the list comes after it', () => {
+		const blocked: string[] = [];
+		const { engine, ui } = start(() => blocked);
+		void ui.supported;
+		engine.say({ type: 'ring', call: dmCall(), muted: false });
+		expect(ui.ringing?.callId).toBe('k1');
+		blocked.push('alice@x');
+		expect(ui.ringing).toBeUndefined();
+		engine.say({ type: 'ring', call: dmCall({ id: 'k2', channel_id: 'group1', started_by: 'carol@x' }), muted: false });
+		expect(ui.ringing?.callId).toBe('k2');
 	});
 
 	it('starting a call joins with ring on, and a join of a voice channel does not ring', async () => {
