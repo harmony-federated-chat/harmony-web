@@ -65,10 +65,16 @@ export async function idpSignIn(context: BrowserContext, user: string) {
 	expect(redeemed.ok(), `redeem the access token of ${user}: ${redeemed.status()} ${(await redeemed.text()).slice(0, 200)}`).toBe(true);
 }
 
+/** What the browsers of this worker refused because of the Content-Security-Policy. */
+export const cspViolations: string[] = [];
+
 /** A new browser (its own storage: a new device) signed in to the app. */
 export async function device(browser: Browser, user: string): Promise<{ context: BrowserContext; page: Page }> {
 	const context = await browser.newContext();
 	owners.set(context, user);
+	context.on('console', (m) => {
+		if (m.text().includes('Content Security Policy')) cspViolations.push(`${m.page()?.url()}: ${m.text()}`);
+	});
 	await idpSignIn(context, user);
 	const page = await context.newPage();
 	page.on('pageerror', (e) => console.log(`[page error] ${e.message}`));

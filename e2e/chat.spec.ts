@@ -17,7 +17,7 @@
 // In the tests after the first, "Alice" and "Bob" in names are roles; the users are others.
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { ALICE, ALICE_NAME, BOB, BOB_NAME, CAROL, DAVE, ERIN, apiKey, authenticator, composer, device, idpPasskey, person, pocketId, room, send, slow, stepUp, timeline } from './helpers';
+import { ALICE, ALICE_NAME, BOB, BOB_NAME, CAROL, DAVE, ERIN, apiKey, authenticator, composer, cspViolations, device, idpPasskey, person, pocketId, room, send, slow, stepUp, timeline } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -124,6 +124,8 @@ async function helpersRole(a: Page, b: Page, bobName: string) {
 test('sign-in, a second device, and live messages in a channel and a DM', async ({ browser }) => {
 	// Alice's first device enrols and is approved by itself.
 	const a1 = await device(browser, ALICE);
+	// The check after each test means something: the app is served with a policy.
+	expect((await a1.page.request.get('/')).headers()['content-security-policy']).toContain("script-src 'self' 'wasm-unsafe-eval'");
 	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await expect(a1.page).toHaveURL(/\/channels\/@me$/);
 	// The user bar names Alice by her profile's display name, not by her address.
@@ -933,6 +935,7 @@ async function close(browser: Browser) {
 
 // On a failure, what every device showed.
 test.afterEach(async ({ browser }, info) => {
+	expect.soft(cspViolations.splice(0), 'refused by the Content-Security-Policy').toEqual([]);
 	if (info.status === info.expectedStatus) return close(browser);
 	let i = 0;
 	for (const context of browser.contexts()) {
