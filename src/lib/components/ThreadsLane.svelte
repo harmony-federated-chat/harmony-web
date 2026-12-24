@@ -96,7 +96,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{/if}
 		{#if screen && starter}
 			<div class="starter" role="group" aria-label="Thread starter">
-				<strong>{app.userName(starter.authorId)}</strong>
+				<strong>{app.writerName(starter)}</strong>
 				<span>{starter.content}</span>
 				<DeviceNote message={starter} />
 			</div>

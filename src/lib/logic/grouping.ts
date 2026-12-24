@@ -73,6 +73,7 @@ export function groupTimeline(messages: Message[], gapMs = GROUP_GAP_MS, calls: 
 			current !== null &&
 			prev !== null &&
 			prev.authorId === m.authorId &&
+			prev.webhook === m.webhook &&
 			!m.replyTo &&
 			m.createdAt - prev.createdAt <= gapMs;
 		if (continues && current) {

@@ -32,7 +32,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#each pins as p (p.message.id)}
 			<li>
 				<button class="head" onclick={() => onjump(p.message.id)}>
-					<strong>{app.userName(p.message.authorId)}</strong>
+					<strong>{app.writerName(p.message)}</strong>
 					<time>{time(p.message.createdAt)}</time>
 					<span class="jump">Jump</span>
 				</button>

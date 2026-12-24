@@ -19,6 +19,14 @@ describe('groupTimeline', () => {
 		expect(groups[0].messages.map((m) => m.id)).toEqual(['1', '2', '3']);
 	});
 
+	it('starts a new group when a webhook posts under another name', () => {
+		const items = groupTimeline([
+			msg('1', { createdAt: t(10, 0), webhook: 'Builds' }),
+			msg('2', { createdAt: t(10, 1), webhook: 'Alerts' })
+		]);
+		expect(items.filter((i) => i.kind === 'group')).toHaveLength(2);
+	});
+
 	it('starts a new group when the author changes', () => {
 		const items = groupTimeline([
 			msg('1', { createdAt: t(10, 0) }),

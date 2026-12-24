@@ -147,6 +147,8 @@ export interface Message {
 	problem?: string;
 	/** The id of the sticker of the community this message is. */
 	sticker?: Id;
+	/** Set when a webhook posted it: the name it posts under. Such a message is not encrypted. */
+	webhook?: string;
 	/** With `inThread`: the channel of the thread. */
 	channelId?: Id;
 	/** A message of a thread: its `conversationId` is the thread's id. */

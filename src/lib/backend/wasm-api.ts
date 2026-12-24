@@ -192,6 +192,8 @@ export interface ChatMessageBody {
 	attachments: AttachmentRef[];
 	/** The id of the community sticker this message is. */
 	sticker: string | null;
+	/** Set when a webhook posted the message. It is not encrypted. */
+	webhook?: { id: string; name: string };
 }
 
 /** `state` `ready` has `body`; `pending` may become readable (a `messageDecrypted` event);

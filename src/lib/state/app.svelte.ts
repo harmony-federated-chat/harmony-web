@@ -887,6 +887,11 @@ export class AppState {
 		return shownAs(user ?? base, mark);
 	}
 
+	/** Who a message is from: a webhook's own name, else the account's. */
+	writerName(m: Message): string {
+		return m.webhook ?? this.userName(m.authorId);
+	}
+
 	/** The place a conversation belongs to: its community, or the conversation itself for a DM. */
 	placeOf(conversationId: Id): Id {
 		if (this.dm(conversationId)) return conversationId;

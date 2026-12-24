@@ -195,6 +195,32 @@ describe('people and DMs', () => {
 		expect(group.lastMessageAt).toBe(0);
 	});
 
+	it('maps the name of a webhook message', () => {
+		const m = toMessage({
+			id: 'm1',
+			channel_id: 'c1',
+			author: 'webhook:w1',
+			session_id: '',
+			created_at: 3,
+			edited: false,
+			thread_id: null,
+			reactions: [],
+			state: 'ready',
+			body: {
+				text: 'built',
+				format: 'markdown',
+				reply_to: null,
+				silent: true,
+				verification: 'currentVerified',
+				attachments: [],
+				sticker: null,
+				webhook: { id: 'w1', name: 'Builds' }
+			}
+		});
+		expect(m.webhook).toBe('Builds');
+		expect(m.content).toBe('built');
+	});
+
 	it('maps a message request', () => {
 		const r = toDmRequest({
 			id: 'q1',

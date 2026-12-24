@@ -33,7 +33,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	/** Who wrote it as shown in its place: a persona there, or the account. */
-	const author = $derived(app.shownAt(message.conversationId, message.authorId));
+	const author = $derived(message.webhook ? { name: message.webhook, picture: undefined } : app.shownAt(message.conversationId, message.authorId));
 	import { page } from '$app/state';
 	import { threadPath } from '../logic/routes';
 	import { isUnread, replies, replyCount } from '../logic/threads.svelte';
@@ -119,7 +119,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<button class="reply-ref" onclick={() => onjump(message.replyTo!)}>
 			<Icon name="reply" size={12} />
 			{#if replied}
-				<strong>{app.shownAt(replied.conversationId, replied.authorId).name}</strong>
+				<strong>{replied.webhook ?? app.shownAt(replied.conversationId, replied.authorId).name}</strong>
 				<span>{app.snippetOf(replied) || 'Attachment'}</span>
 			{:else}
 				<span>Original message not loaded</span>
@@ -139,7 +139,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if compact && pinned}<span class="pinmark" title="Pinned" aria-label="Pinned">📌</span>{/if}
 			{#if !compact}
 				<div class="head">
-					<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY))}>{author.name}</button>
+					{#if message.webhook}
+						<!-- No account behind it: no profile and no menu. -->
+						<strong class="author">{author.name}</strong>
+						<span class="hooked" title="Posted by a webhook. It is not encrypted.">Webhook</span>
+					{:else}
+						<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY))}>{author.name}</button>
+					{/if}
 					<time datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
 						{time(message.createdAt)}
 					</time>
@@ -412,6 +418,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: baseline;
 		gap: 0.5rem;
 	}
+	.hooked {
+		font-size: 0.7rem;
+		padding: 0 4px;
+		border-radius: 3px;
+		border: 1px solid currentColor;
+		opacity: 0.7;
+	}
+
 	.author {
 		padding: 0;
 		border: 0;

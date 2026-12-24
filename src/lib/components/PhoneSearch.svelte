@@ -79,7 +79,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#each messages as h (h.conversationId + h.message.id)}
 					<li>
 						<button onclick={() => pickMessage(h)}>
-							<span class="ctx">{h.label} · {app.userName(h.message.authorId)}</span>
+							<span class="ctx">{h.label} · {app.writerName(h.message)}</span>
 							<span class="label">{snippet(h.message.content, query)}</span>
 							<DeviceNote message={h.message} />
 						</button>

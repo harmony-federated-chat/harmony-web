@@ -209,7 +209,7 @@ export class PrefsState {
 			watching
 		});
 		if (!ok) return;
-		const n = new Notification(title, { body: `${this.app.userName(m.authorId)}: ${this.app.snippetOf(m)}`, tag: m.conversationId });
+		const n = new Notification(title, { body: `${this.app.writerName(m)}: ${this.app.snippetOf(m)}`, tag: m.conversationId });
 		n.onclick = () => {
 			window.focus();
 			window.dispatchEvent(new CustomEvent('harmony:open', { detail: m.conversationId }));
