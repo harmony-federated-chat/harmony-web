@@ -247,6 +247,8 @@ export class AppState {
 	private presenceSeen = new Map<Id, Presence>();
 	/** What a message that is not yet confirmed needs to be sent again, by nonce. */
 	private outbox = new Map<string, Outgoing>();
+	/** Messages read late while their conversation was loading, by id. */
+	private lateForPage = new Map<Id, Message>();
 	/** What people wrote about themselves (custom status, activity), by user. */
 	statuses = $state<Record<Id, UserStatus>>({});
 	/** The profile page that is open (who, and which community's roles it shows). */
@@ -1081,7 +1083,7 @@ export class AppState {
 				const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE });
 				// Events may have arrived while loading; merge instead of replace.
 				this.learnAuthors(page.messages);
-				conv.messages = mergeOlder(conv.messages, page.messages);
+				conv.messages = mergeOlder(conv.messages, this.withLate(page.messages));
 				conv.hasMore = page.hasMore;
 				conv.hasNewer = false;
 				conv.loaded = true;
@@ -1089,6 +1091,7 @@ export class AppState {
 				this.error = String(e);
 			} finally {
 				conv.loading = false;
+				this.forgetLate(conversationId);
 			}
 		}
 		if (this.stale.has(conversationId)) await this.refresh(conversationId);
@@ -1139,10 +1142,11 @@ export class AppState {
 				before: oldestLoadedId(conv.messages)
 			});
 			this.learnAuthors(page.messages);
-				conv.messages = mergeOlder(conv.messages, page.messages);
+				conv.messages = mergeOlder(conv.messages, this.withLate(page.messages));
 			conv.hasMore = page.hasMore;
 		} finally {
 			conv.loading = false;
+			this.forgetLate(conversationId);
 			// A refresh that found the conversation busy.
 			if (this.stale.has(conversationId) && this.isWatched(conversationId)) void this.refresh(conversationId);
 		}
@@ -1893,6 +1897,15 @@ export class AppState {
 		}
 	}
 
+	/** `page`, with the messages that could be read while it was on its way. */
+	private withLate(page: Message[]): Message[] {
+		return page.map((m) => this.lateForPage.get(m.id) ?? m);
+	}
+
+	private forgetLate(conversationId: Id) {
+		for (const [id, m] of this.lateForPage) if (m.conversationId === conversationId) this.lateForPage.delete(id);
+	}
+
 	/** A message that waited for its keys can be read: it takes the place of the waiting one. */
 	private readLate(m: Message) {
 		this.learnAuthors([m]);
@@ -1900,10 +1913,12 @@ export class AppState {
 		this.refreshing.get(m.conversationId)?.changed.add(m.id);
 		const conv = this.conversations[this.holder(m.conversationId, m.id)];
 		if (conv) conv.messages = conv.messages.map((x) => (x.id === m.id ? m : x));
+		// A page on its way may still have it as it was.
+		if (conv?.loading && !conv.messages.some((x) => x.id === m.id)) this.lateForPage.set(m.id, m);
 		if (this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);
 		// It was counted when it arrived, but a mention could not be seen then.
 		const state = this.readStates[m.conversationId];
-		if (m.authorId === this.meId || m.inThread || !state?.unread) return;
+		if (m.authorId === this.meId || m.inThread || !state?.unread || m.id <= (state.lastReadId ?? '')) return;
 		const community = this.communityOf(m.conversationId);
 		const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.meId) : undefined;
 		if (!mentionsUser(m.content, this.meId ?? '', mine?.roleIds ?? [])) return;
@@ -1911,8 +1926,8 @@ export class AppState {
 		this.prefs.notify(m, this.conversationTitle(m.conversationId));
 	}
 
-	/** `by`: who signed the edit, if it came from the server. It changes no message of anybody else. */
-	/** An edit can add a mark for its device. It takes none away: `message.checked` does that. */
+	/** `by`: who signed the edit, if it came from the server. It changes no message of anybody else.
+	 * An edit can add a mark for its device. It takes none away: `message.checked` does that. */
 	private applyEdit(conversationId: Id, messageId: Id, content: string, by?: Id, device?: DeviceMark) {
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		const shown = conv?.messages.find((m) => m.id === messageId);

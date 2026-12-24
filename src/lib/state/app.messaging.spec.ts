@@ -195,6 +195,29 @@ describe('a message that could be read late (K14)', () => {
 		expect(app.conversation(channel).messages.some((m) => m.id === 'zz-late')).toBe(false);
 	});
 
+	it('takes its place in a page that is still on its way', async () => {
+		const { app, backend } = await start();
+		const [, other] = app.structure[app.communities[0].id].channels;
+		let release!: () => void;
+		backend.getMessages = async () => {
+			await new Promise<void>((r) => (release = r));
+			return { messages: [message(other.id, 'Waiting')], hasMore: false };
+		};
+		const opened = app.open(other.id);
+		app.handleEvent({ type: 'message.created', message: message(other.id, 'readable'), late: true });
+		release();
+		await opened;
+		expect(app.conversation(other.id).messages.map((m) => m.content)).toEqual(['readable']);
+	});
+
+	it('counts no mention in a message that was read already', async () => {
+		const { app } = await start();
+		const [, other] = app.structure[app.communities[0].id].channels;
+		app.readStates = { [other.id]: { conversationId: other.id, lastReadId: 'zz-zz', unread: 1, mentions: 0 } };
+		app.handleEvent({ type: 'message.created', message: message(other.id, `hi <@${app.me!.id}>`), late: true });
+		expect(app.unreadFor(other.id)).toMatchObject({ unread: 1, mentions: 0 });
+	});
+
 	it('counts a mention that could not be seen before', async () => {
 		const { app } = await start();
 		const [, other] = app.structure[app.communities[0].id].channels;

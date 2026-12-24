@@ -522,7 +522,7 @@ export class WasmBackend implements Backend {
 		for (const [channel, ids] of [...this.waiting]) {
 			const page = await chat.listMessages(channel, { limit: 100 }).catch(() => null);
 			for (const m of page?.items ?? []) {
-				if (ids.has(m.id) && m.state === 'ready') this.emit({ type: 'message.created', message: this.shown(m) });
+				if (ids.has(m.id) && m.state === 'ready') this.emit({ type: 'message.created', message: this.shown(m), late: true });
 			}
 		}
 	}

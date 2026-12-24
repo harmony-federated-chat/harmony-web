@@ -1048,7 +1048,8 @@ describe('WasmBackend: messages that wait for keys', () => {
 		chat.listMessages = async () => ({ items: [ready], has_more_before: false, has_more_after: false });
 		f.emit({ type: 'keysUpdated' });
 		await new Promise((r) => setTimeout(r));
-		expect(seen.at(-1)).toMatchObject({ type: 'message.created', message: { id: 'm1', content: 'now' } });
+		// Late: it is nothing new, so it is neither counted nor notified.
+		expect(seen.at(-1)).toMatchObject({ type: 'message.created', message: { id: 'm1', content: 'now' }, late: true });
 		// Once readable, it is not asked for again.
 		seen.length = 0;
 		f.emit({ type: 'keysUpdated' });
