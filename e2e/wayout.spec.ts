@@ -84,7 +84,7 @@ test('block, unblock, leave, kicked and log out', async ({ browser }) => {
 	const line = timeline(b).getByText('Message from somebody you blocked');
 	await expect(line).toBeVisible();
 	await expect(timeline(b).getByText('welcome')).toHaveCount(0);
-	await timeline(b).getByRole('button', { name: 'Show', exact: true }).press('Enter');
+	await timeline(b).getByRole('button', { name: 'Show message from somebody you blocked' }).press('Enter');
 	await expect(timeline(b).getByText('welcome')).toBeVisible();
 	await expect(line).toHaveCount(0);
 	// Hidden again after leaving the conversation.
