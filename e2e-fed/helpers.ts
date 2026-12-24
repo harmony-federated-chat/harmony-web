@@ -35,7 +35,7 @@ export const turnPort = process.env.FED_TURN_PORT!;
 export const origin = (stack: 'a' | 'b') => `https://${stack}.localhost:${port}`;
 
 /** Signs the browser context in at the user's own Pocket ID with a one-time access token. */
-async function idpSignIn(context: BrowserContext, name: string) {
+export async function idpSignIn(context: BrowserContext, name: string) {
 	const { id, stack } = users[name];
 	const res = await fetch(`${pocket[stack]}/api/users/${id}/one-time-access-token`, {
 		method: 'POST',

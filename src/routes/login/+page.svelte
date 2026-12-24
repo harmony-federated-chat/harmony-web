@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import { APP_NAME } from '../../lib/app';
 	import Qr from '../../lib/components/Qr.svelte';
+	import { safeNext } from '../../lib/logic/invite';
 	import { inviteSignupPath } from '../../lib/logic/routes';
 	import { DeviceSignInFlow, initialDeviceSignIn } from '../../lib/logic/sign-in';
 	import { useApp } from '../../lib/state/context';
@@ -17,10 +18,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** Someone who followed an invite link may have no account yet. */
 	const signup = $derived(inviteSignupPath(page.url.searchParams.get('next')));
 
-	const next = () => {
-		const n = page.url.searchParams.get('next');
-		return n?.startsWith('/') ? n : '/channels/@me';
-	};
+	const next = () => safeNext(page.url.searchParams.get('next'));
 	// Sign in on this device with a code another, signed-in device approves.
 	const dev = $state(initialDeviceSignIn());
 	const device = new DeviceSignInFlow(app.backend, dev, async () => {
@@ -48,8 +46,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		failed = false;
 		try {
 			await app.login(page.url.searchParams.get('next') ?? undefined);
-			const next = page.url.searchParams.get('next');
-			await goto(next?.startsWith('/') ? next : '/channels/@me');
+			await goto(next());
 		} catch {
 			failed = true;
 		} finally {

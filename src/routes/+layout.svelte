@@ -95,9 +95,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!app.ready) return;
 		const route = parseRoute(page.url.pathname);
 		if (route.kind === 'callback') return;
-		const public_ = route.kind === 'login';
+		// An invite of this server is shown before any sign-in (the invite page); one of another
+		// server needs the sign-in first to be looked up.
+		const public_ = route.kind === 'login' || (route.kind === 'invite' && !page.url.searchParams.has('host'));
 		if (!app.me && !public_) {
-			const back = route.kind === 'home' ? '' : `?next=${encodeURIComponent(page.url.pathname)}`;
+			const back = route.kind === 'home' ? '' : `?next=${encodeURIComponent(page.url.pathname + page.url.search)}`;
 			void goto('/login' + back, { replaceState: true });
 		} else if (app.me && (route.kind === 'login' || route.kind === 'home')) {
 			void goto('/channels/@me', { replaceState: true });

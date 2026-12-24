@@ -1164,6 +1164,7 @@ export class WasmBackend implements Backend {
 			kind?: string;
 			community?: { name?: string; member_count?: number };
 			inviter?: { fid?: string; display_name?: string };
+			signup_available?: boolean;
 		};
 		let p: Preview;
 		const foreign = host && !this.isHome(host) ? host : undefined;
@@ -1185,7 +1186,8 @@ export class WasmBackend implements Backend {
 			communityName: p.community?.name ?? '',
 			memberCount: p.community?.member_count ?? 0,
 			inviterName: p.inviter?.display_name || (p.inviter?.fid ? userOf(p.inviter.fid).displayName : 'Someone'),
-			...(foreign ? { host: foreign } : {})
+			...(foreign ? { host: foreign } : {}),
+			...(p.signup_available ? { signup: true } : {})
 		};
 	}
 

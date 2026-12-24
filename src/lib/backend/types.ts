@@ -295,6 +295,8 @@ export interface InvitePreview {
 	inviterName: string;
 	/** The server the invite is on, when it is not the person's own. */
 	host?: string;
+	/** The server makes accounts from this invite. */
+	signup?: boolean;
 }
 
 export interface AuthStatus {

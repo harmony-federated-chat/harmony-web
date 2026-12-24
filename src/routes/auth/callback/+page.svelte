@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { safeNext } from '../../../lib/logic/invite';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { CALLBACK_MESSAGE } from '../../../lib/backend/browser';
@@ -23,7 +24,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 		app
 			.completeLogin(location.href)
-			.then((back) => goto(back?.startsWith('/') ? back : '/channels/@me', { replaceState: true }))
+			.then((back) => goto(safeNext(back ?? null), { replaceState: true }))
 			.catch((e) => (failed = e instanceof Error ? e.message : String(e)));
 	});
 </script>

@@ -7,6 +7,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import type { InvitePreview } from '../../../lib/backend';
 	import Avatar from '../../../lib/components/Avatar.svelte';
+	import InviteChoices from '../../../lib/components/InviteChoices.svelte';
+	import { clip, linkHost, validCode } from '../../../lib/logic/invite';
 	import { channelPath, dmPath } from '../../../lib/logic/routes';
 	import { useApp } from '../../../lib/state/context';
 
@@ -15,14 +17,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** The server of an invite of another server (`?host=`), when the person is signed in at this one. */
 	const host = $derived(page.url.searchParams.get('host'));
 	let invite = $state<InvitePreview | null | undefined>(undefined);
+	let unreachable = $state(false);
 	let busy = $state(false);
 	let error = $state('');
 
 	$effect(() => {
 		const c = code;
 		const h = host;
+		const server = h === null ? null : linkHost(h);
 		invite = undefined;
-		void app.backend.getInvite(c, h).then((i: InvitePreview | null) => (invite = i));
+		unreachable = false;
+		// Signed out, another server's invite waits for the sign-in (the layout sends there).
+		if (h !== null && server !== null && !app.me) return;
+		if (!validCode(c) || (h !== null && server === null)) {
+			invite = null;
+			return;
+		}
+		void app.backend.getInvite(c, server).then(
+			(i: InvitePreview | null) => (invite = i),
+			() => (unreachable = true)
+		);
 	});
 
 	async function chat() {
@@ -58,26 +72,34 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <main>
 	<div class="card">
-		{#if invite === undefined}
+		{#if unreachable}
+			<p role="alert">Could not look up the invite. Reload to try again.</p>
+		{:else if invite === undefined}
 			<p role="status">Looking up the invite…</p>
 		{:else if invite === null}
-			<h1>Invite not found</h1>
-			<p>This invite link is invalid or has expired.</p>
+			<h1>This invite does not work</h1>
+			<p>The invite link is expired, used up or revoked. Ask the person who sent it for a new one.</p>
 			<a class="btn" href="/channels/@me">Back to Harmony</a>
-		{:else if invite.kind === 'dm'}
-			<Avatar id={invite.code} name={invite.inviterName} size={72} />
-			<h1>{invite.inviterName}</h1>
-			<p class="count">invites you to chat</p>
-			{#if invite.host}<p class="count" data-testid="invite-host">on {invite.host}</p>{/if}
-			<button class="btn primary" onclick={chat} disabled={busy}>Start the chat</button>
-			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{:else}
-			<Avatar id={invite.code} name={invite.communityName} size={72} square />
-			<p>{invite.inviterName} invited you to join</p>
-			<h1>{invite.communityName}</h1>
-			<p class="count">{invite.memberCount} members</p>
-			{#if invite.host}<p class="count" data-testid="invite-host">on {invite.host}</p>{/if}
-			<button class="btn primary" onclick={join} disabled={busy}>Accept invite</button>
+			{@const inviter = clip(invite.inviterName, 80)}
+			{#if invite.kind === 'dm'}
+				<Avatar id={invite.code} name={inviter} size={72} />
+				<h1>{inviter}</h1>
+				<p class="count">invites you to chat</p>
+			{:else}
+				<Avatar id={invite.code} name={clip(invite.communityName, 80)} size={72} square />
+				<p>{inviter} invited you to join</p>
+				<h1>{clip(invite.communityName, 80)}</h1>
+				<p class="count">{invite.memberCount} members</p>
+			{/if}
+			<p class="count" data-testid="invite-host">on {invite.host ?? location.host}</p>
+			{#if !app.me}
+				<InviteChoices code={invite.code} signup={!!invite.signup} />
+			{:else if invite.kind === 'dm'}
+				<button class="btn primary" onclick={chat} disabled={busy}>Start the chat</button>
+			{:else}
+				<button class="btn primary" onclick={join} disabled={busy}>Accept invite</button>
+			{/if}
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{/if}
 	</div>
@@ -95,6 +117,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: grid;
 		gap: 0.6rem;
 		justify-items: center;
+		grid-template-columns: minmax(0, 1fr);
 		width: min(24rem, 100%);
 		padding: 2rem;
 		border: 1px solid var(--border);
@@ -104,6 +127,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		text-align: center;
 	}
 	h1 {
+		max-width: 100%;
+		overflow-wrap: anywhere;
 		margin: 0;
 		font-size: 1.5rem;
 	}

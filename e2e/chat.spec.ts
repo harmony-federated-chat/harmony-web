@@ -926,7 +926,7 @@ test('message requests, who can message me, and personal invite links', async ({
 	await expect(a1.page.getByRole('dialog', { name: 'Invite to DM' }).getByText('You have no links yet.')).toBeVisible();
 	await a1.page.keyboard.press('Escape');
 	await carol.page.goto(personal);
-	await expect(carol.page.getByRole('heading', { name: 'Invite not found' })).toBeVisible();
+	await expect(carol.page.getByRole('heading', { name: 'This invite does not work' })).toBeVisible();
 });
 
 /** The devices of a test are closed after it: they would go on working beside the next ones. */

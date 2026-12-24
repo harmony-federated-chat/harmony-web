@@ -35,6 +35,8 @@ describe('routes', () => {
 		expect(inviteSignupPath('/invite/abc%20d')).toBe('/invite/abc%20d/signup');
 		expect(inviteSignupPath('/channels/@me')).toBeNull();
 		expect(inviteSignupPath(null)).toBeNull();
+		// The code of another server's invite makes no account on this one.
+		expect(inviteSignupPath('/invite/abc?host=a.example')).toBeNull();
 	});
 });
 

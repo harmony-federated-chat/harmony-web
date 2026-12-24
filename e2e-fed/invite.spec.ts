@@ -6,7 +6,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
 import { authenticator, stepUp } from '../e2e/helpers';
-import { community, device, origin } from './helpers';
+import { community, device, idpSignIn, origin } from './helpers';
 
 const there = async (page: Page) => {
 	await expect(page.getByRole('heading', { name: 'lounge', exact: true }).or(page.getByRole('button', { name: 'Join voice channel lounge' })).first()).toBeVisible();
@@ -51,4 +51,57 @@ test('a community of another server is still there after a reload, also in a sec
 	await expect(second.page.getByText('This channel does not exist.')).toBeVisible();
 	await second.page.getByRole('link', { name: 'Go to the start page' }).click();
 	await expect(second.page).toHaveURL(`${origin('b')}/channels/@me`);
+});
+
+test('an invite link opened signed out shows the invitation and leads to the own server', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const { invite } = await community(browser, 'arne');
+	const code = invite.split('/invite/')[1];
+	const a = new URL(origin('a')).host;
+	const b = new URL(origin('b')).host;
+
+	// Nina (berit, of b) is signed in at b's identity provider, not at a.
+	const context = await browser.newContext({ ignoreHTTPSErrors: true });
+	await idpSignIn(context, 'berit');
+	const page = await context.newPage();
+	const toB: string[] = [];
+	page.on('request', (r) => {
+		if (new URL(r.url()).host === b) toB.push(r.url());
+	});
+	await page.goto(`${origin('a')}/invite/nothing-here`);
+	await expect(page.getByRole('heading', { name: 'This invite does not work' })).toBeVisible();
+	await page.goto(invite);
+	await expect(page.getByRole('heading', { name: 'Fed voice' })).toBeVisible();
+	await expect(page.getByText('arne Test invited you to join')).toBeVisible();
+	await expect(page.getByTestId('invite-host')).toHaveText(`on ${a}`);
+	await expect(page.getByRole('link', { name: 'I have an account here' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'I am new here' })).toHaveAttribute('href', `/invite/${code}/signup`);
+	await expect(page.locator('code')).toHaveText(invite);
+
+	const field = page.getByLabel('I have an account on another server');
+	await field.fill('http://elsewhere.example/x');
+	await field.press('Enter');
+	await expect(page.getByRole('alert')).toContainText('Enter a server');
+	expect(toB).toEqual([]);
+
+	await field.fill(`berit@${b}`);
+	await page.getByRole('button', { name: 'Continue' }).click();
+	// At b: signed out there, so the sign-in comes first; no account is offered for a's code.
+	await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+	await expect(page.getByText('Create one with this invite')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page).toHaveURL(`${origin('b')}/invite/${code}?host=${encodeURIComponent(a)}`);
+	await expect(page.getByRole('heading', { name: 'Fed voice' })).toBeVisible();
+	await page.getByRole('button', { name: 'Accept invite' }).click();
+	await expect(page).toHaveURL(new RegExp(`^${origin('b')}/channels/[^@/]+/[^/]+$`));
+
+	// With an account at a: the usual sign-in, and the invitation is open again, not accepted.
+	const own = await browser.newContext({ ignoreHTTPSErrors: true });
+	await idpSignIn(own, 'asta');
+	const asta = await own.newPage();
+	await asta.goto(invite);
+	await asta.getByRole('link', { name: 'I have an account here' }).click();
+	await asta.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(asta.getByRole('button', { name: 'Accept invite' })).toBeVisible();
+	expect(asta.url()).toBe(invite);
 });

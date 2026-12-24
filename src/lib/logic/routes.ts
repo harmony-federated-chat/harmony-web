@@ -43,7 +43,8 @@ export function parseRoute(pathname: string): Route {
 /** For a sign-in that started at an invite link (`next`): the server's own invite page, where
  * someone without an account can make one. */
 export function inviteSignupPath(next: string | null): string | null {
-	const route = next ? parseRoute(next) : null;
+	// A link with a query names another server's invite: its code makes no account here.
+	const route = next && !next.includes('?') ? parseRoute(next) : null;
 	return route?.kind === 'invite' ? `/invite/${enc(route.code)}/signup` : null;
 }
 

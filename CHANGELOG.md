@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- An invite link opened without being signed in shows the invitation first, then: "I have an account here", "I have an account on another server" (type it and go there with the invite) and, where the server allows it, "I am new here".
 - A channel that does not exist has a button back to the start page.
 - You can leave a community, from the menu of its icon or its settings, and block or unblock people from their profile and the member menu; blocked people are listed under "Who can message me".
 - Messages of people you block are hidden behind a line with "Show", give no notification, unread mark or typing, their calls do not ring, and a conversation with only the two of you leaves the list until you unblock.
