@@ -2103,6 +2103,8 @@ export class AppState {
 				if (!this.dms.some((d) => d.id === e.conversation.id)) this.dms = [e.conversation, ...this.dms];
 				this.dmsChanged();
 				for (const id of e.conversation.memberIds) if (!this.users[id]) this.adopt(this.placeholder(id));
+				// Opened another way (a reading of the inbox): nothing is left to answer.
+				this.dmRequests = this.dmRequests.filter((r) => r.conversationId !== e.conversation.id);
 				break;
 			case 'message.edited':
 				this.applyEdit(e.conversationId, e.messageId, e.content, e.authorId, e.device);

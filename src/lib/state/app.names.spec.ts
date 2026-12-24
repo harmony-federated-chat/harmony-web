@@ -64,3 +64,15 @@ describe('display names from profiles', () => {
 		expect(app.users['ghost@far.example']?.displayName).toBe('Ghost Rider');
 	});
 });
+
+describe('message requests', () => {
+	it('a request goes when its conversation is opened another way', async () => {
+		const { app, backend } = await start();
+		const emit = (e: unknown) => (backend as unknown as { emit(e: unknown): void }).emit(e);
+		const request = (id: string, conversationId: string) => ({ id, from: 'eve@e.test', conversationId, name: 'Eve', ignored: false, createdAt: 0 });
+		app.dmRequests = [request('r1', 'dm-new'), request('r2', 'dm-other')];
+		// A reading of the inbox followed the item: the client opens the DM and deletes it.
+		emit({ type: 'conversation.created', conversation: { id: 'dm-new', kind: 'dm', memberIds: [app.me!.id] } });
+		expect(app.dmRequests.map((r) => r.id)).toEqual(['r2']);
+	});
+});
