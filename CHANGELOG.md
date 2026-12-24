@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - A first message that could not be sent goes back into the input field.
--- "Join with an invite" and "Create a community" on the start page also work on a phone after the Messages tab was used.
+- "Join with an invite" and "Create a community" on the start page also work on a phone after the Messages tab was used.
 - Writing to somebody: a group is only made when everyone in it can be reached, a persona shows from the first request, blocked people and people who already asked are handled, and closing the dialog stops it.
 - Invites: a server that does not answer is no longer called an expired invite, a look-alike server name is shown as it is, and the invitation stays through a cancelled sign-in.
  A forum post sent again after a lost answer is not posted twice.
