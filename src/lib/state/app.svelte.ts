@@ -2134,7 +2134,7 @@ export class AppState {
 				this.applyCheck(e.conversationId, e.messageId, e.device);
 				break;
 			case 'community.created':
-				this.structure[e.community.id] = { categories: e.categories, channels: e.channels };
+				this.structure[e.community.id] = { categories: e.categories, channels: e.channels, voice: e.voice };
 				if (!this.communities.some((c) => c.id === e.community.id)) {
 					this.communities = [...this.communities, e.community];
 					this.prefs.syncRail();

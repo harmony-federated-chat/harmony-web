@@ -37,7 +37,10 @@ test('signing out leaves no key behind, also with a second tab open', async ({ b
 
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Log out' }).click();
-	await expect.poll(async () => (await stored(page)).records.filter((r) => /^(engine|session)\//.test(r))).toEqual([]);
+	// The page loads again after the sign-out, which may cut a look at its storage short.
+	await expect(async () => {
+		expect((await stored(page)).records.filter((r) => /^(engine|session)\//.test(r))).toEqual([]);
+	}).toPass({ timeout: 30_000 });
 	// The waiting tab goes on to the sign-in page by itself.
 	await expect(other.getByRole('button', { name: /sign in/i }).first()).toBeVisible();
 	// Give it time to write, then load it again.

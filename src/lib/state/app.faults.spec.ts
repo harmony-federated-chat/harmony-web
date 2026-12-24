@@ -268,3 +268,14 @@ describe('K10: one community fails at the start', () => {
 		expect(app.conversation(channel).messages.find((m) => m.id === mine.id)!.content).toBe(before);
 	});
 });
+
+describe('a community that was just joined', () => {
+	it('keeps its voice channels when the event comes after they were loaded', async () => {
+		const { app, c } = await start();
+		const { categories, channels } = app.structure[c.id];
+		const voice = [{ id: 'v1', communityId: c.id, categoryId: null, name: 'lounge', position: 9, kind: 'voice' as const }];
+		app.structure[c.id] = { categories, channels, voice };
+		app.handleEvent({ type: 'community.created', community: c, categories, channels, voice });
+		expect(app.structure[c.id].voice?.map((v) => v.id)).toEqual(['v1']);
+	});
+});

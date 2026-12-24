@@ -1796,7 +1796,9 @@ describe('a sign-in and the tab lock', () => {
 		const enroll = vi.fn(async () => ({}));
 		const tabs = [signingIn(browser, enroll), signingIn(browser, enroll)];
 		const ends = await Promise.all(tabs.map((t) => t.done().then(() => 'here', (e: Error) => e.message)));
-		expect([...ends].sort()).toEqual(['You signed in in another tab.', 'here']);
+		expect(ends).toContain('here');
+		// Told while the other was still signing in, or once it had.
+		expect(ends.find((e) => e !== 'here')).toMatch(/^(You signed in in another tab|Another tab is signing in)\./);
 		expect(enroll).toHaveBeenCalledTimes(1);
 		tabs[ends.indexOf('here')].port.gone();
 		await starts(browser);

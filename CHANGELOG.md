@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Webhook messages show the webhook's name and are marked as from a webhook.
 - A refusal of the server is shown as a sentence, and the permissions dialog greys out choices the server would refuse.
 - An edit stays open until the server has it, and a failed one is told.
+- The voice channels of a community you just joined stay in the list.
 - After signing out the page is loaded anew. A session that ended is told also when the server answered late, and of two sign-ins at the same moment one is told.
 
 ### Security
