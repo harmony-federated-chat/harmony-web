@@ -10,11 +10,16 @@ export type Lookup = 'found' | 'missing' | 'unreachable';
 type Person = { id: string; displayName: string };
 
 const MAX_SUGGESTIONS = 6;
+/** A group holds 10 people, oneself included. */
+export const MAX_OTHERS = 9;
+export const GROUP_FULL = 'A group can have at most 10 people.';
 
 /** The address `name@server` in lower case, or `null` when the text is none. */
 export function parseAddress(input: string): string | null {
 	const m = /^@?([^\s@/\\:?#]+)@([^\s@/\\?#]+)$/.exec(input.trim());
-	return m && serverOrigin(m[2]) ? `${m[1]}@${m[2]}`.toLowerCase() : null;
+	const origin = m && serverOrigin(m[2]);
+	// The server as the browser reads it, so that one person is not written two ways.
+	return m && origin ? `${m[1].toLowerCase()}@${new URL(origin).host}` : null;
 }
 
 /** The people one knows who match what is typed, without oneself, the blocked and the chosen. */
@@ -27,20 +32,36 @@ export function suggestions<P extends Person>(people: P[], opts: { me: string; b
 		.slice(0, MAX_SUGGESTIONS);
 }
 
-/** A server answers for any name with a profile; only an account that exists has something in it. */
-export function accountExists(p: { display_name?: string | null; created_at?: number | null; avatar?: string | null; bio?: string | null }): boolean {
-	return !!p.display_name || p.created_at != null || !!p.avatar || !!p.bio;
-}
-
 export function lookupProblem(found: Lookup, address: string): string | null {
 	if (found === 'found') return null;
 	if (found === 'missing') return `There is no account ${address}.`;
-	return `Could not reach ${address.slice(address.lastIndexOf('@') + 1)}. Check the address and try again.`;
+	return `Could not reach ${serverOf(address)}. Check the address and try again.`;
 }
 
+const serverOf = (address: string) => address.slice(address.lastIndexOf('@') + 1);
+
+/** Why these cannot be written to, as far as this app knows itself, or `null`. */
+export function targetProblem(ids: string[], opts: { me: string; blocked: string[]; nameOf: (id: string) => string }): string | null {
+	if (ids.length > MAX_OTHERS) return GROUP_FULL;
+	if (ids.includes(opts.me)) return 'That is your own address.';
+	const blocked = ids.find((id) => opts.blocked.includes(id));
+	return blocked ? `You have blocked ${opts.nameOf(blocked)}. Unblock them first.` : null;
+}
+
+/** `promise`, or `late` when it has not answered in `ms`. */
+export function within<T>(promise: Promise<T>, ms: number, late: T): Promise<T> {
+	let timer: ReturnType<typeof setTimeout>;
+	return Promise.race([promise, new Promise<T>((done) => (timer = setTimeout(done, ms, late)))]).finally(() => clearTimeout(timer));
+}
+
+export const notAskedNote = (names: string[]) => `Could not send a message request to ${names.join(', ')}.`;
+
 /** Why the conversation could not be started, in words. */
-export function startProblem(message: string): string {
-	const silent = /(\S+@\S+) cannot receive DMs/.exec(message);
-	if (silent) return `${silent[1]} cannot receive messages yet. They have to sign in to Harmony once.`;
-	return `Could not start the conversation: ${message}`;
+export function startProblem(err: unknown): string {
+	const e = err as { name?: string; fid?: string; unreachable?: boolean };
+	if (e?.name === 'PeerUnavailable' && e.fid) {
+		if (e.unreachable) return lookupProblem('unreachable', e.fid)!;
+		return `${e.fid} cannot receive messages yet. They have to sign in to Harmony once.`;
+	}
+	return `Could not start the conversation: ${err instanceof Error ? err.message : String(err)}`;
 }

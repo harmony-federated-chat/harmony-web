@@ -1853,3 +1853,67 @@ describe('a sign-in and the tab lock', () => {
 		expect(first.backend.takeNote()).toContain('before this one had finished signing in');
 	}, 10_000);
 });
+
+describe('WasmBackend: writing to somebody and invites that cannot be read', () => {
+	async function signedIn(extra: Partial<W.WasmChat> = {}, e = env()) {
+		const f = fake({ saved: true });
+		const start = f.mod.ChatClient.start;
+		f.mod.ChatClient.start = async (...args) => Object.assign(await start(...args), extra);
+		const b = new WasmBackend(f.mod, e.env);
+		await b.getAuthStatus();
+		return b;
+	}
+	const answers = (status: number) => () => Promise.reject(Object.assign(new Error('no'), { status }));
+	const dm = (id: string, extra: Partial<W.Channel> = {}): W.Channel => ({ id, type: 'dm', recipients: [ME, BOB], created_at: 5, ...extra });
+
+	it('says "no account" only when the server does', async () => {
+		const empty = await signedIn({ getProfile: async (fid) => ({ fid, display_name: null, avatar: null, bot: false, bio: null, banner: null, created_at: null }) });
+		expect(await empty.lookupAccount(BOB)).toBe('found');
+		expect(await (await signedIn({ getProfile: answers(404) })).lookupAccount(BOB)).toBe('missing');
+		expect(await (await signedIn({ getProfile: answers(502) })).lookupAccount(BOB)).toBe('unreachable');
+	});
+
+	it('starts a group in one call, with the persona, and reports who was not asked', async () => {
+		const calls: unknown[] = [];
+		const b = await signedIn({
+			createGroup: async (...args) => (calls.push(args), { channel: dm('g9', { type: 'group_dm', recipients: [ME, BOB, 'eve@b.example'] }), not_asked: ['eve@b.example'] })
+		});
+		const made = await b.openDirectConversationAs([BOB, 'eve@b.example'], 'work', 'Lunch');
+		expect(calls).toEqual([[[BOB, 'eve@b.example'], 'Lunch', 'work']]);
+		expect(made).toMatchObject({ id: 'g9', myPersona: 'work', notAsked: ['eve@b.example'] });
+	});
+
+	it('gives back a conversation that is still their request, as it is', async () => {
+		const set = vi.fn(async () => {});
+		const b = await signedIn({ findDm: async () => dm('d7', { request: true }), setDmPersona: set });
+		expect(await b.openDirectConversationAs([BOB], 'work')).toMatchObject({ id: 'd7', request: true });
+		expect(set).not.toHaveBeenCalled();
+	});
+
+	it('calls an invite of another server invalid only when that server does', async () => {
+		for (const status of [404, 410]) expect(await (await signedIn({ previewInviteOn: answers(status) })).getInvite('k', 'a.example')).toBeNull();
+		for (const status of [429, 500]) await expect((await signedIn({ previewInviteOn: answers(status) })).getInvite('k', 'a.example')).rejects.toThrow();
+		await expect((await signedIn({ previewInviteOn: () => Promise.reject(new Error('cannot reach')) })).getInvite('k', 'a.example')).rejects.toThrow();
+	});
+
+	it('does the same for an invite of this server', async () => {
+		const at = async (status: number) => {
+			const e = env();
+			e.env.fetch = async () => new Response('{}', { status });
+			return new WasmBackend(fake().mod, e.env).getInvite('k');
+		};
+		expect(await at(410)).toBeNull();
+		await expect(at(500)).rejects.toThrow();
+	});
+
+	it('keeps the way back until the sign-in worked', async () => {
+		const e = env();
+		e.storage.setItem('harmony.login', 'saved-login');
+		e.storage.setItem('harmony.returnTo', '/invite/k');
+		const f = fake();
+		f.mod.Login.restore = () => ({ finish: () => Promise.reject(new Error('cancelled')) }) as never;
+		const b = new WasmBackend(f.mod, e.env);
+		await expect(b.completeLogin(`${ORIGIN}/auth/callback?error=access_denied`)).rejects.toThrow('cancelled');
+		expect(b.pendingReturn()).toBe('/invite/k');
+	});
+});

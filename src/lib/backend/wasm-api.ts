@@ -649,7 +649,8 @@ export interface WasmChat extends WasmVoice {
 	allMembers(community: string): Promise<Member[]>;
 	channelReaders(channel: string): Promise<string[] | undefined>;
 	listDms(): Promise<Channel[]>;
-	createDm(recipients: string[], name?: string): Promise<Channel>;
+	/** A group, only made when everyone can be asked (else a `PeerUnavailable` error). */
+	createGroup(recipients: string[], name?: string, pid?: string): Promise<{ channel: Channel; not_asked: string[] }>;
 	findDm(peer: string): Promise<Channel | null>;
 	startDm(peer: string, first: string): Promise<Channel>;
 	/** As `startDm`, presenting persona `pid` from the first message. */

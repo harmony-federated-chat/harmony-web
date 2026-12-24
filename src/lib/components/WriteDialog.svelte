@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { dmPath } from '../logic/routes';
-	import { lookupProblem, parseAddress, startProblem, suggestions } from '../logic/write';
+	import { GROUP_FULL, MAX_OTHERS, lookupProblem, parseAddress, startProblem, suggestions, targetProblem, within, type Lookup } from '../logic/write';
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
 
@@ -17,14 +17,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let name = $state('');
 	let error = $state('');
 	let busy = $state(false);
+	/** For a screen reader, after a choice. */
+	let added = $state('');
+	/** Who is being looked up. */
+	let looking = $state('');
+	/** Closing or reopening the dialog drops the attempt that runs. */
+	let attempt = 0;
+	let field = $state<HTMLInputElement>();
 
 	$effect(() => {
 		open = app.writing !== null;
+		attempt++;
+		busy = false;
+		looking = '';
 		if (app.writing === null) return;
 		query = app.writing;
 		chosen = [];
 		name = '';
 		error = '';
+		added = '';
 	});
 	$effect(() => {
 		if (!open && app.writing !== null) app.writing = null;
@@ -35,21 +46,32 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const targets = $derived(typed && !chosen.includes(typed) ? [...chosen, typed] : chosen);
 	const nameOf = (id: string) => app.users[id]?.displayName ?? id;
 
+	// The button that had the focus is gone or disabled: back to the address.
 	function choose(id: string) {
+		field?.focus();
+		if (chosen.length >= MAX_OTHERS && !chosen.includes(id)) {
+			error = GROUP_FULL;
+			return;
+		}
 		if (!chosen.includes(id)) chosen = [...chosen, id];
+		added = `${nameOf(id)} added`;
 		query = '';
+		error = '';
+	}
+
+	function remove(id: string) {
+		field?.focus();
+		chosen = chosen.filter((c) => c !== id);
+		added = `${nameOf(id)} removed`;
 		error = '';
 	}
 
 	/** Why the conversation cannot start with these, or `null`. */
 	async function problem(ids: string[]): Promise<string | null> {
-		for (const id of ids) {
-			if (id === app.me?.id) return 'That is your own address.';
-			if (app.users[id]) continue;
-			const why = lookupProblem(await app.backend.lookupAccount(id), id);
-			if (why) return why;
-		}
-		return null;
+		const own = targetProblem(ids, { me: app.me?.id ?? '', blocked: app.blocked, nameOf });
+		if (own) return own;
+		const answers = await Promise.all(ids.map((id) => within<Lookup>(app.backend.lookupAccount(id), 10_000, 'unreachable')));
+		return answers.map((a, i) => lookupProblem(a, ids[i])).find((why) => why !== null) ?? null;
 	}
 
 	async function submit(e: SubmitEvent) {
@@ -63,22 +85,28 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 		const ids = targets;
 		if (!ids.length) return;
+		const mine = ++attempt;
 		busy = true;
+		looking = ids.map(nameOf).join(', ');
 		try {
 			const why = await problem(ids);
+			if (mine !== attempt) return;
 			if (why) {
 				error = why;
 				return;
 			}
 			const dm = await app.writeChoosing(ids, ids.length > 1 ? name : undefined);
-			if (!dm) return;
+			if (!dm || mine !== attempt) return;
 			open = false;
 			app.navOpen = false;
 			await goto(dmPath(dm.id));
 		} catch (err) {
-			error = startProblem(err instanceof Error ? err.message : String(err));
+			if (mine === attempt) error = startProblem(err);
 		} finally {
-			busy = false;
+			if (mine === attempt) {
+				busy = false;
+				looking = '';
+			}
 		}
 	}
 </script>
@@ -88,7 +116,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if chosen.length}
 			<ul class="chosen" aria-label="To">
 				{#each chosen as id (id)}
-					<li><button type="button" class="btn" aria-label="Remove {nameOf(id)}" onclick={() => (chosen = chosen.filter((c) => c !== id))}>{nameOf(id)} ×</button></li>
+					<li><button type="button" class="btn" aria-label="Remove {nameOf(id)}" onclick={() => remove(id)}>{nameOf(id)} ×</button></li>
 				{/each}
 			</ul>
 		{/if}
@@ -96,7 +124,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<label for="write-address">Address</label>
 			<div class="row">
 				<!-- svelte-ignore a11y_autofocus -->
-				<input id="write-address" class="input" bind:value={query} placeholder="name@server" autofocus autocomplete="off" autocapitalize="off" spellcheck="false" />
+				<input id="write-address" class="input" bind:this={field} bind:value={query} placeholder="name@server" autofocus autocomplete="off" autocapitalize="off" spellcheck="false" />
 				<button type="button" class="btn" disabled={!typed} onclick={() => typed && choose(typed)}>Add another</button>
 			</div>
 		</div>
@@ -113,6 +141,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<input id="write-name" class="input" bind:value={name} maxlength="100" autocomplete="off" />
 			</div>
 		{/if}
+		<p class="status" role="status">{looking ? `Looking up ${looking}…` : added}</p>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 		<button class="btn primary" disabled={busy || (!query.trim() && !chosen.length)}>{targets.length > 1 ? 'Start group' : 'Write'}</button>
 	</form>
@@ -168,6 +197,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--text-muted);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.status {
+		margin: 0;
+		color: var(--text-muted);
+		font-size: 0.85rem;
+	}
+	.status:empty {
+		position: absolute;
 	}
 	.error {
 		margin: 0;

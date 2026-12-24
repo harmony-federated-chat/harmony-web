@@ -23,6 +23,10 @@ test('an empty account says what to do, and writes to one person and to a group 
 
 	// The buttons open the same dialogs as the ones beside the list, also on a phone.
 	await page.setViewportSize({ width: 390, height: 800 });
+	// Also after the Messages tab, whose drawer has no community rail.
+	await page.getByRole('button', { name: 'Messages', exact: true }).click();
+	await expect(page.getByText('No conversations yet')).toBeVisible();
+	await page.keyboard.press('Escape');
 	await ways.getByRole('button', { name: 'Join with an invite' }).click();
 	await expect(page.getByRole('dialog', { name: 'Join with an invite' }).getByLabel('Invite link or code')).toBeVisible();
 	await page.keyboard.press('Escape');
@@ -33,7 +37,8 @@ test('an empty account says what to do, and writes to one person and to a group 
 	await expect(address).toBeFocused();
 	await address.fill('nobody@localhost');
 	await address.press('Enter');
-	await expect(dialog.getByRole('alert')).toHaveText('There is no account nobody@localhost.');
+	// The server answers for any name: that there is nobody to reach shows when it is looked for.
+	await expect(dialog.getByRole('alert')).toHaveText('nobody@localhost cannot receive messages yet. They have to sign in to Harmony once.');
 	await address.fill('emil@nowhere.invalid');
 	await address.press('Enter');
 	await expect(dialog.getByRole('alert')).toContainText('Could not reach nowhere.invalid');
@@ -69,6 +74,9 @@ test('an empty account says what to do, and writes to one person and to a group 
 	// Several people: a group, with a name, from the list of conversations.
 	await page.getByRole('button', { name: 'Write to somebody' }).first().click();
 	await dialog.getByRole('list', { name: 'People you know' }).getByRole('button', { name: /emil/ }).click();
+	// The keyboard stays in the address field, and the choice is said.
+	await expect(address).toBeFocused();
+	await expect(dialog.getByRole('status')).toContainText('added');
 	await address.fill('frida@localhost');
 	await dialog.getByLabel('Group name (optional)').fill('Lunch');
 	await dialog.getByRole('button', { name: 'Start group' }).click();

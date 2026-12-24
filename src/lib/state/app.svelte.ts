@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { TakeState, Unsent } from '../backend/owner';
+import { notAskedNote } from '../logic/write';
 import { isBlockedDm, isBlockedMessage, listedDms } from '../logic/blocks';
 import { askLogoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
 import { countUnsent } from '../logic/unsent';
@@ -299,7 +300,7 @@ export class AppState {
 	}
 	/** "Write to somebody" is open, with this in its address field. */
 	writing = $state<string | null>(null);
-	/** A dialog of the community rail that was asked for elsewhere. */
+	/** "Create a community" or "Join with an invite" was asked for. */
 	railAsk = $state<'create' | 'join' | null>(null);
 	/** On a phone: what the navigation drawer shows, the communities or the direct messages. */
 	navTab = $state<'servers' | 'messages'>('servers');
@@ -1024,11 +1025,19 @@ export class AppState {
 		return this.writeChoosing([userId]);
 	}
 
-	/** The conversation with these people (a group for several, with an optional name). */
+	/** The conversation with these people (a group for several, with an optional name).
+	 * `undefined` also when it is still their request: the requests are shown instead. */
 	async writeChoosing(userIds: Id[], name?: string): Promise<DirectConversation | undefined> {
 		const chosen = await this.personas.ask({ kind: 'dm', users: userIds });
 		if (!chosen) return undefined;
 		const dm = await this.backend.openDirectConversationAs(userIds, chosen.persona, name);
+		if (dm.request) {
+			this.dmRequests = await this.backend.listDmRequests().catch(() => this.dmRequests);
+			this.writing = null;
+			this.prefs.openRequests();
+			return undefined;
+		}
+		if (dm.notAsked) this.error = notAskedNote(dm.notAsked.map((id) => this.userName(id)));
 		if (dm.draft) this.drafts[dm.id] = dm;
 		else if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
 		else await this.refreshPersonas();

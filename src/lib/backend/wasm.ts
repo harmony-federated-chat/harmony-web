@@ -4,7 +4,7 @@
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink } from './wasm-admin';
-import { accountExists, type Lookup } from '../logic/write';
+import type { Lookup } from '../logic/write';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
 import type {
 	SignedOutBy,
@@ -1228,10 +1228,13 @@ export class WasmBackend implements Backend {
 	}
 
 	async lookupAccount(userId: Id): Promise<Lookup> {
+		// A server answers for any name, so only its "not found" says that there is no account;
+		// otherwise the search for the person's server decides.
 		try {
-			return accountExists(await this.client().getProfile(userId)) ? 'found' : 'missing';
+			await this.client().getProfile(userId);
+			return 'found';
 		} catch (e) {
-			return [400, 404].includes((e as { status?: number }).status ?? 0) ? 'missing' : 'unreachable';
+			return (e as { status?: number }).status === 404 ? 'missing' : 'unreachable';
 		}
 	}
 
@@ -1241,9 +1244,17 @@ export class WasmBackend implements Backend {
 		if (others.length === 1) {
 			// Someone new: nothing is created until the first message (a request).
 			const found = await this.client().findDm(others[0]);
-			return found ? toDm(found) : draftOf(me, others[0], Date.now());
+			if (!found) return draftOf(me, others[0], Date.now());
+			return { ...toDm(found), ...(found.request ? { request: true } : {}) };
 		}
-		return toDm(await this.client().createDm(others, name?.trim() || undefined));
+		return this.startGroup(others, name, null);
+	}
+
+	/** The persona goes with the group from the start: its requests show it. */
+	private async startGroup(others: Id[], name: string | undefined, persona: string | null): Promise<DirectConversation> {
+		const { channel, not_asked } = await this.client().createGroup(others, name?.trim() || undefined, persona ?? undefined);
+		const dm = await this.withPersonas(toDm(channel), channel);
+		return { ...dm, ...(persona ? { myPersona: persona } : {}), ...(not_asked.length ? { notAsked: not_asked } : {}) };
 	}
 
 	async sendFirstMessage(to: Id, content: string, persona: string | null = null): Promise<DirectConversation> {
@@ -1642,7 +1653,11 @@ export class WasmBackend implements Backend {
 	}
 
 	async openDirectConversationAs(userIds: Id[], persona: string | null, name?: string): Promise<DirectConversation> {
+		const others = userIds.filter((u) => u !== this.client().fid);
+		if (others.length > 1) return this.startGroup(others, name, persona);
 		const dm = await this.openDirectConversation(userIds, name);
+		// Their request, not accepted yet: there is nothing to present a persona in.
+		if (dm.request) return dm;
 		// A draft has no channel yet: its first message carries the persona (the app sends it then).
 		if (persona && !dm.draft) await this.setDmPersona(dm.id, persona);
 		return persona ? { ...dm, myPersona: persona } : dm;

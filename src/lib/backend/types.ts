@@ -90,6 +90,10 @@ export interface DirectConversation {
 	pending?: Id[];
 	/** Not created yet: its first message starts it as a message request. */
 	draft?: boolean;
+	/** Still a message request for the signed-in user (writing to somebody who asked first). */
+	request?: boolean;
+	/** Who of a new group could not be sent the request. */
+	notAsked?: Id[];
 	/** The personas the participants present here, verified, by FID. */
 	personas?: Record<Id, PersonaMark>;
 	/** The persona (its ID) the signed-in user presents here. */
