@@ -274,8 +274,8 @@ describe('events', () => {
 		]);
 		expect(toEvents({ type: 'messageDecrypted', message: wire() }, me)[0]).toMatchObject({ type: 'message.created', late: true });
 		// My own message carries the name it was sent with, which finds the waiting copy.
-		expect(toMessage({ ...wire(), author: me, client_ref: 'ref' }, me).nonce).toBe('ref');
-		expect(toMessage({ ...wire(), author: 'other@x', client_ref: 'ref' }, me).nonce).toBeUndefined();
+		expect(toMessage({ ...wire(), author: ME, client_ref: 'ref' }, ME).nonce).toBe('ref');
+		expect(toMessage({ ...wire(), author: 'other@x', client_ref: 'ref' }, ME).nonce).toBeUndefined();
 	});
 
 	it('marks a message of a device that is not approved, or could not be checked', () => {

@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A call that ends while the conversation is loading is no longer missing from it.
 - A message you send is no longer shown twice for a moment, and sending it again after a lost answer no longer posts it twice.
 - A message that could only be read later no longer counts as unread twice, or notifies twice.
 - A server that does not answer no longer keeps messages and direct messages of other servers from arriving.

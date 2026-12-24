@@ -67,10 +67,13 @@ export class VoiceUi {
 	get supported(): boolean {
 		return !!this.get();
 	}
+	/** The lists of records asked for, with what came by event meanwhile. */
+	private loading = new Set<{ channel: string; came: CallInfo[] }>();
 
 	private onCall(e: CallEvent) {
 		this.incoming = reduceIncoming(this.incoming, e, this.meOf());
 		if (e.type === 'changed' && e.name === 'call.end') {
+			for (const load of this.loading) if (load.channel === e.call.channel_id) load.came.unshift(e.call);
 			const list = this.records[e.call.channel_id];
 			// Only DMs whose records were loaded: the others load them when opened.
 			if (list && !list.some((c) => c.id === e.call.id)) this.records[e.call.channel_id] = [e.call, ...list];
@@ -116,11 +119,16 @@ export class VoiceUi {
 	}
 
 	async loadRecords(channel: string) {
+		// Calls that end while the list is on its way may be missing from it.
+		const load = { channel, came: [] as CallInfo[] };
+		this.loading.add(load);
 		try {
 			const page = await this.get()?.records?.(channel);
-			if (page) this.records[channel] = page.items;
+			if (page) this.records[channel] = [...load.came.filter((c) => !page.items.some((p) => p.id === c.id)), ...page.items];
 		} catch {
 			// Records are a nicety: a host without them shows none.
+		} finally {
+			this.loading.delete(load);
 		}
 	}
 

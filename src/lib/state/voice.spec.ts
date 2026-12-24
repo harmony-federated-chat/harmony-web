@@ -506,6 +506,21 @@ describe('VoiceUi incoming calls', () => {
 		engine.say({ type: 'changed', name: 'call.end', call: dmCall({ id: 'k1', ended_at: 9, ringing: [] }) });
 		expect(ui.recordsIn('dm1')).toHaveLength(2);
 	});
+
+	it('keeps a call that ends while the records are on their way, the first time and later', async () => {
+		const { engine, ui } = start();
+		void ui.supported;
+		for (const [id, before] of [['k1', []], ['k2', ['k1', 'old']]] as const) {
+			let answer!: () => void;
+			const page = { items: [...(before.length ? [dmCall({ id: 'k1', ended_at: 9 })] : []), dmCall({ id: 'old', ended_at: 5 })], next: null };
+			engine.records = () => new Promise((r) => (answer = () => r(page)));
+			const load = ui.loadRecords('dm1');
+			engine.say({ type: 'changed', name: 'call.end', call: dmCall({ id, ended_at: 9, ringing: [] }) });
+			answer();
+			await load;
+			expect(ui.recordsIn('dm1').map((c) => c.id)).toEqual([id, ...(before.length ? before : ['old'])]);
+		}
+	});
 });
 
 describe('VoiceUi rings and unsupported browsers (V1r6)', () => {
