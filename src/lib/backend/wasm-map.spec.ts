@@ -439,6 +439,8 @@ describe('who has not accepted a DM yet', () => {
 		expect(toDm({ ...channel, recipients: [ME, BOB], pending_recipients: [BOB] }).pending).toEqual([BOB]);
 		expect(toDm({ ...channel, recipients: [ME, BOB], pending_recipients: [] }).pending).toBeUndefined();
 		const events = toEvents({ type: 'dmUpdated', channel: { ...channel, recipients: [ME, BOB] } }, { fid: ME, sessionId: 's' });
-		expect(events).toEqual([{ type: 'conversation.pending', conversationId: 'd1', pending: [] }]);
+		expect(events).toEqual([]);
+		const accepted = toEvents({ type: 'dmUpdated', channel: { ...channel, recipients: [ME, BOB], pending_recipients: [] } }, { fid: ME, sessionId: 's' });
+		expect(accepted).toEqual([{ type: 'conversation.pending', conversationId: 'd1', pending: [] }]);
 	});
 });

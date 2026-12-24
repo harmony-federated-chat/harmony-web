@@ -383,9 +383,9 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 			];
 		case 'dmCreated':
 			return [{ type: 'conversation.created', conversation: toDm(e.channel) }];
-		// Only who has yet to accept is taken from an update.
+		// Only who has yet to accept is taken from an update. An older server leaves the list out.
 		case 'dmUpdated':
-			return [{ type: 'conversation.pending', conversationId: e.channel.id, pending: e.channel.pending_recipients ?? [] }];
+			return e.channel.pending_recipients ? [{ type: 'conversation.pending', conversationId: e.channel.id, pending: e.channel.pending_recipients }] : [];
 		case 'dmRequest':
 			return [{ type: 'dm.request', request: toDmRequest(e.request) }];
 		case 'approvalNeeded':
