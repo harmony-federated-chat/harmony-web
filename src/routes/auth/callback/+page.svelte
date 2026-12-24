@@ -35,7 +35,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<div class="card">
 			<h1>Sign-in failed</h1>
 			<p role="alert">{failed}</p>
-			<a class="btn primary" href="/login">Try again</a>
+			<a class="btn primary" href="/login" data-sveltekit-reload>Try again</a>
 		</div>
 	{:else}
 		<p role="status">Signing in… Harmony closes in your other tabs.</p>

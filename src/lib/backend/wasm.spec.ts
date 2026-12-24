@@ -1761,3 +1761,63 @@ describe('WasmBackend: one tab runs the client', () => {
 		expect(a.visited).toEqual(['reload']);
 	});
 });
+
+/** A tab of `browser` that comes back from the identity provider. Its client is not started. */
+function signingIn(browser: ReturnType<typeof fakeBrowser>, enroll: () => Promise<unknown>) {
+	const mod = { Login: { restore: () => ({ finish: async () => ({ enroll }) }) } };
+	const data = new Map([['harmony.login', 'saved']]);
+	const storage = {
+		getItem: (k: string) => data.get(k) ?? (k === 'harmony.login' ? 'saved' : null),
+		setItem: (k: string, v: string) => void data.set(k, v),
+		removeItem: (k: string) => void data.delete(k)
+	};
+	const port = browser.tab();
+	const backend = new WasmBackend(mod as never, { tabs: port, storage, origin: 'https://a.test', reload: () => {} } as never);
+	const inner = backend as unknown as { keyStore(): unknown; start(): Promise<void>; owner: { acquire(): Promise<void> } };
+	inner.keyStore = async () => ({ save: async () => {}, sweep: async () => {} });
+	inner.start = async () => {};
+	return { backend, port, owner: inner.owner, done: () => backend.completeLogin('https://a.test/auth/callback?code=c') };
+}
+
+/** Whether a tab opened now gets the client. */
+async function starts(browser: ReturnType<typeof fakeBrowser>) {
+	const third = signingIn(browser, async () => ({}));
+	let started = false;
+	void third.owner.acquire().then(() => (started = true));
+	await vi.waitFor(() => expect(started).toBe(true), { timeout: 4500 });
+}
+
+describe('a sign-in and the tab lock', () => {
+	it('of two sign-ins at once only one becomes a device, and the other leaves the queue', async () => {
+		const browser = fakeBrowser();
+		const enroll = vi.fn(async () => ({}));
+		const tabs = [signingIn(browser, enroll), signingIn(browser, enroll)];
+		const ends = await Promise.all(tabs.map((t) => t.done().then(() => 'here', (e: Error) => e.message)));
+		expect([...ends].sort()).toEqual(['You signed in in another tab.', 'here']);
+		expect(enroll).toHaveBeenCalledTimes(1);
+		tabs[ends.indexOf('here')].port.gone();
+		await starts(browser);
+	}, 10_000);
+
+	it('a sign-in that fails gives the lock up', async () => {
+		const browser = fakeBrowser();
+		const tab = signingIn(browser, async () => Promise.reject(new Error('no')));
+		await expect(tab.done()).rejects.toThrow('no');
+		await starts(browser);
+	}, 10_000);
+
+	it('a second sign-in waits until the first one is through', async () => {
+		const browser = fakeBrowser();
+		let finish!: () => void;
+		const first = signingIn(browser, () => new Promise((r) => (finish = () => r({}))));
+		const one = first.done();
+		await vi.waitFor(() => expect(finish).toBeDefined());
+		const enroll = vi.fn(async () => ({}));
+		const two = signingIn(browser, enroll).done();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(enroll).not.toHaveBeenCalled();
+		finish();
+		await Promise.all([one, two]);
+		expect(enroll).toHaveBeenCalledTimes(1);
+	});
+});

@@ -264,8 +264,9 @@ export class WasmBackend implements Backend {
 	private tabListeners = new Set<(elsewhere: boolean) => void>();
 	/** The store refused to write: only a fresh page can go on. */
 	private stale = false;
-	/** A start or a sign-out that runs, for a hand-over to wait for. */
+	/** A start, a sign-in or a sign-out that runs, for a hand-over to wait for. */
 	private starting?: Promise<void>;
+	private signingIn?: Promise<void>;
 	private signingOut?: Promise<unknown>;
 	private take: TakeState = 'idle';
 	private takeListeners = new Set<(state: TakeState) => void>();
@@ -337,6 +338,8 @@ export class WasmBackend implements Backend {
 		try {
 			// A sign-out has its own limits, and takes the device's key away: not to be cut off.
 			await this.signingOut?.catch(() => {});
+			// Nor a sign-in: its device would be left on the account.
+			if (this.signingIn) await within(START_LIMIT, this.signingIn);
 			const voice = this.voiceEngine;
 			if (voice) await within(LEAVE_LIMIT, (async () => voice.leave())());
 			// The client of a start that runs is closed by the start itself.
@@ -590,15 +593,30 @@ export class WasmBackend implements Backend {
 		this.env.storage.removeItem(LOGIN_KEY);
 		this.env.storage.removeItem(RETURN_KEY);
 		const signedIn = await this.mod.Login.restore(saved).finish(callbackUrl);
-		const session = await signedIn.enroll();
-		await this.adoptSession(session);
+		await this.signIn(signedIn);
 		return returnTo;
+	}
+
+	/** Registers the device, once this tab has the client: a sign-in that gives way must not
+	 * leave one on the account. */
+	private async signIn(signedIn: { enroll(): Promise<W.WasmSession> }): Promise<void> {
+		try {
+			// A tab that signs in takes over without asking.
+			await this.owner.take({ signIn: true });
+			const signing = signedIn.enroll().then((session) => this.adoptSession(session));
+			this.signingIn = signing;
+			await signing;
+		} catch (e) {
+			// Out of the lock's queue, unless a client runs here.
+			if (!this.chat) this.owner.release();
+			throw e;
+		} finally {
+			this.signingIn = undefined;
+		}
 	}
 
 	private async adoptSession(session: W.WasmSession): Promise<void> {
 		const store = await this.keyStore();
-		// A tab that signs in takes over without asking.
-		await this.owner.take({ signIn: true });
 		await store.save(SESSION, session);
 		// The keys of a session this one replaces.
 		await store.sweep().catch(() => {});
@@ -1893,8 +1911,7 @@ export class WasmBackend implements Backend {
 			const signedIn = await device.attempt.poll().catch((e) => Promise.reject(friendly(e)));
 			if (!signedIn) continue;
 			this.device = undefined;
-			const session = await signedIn.enroll();
-			await this.adoptSession(session);
+			await this.signIn(signedIn);
 			return;
 		}
 	}
