@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A channel that does not exist has a button back to the start page.
 - You can leave a community, from the menu of its icon or its settings, and block or unblock people from their profile and the member menu; blocked people are listed under "Who can message me".
 - Messages of people you block are hidden behind a line with "Show", give no notification, unread mark or typing, their calls do not ring, and a conversation with only the two of you leaves the list until you unblock.
 - "Show as..." in the menu of a community's icon opens for that community.

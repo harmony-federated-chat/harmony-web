@@ -26,11 +26,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/key}
 {:else}
 	{@const note = app.unreachableNote(page.params.community ?? '')}
-	<p class="missing">{note ?? 'This channel does not exist.'}</p>
+	<div class="missing">
+		<p>{note ?? 'This channel does not exist.'}</p>
+		<a class="btn" href="/channels/@me">Go to the start page</a>
+	</div>
 {/if}
 
 <style>
 	.missing {
+		display: grid;
+		justify-items: center;
 		margin: auto;
 		color: var(--text-muted);
 	}

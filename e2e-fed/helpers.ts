@@ -95,7 +95,7 @@ export async function localCandidates(page: Page) {
 
 /** A new browser (its own storage: a new device) with `name` signed in to the web app of their
  * home server. `init` scripts run in every page before the app (test-only hooks). */
-export async function device(browser: Browser, name: string, init?: Hook): Promise<{ context: BrowserContext; page: Page }> {
+export async function device(browser: Browser, name: string, init?: Hook, waits = false): Promise<{ context: BrowserContext; page: Page }> {
 	const context = await browser.newContext({ ignoreHTTPSErrors: true });
 	// The gateway sockets pass through the test, which can cut them (killGateways).
 	const g: Gateways = { open: [], sockets: 0, resumes: 0, identifies: 0 };
@@ -127,7 +127,8 @@ export async function device(browser: Browser, name: string, init?: Hook): Promi
 	page.on('pageerror', (e) => console.log(`[${name} page error] ${e.message}`));
 	await page.goto(`${origin(users[name].stack)}/`);
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	// A further device of the person waits to be approved instead (`waits`).
+	if (!waits) await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	return { context, page };
 }
 
