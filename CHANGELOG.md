@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Administration: after a user failed to load, a login link for the one on the screen is shown.
 - Message requests name the server a conversation is on when it is not the sender's.
 - Webhook messages show the webhook's name and are marked as from a webhook.
 - A refusal of the server is shown as a sentence, and the permissions dialog greys out choices the server would refuse.
