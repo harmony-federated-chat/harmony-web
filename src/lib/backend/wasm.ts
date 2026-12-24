@@ -160,6 +160,8 @@ const LOGIN_KEY = 'harmony.login';
 /** The secret of a pasted new-device link, proven once the sign-in is done (§4.2.7). */
 const PAIR_KEY = 'harmony.pair';
 const NOTE_KEY = 'harmony.signOutNote';
+const SIGN_IN_CUT =
+	'Harmony was opened in another tab before this one had finished signing in. If your account now lists a device you do not use, sign it out.';
 /** When to ask the server again whether a session is over (the library wants 30 s in between). */
 const ASK_AGAIN = 35_000;
 /** How long the push registrations may take at a sign-out, and then the server in all. */
@@ -349,14 +351,20 @@ export class WasmBackend implements Backend {
 		} finally {
 			// Whatever failed: a tab that keeps the lock keeps every other one out.
 			this.owner.release();
-			this.env.reload();
+			this.startAnew();
 		}
 	}
 
 	/** Another tab took the lock: close at once, which also stops all storing and sending. */
 	private lost() {
 		void this.dropClient();
-		this.env.reload();
+		this.startAnew();
+	}
+
+	/** Loads the page again, or says at the sign-in page that a sign-in was cut off. */
+	private startAnew() {
+		if (this.signingIn) this.leavePage(SIGN_IN_CUT);
+		else this.env.reload();
 	}
 
 	/** Another tab wrote the encryption state (without the lock, or past it). */
@@ -619,6 +627,8 @@ export class WasmBackend implements Backend {
 
 	private async adoptSession(session: W.WasmSession): Promise<void> {
 		const store = await this.keyStore();
+		// Another tab may have signed in while the server was asked: its session stays.
+		if (!(await this.owner.stillHeld())) throw new Error('You signed in in another tab.');
 		await store.save(SESSION, session);
 		// The keys of a session this one replaces.
 		await store.sweep().catch(() => {});

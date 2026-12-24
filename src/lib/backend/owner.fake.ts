@@ -57,6 +57,14 @@ export function fakeBrowser() {
 				locks: {
 					request: ((_name: string, options: LockOptions, callback: () => Promise<unknown>) =>
 						new Promise<unknown>((resolve, reject) => {
+							// Code runs in a frozen tab again: the lock manager's news come in order, so
+							// what it lost is told before this request is answered.
+							for (const lose of missed.get(tab)?.losses.splice(0) ?? []) lose();
+							if (options.ifAvailable) {
+								const free = !holder && !queue.length;
+								queueMicrotask(() => void (callback as (l: unknown) => Promise<unknown>)(free ? {} : null).then(resolve));
+								return;
+							}
 							const request: Request = { tab, callback, resolve, reject };
 							if (options.steal) {
 								const loser = holder;

@@ -40,7 +40,7 @@ export type TabMessage =
 	/** The owner hands over, or first says what would be lost. */
 	| { type: 'ack'; from: string; to: string; unsent?: Unsent }
 	/** The person chose this tab after the asking one was left or asked. */
-	| { type: 'keep'; from: string; to: string };
+	| { type: 'keep'; from: string; to: string; signingIn?: boolean };
 
 /** What the browser gives for it; a test stands in for it. */
 export interface TabEnv {
@@ -81,7 +81,7 @@ export class TabOwner {
 	private wanted?: { promise: Promise<void>; resolve: () => void };
 	/** The person, or a sign-in, asked for the lock: no grace then. */
 	private asked = false;
-	private outbid?: () => void;
+	private outbid?: (busy: boolean) => void;
 	/** The time of that ask, 0 without one: a later one goes first. */
 	private askedAt = 0;
 	/** When the person last asked for it, or signed in, in this tab: it stays against an older owner. */
@@ -113,6 +113,14 @@ export class TabOwner {
 	/** Whether this tab may run the client. Without Web Locks every tab may. */
 	get owns(): boolean {
 		return !this.tabs || this.ready;
+	}
+
+	/** Whether the lock was not taken from this tab. A frozen one may not have heard yet: the loss
+	 * is told before a later request is answered. */
+	async stillHeld(): Promise<boolean> {
+		if (!this.tabs) return true;
+		await this.tabs.locks.request(`${OWNER_LOCK}.probe`, { ifAvailable: true }, async () => {});
+		return this.held !== undefined;
 	}
 
 	/** Waits for the lock; says after a moment that the client is elsewhere. */
@@ -147,7 +155,8 @@ export class TabOwner {
 		// Of two sign-ins at the same moment one gives way, and is told so.
 		const result = how.signIn
 			? new Promise<void>((resolve, reject) => {
-					this.outbid = () => reject(new Error('You signed in in another tab.'));
+					this.outbid = (busy) =>
+						reject(new Error(busy ? 'Another tab is signing in. Close it or try again.' : 'You signed in in another tab.'));
 					void promise.then(resolve);
 				})
 			: promise;
@@ -281,7 +290,7 @@ export class TabOwner {
 		if (message.type !== 'take') {
 			// Too late: the ask was given up, or this tab has the lock (the owner was frozen).
 			if (message.to !== this.id || !this.asked || this.held) return;
-			if (message.type === 'keep') return this.yieldSignIn();
+			if (message.type === 'keep') return this.yieldSignIn(message.signingIn);
 			if (!message.unsent) return this.answerWithin(HAND_OVER_WITHIN);
 			// The person decides: nothing is taken by force, and the owner may still reload.
 			this.show(true);
@@ -294,7 +303,7 @@ export class TabOwner {
 		}
 		const answer = { from: this.id, to: message.from };
 		if (message.at === Number.MAX_SAFE_INTEGER && this.hooks.signingIn?.()) {
-			this.tabs!.channel.postMessage({ type: 'keep', ...answer });
+			this.tabs!.channel.postMessage({ type: 'keep', ...answer, signingIn: true });
 			return;
 		}
 		if (message.reclaim !== undefined && this.pressedAt > message.reclaim) {
@@ -343,8 +352,8 @@ export class TabOwner {
 	}
 
 	/** Withdraws; a sign-in that another one goes before fails. */
-	private yieldSignIn() {
-		if (this.askedAt === Number.MAX_SAFE_INTEGER) this.outbid?.();
+	private yieldSignIn(busy = false) {
+		if (this.askedAt === Number.MAX_SAFE_INTEGER) this.outbid?.(busy);
 		this.withdraw();
 	}
 

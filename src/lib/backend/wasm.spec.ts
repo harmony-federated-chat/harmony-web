@@ -1772,11 +1772,14 @@ function signingIn(browser: ReturnType<typeof fakeBrowser>, enroll: () => Promis
 		removeItem: (k: string) => void data.delete(k)
 	};
 	const port = browser.tab();
-	const backend = new WasmBackend(mod as never, { tabs: port, storage, origin: 'https://a.test', reload: () => {} } as never);
+	const visited: string[] = [];
+	const env = { tabs: port, storage, origin: 'https://a.test', reload: () => visited.push('reload'), navigate: (url: string) => visited.push(url) };
+	const backend = new WasmBackend(mod as never, env as never);
+	const saved: unknown[] = [];
 	const inner = backend as unknown as { keyStore(): unknown; start(): Promise<void>; owner: { acquire(): Promise<void> } };
-	inner.keyStore = async () => ({ save: async () => {}, sweep: async () => {} });
+	inner.keyStore = async () => ({ save: async (_: string, s: unknown) => void saved.push(s), sweep: async () => {} });
 	inner.start = async () => {};
-	return { backend, port, owner: inner.owner, done: () => backend.completeLogin('https://a.test/auth/callback?code=c') };
+	return { backend, port, data, visited, saved, owner: inner.owner, done: () => backend.completeLogin('https://a.test/auth/callback?code=c') };
 }
 
 /** Whether a tab opened now gets the client. */
@@ -1813,9 +1816,35 @@ describe('a sign-in and the tab lock', () => {
 		const one = first.done();
 		await vi.waitFor(() => expect(finish).toBeDefined());
 		const enroll = vi.fn(async () => ({}));
-		await expect(signingIn(browser, enroll).done()).rejects.toThrow('You signed in in another tab.');
+		await expect(signingIn(browser, enroll).done()).rejects.toThrow('Another tab is signing in. Close it or try again.');
 		finish();
 		await one;
 		expect(enroll).not.toHaveBeenCalled();
 	});
+
+	it('a tab that wakes up after another one took over saves nothing', async () => {
+		const browser = fakeBrowser();
+		let finish!: () => void;
+		const first = signingIn(browser, () => new Promise((r) => (finish = () => r({}))));
+		const one = first.done();
+		await vi.waitFor(() => expect(finish).toBeDefined());
+		first.port.freeze();
+		// Takes the lock by force once the frozen tab has not answered.
+		await signingIn(browser, async () => ({})).done();
+		// The server's answer is handled before the tab hears that the lock is gone.
+		finish();
+		await expect(one).rejects.toThrow('You signed in in another tab.');
+		expect(first.saved).toEqual([]);
+	}, 10_000);
+
+	it('a tab taken over while it signs in says so where it lands', async () => {
+		const browser = fakeBrowser();
+		const first = signingIn(browser, () => new Promise(() => {}));
+		void first.done().catch(() => {});
+		await new Promise((r) => setTimeout(r, 50));
+		const other = signingIn(browser, async () => ({}));
+		void (other.owner as unknown as { take(how: object): Promise<void> }).take({ anyway: true });
+		await vi.waitFor(() => expect(first.visited).toEqual(['https://a.test/login']), { timeout: 7000 });
+		expect(first.backend.takeNote()).toContain('before this one had finished signing in');
+	}, 10_000);
 });
