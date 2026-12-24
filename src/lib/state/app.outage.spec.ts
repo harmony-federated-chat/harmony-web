@@ -313,7 +313,7 @@ describe('P7: one part of a community fails', () => {
 
 describe('P10, P12: what is kept for a retry', () => {
 	const file = () => new File(['x'], 'a.txt', { type: 'text/plain' });
-	const gone = () => new Error('ValidationFailed (400): every attachment must be an uploaded, unattached blob of yours in this channel');
+	const gone = () => Object.assign(new Error('Every attachment must be an uploaded, unattached blob of yours in this channel.'), { name: 'ValidationFailed', status: 400 });
 
 	it('uploads again when the server no longer has the upload', async () => {
 		const { app, backend, homeChannel } = await twoServers();
@@ -454,7 +454,7 @@ describe('the second review', () => {
 	});
 
 	const file = () => new File(['x'], 'a.txt', { type: 'text/plain' });
-	const gone = () => new Error('ValidationFailed (400): every attachment must be an uploaded, unattached blob of yours in this channel');
+	const gone = () => Object.assign(new Error('Every attachment must be an uploaded, unattached blob of yours in this channel.'), { name: 'ValidationFailed', status: 400 });
 
 	it('T11: keeps the uploads when it cannot look whether the message arrived', async () => {
 		const { app, backend, homeChannel } = await twoServers();
