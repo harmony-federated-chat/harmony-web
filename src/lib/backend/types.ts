@@ -84,6 +84,8 @@ export interface DirectConversation {
 	name?: string;
 	memberIds: Id[];
 	lastMessageAt: number;
+	/** The server that keeps the conversation, once it was listed. */
+	host?: string;
 	/** Not created yet: its first message starts it as a message request. */
 	draft?: boolean;
 	/** The personas the participants present here, verified, by FID. */

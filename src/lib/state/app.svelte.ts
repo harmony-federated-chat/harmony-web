@@ -257,6 +257,8 @@ export class AppState {
 	private retrying = false;
 	/** The error shown for a failed load, to take it away when the load worked. */
 	private loadError: string | null = null;
+	/** What was said when a conversation could not be loaded. */
+	private openError: string | null = null;
 	/** What presence events said; the member lists that come later do not know better. */
 	private presenceSeen = new Map<Id, Presence>();
 	/** What a message that is not yet confirmed needs to be sent again, by nonce. */
@@ -450,10 +452,16 @@ export class AppState {
 
 	private takeDms(dms: { conversations: DirectConversation[]; users: User[] }) {
 		// The list leaves out what a server that does not answer keeps.
-		const kept = this.dms.filter((d) => !dms.conversations.some((x) => x.id === d.id) && d.memberIds.some((m) => this.downHosts[domainOf(m)]));
+		const kept = this.dms.filter((d) => !dms.conversations.some((x) => x.id === d.id) && this.keptOn(d, (h) => !!this.downHosts[h]));
 		this.dms = [...dms.conversations, ...kept];
 		this.dmsChanged();
 		for (const u of dms.users) this.adopt(u);
+	}
+
+	/** Whether a DM is kept by a server that `is` picks. Without word of it, a server of one of
+	 * its people is taken. */
+	private keptOn(dm: DirectConversation, is: (host: string) => boolean): boolean {
+		return dm.host ? is(dm.host) : dm.memberIds.some((m) => is(domainOf(m)));
 	}
 
 	/** The other server that keeps a community; '' for the home server. */
@@ -565,11 +573,12 @@ export class AppState {
 	// --- reconnecting ------------------------------------------------------
 
 	/** Whether a conversation may have missed something when the server `host` ('' for the home
-	 * server) was away. A DM is kept by the server of one of its people. */
+	 * server) was away. */
 	private belongs(conversationId: Id, host: string): boolean {
 		const community = this.communityOf(conversationId);
 		if (community) return this.hostOfCommunity(community) === host;
-		return !host || !!this.dm(conversationId)?.memberIds.some((m) => domainOf(m) === host);
+		const dm = this.dm(conversationId);
+		return !host || (!!dm && this.keptOn(dm, (h) => h === host));
 	}
 
 	/** After a connection that was not resumed nothing was told of the break: what that server
@@ -647,11 +656,20 @@ export class AppState {
 				const channels = affected.flatMap((c) => this.structure[c.id]?.channels ?? []);
 				await Promise.all(channels.filter((ch) => this.threads.list.loaded(ch.id)).map((ch) => this.reloadThreads(ch.id)));
 				await this.refreshReads();
+				this.openUnloaded();
 			}
 		} finally {
 			this.resyncing = false;
 		}
 		if (!this.pending()) this.recovered();
+	}
+
+	/** Loads the conversations in view that could not be loaded when they were opened. */
+	private openUnloaded() {
+		for (const id of new Set([this.activeId, ...Object.keys(this.watching)])) {
+			const conv = id ? this.conversations[id] : undefined;
+			if (id && conv && !conv.loaded && !conv.loading) void this.open(id, true);
+		}
 	}
 
 	/** Forgets conversations whose channel is gone from the reloaded lists. */
@@ -1121,8 +1139,9 @@ export class AppState {
 				conv.hasMore = page.hasMore;
 				conv.hasNewer = false;
 				conv.loaded = true;
+				if (this.error === this.openError) this.error = null;
 			} catch (e) {
-				this.error = String(e);
+				this.error = this.openError = String(e);
 			} finally {
 				conv.loading = false;
 				this.forgetLate(conversationId);

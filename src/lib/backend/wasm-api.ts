@@ -287,6 +287,8 @@ export interface Channel {
 	parent_id?: string | null;
 	position?: number;
 	recipients?: string[] | null;
+	/** The server that keeps the channel. */
+	host?: string;
 	/** The persona certificates the participants present here, by FID. */
 	personas?: Record<string, unknown>;
 	last_message_id?: string | null;

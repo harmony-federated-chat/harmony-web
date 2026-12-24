@@ -209,7 +209,8 @@ export const toDm = (c: W.Channel): DirectConversation => ({
 	kind: c.type === 'group_dm' ? 'group' : 'dm',
 	name: c.name?.trim() || undefined,
 	memberIds: c.recipients ?? [],
-	lastMessageAt: c.created_at ?? 0
+	lastMessageAt: c.created_at ?? 0,
+	...(c.host ? { host: c.host } : {})
 });
 
 export function toDmRequest(r: W.DmRequest): DmRequest {

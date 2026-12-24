@@ -485,3 +485,34 @@ describe('the second review', () => {
 		expect(app.conversation(homeChannel).messages.find((m) => m.content === 'long ago')?.delivery).toBe('sent');
 	});
 });
+
+describe('left over from G1', () => {
+	it('a conversation that could not be loaded is loaded when its server answers', async () => {
+		const { app, backend, far, farChannel } = await twoServers();
+		const get = backend.getMessages.bind(backend);
+		backend.getMessages = async () => Promise.reject(new Error('down'));
+		app.handleEvent({ type: 'host.unavailable', host: B, communityIds: [far.id] });
+		await app.open(farChannel);
+		expect(app.conversation(farChannel).loaded).toBe(false);
+		expect(app.error).toContain('down');
+		backend.getMessages = get;
+		app.handleEvent({ type: 'host.available', host: B });
+		await tick();
+		expect(app.conversation(farChannel).loaded).toBe(true);
+		expect(app.error).toBeNull();
+	});
+
+	it('a conversation stays listed by the server that keeps it, not by where its people are', async () => {
+		const { app, backend } = await twoServers();
+		const list = backend.listDirectConversations.bind(backend);
+		const dms = await list();
+		const [dm] = dms.conversations;
+		backend.listDirectConversations = async () => ({ ...dms, conversations: [{ ...dm, host: B }] });
+		app.handleEvent({ type: 'host.available', host: '' });
+		await tick();
+		app.handleEvent({ type: 'host.unavailable', host: B, communityIds: [] });
+		backend.listDirectConversations = async () => ({ ...dms, conversations: [] });
+		await reconnect(app);
+		expect(app.dms.map((d) => d.id)).toContain(dm.id);
+	});
+});
