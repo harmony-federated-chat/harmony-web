@@ -924,6 +924,20 @@ describe('WasmBackend: signed out by another device', () => {
 		});
 	}
 
+	it('says that the session ended although the first question got no answer', async () => {
+		const { f, b } = await start();
+		const events: { type: string }[] = [];
+		b.subscribe((e) => events.push(e));
+		f.server.says = 'nothing';
+		f.emit({ type: 'closed', reason: '4004' });
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(events).toEqual([]);
+		f.server.says = 'over';
+		await vi.advanceTimersByTimeAsync(200_000);
+		expect(kept(f)).toBe(false);
+		expect(events.map((e) => e.type)).toEqual(['session.ended']);
+	});
+
 	it('a closed gateway alone ends nothing', async () => {
 		const { f, b } = await start();
 		const events: { type: string }[] = [];

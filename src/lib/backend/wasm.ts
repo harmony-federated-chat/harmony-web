@@ -236,6 +236,8 @@ export class WasmBackend implements Backend {
 	private store?: W.WasmKeyStore;
 	private session?: W.WasmSession;
 	private ending?: ReturnType<typeof setTimeout>;
+	/** The session whose end was told. */
+	private told?: W.WasmSession;
 	private chat?: W.WasmChat;
 	private voiceEngine?: WasmVoiceEngine;
 	private listeners = new Set<(e: BackendEvent) => void>();
@@ -399,7 +401,8 @@ export class WasmBackend implements Backend {
 			if (event.type === 'storeTaken') this.storeTaken();
 			// The session may be over: only the server's own answer counts.
 			if (event.type === 'signedOut' || event.type === 'sessionEnded') void this.checkEnded(session);
-			if (event.type === 'closed') void this.closed(session);
+			// The server closed a connection for good: that may be the end of the session.
+			if (event.type === 'closed') void this.checkEnded(session);
 			if (event.type.startsWith('voice') || event.type.startsWith('call')) this.voiceEngine?.handle(event as VoiceWireEvent);
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') {
 				this.note(event.message);
@@ -428,7 +431,8 @@ export class WasmBackend implements Backend {
 	}
 
 	/** Asks the server whether `session` is over, and again later until that is clear. Its keys go
-	 * after it said so twice; else the next start goes on with it. */
+	 * after it said so twice; else the next start goes on with it. The end is told whenever it is
+	 * first heard of, also if the first question got no answer. */
 	private async checkEnded(session: W.WasmSession): Promise<W.EndCheck> {
 		const store = await this.keyStore();
 		const said = await store.checkEnded(SESSION, session.sessionId).catch(() => 'unknown' as const);
@@ -436,17 +440,13 @@ export class WasmBackend implements Backend {
 		if (this.session === session && (said === 'ended' || said === 'unknown')) {
 			this.ending = setTimeout(() => void this.checkEnded(session), ASK_AGAIN);
 		}
-		return said;
-	}
-
-	/** The server closed a connection for good: that may be the end of the session. */
-	private async closed(session: W.WasmSession): Promise<void> {
-		const said = await this.checkEnded(session);
-		if (this.session === session && (said === 'ended' || said === 'deleted')) {
+		if (this.chat && this.session === session && this.told !== session && (said === 'ended' || said === 'deleted')) {
+			this.told = session;
 			// Nothing more is stored for it: a waiting tab may see that it is over.
 			this.owner.release();
 			this.emit({ type: 'session.ended', message: SESSION_OVER });
 		}
+		return said;
 	}
 
 	/** At a start without a usable session: whether the server ended one, and who did it. */
