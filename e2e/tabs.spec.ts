@@ -13,7 +13,7 @@ const useHere = (page: Page) => page.getByRole('button', { name: 'Use it here' }
 /** A community of the signed-in page; returns its first channel's path. */
 async function community(page: Page, name: string) {
 	await expect(home(page)).toBeVisible();
-	await page.getByRole('button', { name: 'Create a community' }).click();
+	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await page.getByLabel('Community name').fill(name);
 	await page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
@@ -30,7 +30,7 @@ async function second(context: BrowserContext, path = '/') {
 test('one tab runs the client: it moves, survives a reload and is taken over when frozen', async ({ browser }) => {
 	const { context, page: a } = await device(browser, person('tess').id);
 	await expect(home(a)).toBeVisible();
-	await a.getByRole('button', { name: 'Create a community' }).click();
+	await a.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a.getByLabel('Community name').fill('Tabs');
 	await a.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

@@ -32,7 +32,7 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 
 	// --- A community made as the persona.
 	await page.getByRole('link', { name: /Back to chat/ }).click();
-	await page.getByRole('button', { name: 'Create a community' }).click();
+	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await page.getByLabel('Community name').fill('Masks');
 	await page.getByRole('button', { name: 'Create', exact: true }).click();
 	const choose = page.getByRole('dialog', { name: 'Create as' });

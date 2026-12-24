@@ -44,7 +44,7 @@ const tool = (page: Page, text: string, name: string) => message(page, text).get
 test('messages, edits and deletes of a break without resume show without a reload', async ({ browser }) => {
 	test.setTimeout(240_000);
 	const a = await device(browser, VICTOR);
-	await a.page.getByRole('button', { name: 'Create a community' }).click();
+	await a.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a.page.getByLabel('Community name').fill('Break');
 	await a.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

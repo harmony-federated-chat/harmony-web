@@ -170,7 +170,7 @@ export async function community(browser: Browser, host: string, guest?: string, 
 	const foreign = !!guest && users[guest].stack !== users[host].stack;
 	const maker = foreign ? guest! : host;
 	const m = await device(browser, maker, init);
-	await m.page.getByRole('button', { name: 'Create a community' }).click();
+	await m.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await m.page.getByLabel('Community name').fill('Fed voice');
 	await m.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(m.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
@@ -191,7 +191,7 @@ export async function community(browser: Browser, host: string, guest?: string, 
 	const other = await device(browser, foreign ? host : guest, init);
 	if (foreign) {
 		// Signed in at b, the person pastes the link of a community of a.
-		await other.page.getByRole('button', { name: 'Join with an invite' }).click();
+		await other.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Join with an invite' }).click();
 		await other.page.getByLabel('Invite link or code').fill(invite);
 		await other.page.getByRole('button', { name: 'Continue' }).click();
 		await expect(other.page.getByRole('heading', { name: 'Fed voice' })).toBeVisible();

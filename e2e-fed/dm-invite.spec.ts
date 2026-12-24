@@ -19,7 +19,7 @@ test('a personal invite link of another server starts the chat with its maker', 
 	await ada.page.keyboard.press('Escape');
 
 	const berit = await device(browser, 'berit');
-	await berit.page.getByRole('button', { name: 'Join with an invite' }).click();
+	await berit.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Join with an invite' }).click();
 	await berit.page.getByLabel('Invite link or code').fill(personal);
 	await berit.page.getByRole('button', { name: 'Continue' }).click();
 	await expect(berit.page.getByText('invites you to chat')).toBeVisible();

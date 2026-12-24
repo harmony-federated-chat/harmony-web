@@ -36,7 +36,7 @@ const room = (page: Page, channel: string) => page.getByRole('list', { name: `${
 async function twoInCall(browser: Browser, first: string, second: string) {
 	const k = await device(browser, first);
 	await expect(k.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-	await k.page.getByRole('button', { name: 'Create a community' }).click();
+	await k.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await k.page.getByLabel('Community name').fill('Voice');
 	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
@@ -283,7 +283,7 @@ test('reloading the page in a call: joining again works at once, the room shows 
 	test.setTimeout(240_000);
 	const k = await device(browser, SAM);
 	await expect(k.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-	await k.page.getByRole('button', { name: 'Create a community' }).click();
+	await k.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await k.page.getByLabel('Community name').fill('Reload');
 	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

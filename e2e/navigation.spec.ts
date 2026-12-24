@@ -29,7 +29,7 @@ async function createChannel(page: Page, name: string, kind?: 'Announcement' | '
 test('threads, forums, lanes, quick search and history', async ({ browser }) => {
 	const f = await device(browser, FRANK);
 	await expect(f.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-	await f.page.getByRole('button', { name: 'Create a community' }).click();
+	await f.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await f.page.getByLabel('Community name').fill('Lanes');
 	await f.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(f.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

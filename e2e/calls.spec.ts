@@ -14,7 +14,7 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	test.setTimeout(240_000);
 	const o = await device(browser, OSCAR);
 	await expect(o.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-	await o.page.getByRole('button', { name: 'Create a community' }).click();
+	await o.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await o.page.getByLabel('Community name').fill('Calls');
 	await o.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(o.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

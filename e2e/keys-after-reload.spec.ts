@@ -22,7 +22,7 @@ test.describe.configure({ mode: 'parallel' });
 
 async function community(page: Page, name: string) {
 	await page.goto('/channels/@me');
-	await page.getByRole('button', { name: 'Create a community' }).click();
+	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await page.getByLabel('Community name').fill(name);
 	await page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

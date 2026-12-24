@@ -20,7 +20,7 @@ test('block, unblock, leave, kicked and log out', async ({ browser }) => {
 	const [ulla, rolf] = [person('ulla'), person('rolf')];
 	const a = (await device(browser, ulla.id)).page;
 	await expect(home(a)).toBeVisible();
-	await a.getByRole('button', { name: 'Create a community' }).click();
+	await a.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a.getByLabel('Community name').fill('Out');
 	await a.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

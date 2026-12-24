@@ -56,7 +56,7 @@ const spaceSaved = (page: Page, content: string) =>
 async function community(browser: Browser, alice: string, bob: string) {
 	const a1 = await device(browser, alice);
 	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-	await a1.page.getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a1.page.getByLabel('Community name').fill('E2E');
 	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a1.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
@@ -133,7 +133,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(a1.page.locator('button.name', { hasText: ALICE_NAME })).toBeVisible();
 
 	// A community with a channel; Bob joins with an invite.
-	await a1.page.getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a1.page.getByLabel('Community name').fill('E2E');
 	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a1.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
@@ -615,7 +615,7 @@ test('community management: categories, channels, roles, permissions and setting
 	await b.page.keyboard.press('Escape');
 
 	// Create another community and delete it, typing its name; the "Another server" check.
-	await a1.page.getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a1.page.getByRole('button', { name: 'Another server' }).click();
 	await expect(a1.page.getByText('Only create communities on a server you trust.')).toBeVisible();
 	await a1.page.getByRole('button', { name: 'On my server' }).click();
@@ -839,7 +839,7 @@ test('message requests, who can message me, and personal invite links', async ({
 	await a1.page.getByLabel('Recovery code').fill(recovery);
 	await a1.page.getByRole('button', { name: 'Use recovery code' }).click();
 	await expect(a1.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
-	await a1.page.getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a1.page.getByLabel('Community name').fill('E2E');
 	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a1.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);

@@ -52,7 +52,7 @@ async function makeCodeAgainstKeys(page: Page, title: string, make: () => Promis
 test('a device reported lost is signed out, and the backup gets a new recovery code', async ({ browser }) => {
 	const a1 = await device(browser, PAUL);
 	await expect(home(a1.page)).toBeVisible();
-	await a1.page.getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await a1.page.getByLabel('Community name').fill('Lost');
 	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a1.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
