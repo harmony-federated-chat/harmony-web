@@ -41,4 +41,84 @@ describe('the own status', () => {
 		await app.loadCommunity(community);
 		expect(app.me?.presence).toBe('idle');
 	});
+
+	it('stays as before when the status is not taken', async () => {
+		const { app, backend } = await start();
+		await app.setPresence('idle');
+		vi.spyOn(backend, 'setPresence').mockRejectedValue(new Error('unknown status'));
+		await app.setPresence('dnd');
+		expect(app.me?.presence).toBe('idle');
+		expect(app.error).toBe('unknown status');
+	});
+});
+
+/** A new connection is registered as online, and the account's own devices are told so. */
+describe('a chosen status and a new connection', () => {
+	type App = Awaited<ReturnType<typeof start>>['app'];
+	const self = (app: App, presence: 'online' | 'idle' | 'dnd' | 'offline') => app.handleEvent({ type: 'presence', userId: app.meId!, presence });
+	const reconnect = (app: App) => {
+		app.handleEvent({ type: 'connection', connected: false });
+		app.handleEvent({ type: 'connection', connected: true, resumed: true });
+	};
+
+	it('sends it again, and the online that the connection causes changes nothing', async () => {
+		const { app, backend } = await start();
+		await app.setPresence('dnd');
+		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
+		reconnect(app);
+		expect(sent).toHaveBeenCalledWith('dnd');
+		self(app, 'online');
+		expect(app.me?.presence).toBe('dnd');
+	});
+
+	it('sends it to another server that connects for the first time', async () => {
+		const { app, backend } = await start();
+		await app.setPresence('offline');
+		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
+		app.handleEvent({ type: 'connection', connected: true, resumed: false, host: 'b.example', home: false });
+		expect(sent).toHaveBeenCalledWith('offline');
+		self(app, 'online');
+		expect(app.me?.presence).toBe('offline');
+	});
+
+	it('sends nothing when online was chosen', async () => {
+		const { app, backend } = await start();
+		const sent = vi.spyOn(backend, 'setPresence');
+		reconnect(app);
+		await app.setPresence('online');
+		sent.mockClear();
+		reconnect(app);
+		expect(sent).not.toHaveBeenCalled();
+	});
+
+	it('takes a choice made on another device instead', async () => {
+		const { app, backend } = await start();
+		await app.setPresence('dnd');
+		self(app, 'idle');
+		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
+		reconnect(app);
+		expect(sent).toHaveBeenCalledWith('idle');
+	});
+
+	// Another device that connects cannot be told from one that chose online, so the choice made
+	// here is not given up for it.
+	it('shows that another device is online without giving up its own choice', async () => {
+		const { app, backend } = await start();
+		await app.setPresence('offline');
+		self(app, 'online');
+		expect(app.me?.presence).toBe('online');
+		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
+		reconnect(app);
+		expect(sent).toHaveBeenCalledWith('offline');
+	});
+
+	it('listens to online again once the server has said the choice back', async () => {
+		const { app, backend } = await start();
+		await app.setPresence('dnd');
+		vi.spyOn(backend, 'setPresence').mockResolvedValue();
+		reconnect(app);
+		self(app, 'dnd');
+		self(app, 'online');
+		expect(app.me?.presence).toBe('online');
+	});
 });

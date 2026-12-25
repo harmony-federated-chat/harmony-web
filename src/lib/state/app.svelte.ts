@@ -122,6 +122,8 @@ type Part = (typeof PARTS)[number];
 /** The pause before a failed load is tried again; it doubles up to the longest one. */
 const RETRY_FIRST = 1000;
 const RETRY_MAX = 60_000;
+/** How long after a new connection an `online` about this account is taken for its echo. */
+const OWN_ECHO_WAIT = 10_000;
 /** The server's refusal of an upload it no longer has, or that a message already took. */
 const UPLOADS_GONE = /unattached blob|attachment_ids/i;
 /** An answer that asking again does not change: the server's status, or one named in the text. */
@@ -267,6 +269,11 @@ export class AppState {
 	private openError: string | null = null;
 	/** What presence events said; the member lists that come later do not know better. */
 	private presenceSeen = new Map<Id, Presence>();
+	/** The status last chosen on this device (or instead of it on another), for new connections,
+	 * which the server registers as online. Not kept over a reload. */
+	private chosenStatus: Presence | null = null;
+	/** Until then an `online` about this account is the echo of a new connection. */
+	private ownOnlineHeld = 0;
 	/** What a message that is not yet confirmed needs to be sent again, by nonce. */
 	private outbox = new Map<string, Outgoing>();
 	/** Messages read late while their conversation was loading, by id. */
@@ -960,6 +967,8 @@ export class AppState {
 		this.failedThreads.clear();
 		this.marks.clear();
 		this.presenceSeen.clear();
+		this.chosenStatus = null;
+		this.ownOnlineHeld = 0;
 		this.lost.clear();
 		this.hostPauses.clear();
 		this.listsFailed = false;
@@ -2253,6 +2262,7 @@ export class AppState {
 				setTimeout(() => (this.tick = Date.now()), TYPING_TIMEOUT + 50);
 				break;
 			case 'presence':
+				if (e.userId === this.meId && !this.ownPresenceCounts(e.presence)) break;
 				this.presenceSeen.set(e.userId, e.presence);
 				if (this.users[e.userId]) this.users[e.userId].presence = e.presence;
 				break;
@@ -2328,6 +2338,7 @@ export class AppState {
 					break;
 				}
 				if (host) delete this.downHosts[host];
+				this.sendStatusAgain();
 				this.stopRetrying();
 				// The blocks are kept by the home server.
 				if (!host) void this.loadBlocks();
@@ -2602,9 +2613,33 @@ export class AppState {
 		}
 	}
 
+	private sendStatusAgain() {
+		if (!this.chosenStatus || this.chosenStatus === 'online') return;
+		this.ownOnlineHeld = Date.now() + OWN_ECHO_WAIT;
+		void this.backend.setPresence(this.chosenStatus).catch((e) => (this.error = plainText(e)));
+	}
+
+	/** Whether what was said about this account's own status changes what is shown. */
+	private ownPresenceCounts(presence: Presence): boolean {
+		if (presence === 'online' && Date.now() < this.ownOnlineHeld) return false;
+		this.ownOnlineHeld = 0;
+		// `online` is also what is said when another device merely connects, which is no choice:
+		// it is shown, and the choice made here is kept.
+		if (this.chosenStatus && presence !== 'online') this.chosenStatus = presence;
+		return true;
+	}
+
 	async setPresence(p: Presence) {
-		await this.backend.setPresence(p);
+		try {
+			await this.backend.setPresence(p);
+		} catch (e) {
+			// The status from before stays, and the corner goes on saying it.
+			this.error = plainText(e);
+			return;
+		}
 		if (!this.me) return;
+		this.chosenStatus = p;
+		this.ownOnlineHeld = 0;
 		this.presenceSeen.set(this.me.id, p);
 		this.users[this.me.id].presence = p;
 	}
