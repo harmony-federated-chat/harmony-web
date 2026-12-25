@@ -31,8 +31,14 @@ async function shots(page: Page, name: string, check?: (width: number) => Promis
 
 /** How far `inner` sticks out of `outer` to the right, in px. */
 async function sticksOut(inner: Locator, outer: Locator) {
-	const [i, o] = [await inner.boundingBox(), await outer.boundingBox()];
-	return i!.x + i!.width - (o!.x + o!.width);
+	let out = 0;
+	// A box is null while the element is drawn again, as after a change of width.
+	await expect(async () => {
+		const [i, o] = [await inner.boundingBox(), await outer.boundingBox()];
+		expect(i && o).toBeTruthy();
+		out = i!.x + i!.width - (o!.x + o!.width);
+	}).toPass();
+	return out;
 }
 
 async function openChannel(page: Page) {
