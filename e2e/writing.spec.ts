@@ -184,13 +184,11 @@ test('writing, and the buttons on messages', async ({ browser }) => {
 	await composer(lane).press('ArrowUp');
 	await expect.soft(lane.getByRole('textbox', { name: 'Edit message' }), 'arrow up beside').toBeFocused({ timeout: 3000 });
 	await page.keyboard.press('Escape');
-	// U8: no persona yet, and a button that leads there.
+	// U24: no persona yet, so there is nothing to show this conversation as.
 	await page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
-	await page.getByRole('button', { name: /^Show as/ }).click();
-	const none = page.getByRole('alert').filter({ hasText: 'no personas yet' });
-	await none.getByRole('link', { name: 'Open Settings' }).click();
-	await expect.soft(page.getByRole('heading', { name: 'Personas' })).toBeVisible({ timeout: 10_000 });
+	await expect(page.getByRole('button', { name: 'Conversation menu' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Show as/ })).toHaveCount(0);
 
 	// --- U4: with a finger, a tap does nothing and a long press opens a sheet.
 	await phone.setViewportSize({ width: 390, height: 780 });

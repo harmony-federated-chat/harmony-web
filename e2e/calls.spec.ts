@@ -50,28 +50,32 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	// Pia is on the DM home page (no chat, no voice code touched yet): the ring still reaches her.
 	await p.page.goto('/channels/@me');
 	await expect(p.page).toHaveURL(/\/channels\/@me\/?$/);
-	// The first call: Pia is rung and declines; Oscar stays in it alone.
+	// The first call: Pia is rung and declines. Oscar reads that he is calling her, then that she
+	// declined, and is not left in the call alone.
 	await o.page.getByRole('button', { name: 'Start a call' }).click();
 	await expect(ring(p.page)).toContainText('oscar Test is calling');
-	// The ring closes before the server has the answer; Oscar must not hang up ahead of it.
+	await expect(call(o.page)).toContainText('Calling pia Test...');
+	await expect(o.page.getByRole('main').getByRole('status').filter({ hasText: 'Calling pia Test...' })).toBeVisible();
+	await expect(o.page.getByText('Voice connected')).toHaveCount(0);
 	const declined = p.page.waitForResponse((r) => r.url().endsWith('/call/decline'));
 	await ring(p.page).getByRole('button', { name: 'Decline' }).click();
 	await expect(ring(p.page)).toHaveCount(0);
 	expect((await declined).ok()).toBe(true);
-	await expect(call(o.page)).toBeVisible();
-	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
+	await expect(o.page.getByText('pia Test declined the call.')).toBeVisible();
 	await expect(call(o.page)).toHaveCount(0);
 	await expect(timeline(o.page).getByText('Call declined')).toBeVisible();
 
-	// The second call: Pia accepts, both connect.
+	// The second call: Pia accepts, both connect. She leaves, and the call ends for Oscar too.
 	await o.page.getByRole('button', { name: 'Start a call' }).click();
 	await expect(ring(p.page)).toContainText('oscar Test is calling');
+	await expect(o.page.getByText('pia Test declined the call.')).toHaveCount(0);
 	await ring(p.page).getByRole('button', { name: 'Accept' }).click();
 	await expect(ring(p.page)).toHaveCount(0);
 	await expect(call(p.page)).toContainText('Voice connected', { timeout: 60_000 });
 	await expect(call(o.page)).toContainText('Voice connected', { timeout: 60_000 });
 	await call(p.page).getByRole('button', { name: 'Leave call' }).click();
-	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
+	await expect(o.page.getByText('pia Test left the call.')).toHaveCount(1);
+	await expect(call(o.page)).toHaveCount(0);
 	await expect(timeline(o.page).getByText('Call, less than a minute')).toBeVisible();
 	await expect(composer(p.page)).toBeVisible();
 	await o.context.close();
