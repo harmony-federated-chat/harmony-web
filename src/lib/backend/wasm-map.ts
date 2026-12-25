@@ -329,11 +329,12 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 					{ type: 'presence' as const, userId: p.fid, presence: toPresence(p.status) },
 					{ type: 'status' as const, userId: p.fid, status: toStatus({ custom: p.custom_status ?? null, activity: p.activity ?? null }) }
 				]);
-		case 'presence':
-			return [
-				{ type: 'presence', userId: e.fid, presence: toPresence(e.status) },
-				{ type: 'status', userId: e.fid, status: toStatus({ custom: e.custom_status ?? null, activity: e.activity ?? null }) }
-			];
+		case 'presence': {
+			const presence: BackendEvent = { type: 'presence', userId: e.fid, presence: toPresence(e.status) };
+			// Its own custom status comes with `statusUpdated`; `offline` about oneself carries none.
+			if (e.fid === me.fid) return [presence];
+			return [presence, { type: 'status', userId: e.fid, status: toStatus({ custom: e.custom_status ?? null, activity: e.activity ?? null }) }];
+		}
 		case 'statusUpdated':
 			return [{ type: 'status', userId: me.fid, status: toStatus(e.status) }];
 		case 'readStateUpdated':

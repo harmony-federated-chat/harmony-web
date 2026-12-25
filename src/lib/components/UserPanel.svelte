@@ -21,18 +21,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if app.statusLineOf(app.me.id)}<small class="line">{app.statusLineOf(app.me.id)}</small>{/if}
 			<select
 				aria-label="Your status"
-				value={app.me.presence}
+				value={app.ownChoice}
 				onchange={async (e) => {
 					const select = e.currentTarget;
 					await app.setPresence(select.value as Presence);
 					// Not taken: the list shows again what the status is.
-					if (app.me) select.value = app.me.presence;
+					if (app.me) select.value = app.ownChoice;
 				}}
 			>
 				{#each options as o}
 					<option value={o}>{presenceWord(o, true)}</option>
 				{/each}
 			</select>
+			{#if app.me.presence !== app.ownChoice}<small class="line">{presenceWord(app.me.presence, true)} on another device</small>{/if}
 		</div>
 		<button class="icon-btn" aria-label="Set status" title="Set status" onclick={() => (app.statusOpen = true)}><Icon name="smile" /></button>
 		<a class="icon-btn" href="/settings" aria-label="Settings"><Icon name="settings" /></a>

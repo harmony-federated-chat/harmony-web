@@ -1424,6 +1424,10 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		f.emit({ type: 'statusUpdated', status: raw });
 		expect(seen).toContainEqual({ type: 'status', userId: BOB, status: { custom: { emoji: null, text: 'Lunch' }, activity: null } });
 		expect(seen).toContainEqual({ type: 'status', userId: ME, status });
+		// An invisible account is told of itself as `offline`, with no custom status: its own is kept.
+		seen.length = 0;
+		f.emit({ type: 'presence', fid: ME, status: 'offline' });
+		expect(seen).toEqual([{ type: 'presence', userId: ME, presence: 'offline' }]);
 	});
 
 	it('a profile page: the root profile, roles and join date in the community, mutual communities', async () => {

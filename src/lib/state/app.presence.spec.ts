@@ -93,13 +93,15 @@ describe('a chosen status', () => {
 		expect(again.me?.presence).toBe('offline');
 	});
 
-	it('is not sent again by the app, which the library does', async () => {
+	it('is not sent again by the app, which the library does, like the focus', async () => {
 		const { app, backend } = await start();
 		await app.setPresence('dnd');
 		const sent = vi.spyOn(backend, 'setPresence');
+		const focused = vi.spyOn(backend, 'focus');
 		reconnect(app);
 		app.handleEvent({ type: 'connection', connected: true, resumed: false, host: 'b.example', home: false });
 		expect(sent).not.toHaveBeenCalled();
+		expect(focused).not.toHaveBeenCalled();
 	});
 
 	// The server says `offline` also when this device's own connection ends.
@@ -121,6 +123,11 @@ describe('a chosen status', () => {
 		await app.setPresence('offline');
 		self(app, 'online');
 		expect(app.me?.presence).toBe('online');
+		// The list still says what this device chose, so that each choice can be picked.
+		expect(app.ownChoice).toBe('offline');
+		await app.setPresence('online');
+		expect(app.ownChoice).toBe('online');
+		await app.setPresence('offline');
 		self(app, 'offline');
 		expect(app.me?.presence).toBe('offline');
 	});

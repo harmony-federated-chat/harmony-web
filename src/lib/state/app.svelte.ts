@@ -273,6 +273,9 @@ export class AppState {
 	private loadError: string | null = null;
 	/** What was said when a conversation could not be loaded. */
 	private openError: string | null = null;
+	/** The status chosen on this device. `me.presence` is what others see, which another device
+	 * can make different. */
+	ownChoice = $state<Presence>('online');
 	/** What presence events said; the member lists that come later do not know better. */
 	private presenceSeen = new Map<Id, Presence>();
 	/** What a message that is not yet confirmed needs to be sent again, by nonce. */
@@ -467,6 +470,7 @@ export class AppState {
 		// The choice made on this device, which the client was started with.
 		const status = readOwnStatus(user.id);
 		this.users[user.id].presence = status;
+		this.ownChoice = status;
 		this.presenceSeen.set(user.id, status);
 		this.voice.readRings();
 		this.emojiUsage = EmojiUsage.parse(readPref(USAGE_KEY + user.id));
@@ -1296,8 +1300,8 @@ export class AppState {
 
 	// --- conversations ---------------------------------------------------
 
-	/** Tells the server which community is in view: it then sends who of its members is online. A new
-	 * connection starts with no focus, so this is repeated when it is up (desktop `restore_connection_state`). */
+	/** Tells the server which community is in view: it then sends who of its members is online. The
+	 * client library remembers it and sends it again after a lost connection. */
 	private focus() {
 		// Read untracked: `open` runs inside an effect, which must not depend on the whole structure.
 		const community = untrack(() => (this.activeId ? this.communityOf(this.activeId) : undefined));
@@ -2419,7 +2423,6 @@ export class AppState {
 					void this.refreshReads();
 					void this.retryFailed();
 				}
-				this.focus();
 				break;
 			}
 			case 'host.unavailable':
@@ -2701,6 +2704,7 @@ export class AppState {
 		}
 		if (!this.me) return;
 		writeOwnStatus(this.me.id, p);
+		this.ownChoice = p;
 		this.presenceSeen.set(this.me.id, p);
 		this.users[this.me.id].presence = p;
 	}
