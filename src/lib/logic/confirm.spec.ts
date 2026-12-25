@@ -12,6 +12,7 @@ interface Popup {
 	closed: boolean;
 	focused: number;
 	focus(): void;
+	close(): void;
 }
 
 function fakeWindow() {
@@ -22,7 +23,7 @@ function fakeWindow() {
 		origin: ORIGIN,
 		open: (url) => {
 			if (state.blocked) return null;
-			const popup: Popup = { url, closed: false, focused: 0, focus: () => void popup.focused++ };
+			const popup: Popup = { url, closed: false, focused: 0, focus: () => void popup.focused++, close: () => void (popup.closed = true) };
 			popups.push(popup);
 			return popup;
 		},
@@ -55,6 +56,16 @@ describe('confirming in a second window', () => {
 		f.popups[0].closed = true;
 		await vi.advanceTimersByTimeAsync(500);
 		await done;
+		expect(get(confirming)).toBeNull();
+		expect(f.listeners.size).toBe(0);
+	});
+
+	it('"Cancel" closes the window and cancels at once', async () => {
+		const f = fakeWindow();
+		const done = expect(confirmInWindow('https://idp/a', f.win)).rejects.toThrow('The confirmation was cancelled.');
+		get(confirming)!.cancel();
+		await done;
+		expect(f.popups[0].closed).toBe(true);
 		expect(get(confirming)).toBeNull();
 		expect(f.listeners.size).toBe(0);
 	});

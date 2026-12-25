@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The two ways to sign in with another device are named "Show a code to approve on my other device" and "Enter a code from my other device". The second takes the code or link from "Add another device", or a one-time link from an administrator; its field takes the width and has the cursor when it opens.
-- While a confirmation window is open, the app says "Confirm in the window that just opened." with a button "Open it again".
+- While a confirmation window is open, the app says "Confirm in the window that just opened." with "Open it again" and "Cancel".
 - "Approve" pressed before the new device has asked waits for it up to 10 seconds instead of showing an error.
 - Plain words: "your server" and "your server's sign-in page" instead of technical names.
 - A mark on the messages icon says that a message request waits, and the sender reads "<name> sees this as a request until they accept" until it is accepted.

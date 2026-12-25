@@ -14,12 +14,12 @@ export const CALLBACK_MESSAGE = 'harmony-auth-callback';
 
 const BLOCKED = 'Allow pop-ups for this site to confirm, then try again.';
 
-export const confirming = writable<{ reopen(): void } | null>(null);
+export const confirming = writable<{ reopen(): void; cancel(): void } | null>(null);
 let open = false;
 
 export interface ConfirmWindow {
 	origin: string;
-	open(url: string, name: string, features: string): { closed: boolean; focus(): void } | null;
+	open(url: string, name: string, features: string): { closed: boolean; focus(): void; close(): void } | null;
 	addEventListener(type: 'message', listener: (e: MessageEvent) => void): void;
 	removeEventListener(type: 'message', listener: (e: MessageEvent) => void): void;
 }
@@ -48,19 +48,22 @@ export function confirmInWindow(url: string, win: ConfirmWindow): Promise<string
 			win.removeEventListener('message', onMessage);
 			clearInterval(timer);
 		};
+		const cancel = () => {
+			done();
+			popup?.close();
+			reject(new Error('The confirmation was cancelled.'));
+		};
 		const onMessage = (e: MessageEvent) => {
 			if (e.origin !== win.origin || e.data?.type !== CALLBACK_MESSAGE) return;
 			done();
 			resolve(String(e.data.url));
 		};
 		const timer = setInterval(() => {
-			if (popup?.closed) {
-				done();
-				reject(new Error('The confirmation was cancelled.'));
-			}
+			if (popup?.closed) cancel();
 		}, 500);
 		win.addEventListener('message', onMessage);
 		confirming.set({
+			cancel,
 			// Called from a click, so the browser lets a new window open.
 			reopen: () => {
 				if (popup && !popup.closed) {

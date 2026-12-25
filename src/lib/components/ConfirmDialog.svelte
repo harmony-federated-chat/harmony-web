@@ -12,12 +12,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {#if $confirming}
 	<Dialog open locked title="Confirm it is you">
 		<p role="status">Confirm in the window that just opened.</p>
-		<button class="btn primary" onclick={() => $confirming?.reopen()}>Open it again</button>
+		<div class="actions">
+			<button class="btn" onclick={() => $confirming?.cancel()}>Cancel</button>
+			<button class="btn primary" onclick={() => $confirming?.reopen()}>Open it again</button>
+		</div>
 	</Dialog>
 {/if}
 
 <style>
 	p {
 		margin: 0 0 1rem;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0.5rem;
 	}
 </style>
