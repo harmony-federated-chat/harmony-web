@@ -236,7 +236,7 @@ test('writing, and the buttons on messages', async ({ browser }) => {
 });
 
 test('a message sent before the history of its channel has loaded stays', async ({ browser }) => {
-	const { page } = await device(browser, person('hal').id);
+	const { page } = await device(browser, person('joan').id);
 	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
 	await page.getByLabel('Community name').fill('Slow history');
