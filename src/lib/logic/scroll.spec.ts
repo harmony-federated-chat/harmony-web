@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { afterChange, anchorOf, pinnedAfterScroll } from './scroll';
+import { afterChange, anchorOf, lastTopAfter, onNewLast, pinnedAfterScroll } from './scroll';
 
 describe('whether the reader is at the newest message', () => {
 	it('stays so while the view only moves down or not at all', () => {
@@ -25,6 +25,50 @@ describe('whether the reader is at the newest message', () => {
 		expect(pinnedAfterScroll(false, { top: 450, lastTop: 400, distance: 40 })).toBe(true);
 		expect(pinnedAfterScroll(false, { top: 100, lastTop: 400, distance: 200 })).toBe(false);
 		expect(pinnedAfterScroll(true, { top: 300, lastTop: 400, distance: 0 })).toBe(true);
+	});
+});
+
+describe('a scroll up in steps of a pixel', () => {
+	it('adds up to leaving the end', () => {
+		let pinned = true;
+		let lastTop = 1000;
+		for (let top = 999; top >= 500; top--) {
+			const kept = lastTopAfter(pinned, { top, lastTop });
+			pinned = pinnedAfterScroll(pinned, { top, lastTop, distance: 1000 - top });
+			lastTop = kept;
+		}
+		expect(pinned).toBe(false);
+	});
+
+	it('is otherwise measured from where the view is', () => {
+		expect(lastTopAfter(true, { top: 900, lastTop: 1000 })).toBe(900);
+		expect(lastTopAfter(true, { top: 1001, lastTop: 1000 })).toBe(1001);
+		expect(lastTopAfter(false, { top: 999, lastTop: 1000 })).toBe(999);
+	});
+});
+
+describe('when the last message is another one', () => {
+	const was = { id: 'm2', at: 20 };
+	const then = (pinned: boolean, id: string, at: number, mine: boolean, before = was) => onNewLast(pinned, before, { id, at, mine });
+
+	it('takes a reader at the end along', () => {
+		expect(then(true, 'm3', 30, false)).toBe('end');
+		expect(then(true, 'm1', 10, false)).toBe('end');
+	});
+
+	it('takes a reader further up along only for a message just written here', () => {
+		expect(then(false, 'pending:n', 30, true)).toBe('end');
+		// Written on another device.
+		expect(then(false, 'm3', 30, true)).toBe('new');
+		// The newest was deleted and one's own is the last again.
+		expect(then(false, 'm1', 10, true)).toBeNull();
+		// One's own, sent from here some time ago, has arrived.
+		expect(then(false, 'm3', 30, true, { id: 'pending:n', at: 25 })).toBeNull();
+	});
+
+	it('says something is new only when something newer came', () => {
+		expect(then(false, 'm3', 30, false)).toBe('new');
+		expect(then(false, 'm1', 10, false)).toBeNull();
 	});
 });
 

@@ -14,7 +14,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 	import MessageItem from './MessageItem.svelte';
 	import { split } from '../logic/receipts.svelte';
-	import { AT_END, afterChange, anchorOf, pinnedAfterScroll, type Anchor } from '../logic/scroll';
+	import { AT_END, afterChange, anchorOf, lastTopAfter, onNewLast, pinnedAfterScroll, type Anchor } from '../logic/scroll';
 	import { formatAgo } from '../logic/text';
 	import type { Message } from '../backend/types';
 
@@ -69,6 +69,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let shownConversation: string | undefined;
 	let firstId: string | undefined;
 	let lastId: string | undefined;
+	let lastAt = 0;
 	let newBelow = $state(false);
 	/** The last move of the view was the user's, not one made here. */
 	let byUser = false;
@@ -122,8 +123,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function onscroll() {
 		if (!scroller) return;
 		const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-		pinned = pinnedAfterScroll(pinned, { top: scroller.scrollTop, lastTop, distance });
+		const top = scroller.scrollTop;
+		const kept = lastTopAfter(pinned, { top, lastTop });
+		pinned = pinnedAfterScroll(pinned, { top, lastTop, distance });
 		remember();
+		lastTop = kept;
 		if (distance < AT_END) {
 			newBelow = false;
 			// What was missed during a break counts as read once the user has scrolled to the end.
@@ -190,24 +194,29 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!el) return;
 		const first = msgs[0]?.id;
 		const last = msgs.at(-1)?.id;
+		const at = msgs.at(-1)?.createdAt ?? 0;
 		const quiet = !!msgs.at(-1) && app.isHidden(msgs.at(-1)!);
 		const lastMine = msgs.at(-1)?.authorId === app.me?.id;
 		void tick().then(() => {
 			if (id !== shownConversation) {
 				firstId = lastId = undefined;
+				lastAt = 0;
 				newBelow = false;
 			}
 			if (firstId === undefined && last) {
 				shownConversation = id;
 				toBottom(); // first render of this conversation
-			} else if (last !== lastId && (pinned || lastMine)) {
-				toBottom();
 			} else {
-				if (last !== lastId && first === firstId && !quiet) newBelow = true;
-				settle(); // an older page above, or a message below the view
+				const then = last && lastId && last !== lastId ? onNewLast(pinned, { id: lastId, at: lastAt }, { id: last, at, mine: lastMine }) : null;
+				if (then === 'end') toBottom();
+				else {
+					if (then === 'new' && first === firstId && !quiet) newBelow = true;
+					settle(); // an older page above, or a message below the view
+				}
 			}
 			firstId = first;
 			lastId = last;
+			lastAt = at;
 			// A short first page may not fill the viewport; fetch more.
 			if (el.scrollHeight <= el.clientHeight && conv.hasMore && !conv.loading) void app.loadOlder(conversationId);
 		});
