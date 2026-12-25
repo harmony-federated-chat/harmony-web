@@ -267,9 +267,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{#each message.attachments as a (a.id)}
 						<li>
 							{#if isImage(a.mime)}
-								<!-- One that is fetched unasked has its room before it is there. -->
+								<!-- One that is fetched unasked has its room before it is there. One that failed has its words and button instead, which a small picture's room would cut off. -->
 								{@const p = a.id && !a.id.startsWith('tmp:') ? app.preview(a.id) : undefined}
-								{@const room = a.size <= MAX_PREVIEW_BYTES || p?.kind === 'ready' ? previewFrame(a) : undefined}
+								{@const room = p?.kind !== 'failed' && (a.size <= MAX_PREVIEW_BYTES || p?.kind === 'ready') ? previewFrame(a) : undefined}
 								<div class={{ frame: room }} style:width={room && `${room.width}px`} style:aspect-ratio={room?.ratio}>
 									{#if p?.kind === 'ready'}
 										<button class="thumb" aria-label="View {a.name}" onclick={() => (viewing = a)}>

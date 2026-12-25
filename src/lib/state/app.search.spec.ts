@@ -16,14 +16,21 @@ async function start() {
 	const other = [...backend['users'].keys()].find((id) => id !== app.meId)!;
 	backend['append'](channel.id, other, 'Sult og tørst', {});
 	await app.open(channel.id);
-	return { app, channel, other };
+	return { app, community: c, channel, other };
 }
 
 describe('messages in the search', () => {
 	it('are found by their text, with where they are', async () => {
-		const { app, channel } = await start();
-		expect(app.nav.messages('SULT')).toMatchObject([{ conversationId: channel.id, label: `#${channel.name}`, text: 'Sult og tørst' }]);
+		const { app, community, channel } = await start();
+		expect(app.nav.messages('SULT')).toMatchObject([{ conversationId: channel.id, label: `#${channel.name}, ${community.name}`, text: 'Sult og tørst' }]);
 		expect(app.nav.messages('  ')).toEqual([]);
+	});
+
+	it('are found in the chat of a voice channel too', async () => {
+		const { app, community, channel } = await start();
+		const s = app.structure[community.id];
+		app.structure[community.id] = { ...s, channels: s.channels.filter((c) => c.id !== channel.id), voice: [channel] };
+		expect(app.nav.messages('sult').map((h) => h.label)).toEqual([`#${channel.name}, ${community.name}`]);
 	});
 
 	it('leave out those of blocked people', async () => {
