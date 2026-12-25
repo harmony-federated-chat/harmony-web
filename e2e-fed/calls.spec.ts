@@ -24,7 +24,7 @@ test('a DM call across the servers rings, is declined, and a second call is acce
 	await box.fill('hello across');
 	await box.press('Enter');
 	await expect(lane.getByText('hello across')).toBeVisible();
-	await o.page.getByRole('button', { name: 'Make main' }).click();
+	await o.page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(o.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
 	const dmUrl = o.page.url();
 	await p.page.goto(`${origin('a')}/channels/@me`);
@@ -33,15 +33,17 @@ test('a DM call across the servers rings, is declined, and a second call is acce
 	await expect(timeline(p.page).getByText('hello across')).toBeVisible();
 	expect(dmUrl).toContain('/channels/@me/');
 
-	// The first call: arne is rung (from the other server) and declines.
+	// The first call: arne is rung (from the other server) and declines, which ends it for bruno.
 	await o.page.getByRole('button', { name: 'Start a call' }).click();
 	await expect(ring(p.page)).toContainText('bruno Test is calling');
+	await expect(call(o.page)).toContainText('Calling arne Test...');
 	await ring(p.page).getByRole('button', { name: 'Decline' }).click();
 	await expect(ring(p.page)).toHaveCount(0);
-	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
+	await expect(o.page.getByText('arne Test declined the call.')).toBeVisible();
+	await expect(call(o.page)).toHaveCount(0);
 	await expect(timeline(o.page).getByText('Call declined')).toBeVisible();
 
-	// The second: she accepts; both connect and hear each other, decrypted.
+	// The second: arne accepts; both connect and hear each other, decrypted.
 	await o.page.getByRole('button', { name: 'Start a call' }).click();
 	await expect(ring(p.page)).toContainText('bruno Test is calling');
 	await ring(p.page).getByRole('button', { name: 'Accept' }).click();
@@ -49,7 +51,7 @@ test('a DM call across the servers rings, is declined, and a second call is acce
 	await connected(o.page, 'bruno (b)');
 	await bothHear(o.page, p.page);
 	await call(p.page).getByRole('button', { name: 'Leave call' }).click();
-	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
+	await expect(o.page.getByText('arne Test left the call.')).toBeVisible();
 	await expect(call(o.page)).toHaveCount(0);
 	await expect(timeline(o.page).getByText('Call, less than a minute')).toBeVisible();
 });
