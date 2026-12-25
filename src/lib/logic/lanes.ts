@@ -113,12 +113,12 @@ export class LaneDrag {
 }
 
 /** What kind of conversation the lanes sit beside: it decides which lanes can be added. */
-export type Ctx = 'text' | 'forum' | 'dm';
+export type Ctx = 'text' | 'forum' | 'dm' | 'group';
 
 /** The lanes the "+" menu lists, in menu order: those not open (a folded lane is open). */
 export function addable(lanes: Lanes, ctx: Ctx): Lane[] {
 	const offered: Lane[] =
-		ctx === 'text' ? ['pins', 'threads', 'members'] : ctx === 'forum' ? ['pins', 'members'] : ['pins'];
+		ctx === 'text' ? ['pins', 'threads', 'members'] : ctx === 'dm' ? ['pins'] : ['pins', 'members'];
 	return offered.filter((l) => !lanes.isOpen(l));
 }
 
@@ -150,6 +150,8 @@ export class Lanes {
 	private tick = 0;
 	/** Kept in `Memory`, not per channel. */
 	widths = new Widths();
+	/** A lane this conversation has no use for: it stays open, but is not drawn. */
+	hidden?: Lane;
 
 	/** Only the member list, with the dragged widths. */
 	static withWidths(widths: Widths): Lanes {
@@ -308,11 +310,12 @@ export class Lanes {
 	 * The newest one is always expanded.
 	 */
 	layout(width: number): Placed[] {
+		const slots = this.slots.filter((s) => s.lane !== this.hidden);
 		// Newest first; the member list loses a tie.
-		const byUse = this.slots
+		const byUse = slots
 			.filter((s) => !s.collapsed)
 			.sort((a, b) => b.used - a.used || Number(a.lane === 'members') - Number(b.lane === 'members'));
-		let total = this.slots.length * STRIP;
+		let total = slots.length * STRIP;
 		const budget = width - MIN_CHAT;
 		const expanded: Lane[] = [];
 		for (const [i, s] of byUse.entries()) {
@@ -321,7 +324,7 @@ export class Lanes {
 			total += more;
 			expanded.push(s.lane);
 		}
-		return this.slots.map((s) => {
+		return slots.map((s) => {
 			const open = expanded.includes(s.lane);
 			return { lane: s.lane, collapsed: !open, auto: !open && !s.collapsed };
 		});

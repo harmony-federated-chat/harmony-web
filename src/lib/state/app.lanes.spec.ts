@@ -120,6 +120,19 @@ describe('extra lanes', () => {
 		expect(app.lanes.lanes.openLanes().at(-1)).toBe('members');
 	});
 
+	it('two people have no member list, a group has one', async () => {
+		const { app, ch } = await start();
+		const of = (kind: string): Place => ({ community: null, channel: app.dms.find((d) => d.kind === kind)!.id });
+		const placed = () => app.lanes.placed.map((p) => p.lane);
+		app.lanes.enter(of('dm'));
+		expect(placed()).not.toContain('members');
+		app.lanes.enter(of('group'));
+		expect(placed()).toContain('members');
+		app.lanes.enter(of('dm'));
+		app.lanes.enter(ch(0));
+		expect(placed()).toContain('members');
+	});
+
 	it('the extra chats are saved and restored, missing ones dropped', async () => {
 		const { app, dm } = await start();
 		app.lanes.openPlace(dm(0), 'beside');

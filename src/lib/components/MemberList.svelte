@@ -7,16 +7,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { groupMembers } from '../logic/members';
 	import Avatar from './Avatar.svelte';
 
-	let { communityId }: { communityId: string } = $props();
+	/** The members of a community, or of a group conversation (which has no roles). */
+	let { communityId, dmId }: { communityId?: string; dmId?: string } = $props();
 	const app = useApp();
 
 	const groups = $derived.by(() => {
+		if (!communityId) {
+			const users = (app.dm(dmId!)?.memberIds ?? []).flatMap((m) => app.users[m] ?? []);
+			return [{ key: 'members', title: 'Members', users }];
+		}
 		const r = app.roster[communityId];
 		return r ? groupMembers(r.roles, r.members, app.users) : [];
 	});
-	const shown = (userId: string) => app.shownIn(communityId, userId);
+	const shown = (userId: string) => app.shownIn(communityId ?? dmId, userId);
 	const roleColor = (userId: string) => {
-		const r = app.roster[communityId];
+		const r = communityId ? app.roster[communityId] : undefined;
 		const member = r?.members.find((m) => m.userId === userId);
 		const roles = (r?.roles ?? []).filter((x) => member?.roleIds.includes(x.id) && x.color);
 		return roles.sort((a, b) => a.position - b.position)[0]?.color;
@@ -34,7 +39,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<button
 							class:offline={u.presence === 'offline'}
 							onclick={() => app.openProfile(u.id, communityId)}
-							oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(u.id, communityId, e.clientX, e.clientY))}
+							oncontextmenu={(e) => communityId && (e.preventDefault(), app.manage.openUserMenu(u.id, communityId, e.clientX, e.clientY))}
 							aria-label="{shown(u.id).name}, {u.presence}{u.id === app.me?.id ? ', you' : ', open profile'}"
 						>
 							<Avatar id={u.id} name={shown(u.id).name} size={32} presence={u.presence} picture={shown(u.id).picture} />

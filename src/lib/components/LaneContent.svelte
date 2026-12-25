@@ -24,6 +24,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ThreadsLane channelId={conversationId} {communityId} />
 	{:else if lane === 'pins'}
 		<PinsPanel {conversationId} {onjump} />
+	{:else if lane === 'members' && !communityId}
+		<MemberList dmId={conversationId} />
 	{:else if lane === 'members' && communityId}
 		<MemberList {communityId} />
 	{:else if extra !== undefined}

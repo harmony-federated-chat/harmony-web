@@ -77,8 +77,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const inThisCall = $derived(app.voice.current?.channel === conversationId);
 	const isChannel = $derived(!!communityId);
 	const kind = $derived(isChannel ? app.threads.kindOf(conversationId) : 'text');
-	const ctx = $derived<Ctx>(!isChannel ? 'dm' : kind === 'forum' ? 'forum' : 'text');
+	const isGroup = $derived(!isChannel && app.dm(conversationId)?.kind === 'group');
+	const ctx = $derived<Ctx>(!isChannel ? (isGroup ? 'group' : 'dm') : kind === 'forum' ? 'forum' : 'text');
 	const unreadThreads = $derived(app.threads.list.unreadIn(conversationId));
+
+	// "Show as" is for those who have a persona: asked for with each conversation.
+	$effect(() => {
+		if (!isChannel && !draft && conversationId) untrack(() => void app.personas.load());
+	});
+	const hasPersona = $derived(!!myPersonaName || (app.personas.list?.length ?? 0) > 0);
+
+	/** The conversation's menu (read receipts). */
+	let menuOpen = $state(false);
+	let menuRoot = $state<HTMLElement>();
+	let menuItem = $state<HTMLButtonElement>();
+	$effect(() => {
+		void conversationId;
+		menuOpen = false;
+	});
+	$effect(() => menuItem?.focus());
 
 	// A channel's threads load for the badge on the header button.
 	$effect(() => {
@@ -105,12 +122,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (lanes.wide) return;
 		const panel = lanes.panel as Lane | null;
 		if (panel && s.dir === 'right') lanes.close(panel);
-		else if (!panel && isChannel && s.dir === 'left' && s.fromRightEdge) lanes.open('members');
+		else if (!panel && (isChannel || isGroup) && s.dir === 'left' && s.fromRightEdge) lanes.open('members');
 	}
 	const LABELS: Record<string, string> = { threads: 'Threads', pins: 'Pinned messages', members: 'Members' };
 </script>
 
-<svelte:window bind:innerWidth />
+<svelte:window bind:innerWidth onclickcapture={(e) => menuOpen && !e.composedPath().includes(menuRoot!) && (menuOpen = false)} />
 <svelte:head><title>{isChannel ? '#' : ''}{title} · Harmony</title></svelte:head>
 
 <div class="chat" use:swipes={onswipe}>
@@ -148,21 +165,33 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/if}
 			{/if}
 			{#if !isChannel && !draft}
-				<button class="btn small chatbtn" title="Which of your identities this chat shows" aria-label={`Show as: ${myPersonaName ?? 'Your account'}`} onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
-					<span class="wordy">Show as: </span>{myPersonaName ?? 'Your account'}
-				</button>
-				{@const on = app.prefs.receipts.sendsIn(conversationId)}
-				{@const mine = app.prefs.receipts.choice(conversationId) !== undefined}
-				<!-- Press: override the setting for this chat; press again: follow it. -->
-				<button
-					class="btn small chatbtn"
-					class:primary={mine}
-					title="Whether others in this chat see how far you have read"
-					aria-label={`Read receipts: ${on ? 'on' : 'off'}${mine ? ' (this chat)' : ''}`}
-					onclick={() => app.prefs.setDmReceipts(conversationId, mine ? null : !on)}
-				>
-					<span class="wordy">Read </span>receipts: {on ? 'on' : 'off'}<span class="wordy">{mine ? ' (this chat)' : ''}</span>
-				</button>
+				{#if hasPersona}
+					<button class="btn small chatbtn" title="Which of your identities this chat shows" aria-label={`Show as: ${myPersonaName ?? 'Your account'}`} onclick={() => app.showAs({ kind: 'dmShown', id: conversationId })}>
+						<span class="wordy">Show as: </span>{myPersonaName ?? 'Your account'}
+					</button>
+				{/if}
+				<!-- svelte-ignore a11y_no_static_element_interactions (Escape, from the button or the menu) -->
+				<div class="convmenu" bind:this={menuRoot} onkeydown={(e) => e.key === 'Escape' && menuOpen && (e.stopPropagation(), (menuOpen = false), menuRoot?.querySelector('button')?.focus())}>
+					<button class="icon-btn" aria-label="Conversation menu" title="Conversation menu" aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>…</button>
+					{#if menuOpen}
+						{@const on = app.prefs.receipts.sendsIn(conversationId)}
+						{@const mine = app.prefs.receipts.choice(conversationId) !== undefined}
+						<ul role="menu">
+							<li>
+								<!-- Press: override the setting for this chat; press again: follow it. -->
+								<button
+									bind:this={menuItem}
+									role="menuitemcheckbox"
+									aria-checked={on}
+									title="Whether others in this chat see how far you have read"
+									onclick={() => app.prefs.setDmReceipts(conversationId, mine ? null : !on)}
+								>
+									Read receipts: {on ? 'on' : 'off'}{mine ? ' (this chat)' : ''}
+								</button>
+							</li>
+						</ul>
+					{/if}
+				</div>
 			{/if}
 			{#if isChannel && kind !== 'forum'}
 				<button
@@ -188,7 +217,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="icon-btn search" aria-label="Search" onclick={() => (app.phoneView = 'search')}>
 				<Icon name="search" />
 			</button>
-			{#if isChannel}
+			{#if isChannel || isGroup}
 				<button class="icon-btn" aria-label="Toggle member list" aria-pressed={lanes.shown('members')} onclick={() => lanes.toggle('members')}>
 					<Icon name="users" />
 				</button>
@@ -288,6 +317,38 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		white-space: nowrap;
 		color: var(--text-muted);
 		font-size: 0.85rem;
+	}
+	.convmenu {
+		position: relative;
+		flex: none;
+	}
+	.convmenu ul {
+		position: absolute;
+		z-index: 30;
+		top: 100%;
+		right: 0;
+		width: max-content;
+		margin: 0;
+		padding: 0.3rem;
+		list-style: none;
+		background: var(--bg-raised);
+		border: 1px solid var(--border);
+		border-radius: var(--h-radius-md);
+		box-shadow: var(--shadow);
+	}
+	.convmenu ul button {
+		width: 100%;
+		padding: 0.35rem 0.55rem;
+		border: 0;
+		border-radius: 5px;
+		background: none;
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.convmenu ul button:hover {
+		background: var(--bg-hover);
 	}
 	.incall {
 		font-size: 0.85em;

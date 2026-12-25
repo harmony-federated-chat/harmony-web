@@ -91,11 +91,13 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(page.getByTestId('persona-work')).toHaveCount(0);
 	await page.getByRole('link', { name: /Back to chat/ }).click();
 	await page.locator('a.dm').first().click();
-	await expect(page.getByRole('button', { name: 'Show as: Your account' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Conversation menu' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Show as/ })).toHaveCount(0);
 	await page.goto(channelUrl);
 	await expect(page.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: /^Work Judy, / })).toHaveCount(0);
 	await expect(page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' })).toHaveCount(0);
 	await page.goto('/channels/@me');
 	await page.locator('a.dm').first().click();
-	await expect(page.getByRole('button', { name: 'Show as: Your account' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Conversation menu' })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Show as/ })).toHaveCount(0);
 });

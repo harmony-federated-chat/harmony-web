@@ -137,7 +137,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 {/snippet}
 
-{#snippet channelLink(ch: { id: string; name: string }, catId: string, pinned: boolean = false)}
+{#snippet channelLink(ch: { id: string; name: string; private?: boolean }, catId: string, pinned: boolean = false)}
 	{@const u = app.unreadFor(ch.id)}
 	{@const active = page.params.channel === ch.id}
 	<div

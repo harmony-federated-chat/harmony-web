@@ -760,11 +760,13 @@ test('read receipts, a muted channel, a pinned channel and a rail folder', async
 	await slow(a1.page, 'receipt probe');
 	await expect(timeline(b.page).getByText('receipt probe')).toBeVisible();
 	await expect(timeline(a1.page).getByRole('button', { name: new RegExp(`^Read by ${BOB_NAME}`) })).toBeVisible({ timeout: 30_000 });
-	await b.page.getByRole('button', { name: /^Read receipts: on/ }).click();
-	await expect(b.page.getByRole('button', { name: 'Read receipts: off (this chat)' })).toBeVisible();
+	await b.page.getByRole('button', { name: 'Conversation menu' }).click();
+	await b.page.getByRole('menuitemcheckbox', { name: /^Read receipts: on/ }).click();
+	await expect(b.page.getByRole('menuitemcheckbox', { name: 'Read receipts: off (this chat)' })).toBeVisible();
 	await expect(timeline(a1.page).getByRole('button', { name: /^Read by/ })).toHaveCount(0, { timeout: 30_000 });
-	await b.page.getByRole('button', { name: 'Read receipts: off (this chat)' }).click();
-	await expect(b.page.getByRole('button', { name: 'Read receipts: on' })).toBeVisible();
+	await b.page.getByRole('menuitemcheckbox', { name: 'Read receipts: off (this chat)' }).click();
+	await expect(b.page.getByRole('menuitemcheckbox', { name: 'Read receipts: on' })).toBeVisible();
+	await b.page.keyboard.press('Escape');
 
 	// A muted channel does not badge: Bob has the channel unread, then mutes it (its menu, "Notifications...").
 	await b.page.goto('/channels/@me');

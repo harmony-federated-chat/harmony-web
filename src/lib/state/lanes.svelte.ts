@@ -46,8 +46,17 @@ export class LaneState {
 
 	/** Whether the window shows lanes beside the chat. */
 	wide = $derived(this.width >= WIDE_MIN);
+	/** Two people need no list of members; a channel and a group have one. */
+	private noMembers = $derived.by(() => !!this.main && !this.main.community && this.app.dm(this.main.channel)?.kind !== 'group');
+	/** The open lanes, without what this conversation does not show. */
+	private here = $derived.by(() => {
+		if (!this.noMembers) return this.lanes;
+		const l = this.lanes.clone();
+		l.hidden = 'members';
+		return l;
+	});
 	/** The lanes as drawn. */
-	placed = $derived(this.lanes.layout(room(this.width)));
+	placed = $derived(this.here.layout(room(this.width)));
 
 	get room(): number {
 		return room(this.width);
@@ -93,7 +102,9 @@ export class LaneState {
 
 	private mutate(fn: (l: Lanes) => void) {
 		const l = this.lanes.clone();
+		l.hidden = this.noMembers ? 'members' : undefined;
 		fn(l);
+		l.hidden = undefined;
 		this.lanes = l;
 		if (this.main) this.memory.remember(this.main.channel, l);
 		this.save();
@@ -143,7 +154,7 @@ export class LaneState {
 
 	/** Whether the lane is shown (or, in a narrow window, its panel is). */
 	shown(lane: Lane): boolean {
-		return this.wide ? this.lanes.isShown(lane, this.room) : this.panel === lane;
+		return this.wide ? this.here.isShown(lane, this.room) : this.panel === lane;
 	}
 
 	collapse(lane: Lane) {
@@ -176,7 +187,7 @@ export class LaneState {
 
 	/** A press on a lane's left edge at window position `x`. */
 	press(lane: Lane, x: number): LaneDrag {
-		return this.lanes.press(lane, x, this.room);
+		return this.here.press(lane, x, this.room);
 	}
 
 	/** The pointer moved to `x` during the drag `d`. */
