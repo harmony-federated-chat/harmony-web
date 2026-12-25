@@ -3,7 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { tick, type ComponentProps } from 'svelte';
+	import { flushSync, tick, type ComponentProps } from 'svelte';
+	import { pushState } from '$app/navigation';
 	import type { Attachment, Message } from '../backend/types';
 	import { useApp } from '../state/context';
 	import { focusAtEnd, paneField } from '../field';
@@ -20,6 +21,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { unsentSource } from '../logic/unsent';
 	import Markdown from './Markdown.svelte';
 	import ImageViewer from './ImageViewer.svelte';
+	import MessageSheet from './MessageSheet.svelte';
 
 	let {
 		message,
@@ -51,7 +53,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const full = (ts: number) => new Date(ts).toLocaleString();
 
 	let picker = $state(false);
-	let tools = $state(false);
+	/** The sheet of a long press: an entry of the browser's history, so that Back closes it. */
+	const sheetKey = $props.id();
+	const sheet = $derived(page.state.sheet === sheetKey);
+	let sheetPicker = $state(false);
+	let dialog: MessageSheet | undefined = $state();
+
+	function openSheet() {
+		sheetPicker = false;
+		pushState('', { sheet: sheetKey });
+	}
 	let editing = $state(false);
 	let draft = $state('');
 	/** The picture shown full size (the viewer). */
@@ -115,6 +126,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 	}
 
+	function closeSheet() {
+		history.back();
+	}
+
+	/** Runs one of the sheet's actions: the sheet goes first, so that a field can take the focus,
+	 * while the tap that asked still counts for a phone's keyboard. */
+	function fromSheet(run: () => void) {
+		dialog?.close();
+		run();
+		flushSync();
+		closeSheet();
+	}
+
 	function react(emoji: string) {
 		picker = false;
 		void app.react(message.conversationId, message.id, emoji);
@@ -164,14 +188,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
 	bind:this={root}
 	class="msg"
 	class:compact
 	class:pending
-	class:tools
-	onclick={() => (tools = !tools)}
 	id="msg-{message.id}"
 	role="article"
 	aria-label="Message from {author.name}"
@@ -346,6 +367,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	{#if actionable}
 		<div class="toolbar" role="toolbar" aria-label="Message actions">
+			<!-- Pressed by the long press on the list (Timeline). -->
+			<button hidden data-sheet onclick={openSheet}>Message actions</button>
 			{#each quick as e}
 				{@const t = parseToken(e)}
 				<button class="icon-btn emoji" aria-label="React with {emojiLabel(e)}" title="React with {emojiLabel(e)}" onclick={() => react(e)}>
@@ -370,6 +393,32 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</div>
 	{/if}
 </div>
+
+{#snippet face(emoji: string)}
+	{@const t = parseToken(emoji)}
+	{#if t && community}<ExprPicture {community} id={t.id} label=":{t.name}:" size={24} />{:else}{emoji}{/if}
+{/snippet}
+
+{#if sheet}
+	<MessageSheet bind:this={dialog} onclose={closeSheet}>
+		{#if sheetPicker}
+			<EmojiPicker communityId={community} label="Reaction" onpick={(e) => fromSheet(() => react(e))} onclose={() => (sheetPicker = false)} />
+		{:else}
+			<div class="sheet-quick">
+				{#each quick as e}
+					<button class="icon-btn" aria-label="React with {emojiLabel(e)}" onclick={() => fromSheet(() => react(e))}>{@render face(e)}</button>
+				{/each}
+				<button class="icon-btn" data-picker-toggle aria-label="Add reaction" onclick={() => (sheetPicker = true)}><Icon name="smile" /></button>
+			</div>
+			{#each actions as action (action.label)}
+				<button class="sheet-action" onclick={(e) => fromSheet(() => action.run(e))}>
+					<Icon name={action.icon} />
+					<span>{action.label}</span>
+				</button>
+			{/each}
+		{/if}
+	</MessageSheet>
+{/if}
 
 {#if viewing}
 	<ImageViewer attachment={viewing} conversationId={message.conversationId} onclose={() => (viewing = null)} />
@@ -410,7 +459,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		padding: 0.1rem 1rem 0.1rem 1rem;
 	}
 	.msg:hover,
-	.msg:focus-within {
+	.msg:focus-visible,
+	.msg:has(:focus-visible) {
 		background: var(--bg-hover);
 	}
 	.msg.pending {
@@ -443,7 +493,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		visibility: hidden;
 	}
 	.msg:hover .gutter-time,
-	.msg:focus-within .gutter-time {
+	.msg:focus-visible .gutter-time,
+	.msg:has(:focus-visible) .gutter-time {
 		visibility: visible;
 	}
 	.content {
@@ -628,15 +679,44 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		z-index: 2;
 	}
 	.msg:hover .toolbar,
-	.msg:focus-within .toolbar {
+	.msg:focus-visible .toolbar,
+	.msg:has(:focus-visible) .toolbar {
 		opacity: 1;
 		pointer-events: auto;
 	}
-	@media (hover: none) {
-		.msg.tools .toolbar {
-			opacity: 1;
-			pointer-events: auto;
-		}
+	/* The last pointer on the list was a finger: a tap, which the browser also takes as pointing,
+	   shows no buttons to be pressed by the same tap. */
+	:global(.scroller[data-touch]) .msg .toolbar {
+		opacity: 0;
+		pointer-events: none;
+	}
+	.sheet-quick {
+		display: flex;
+		justify-content: space-around;
+		margin-bottom: 0.25rem;
+		font-size: 1.5rem;
+	}
+	.sheet-quick button {
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.sheet-action {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		width: 100%;
+		min-height: 48px;
+		padding: 0 0.75rem;
+		border: 0;
+		border-radius: var(--h-radius-sm);
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+	}
+	.sheet-action:active,
+	.sheet-action:focus-visible {
+		background: var(--bg-hover);
 	}
 	.pickwrap {
 		position: relative;

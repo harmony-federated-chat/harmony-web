@@ -8,7 +8,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The message whose actions are open (a long press), so that Back closes them. */
+			sheet?: string;
+		}
 		// interface Platform {}
 	}
 }

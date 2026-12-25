@@ -3,7 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
+	import { LongPress } from '../logic/long-press';
 	import { useApp } from '../state/context';
 	import { groupTimeline, participantText } from '../logic/grouping';
 	import { callRecordText } from '../logic/voice';
@@ -64,6 +65,43 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let newBelow = $state(false);
 	/** The last move of the view was the user's, not one made here. */
 	let byUser = false;
+
+	// A finger held on a message opens its actions. One pair of listeners for the whole list.
+	const press = new LongPress();
+	/** What a finger held on keeps to the browser: links, pictures and buttons have their own. */
+	const OWN = 'a, button, input, textarea, select, img, video, audio, summary';
+
+	function pointerdown(e: PointerEvent) {
+		userMoves();
+		notePointer(e);
+		const target = e.target as Element;
+		const msg = target.closest('.msg');
+		// An existing selection is being worked on.
+		if (!msg || target.closest(OWN) || getSelection()?.isCollapsed === false) return press.cancel();
+		press.down(e, () => msg.querySelector<HTMLElement>('[data-sheet]')?.click());
+	}
+
+	function pointermove(e: PointerEvent) {
+		notePointer(e);
+		press.move(e);
+	}
+
+	/** Which kind of pointer it was last, for what hovering shows (a touch screen may have a mouse). */
+	function notePointer(e: PointerEvent) {
+		(e.currentTarget as HTMLElement).toggleAttribute('data-touch', e.pointerType !== 'mouse');
+	}
+
+	function keydown(e: KeyboardEvent) {
+		(e.currentTarget as HTMLElement).removeAttribute('data-touch');
+		userMoves();
+	}
+
+	/** The browser's own menu would open over the sheet. */
+	function contextmenu(e: Event) {
+		const target = e.target as Element;
+		if ((e.currentTarget as HTMLElement).hasAttribute('data-touch') && target.closest('.msg') && !target.closest(OWN)) e.preventDefault();
+	}
+	onDestroy(() => press.cancel());
 
 	const dayLabel = (ts: number) => {
 		const d = new Date(ts);
@@ -165,7 +203,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <div class="timeline">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<div class="scroller" bind:this={scroller} {onscroll} onwheel={userMoves} ontouchmove={userMoves} onpointerdown={userMoves} onkeydown={userMoves} role="log" aria-label="Messages in {title}" aria-live="polite">
+	<div class="scroller" bind:this={scroller} onscroll={() => (press.cancel(), onscroll())} onwheel={userMoves} ontouchmove={userMoves} onpointerdown={pointerdown} onpointermove={pointermove} onpointerup={() => press.cancel()} onpointercancel={() => press.cancel()} oncontextmenu={contextmenu} onkeydown={keydown} role="log" aria-label="Messages in {title}" aria-live="polite">
 		{#if conv.hasMore}
 			<div class="older">
 				<button class="btn" disabled={conv.loading} onclick={() => app.loadOlder(conversationId)}>

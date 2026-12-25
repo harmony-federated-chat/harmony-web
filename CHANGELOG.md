@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- On a touch screen a tap on a message does nothing any more. A long press opens its actions at the bottom of the screen: the quick reactions, then the actions with words. A tap outside, Escape or Back closes them.
 - The cursor is in the field that was just opened: after Reply, Edit, choosing or pasting a file, "Message" in a profile, starting a thread and, on a computer, opening a channel. Files can be pasted into the message field.
 - Arrow up in an empty message field edits your last message there; Escape goes back.
 - Messages from the app stand above the text field, go away by themselves (errors later, and not while the pointer or the focus is on them), and say what happened without codes or names of permissions. "You have no personas yet" has a button to the settings.

@@ -34,7 +34,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</header>
 	<ul>
 		{#if pins.length === 0}
-			<li class="empty">Nothing is pinned yet. Pin a message from its menu: point at it, or tap it on a touch screen.</li>
+			<li class="empty">Nothing is pinned yet. Pin a message with its buttons: point at it, or hold it on a touch screen.</li>
 		{/if}
 		{#each pins as p (p.message.id)}
 			<li>
