@@ -234,3 +234,36 @@ test('writing, and the buttons on messages', async ({ browser }) => {
 	await wilma.context.close();
 	await x.context.close();
 });
+
+test('a message sent before the history of its channel has loaded stays', async ({ browser }) => {
+	const { page } = await device(browser, person('wilma').id);
+	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
+	await page.getByLabel('Community name').fill('Slow history');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	await send(page, 'from before');
+	await expect(page.locator('.msg.pending')).toHaveCount(0);
+
+	// The history is held back until the new message has been sent.
+	let release = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	let asked = 0;
+	await page.route(/\/channels\/[^/]+\/messages(\?|$)/, async (route) => {
+		if (route.request().method() !== 'GET') return route.continue();
+		asked++;
+		await held;
+		await route.continue();
+	});
+	await page.reload();
+	await expect.poll(() => asked).toBeGreaterThan(0);
+	await send(page, 'typed early');
+	const log = page.getByRole('log');
+	await expect(log.getByText('typed early')).toBeVisible();
+	await expect(log.getByText('from before')).toHaveCount(0);
+	release();
+	await expect(log.getByText('from before')).toBeVisible();
+	await expect(log.getByText('typed early')).toBeVisible();
+	await expect(page.locator('.msg.pending')).toHaveCount(0);
+	await expect(log.getByText('typed early')).toHaveCount(1);
+});
