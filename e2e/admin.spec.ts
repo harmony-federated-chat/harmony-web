@@ -64,6 +64,7 @@ test('an administrator: signup links, a server setting and a login link', async 
 	// The page says where to confirm, and can bring the one window there is back.
 	const confirm = page.getByRole('dialog', { name: 'Confirm it is you' });
 	await expect(confirm).toContainText('Confirm in the window that just opened.');
+	await expect(confirm.getByRole('button', { name: 'Open it again' })).toBeFocused();
 	const windows = page.context().pages().length;
 	await confirm.getByRole('button', { name: 'Open it again' }).click();
 	expect(page.context().pages().length).toBe(windows);

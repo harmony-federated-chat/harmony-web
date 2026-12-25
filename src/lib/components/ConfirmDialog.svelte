@@ -9,15 +9,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Dialog from './Dialog.svelte';
 </script>
 
-{#if $confirming}
-	<Dialog open locked title="Confirm it is you">
-		<p role="status">Confirm in the window that just opened.</p>
-		<div class="actions">
-			<button class="btn" onclick={() => $confirming?.cancel()}>Cancel</button>
-			<button class="btn primary" onclick={() => $confirming?.reopen()}>Open it again</button>
-		</div>
-	</Dialog>
-{/if}
+<!-- Stays in the page: closed, not removed, it gives the focus back to where it was. -->
+<Dialog open={!!$confirming} locked title="Confirm it is you">
+	<p role="status">Confirm in the window that just opened.</p>
+	<div class="actions">
+		<button class="btn" onclick={() => $confirming?.cancel()}>Cancel</button>
+		<!-- svelte-ignore a11y_autofocus -->
+		<button class="btn primary" autofocus onclick={() => $confirming?.reopen()}>Open it again</button>
+	</div>
+</Dialog>
 
 <style>
 	p {
