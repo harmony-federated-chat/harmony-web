@@ -1501,6 +1501,7 @@ export class WasmBackend implements Backend {
 	}
 
 	async downloadAttachment(conversationId: Id, attachment: Attachment): Promise<Blob> {
+		if (!attachment.ref) throw new Error('The file is not sent yet.');
 		const bytes = await this.client().downloadAttachment(this.chan(conversationId), attachment.ref as W.AttachmentRef);
 		return new Blob([bytes as BlobPart], { type: attachment.mime });
 	}

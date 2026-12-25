@@ -39,6 +39,13 @@ describe('previews and saves', () => {
 		expect(f.startOne(att('huge', 'image/png', 1))).toBe(false);
 	});
 
+	it('a picture still on its way out is not fetched, and takes no place from the others', () => {
+		const f = new Files();
+		const sending = Array.from({ length: 4 }, (_, i) => att(`tmp:${i}.png`, 'image/png', 1));
+		expect(f.startPreviews([msg([att('img', 'image/png', 1)]), msg(sending)]).map((a) => a.id)).toEqual(['img']);
+		expect(f.preview('tmp:0.png')).toBeUndefined();
+	});
+
 	it('previews are fetched a few at a time and failures show', () => {
 		const f = new Files();
 		const m = msg(Array.from({ length: 6 }, (_, i) => att(`i${i}`, 'image/png', 1)));

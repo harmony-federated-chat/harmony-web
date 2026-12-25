@@ -20,6 +20,9 @@ export const MAX_PREVIEWS_AT_ONCE = 4;
 
 export const isImage = (mime: string) => ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'].includes(mime);
 
+/** Whether the server has it. One that is being sent has a made-up id and nothing to fetch by. */
+export const uploaded = (a: Attachment) => !!a.id && !a.id.startsWith('tmp:');
+
 /** The room a picture has in a message before it is there, so that nothing moves when it comes:
  * its size fitted in 384 by 288, or a fixed frame when the message does not say it. */
 export function previewFrame({ width, height }: { width?: number; height?: number }): { width: number; ratio: string } {
@@ -62,7 +65,7 @@ export class Files {
 		for (const m of [...messages].reverse()) {
 			for (const a of [...m.attachments].reverse()) {
 				if (busy >= MAX_PREVIEWS_AT_ONCE) return out;
-				if (!a.id || !isImage(a.mime) || a.size > MAX_PREVIEW_BYTES || this.previews.has(a.id)) continue;
+				if (!uploaded(a) || !isImage(a.mime) || a.size > MAX_PREVIEW_BYTES || this.previews.has(a.id)) continue;
 				this.previews.set(a.id, { kind: 'loading' });
 				out.push(a);
 				busy++;

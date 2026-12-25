@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { focusAtEnd, paneField } from '../field';
 	import { blockedLine, focusShown, showLabel } from '../logic/blocks';
 	import { hasReacted, reactionCount } from '../logic/reactions';
-	import { MAX_PREVIEW_BYTES, isImage, previewFrame } from '../logic/files';
+	import { MAX_PREVIEW_BYTES, isImage, previewFrame, uploaded } from '../logic/files';
 	import { formatBytes } from '../logic/text';
 	import { emojiLabel, parseToken } from '../logic/expressions';
 	import Avatar from './Avatar.svelte';
@@ -268,7 +268,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<li>
 							{#if isImage(a.mime)}
 								<!-- One that is fetched unasked has its room before it is there. One that failed has its words and button instead, which a small picture's room would cut off. -->
-								{@const p = a.id && !a.id.startsWith('tmp:') ? app.preview(a.id) : undefined}
+								{@const p = uploaded(a) ? app.preview(a.id) : undefined}
 								{@const room = p?.kind !== 'failed' && (a.size <= MAX_PREVIEW_BYTES || p?.kind === 'ready') ? previewFrame(a) : undefined}
 								<div class={{ frame: room }} style:width={room && `${room.width}px`} style:aspect-ratio={room?.ratio}>
 									{#if p?.kind === 'ready'}
@@ -287,7 +287,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 											<small>{formatBytes(a.size)}</small>
 											{#if p?.kind === 'loading'}
 												<small>Loading...</small>
-											{:else if a.id && !a.id.startsWith('tmp:')}
+											{:else if uploaded(a)}
 												<button class="btn small" onclick={() => app.showImage(message.conversationId, a)}>Show</button>
 											{/if}
 										</span>
@@ -299,7 +299,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 									<Icon name="file" size={16} />
 									<span class="fname">{a.name}</span>
 									<small>{formatBytes(a.size)}</small>
-									{#if a.id && !a.id.startsWith('tmp:')}
+									{#if uploaded(a)}
 										{#if sv?.kind === 'saving'}
 											<small>Downloading...</small>
 										{:else if sv?.kind === 'saved'}
