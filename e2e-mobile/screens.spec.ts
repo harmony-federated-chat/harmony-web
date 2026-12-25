@@ -98,8 +98,12 @@ test('the Search tab finds a message and opens its channel', async ({ page }, in
 	await tab(page, 'Servers').click();
 	await tab(page, 'Search').click();
 	const view = page.getByRole('region', { name: 'Search' });
-	await view.getByRole('searchbox').fill('zebra');
-	await expect(view.getByRole('list', { name: 'Messages' })).toContainText('zebra crossing ahead');
+	// What is listed changes only with the words, and a message still on its way is not listed.
+	await expect(async () => {
+		await view.getByRole('searchbox').fill('');
+		await view.getByRole('searchbox').fill('zebra');
+		await expect(view.getByRole('list', { name: 'Messages' })).toContainText('zebra crossing ahead', { timeout: 500 });
+	}).toPass({ timeout: 10_000 });
 	await noOverflow(page);
 	await shot(page, info, 'w2-search');
 	await view.getByRole('list', { name: 'Messages' }).getByRole('button').first().click();
@@ -180,8 +184,13 @@ test('a DM header fits a phone screen: the title shrinks, the buttons stay insid
 	await expect(page.getByRole('log')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible();
 	// The per-chat settings stay reachable on a phone.
-	await expect(page.getByRole('button', { name: /receipts:/ })).toBeVisible();
-	await expect(page.getByRole('button', { name: /Account|Show as/ })).toBeVisible();
+	const more = page.getByRole('button', { name: 'Conversation menu' });
+	await more.click();
+	const receipts = page.getByRole('menuitemcheckbox', { name: /Read receipts:/ });
+	await expect(receipts).toBeInViewport({ ratio: 1 });
+	await noOverflow(page);
+	await page.keyboard.press('Escape');
+	await expect(receipts).toHaveCount(0);
 	const header = page.locator('.chat .main > header');
 	await expect(header).toBeVisible();
 	expect(await header.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true);
