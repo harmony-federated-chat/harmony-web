@@ -289,6 +289,8 @@ describe('callEventOf', () => {
 		expect(callEventOf({ type: 'callRing', host: 'h', call: { id: 'k1' }, muted: true }, () => [])).toEqual({ type: 'ring', call: { id: 'k1' }, muted: true });
 		expect(callEventOf({ type: 'callRingStop', host: 'h', channel_id: 'dm1', call_id: 'k1', reason: 'declined' }, () => [])).toEqual({ type: 'ringStop', channelId: 'dm1', callId: 'k1', reason: 'declined' });
 		expect(callEventOf({ type: 'callChanged', host: 'h', name: 'call.end', call: { id: 'k1' } }, () => [])).toEqual({ type: 'changed', name: 'call.end', call: { id: 'k1' } });
+		// Who went from a room, and whether they left or were lost.
+		expect(callEventOf({ type: 'voiceStateRemoved', host: 'h', channel_id: 'dm1', connection_id: 'x', fid: 'a@x', reason: 'left' }, () => [])).toEqual({ type: 'left', channelId: 'dm1', connectionId: 'x', fid: 'a@x', reason: 'left' });
 		expect(callEventOf({ type: 'voiceLost', host: 'h', channel_id: 'c1' }, () => [])).toBeNull();
 	});
 });

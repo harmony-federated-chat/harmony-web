@@ -261,6 +261,8 @@ export function callEventOf(e: VoiceWireEvent, calls: () => CallInfo[]): CallEve
 			return { type: 'ringStop', channelId: e.channel_id, callId: e.call_id, reason: e.reason };
 		case 'callChanged':
 			return { type: 'changed', name: e.name, call: e.call as unknown as CallInfo };
+		case 'voiceStateRemoved':
+			return { type: 'left', channelId: e.channel_id, connectionId: e.connection_id, fid: e.fid, reason: e.reason };
 		case 'callMissed':
 			return { type: 'missed', channelId: e.channel_id, callId: e.call_id, from: e.from };
 		default:

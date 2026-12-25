@@ -153,7 +153,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<span class="spacer"></span>
 			{#if callable && !isChannel}
 				{#if inThisCall}
-					<span class="incall" role="status">In the call</span>
+					<span class="incall" role="status">{app.voice.current?.calling ? app.voice.current.text : 'In the call'}</span>
 				{:else if liveCall}
 					<button class="btn small primary" title="A call is going on in this chat" onclick={() => app.voice.accept(conversationId)}>
 						<Icon name="phone" size={16} /> Join call
@@ -227,6 +227,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<ForumView channelId={conversationId} />
 		{:else}
 			<Timeline bind:this={timeline} {conversationId} {title} />
+			{#if app.voice.notice?.channel === conversationId}
+				<p class="note" role="status">
+					{app.voice.notice.text}
+					<button class="icon-btn small" aria-label="Dismiss" title="Dismiss" onclick={() => app.voice.dismissNotice()}><Icon name="x" size={14} /></button>
+				</p>
+			{/if}
 			{@const asked = isChannel ? null : app.requestNoteOf(conversationId)}
 			{#if asked}<p class="note" role="status">{asked}</p>{/if}
 			{@const left = isChannel ? null : app.notAskedOf(conversationId)}

@@ -16,8 +16,16 @@ class FakeMedia {
 	) {
 		medias.push(this);
 	}
+	held = false;
+	hold() {
+		this.held = true;
+		return () => {
+			this.held = false;
+			this.close();
+		};
+	}
 	close() {
-		this.closed = true;
+		if (!this.held) this.closed = true;
 	}
 	setDeafened(d: boolean) {
 		this.deafened = d;
@@ -338,6 +346,36 @@ describe('WasmVoiceEngine leaving while a join is pending (v1g 4)', () => {
 		await leaving;
 		expect(chat.leaveVoice).toHaveBeenCalledWith('A');
 		expect(medias.every((m) => m.closed)).toBe(true);
+	});
+});
+
+describe('WasmVoiceEngine leaving', () => {
+	// The host sees the media close and would take the leave for a lost connection.
+	it('tells the host before the connection closes, with the microphone off already', async () => {
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		const mic = medias[0].mic as ReturnType<typeof track>;
+		let told: { closed: boolean; stopped: boolean } | undefined;
+		chat.leaveVoice.mockImplementationOnce(async () => {
+			// The client library closes the media itself before it says it leaves.
+			medias[0].close();
+			told = { closed: medias[0].closed, stopped: mic.stopped };
+			chat.call = null;
+		});
+		await engine.leave();
+		expect(told).toEqual({ closed: false, stopped: true });
+		expect(medias[0].closed).toBe(true);
+	});
+
+	it('closes the media when the host does not answer', async () => {
+		vi.useFakeTimers();
+		const { engine, chat } = setup();
+		await engine.join('A', opts);
+		chat.leaveVoice.mockImplementationOnce(() => new Promise<void>(() => {}));
+		void engine.leave();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(medias[0].closed).toBe(true);
+		vi.useRealTimers();
 	});
 });
 

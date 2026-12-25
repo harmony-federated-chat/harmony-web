@@ -11,6 +11,9 @@ const { FakeMedia } = vi.hoisted(() => {
 		closed = false;
 		pc = {};
 		sframe = {};
+		hold() {
+			return () => this.close();
+		}
 		close() {
 			this.closed = true;
 		}

@@ -192,6 +192,17 @@ export class BrowserMedia implements PeerMedia {
 		this.sframe.setKeys(keys);
 	}
 
+	private held = false;
+
+	/** Keeps the connection open through `close` until the returned function is called. */
+	hold(): () => void {
+		this.held = true;
+		return () => {
+			this.held = false;
+			this.close();
+		};
+	}
+
 	close() {
 		for (const el of this.audioEls.values()) {
 			el.srcObject = null;
@@ -199,6 +210,7 @@ export class BrowserMedia implements PeerMedia {
 		}
 		this.audioEls.clear();
 		this.pc.onconnectionstatechange = null;
+		if (this.held) return;
 		this.pc.close();
 		this.sframe.close();
 	}

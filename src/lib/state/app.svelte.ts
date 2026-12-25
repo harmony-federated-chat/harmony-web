@@ -199,7 +199,11 @@ export class AppState {
 		() => this.backend?.voice?.(),
 		(fid) => this.userName(fid),
 		() => this.meId ?? '',
-		() => this.blocked
+		() => this.blocked,
+		(channel) => {
+			const dm = this.dm(channel);
+			return dm && { group: dm.kind === 'group', name: this.dmTitle(dm) };
+		}
 	);
 	/** The lanes beside the chat, and the extra chats in them. */
 	lanes = new LaneState(this);

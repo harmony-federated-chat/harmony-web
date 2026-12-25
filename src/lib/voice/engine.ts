@@ -54,6 +54,9 @@ export function micError(e: unknown): Error {
 	return e instanceof Error ? e : new Error(String(e));
 }
 
+/** How long the media of a call that is left stays open for the host's answer (ms). */
+const LEAVE_MS = 2000;
+
 export class WasmVoiceEngine implements VoiceEngine {
 	private listeners = new Set<() => void>();
 	private media?: BrowserMedia;
@@ -307,8 +310,23 @@ export class WasmVoiceEngine implements VoiceEngine {
 		await this.pendingJoin?.catch(() => {});
 		// During a move core's call names the room moved to, which may not have made its media yet.
 		const channel = this.chat.voiceCall()?.channel_id ?? this.channel;
+		// The host takes a connection that closes for a lost one, and the client library closes the
+		// media before it says it leaves: the connection is held until the host has heard. Nothing is
+		// captured meanwhile, and a host that does not answer does not keep it open.
+		let release = this.media?.hold();
+		this.media = undefined;
 		this.cleanup();
-		if (channel) await this.chat.leaveVoice(channel);
+		const close = () => {
+			release?.();
+			release = undefined;
+		};
+		const late = setTimeout(close, LEAVE_MS);
+		try {
+			if (channel) await this.chat.leaveVoice(channel);
+		} finally {
+			clearTimeout(late);
+			close();
+		}
 		this.fire();
 	}
 

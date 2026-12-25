@@ -55,7 +55,9 @@ export type CallEvent =
 	| { type: 'ring'; call: CallInfo; muted: boolean }
 	| { type: 'ringStop'; channelId: string; callId: string; reason: string }
 	| { type: 'changed'; name: string; call: CallInfo }
-	| { type: 'missed'; channelId: string; callId: string; from: string };
+	| { type: 'missed'; channelId: string; callId: string; from: string }
+	/** A connection went from a room: `reason` `left` when they left it, else it was lost or removed. */
+	| { type: 'left'; channelId: string; connectionId: string; fid: string; reason: string };
 
 /** A picture to show in the call: a person's camera or screen. */
 export interface VoiceTile {

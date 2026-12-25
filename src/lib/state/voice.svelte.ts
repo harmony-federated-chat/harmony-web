@@ -23,7 +23,13 @@ export interface Call {
 	serverMuted: boolean;
 	camera: boolean;
 	screen: boolean;
+	/** This device rang somebody in a conversation, and nobody else has been in the call yet. */
+	calling: boolean;
 }
+
+/** How long one who left a call between two has to show up again before it is ended: what is
+ * told after a break may be old news. */
+const LEFT_MS = 1000;
 
 const message = plainText;
 
@@ -31,6 +37,12 @@ export class VoiceUi {
 	/** The call this device is in, null when not in one. */
 	current = $state<Call | null>(null);
 	error = $state<string | null>(null);
+	/** Why a call between two was ended, to be read in that conversation. */
+	notice = $state<{ channel: string; text: string } | null>(null);
+	/** The connections of others this call has had. */
+	private others = new Set<string>();
+	/** The calls that were ended here: what is still told about them does not count. */
+	private over = new Set<string>();
 	/** Bumped on every engine change: the rooms are read from the engine's cache. */
 	private tick = $state(0);
 	/** The pictures of the call (camera, screen). */
@@ -63,8 +75,58 @@ export class VoiceUi {
 		private nameOf: (fid: string) => string,
 		private meOf: () => string = () => '',
 		/** Who is blocked: their calls do not ring (empty while the list is not known). */
-		private blockedOf: () => readonly string[] = () => []
+		private blockedOf: () => readonly string[] = () => [],
+		/** The conversation a call is in (not a voice channel's): a group or two people, and its title. */
+		private dmOf: (channel: string) => { group: boolean; name: string } | undefined = () => undefined
 	) {}
+
+	dismissNotice() {
+		this.notice = null;
+	}
+
+	/** Ends the call from here, and says why. */
+	private end(channel: string, text: string) {
+		const call = this.engine?.dmCalls?.().find((c) => c.channel_id === channel);
+		if (call) this.over.add(call.id);
+		this.notice = { channel, text };
+		void this.leave();
+	}
+
+	/** Declined or not answered: the caller of a call between two does not stay in it alone. */
+	private unanswered(call: CallInfo) {
+		const cur = this.current;
+		if (!cur?.calling || cur.channel !== call.channel_id) return;
+		const dm = this.dmOf(cur.channel);
+		const me = this.meOf();
+		if (!dm || dm.group || call.started_by !== me || call.ringing.length > 0 || this.over.has(call.id)) return;
+		const live = this.engine?.dmCalls?.().find((c) => c.channel_id === cur.channel);
+		if (live && live.id !== call.id) return;
+		const declined = call.declined.some((f) => f !== me);
+		if (!declined && !call.missed.some((f) => f !== me)) return;
+		this.over.add(call.id);
+		this.end(cur.channel, `${dm.name} ${declined ? 'declined the call' : 'did not answer'}.`);
+	}
+
+	/** The other one of a call between two left it (a lost connection is waited for). */
+	private gone(e: Extract<CallEvent, { type: 'left' }>) {
+		const cur = this.current;
+		if (e.reason !== 'left' || !cur || cur.channel !== e.channelId || e.fid === this.meOf() || !this.others.has(e.connectionId)) return;
+		const dm = this.dmOf(cur.channel);
+		if (!dm || dm.group) return;
+		const seq = this.joinSeq;
+		setTimeout(() => {
+			if (seq !== this.joinSeq || this.current?.channel !== e.channelId) return;
+			if (this.engine?.room(e.channelId).some((s) => s.fid === e.fid)) return;
+			this.end(e.channelId, `${dm.name} left the call.`);
+		}, LEFT_MS);
+	}
+
+	/** What the panel says: who is being called, else how the connection is. */
+	private textOf(channel: string, phase: CallPhase, calling: boolean): string {
+		if (!calling || (phase !== 'connecting' && phase !== 'connected')) return phaseText(phase);
+		const dm = this.dmOf(channel);
+		return dm && !dm.group ? `Calling ${dm.name}...` : 'Calling...';
+	}
 
 	/** The backend has voice (a browser build with the client library). */
 	get supported(): boolean {
@@ -74,6 +136,8 @@ export class VoiceUi {
 	private loading = new Set<{ channel: string; came: CallInfo[] }>();
 
 	private onCall(e: CallEvent) {
+		if (e.type === 'left') return this.gone(e);
+		if (e.type === 'changed' && e.name !== 'call.end') this.unanswered(e.call);
 		this.incoming = reduceIncoming(this.incoming, e, this.meOf());
 		if (e.type === 'changed' && e.name === 'call.end') {
 			for (const load of this.loading) if (load.channel === e.call.channel_id) load.came.unshift(e.call);
@@ -176,7 +240,7 @@ export class VoiceUi {
 			// Safety net: core has a call that the page did not leave (a join the page lost track of).
 			const held = this.left || this.joining ? null : e.call?.();
 			if (!held) return;
-			cur = { channel: held.channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, selfMute: false, selfDeaf: false, serverMuted: false, camera: false, screen: false };
+			cur = { channel: held.channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, selfMute: false, selfDeaf: false, serverMuted: false, camera: false, screen: false, calling: false };
 		}
 		// The call stays on screen while the client library joins again (reconnecting): it goes when
 		// the call does. An engine without a call state follows its connection.
@@ -195,11 +259,18 @@ export class VoiceUi {
 		const selfDeaf = (call ? call.selfDeaf : own?.self_deaf) === true;
 		const selfMute = (call ? call.selfMute : own?.self_mute) === true || selfDeaf;
 		const deafened = selfDeaf || own?.server_deaf === true;
+		const channel = call?.channel ?? own?.channel_id ?? cur.channel;
+		const me = this.meOf();
+		const others = e.room(channel).filter((s) => s.fid !== me);
+		for (const s of others) this.others.add(s.connection_id);
+		const joined = e.dmCalls?.().some((c) => c.channel_id === channel && !this.over.has(c.id) && c.joined.some((f) => f !== me));
+		const calling = cur.calling && others.length === 0 && !joined;
 		this.current = {
 			...cur,
-			channel: call?.channel ?? own?.channel_id ?? cur.channel,
+			channel,
 			phase,
-			text: phaseText(phase),
+			calling,
+			text: this.textOf(channel, phase, calling),
 			// Not a moderator's deafen: the room still hears the user then.
 			muted: selfMute || own?.server_mute === true,
 			deafened,
@@ -283,6 +354,7 @@ export class VoiceUi {
 		if (!e) return;
 		if (this.current?.channel === channel) return;
 		this.error = null;
+		this.notice = null;
 		const why = e.unsupported?.() ?? null;
 		if (why) {
 			this.error = why;
@@ -297,7 +369,9 @@ export class VoiceUi {
 			}
 			this.left = false;
 			this.mutedBeforeDeaf = false;
-			this.current = { channel, phase: 'connecting', text: phaseText('connecting'), muted: false, deafened: false, selfMute: false, selfDeaf: false, serverMuted: false, camera: false, screen: false };
+			this.others.clear();
+			const calling = ring && !!this.dmOf(channel);
+			this.current = { channel, phase: 'connecting', calling, text: this.textOf(channel, 'connecting', calling), muted: false, deafened: false, selfMute: false, selfDeaf: false, serverMuted: false, camera: false, screen: false };
 			this.joining = true;
 			await e.join(channel, { selfMute: false, selfDeaf: false, ...(ring ? { ring: true } : {}) });
 			// Left, or another room chosen, meanwhile: that join owns the state now.

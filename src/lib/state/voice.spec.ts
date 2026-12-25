@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VoiceUi } from './voice.svelte';
 import type { CallEvent, CallInfo, EngineCall, JoinOptions, MediaStatus, RoomState, VoiceEngine, VoiceTile } from '../voice/types';
 
@@ -622,5 +622,137 @@ describe('VoiceUi rings and unsupported browsers (V1r6)', () => {
 		me = 'alice@x';
 		late.readRings();
 		expect(late.ringing?.callId).toBe('k1');
+	});
+});
+
+describe('VoiceUi calls in a conversation', () => {
+	beforeEach(() => void vi.useFakeTimers());
+	afterEach(() => void vi.useRealTimers());
+
+	const dms: Record<string, { group: boolean; name: string }> = { dm1: { group: false, name: 'alice' }, g1: { group: true, name: 'Lunch' } };
+	const setup = () => {
+		const engine = new FakeEngine();
+		engine.media = { state: 'connected', keysReady: true };
+		const ui = new VoiceUi(() => engine, (fid) => fid.split('@')[0], () => 'me@x', () => [], (c) => dms[c]);
+		return { engine, ui };
+	};
+	const mine = (over: Partial<CallInfo> = {}) => dmCall({ started_by: 'me@x', ringing: ['alice@x'], participants: ['me@x'], joined: ['me@x'], ...over });
+	const comes = (engine: FakeEngine, channel = 'dm1') => {
+		engine.rooms[channel] = [...engine.rooms[channel], engine.state('alice@x', channel)];
+		engine.fire();
+	};
+	const goes = (engine: FakeEngine, reason: string, channel = 'dm1') => {
+		engine.rooms[channel] = engine.rooms[channel].filter((s) => s.fid !== 'alice@x');
+		engine.say({ type: 'left', channelId: channel, connectionId: 'c-alice@x', fid: 'alice@x', reason });
+		engine.fire();
+	};
+
+	it('says it is calling until somebody else is in the call', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		expect(ui.current).toMatchObject({ calling: true, text: 'Calling alice...' });
+		comes(engine);
+		expect(ui.current).toMatchObject({ calling: false, text: 'Voice connected' });
+		goes(engine, 'timeout');
+		expect(ui.current?.text).toBe('Voice connected');
+	});
+
+	it('names nobody for a group, and calls nobody from a voice channel or when answering', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('g1');
+		expect(ui.current?.text).toBe('Calling...');
+		await ui.join('v1');
+		expect(ui.current).toMatchObject({ calling: false, text: 'Voice connected' });
+		await ui.accept('dm1');
+		expect(ui.current).toMatchObject({ calling: false, text: 'Voice connected' });
+		expect(engine.calls).toContain('join dm1 mute=false deaf=false');
+	});
+
+	it.each([
+		['declined', 'alice declined the call.'],
+		['missed', 'alice did not answer.']
+	] as const)('leaves a call between two that was %s, and says so', async (list, text) => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		const call = mine({ ringing: [], [list]: ['alice@x'] });
+		engine.live = [call];
+		engine.say({ type: 'changed', name: 'call.update', call });
+		await vi.runAllTimersAsync();
+		expect(ui.current).toBeNull();
+		expect(engine.calls.filter((c) => c === 'leave')).toHaveLength(1);
+		expect(ui.notice).toEqual({ channel: 'dm1', text });
+		// The next call starts without it.
+		engine.live = [];
+		await ui.startCall('dm1');
+		expect(ui.notice).toBeNull();
+		expect(ui.current?.calling).toBe(true);
+	});
+
+	it('keeps a group call that somebody declined, and a call an older one says was declined', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('g1');
+		const group = mine({ channel_id: 'g1', ringing: [], declined: ['alice@x'] });
+		engine.live = [group];
+		engine.say({ type: 'changed', name: 'call.update', call: group });
+		expect(ui.current?.channel).toBe('g1');
+
+		await ui.startCall('dm1');
+		engine.live = [mine({ id: 'new' })];
+		engine.say({ type: 'changed', name: 'call.update', call: mine({ id: 'old', ringing: [], declined: ['alice@x'] }) });
+		await vi.runAllTimersAsync();
+		expect(ui.current?.channel).toBe('dm1');
+		expect(ui.notice).toBeNull();
+	});
+
+	it('ends a call between two when the other one leaves it, once', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		comes(engine);
+		goes(engine, 'left');
+		goes(engine, 'left');
+		await vi.runAllTimersAsync();
+		expect(ui.current).toBeNull();
+		expect(engine.calls.filter((c) => c === 'leave')).toHaveLength(1);
+		expect(ui.notice).toEqual({ channel: 'dm1', text: 'alice left the call.' });
+		ui.dismissNotice();
+		expect(ui.notice).toBeNull();
+	});
+
+	it.each(['timeout', 'disconnected', 'media_failed', 'replaced'])('waits for one who was lost (%s)', async (reason) => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		comes(engine);
+		goes(engine, reason);
+		await vi.runAllTimersAsync();
+		expect(ui.current?.channel).toBe('dm1');
+		expect(ui.notice).toBeNull();
+	});
+
+	it('does not end on old news: back again, a connection this call never had, or oneself', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		// Told again after a break, about a call before this one.
+		goes(engine, 'left');
+		await vi.runAllTimersAsync();
+		expect(ui.current?.calling).toBe(true);
+		// Left, and here again before it is acted on.
+		comes(engine);
+		goes(engine, 'left');
+		comes(engine);
+		await vi.runAllTimersAsync();
+		expect(ui.current?.channel).toBe('dm1');
+		// Another device of this account goes.
+		engine.say({ type: 'left', channelId: 'dm1', connectionId: 'c-me@x', fid: 'me@x', reason: 'left' });
+		await vi.runAllTimersAsync();
+		expect(ui.current?.channel).toBe('dm1');
+	});
+
+	it('keeps a group call when somebody leaves', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('g1');
+		comes(engine, 'g1');
+		goes(engine, 'left', 'g1');
+		await vi.runAllTimersAsync();
+		expect(ui.current?.channel).toBe('g1');
 	});
 });
