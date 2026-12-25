@@ -50,7 +50,7 @@ describe('messages in the search', () => {
 		app.lanes.width = 2400;
 		const went: string[] = [];
 		app.lanes.navigate = (p) => void went.push(p);
-		app.lanes.enter({ community: app.communityOf(channel.id)!, channel: channel.id }, thread.id);
+		app.lanes.enter({ community: app.communityOf(channel.id)!, channel: channel.id });
 		app.lanes.open('threads');
 		app.lanes.collapse('threads');
 		const [hit] = app.nav.messages('mere sult');
@@ -105,7 +105,7 @@ describe('messages in the search', () => {
 	it('name the writer as the message there does, and everyone mentioned', async () => {
 		const { app, community, channel, other } = await start();
 		const member = app.roster[community.id].members.find((m) => m.userId === other)!;
-		member.persona = { id: 'p1', displayName: 'Fox' };
+		member.persona = { displayName: 'Fox' };
 		const [hit] = app.nav.messages('sult');
 		expect(app.hitName(hit.conversationId, hit.message)).toBe('Fox');
 		expect(app.hitName(hit.conversationId, { ...hit.message, webhook: 'Ada' })).toBe('Ada (webhook)');
