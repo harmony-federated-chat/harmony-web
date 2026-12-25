@@ -35,3 +35,9 @@ export function mayTakeFocus(why: 'channel' | 'asked', at: { touch: boolean; inF
 	if (at.overlay) return false;
 	return why === 'asked' || (!at.touch && !at.inField);
 }
+
+/** The files of a paste. Word processors and spreadsheets add a picture of the text that was
+ * copied (browsers call it `image.png`): then it is the text that is meant. */
+export function pastedFiles(files: File[], text: string): File[] {
+	return text && files.every((f) => f.name === 'image.png') ? [] : files;
+}

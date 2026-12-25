@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { lastOwnToEdit, mayTakeFocus, startsTyping } from './writing';
+import { lastOwnToEdit, mayTakeFocus, startsTyping, pastedFiles } from './writing';
 import type { Message } from '../backend/types';
 
 const m = (id: string, authorId: string, extra: Partial<Message> = {}) => ({ id, authorId, delivery: 'sent', ...extra }) as Message;
@@ -58,5 +58,19 @@ describe('mayTakeFocus', () => {
 			expect(mayTakeFocus(why, { ...where, overlay: true })).toBe(false);
 		}
 		expect(mayTakeFocus('channel', { ...where, inField: true })).toBe(false);
+	});
+});
+
+describe('what a paste gives', () => {
+	const file = (name: string, type: string) => ({ name, type }) as File;
+	it('is the text when a program adds a picture of it, and else the files', () => {
+		const picture = file('image.png', 'image/png');
+		expect(pastedFiles([picture], 'a\tb')).toEqual([]);
+		expect(pastedFiles([picture], '')).toEqual([picture]);
+		const report = file('report.pdf', 'application/pdf');
+		expect(pastedFiles([report], '/home/a/report.pdf')).toEqual([report]);
+		const photo = file('IMG_1.jpg', 'image/jpeg');
+		expect(pastedFiles([photo], 'IMG_1.jpg')).toEqual([photo]);
+		expect(pastedFiles([], 'text')).toEqual([]);
 	});
 });

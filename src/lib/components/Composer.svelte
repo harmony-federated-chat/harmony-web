@@ -30,7 +30,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from '../logic/compose-keys';
 	import { commandQuery, completeCommand, suggestions } from '../logic/mentions';
 	import { mayAttach } from '../logic/files';
-	import { lastOwnToEdit, mayTakeFocus } from '../logic/writing';
+	import { lastOwnToEdit, mayTakeFocus, pastedFiles } from '../logic/writing';
 	import { isField, overlayOpen, touchScreen } from '../field';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import Icon from './Icon.svelte';
@@ -296,7 +296,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 
 	function onpaste(e: ClipboardEvent) {
-		const pasted = Array.from(e.clipboardData?.files ?? []);
+		const pasted = pastedFiles(Array.from(e.clipboardData?.files ?? []), e.clipboardData?.getData('text/plain') ?? '');
 		if (!pasted.length) return;
 		e.preventDefault();
 		attach(pasted);

@@ -62,6 +62,8 @@ export function roving(list: HTMLElement, ends: Ends) {
 		if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return;
 		const target = e.target as HTMLElement;
 		if (isField(target) || target.closest('.picker, dialog')) return;
+		// Sound and video use the arrows themselves; Escape leads out.
+		if (target.matches('audio, video') && e.key.startsWith('Arrow')) return;
 		const all = stops();
 		const stop = target.closest<HTMLElement>(STOP) ?? (target.matches('.readers') ? (target.previousElementSibling as HTMLElement) : null);
 		const at = stop ? all.indexOf(stop) : -1;
