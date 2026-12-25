@@ -170,7 +170,6 @@ test('writing, and the buttons on messages', async ({ browser }) => {
 	await page.getByRole('button', { name: 'Message', exact: true }).click();
 	const lane = page.locator('[data-extra]');
 	await expect.soft(composer(lane), 'focus after Message in a profile').toBeFocused({ timeout: 5000 });
-	await composer(lane).focus();
 	await page.keyboard.type('a word to xaver');
 	await page.keyboard.press('Enter');
 	await expect(msg(lane, 'a word to xaver')).toBeVisible();

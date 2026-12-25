@@ -366,9 +366,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 
 	{#if actionable}
-		<div class="toolbar" role="toolbar" aria-label="Message actions">
+		<div class="toolbar" class:open={picker} role="toolbar" aria-label="Message actions">
 			<!-- Pressed by the long press on the list (Timeline). -->
-			<button hidden data-sheet onclick={openSheet}>Message actions</button>
+			<!-- svelte-ignore a11y_consider_explicit_label (hidden from everybody) -->
+			<button hidden data-sheet onclick={openSheet}></button>
 			{#each quick as e}
 				{@const t = parseToken(e)}
 				<button class="icon-btn emoji" aria-label="React with {emojiLabel(e)}" title="React with {emojiLabel(e)}" onclick={() => react(e)}>
@@ -680,7 +681,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.msg:hover .toolbar,
 	.msg:focus-visible .toolbar,
-	.msg:has(:focus-visible) .toolbar {
+	.msg:has(:focus-visible) .toolbar,
+	.msg .toolbar.open {
 		opacity: 1;
 		pointer-events: auto;
 	}

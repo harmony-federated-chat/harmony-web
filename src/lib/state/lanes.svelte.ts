@@ -226,6 +226,8 @@ export class LaneState {
 				const id = e.add(target);
 				this.extras = e;
 				this.mutate((l) => l.open(extraLane(id)));
+				// Its field is the one just opened.
+				this.app.fieldRequest = { id: target.channel, why: 'channel' };
 				break;
 			}
 			case 'jump':
@@ -281,6 +283,7 @@ export class LaneState {
 			this.jumpTo(other);
 			return;
 		}
+		this.app.fieldRequest = { id: channel, why: 'channel' };
 		const e = this.extras.clone();
 		const mine = e.get(id);
 		if (mine) mine.place = place;
