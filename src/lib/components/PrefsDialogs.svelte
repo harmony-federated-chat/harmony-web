@@ -95,7 +95,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<div class="list">
 		{#each [...app.dmRequests].reverse() as r (r.id)}
 			<div class="card">
-				<Avatar id={r.from} name={r.name} size={32} picture={{ user: r.from }} />
+				<!-- No picture: it would be asked of their account, which a persona hides. -->
+				<Avatar id={r.from} name={r.name} size={32} />
 				<div class="what">
 					<strong>{r.name}</strong>
 					<small>{r.from}</small>
