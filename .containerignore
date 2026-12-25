@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Harmony contributors
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+
+# What the server image's build (Containerfile of the harmony repository) does not need. Without
+# this, every build copies packages and test results that change all the time, and nothing after
+# that is taken from the cache.
+.git
+.github
+.env
+node_modules
+build
+.svelte-kit
+src/lib/wasm
+src/lib/wasm-highlight
+src/lib/wasm-sframe
+test-results*
+playwright-report
+playwright*.config.ts
+e2e
+e2e-*
+docs
+*.md
