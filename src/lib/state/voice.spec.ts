@@ -688,6 +688,25 @@ describe('VoiceUi calls in a conversation', () => {
 		expect(ui.current?.calling).toBe(true);
 	});
 
+	// One who blocked the caller is never rung, so the host says neither "declined" nor "missed".
+	it('gives a call between two up when nothing is heard of the other one', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(ui.current?.calling).toBe(true);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(ui.current).toBeNull();
+		expect(ui.notice?.text).toBe('alice did not answer.');
+
+		await ui.startCall('dm1');
+		comes(engine);
+		await vi.advanceTimersByTimeAsync(70_000);
+		expect(ui.current?.channel).toBe('dm1');
+		await ui.startCall('g1');
+		await vi.advanceTimersByTimeAsync(70_000);
+		expect(ui.current?.channel).toBe('g1');
+	});
+
 	it('keeps a group call that somebody declined, and a call an older one says was declined', async () => {
 		const { engine, ui } = setup();
 		await ui.startCall('g1');

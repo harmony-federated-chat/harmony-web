@@ -30,6 +30,9 @@ export interface Call {
 /** How long one who left a call between two has to show up again before it is ended: what is
  * told after a break may be old news. */
 const LEFT_MS = 1000;
+/** A call between two that nobody else came into is given up after this: longer than the host
+ * rings (60 s), for one it never rang (who blocked the caller) or whose answer was not heard. */
+const UNANSWERED_MS = 65_000;
 
 const message = plainText;
 
@@ -105,6 +108,15 @@ export class VoiceUi {
 		if (!declined && !call.missed.some((f) => f !== me)) return;
 		this.over.add(call.id);
 		this.end(cur.channel, `${dm.name} ${declined ? 'declined the call' : 'did not answer'}.`);
+	}
+
+	/** Ends a call between two that is still only this device when the ring is over. */
+	private giveUp(channel: string, seq: number) {
+		const dm = this.dmOf(channel);
+		if (!dm || dm.group) return;
+		setTimeout(() => {
+			if (seq === this.joinSeq && this.current?.calling) this.end(channel, `${dm.name} did not answer.`);
+		}, UNANSWERED_MS);
 	}
 
 	/** The other one of a call between two left it (a lost connection is waited for). */
@@ -378,6 +390,7 @@ export class VoiceUi {
 			if (seq !== this.joinSeq) return;
 			this.joining = false;
 			this.refresh();
+			if (calling) this.giveUp(channel, seq);
 		} catch (err) {
 			if (seq !== this.joinSeq) return;
 			this.joining = false;
