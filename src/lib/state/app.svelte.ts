@@ -1107,7 +1107,9 @@ export class AppState {
 	/** Keeps a person, named by their profile unless a community nick names them, and asks
 	 * for that profile once (desktop: community nick > profile name > local part). */
 	adopt(user: User) {
-		const presence = this.presenceSeen.get(user.id);
+		// Member lists say nothing true about this account: what it has stays until it, or another
+		// of its devices, chooses.
+		const presence = this.presenceSeen.get(user.id) ?? (user.id === this.meId ? this.users[user.id]?.presence : undefined);
 		if (presence) user = { ...user, presence };
 		const known = this.profileNames[user.id];
 		this.users[user.id] = known && !user.named ? { ...user, displayName: known } : user;
@@ -2597,7 +2599,9 @@ export class AppState {
 
 	async setPresence(p: Presence) {
 		await this.backend.setPresence(p);
-		if (this.me) this.users[this.me.id].presence = p;
+		if (!this.me) return;
+		this.presenceSeen.set(this.me.id, p);
+		this.users[this.me.id].presence = p;
 	}
 
 	setTheme(theme: Theme) {
