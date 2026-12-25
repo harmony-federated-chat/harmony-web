@@ -29,6 +29,7 @@ function listen(page: Page) {
 test('somebody invisible is not seen online while the reloaded app connects', async ({ browser }) => {
 	test.setTimeout(180_000);
 	const a = await device(browser, VICTOR);
+	await expect(a.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 	const watcher = listen(a.page);
 	await a.page.reload();
 	await a.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
