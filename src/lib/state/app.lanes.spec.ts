@@ -144,6 +144,21 @@ describe('extra lanes', () => {
 		expect(again.lanes.extras.list).toEqual([]);
 	});
 
+	// S8: she wrote first, the real conversation is open, and then the draft to her is sent.
+	it('a draft that turns out to be a conversation shown already does not put it in two places', async () => {
+		const { app, ch, dm } = await start();
+		for (const other of ['in the middle', 'beside']) {
+			app.lanes.openPlace(dm(0), 'beside');
+			if (other === 'beside') app.lanes.openPlace(dm(1), 'beside');
+			else app.lanes.enter(dm(1));
+			app.lanes.draftStarted(dm(0).channel, dm(1).channel);
+			const beside = app.lanes.extras.list.map((x) => x.place);
+			expect(beside).toEqual(other === 'beside' ? [dm(1)] : []);
+			expect(app.lanes.lanes.extras()).toHaveLength(beside.length);
+			app.lanes.enter(ch(0));
+		}
+	});
+
 	it('two people have no member list, a group has one', async () => {
 		const { app, ch } = await start();
 		const of = (kind: string): Place => ({ community: null, channel: app.dms.find((d) => d.kind === kind)!.id });

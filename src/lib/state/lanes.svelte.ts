@@ -312,20 +312,22 @@ export class LaneState {
 		this.save();
 	}
 
-	/** The first message of a draft lane went out: the lane shows the real conversation. */
+	/** The first message of a draft lane went out: the lane shows the real conversation, or closes
+	 * where that one is shown already (they wrote first): it stands in one place. */
 	draftStarted(draft: string, real: string) {
-		const e = this.extras.clone();
-		let hit = false;
-		for (const x of e.list) {
-			if (!x.place.community && x.place.channel === draft) {
-				x.place = { community: null, channel: real };
-				hit = true;
-			}
-		}
-		if (hit) {
+		const id = this.extras.find({ community: null, channel: draft });
+		if (id === undefined) return;
+		const main = !!this.main && !this.main.community && this.main.channel === real;
+		if (main || this.extras.find({ community: null, channel: real }) !== undefined) {
+			this.removeExtra(id);
+			this.mutate((l) => l.close(extraLane(id)));
+		} else {
+			const e = this.extras.clone();
+			const x = e.get(id);
+			if (x) x.place = { community: null, channel: real };
 			this.extras = e;
-			this.save();
 		}
+		this.save();
 	}
 
 	/** What a lane calls its conversation: the channel's name, or the DM's title. */
