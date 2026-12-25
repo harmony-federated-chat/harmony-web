@@ -38,6 +38,12 @@ describe('groupMembers', () => {
 		]);
 	});
 
+	it('sorts by the name shown, not by the account name', () => {
+		const shown: Record<string, string> = { a: 'Zed', b: 'Night Owl', c: 'Bob', d: 'Cat', e: 'Dan' };
+		const groups = groupMembers(roles, members, users, (id) => shown[id]);
+		expect(groups[1].users.map((x) => x.id)).toEqual(['d', 'b']);
+	});
+
 	it('omits empty groups and unknown users', () => {
 		const groups = groupMembers(roles, [{ userId: 'zz', roleIds: [] }], users);
 		expect(groups).toEqual([]);

@@ -235,6 +235,12 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
 	}
 }
 
+/** The conversation an event is about, if it is about one. */
+function conversationOf(event: W.ChatEvent): Id | undefined {
+	const e = event as { channel?: { id?: Id }; message?: { channel_id?: Id }; channel_id?: Id };
+	return e.channel?.id ?? e.message?.channel_id ?? e.channel_id;
+}
+
 /**
  * The backend on the Harmony client library in the browser (`harmony-wasm`): the same
  * `ChatClient` the desktop app uses, so behaviour matches. Encryption stays inside it.
@@ -411,7 +417,7 @@ export class WasmBackend implements Backend {
 		this.session = session;
 		const me = { fid: session.fid, sessionId: session.sessionId };
 		const store = await this.keyStore();
-		this.chat = await this.mod.ChatClient.start(store, session, (event) => {
+		const handle = (event: W.ChatEvent) => {
 			// Saved at once: a reload before that would start with the old certificate again. A failed
 			// save is made up for by the next renewal or start.
 			if (event.type === 'certRenewed') void store.saveCertificate(SESSION, event.cert_pem).catch(() => {});
@@ -436,6 +442,10 @@ export class WasmBackend implements Backend {
 				if (e.type === 'message.created') this.tagsOf(event);
 				this.emit(e);
 			}
+		};
+		this.chat = await this.mod.ChatClient.start(store, session, (event) => {
+			const id = conversationOf(event);
+			this.inOrder(id, () => (this.session === session ? handle(event) : undefined));
 		});
 		// Taken from this tab while it started.
 		if (!this.owner.owns || this.stale) return void (await this.dropClient());
@@ -448,18 +458,35 @@ export class WasmBackend implements Backend {
 		}
 	}
 
+	/** What a conversation's later events wait for, by its ID. */
+	private checking = new Map<Id, Promise<void>>();
+
+	/** Runs `run` after what came before it in the conversation, at once if nothing is waited
+	 * for. Neither another conversation nor a failure holds anything up. */
+	private inOrder(id: Id | undefined, run: () => void | Promise<void>): void {
+		const before = id ? this.checking.get(id) : undefined;
+		const done = before ? before.then(run) : run();
+		if (!id || !done) return;
+		const next: Promise<void> = done
+			.catch(() => {})
+			.then(() => {
+				if (this.checking.get(id) === next) this.checking.delete(id);
+			});
+		this.checking.set(id, next);
+	}
+
 	/** A DM made or changed, with the personas presented in it. Somebody's persona must be known
-	 * before the conversation shows, else it shows their account. */
-	private dmEvent(event: W.ChatEvent & { channel: W.Channel }, me: { fid: string; sessionId: string }): void {
+	 * before the conversation shows or anything in it is told, else it shows their account. */
+	private dmEvent(event: W.ChatEvent & { channel: W.Channel }, me: { fid: string; sessionId: string }): void | Promise<void> {
 		const raw = event.channel;
 		const say = (dm?: DirectConversation) => {
 			for (const e of toEvents(event, me)) this.emit(dm && e.type === 'conversation.created' ? { ...e, conversation: dm } : e);
 			if (event.type === 'dmUpdated') {
-				this.emit({ type: 'conversation.personas', conversationId: raw.id, personas: dm?.personas ?? {}, ...(dm?.myPersona ? { myPersona: dm.myPersona } : {}) });
+				this.emit({ type: 'conversation.personas', conversationId: raw.id, personas: dm?.personas ?? {}, ...(dm?.myPersona ? { myPersona: dm.myPersona } : {}), ...(raw.recipients?.length ? { memberIds: raw.recipients } : {}) });
 			}
 		};
-		if (Object.keys(raw.personas ?? {}).length) void this.withPersonas(toDm(raw), raw).then(say);
-		else say();
+		if (!Object.keys(raw.personas ?? {}).length) return say();
+		return this.withPersonas(toDm(raw), raw).then(say, () => say());
 	}
 
 	/** Asks the server whether `session` is over, and again later until that is clear. Its keys go
@@ -1627,7 +1654,7 @@ export class WasmBackend implements Backend {
 				.filter(([, cert]) => cert)
 				.map(async ([fid, cert]) => {
 					const shown = await chat.verifyPersona(cert, scope).catch(() => null);
-					if (shown) out[fid] = { pid: shown.pid, ...(shown.display_name ? { displayName: shown.display_name } : {}), ...(shown.avatar ? { avatar: shown.avatar } : {}) };
+					if (shown) out[fid] = { pid: shown.pid, ...(shown.display_name ? { displayName: shown.display_name } : {}), ...(shown.bio ? { bio: shown.bio } : {}), ...(shown.avatar ? { avatar: shown.avatar } : {}) };
 				})
 		);
 		return out;

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A persona no longer shows its account: not in call tiles of a voice channel, in a message request, when its owner leaves a place, while the members load, in the first notification of a conversation or in the question before blocking. A nick in a community wins over the persona's name and stays in that community.
+
 ### Changed
 
 - The message list is one stop for Tab. Arrow up and down go between messages, arrow left and right (or Enter, and Escape out) reach a message's buttons, Tab goes on to the message field, and typing a letter anywhere starts writing there.

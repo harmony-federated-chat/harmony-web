@@ -10,10 +10,15 @@ export interface MemberGroup {
 	users: User[];
 }
 
-const byName = (a: User, b: User) => a.displayName.localeCompare(b.displayName);
-
 /** Discord-style roster: hoisted roles (online only), then Online, then Offline. */
-export function groupMembers(roles: Role[], members: Member[], users: Record<Id, User>): MemberGroup[] {
+export function groupMembers(
+	roles: Role[],
+	members: Member[],
+	users: Record<Id, User>,
+	/** The name shown for a person where they are listed. */
+	name: (id: Id) => string = (id) => users[id].displayName
+): MemberGroup[] {
+	const byName = (a: User, b: User) => name(a.id).localeCompare(name(b.id));
 	const sorted = [...roles].sort((a, b) => a.position - b.position);
 	const hoisted = sorted.filter((r) => r.hoist);
 	const taken = new Set<Id>();

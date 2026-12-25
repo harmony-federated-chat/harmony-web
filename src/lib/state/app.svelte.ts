@@ -62,7 +62,7 @@ import { NO_PERMS } from '../logic/moderation';
 import { draftPeer, isDraft, notAskedLine, requestNote } from '../logic/dm-draft';
 import { threadPath } from '../logic/routes';
 import { ManageState } from './manage.svelte';
-import { markIn, shownAs , type Shown } from '../logic/personas';
+import { shownAs, shownByAddress, type Shown } from '../logic/personas';
 import { PersonasState, type Chosen } from './personas.svelte';
 import { PrefsState } from './prefs.svelte';
 import { ThreadState } from './threads.svelte';
@@ -162,6 +162,9 @@ function writePref(key: string, value: string) {
 
 /** The channel was private when the user wrote and is not any more: nothing was sent. */
 const channelOpened = (e: unknown): e is Error => e instanceof Error && e.name === 'ChannelOpened';
+
+/** What a place says about somebody in it. */
+type Mark = Pick<Member, 'persona' | 'nick'>;
 
 /** What events did to the messages of a conversation while it is listed again. */
 interface Touched {
@@ -371,6 +374,8 @@ export class AppState {
 	leaveAsk = $state<Id | null>(null);
 	/** The person "Block" asks about. */
 	blockAsk = $state<Id | null>(null);
+	/** Where it was asked from: the question names them as shown there. */
+	private blockPlace = $state<Id | undefined>(undefined);
 	blocked = $state<Id[]>([]);
 	/** Counts the blocks and unblocks made here: a list read before one is out of date. */
 	private blocksRev = 0;
@@ -542,6 +547,7 @@ export class AppState {
 	private takeDms(dms: { conversations: DirectConversation[]; users: User[] }) {
 		// The list leaves out what a server that does not answer keeps.
 		const kept = this.dms.filter((d) => !dms.conversations.some((x) => x.id === d.id) && this.keptOn(d, (h) => !!this.downHosts[h]));
+		this.dms.forEach((d) => this.keepSeenDm(d));
 		this.dms = [...dms.conversations, ...kept];
 		this.dmsChanged();
 		for (const u of dms.users) this.adopt(u);
@@ -892,6 +898,7 @@ export class AppState {
 			},
 			members: async () => {
 				const members = await this.backend.listMembers(id);
+				this.keepSeen(id, this.roster[id]?.members ?? []);
 				this.roster[id] = { roles: members.roles, members: members.members, mentionEveryone: members.mentionEveryone, myPersona: members.myPersona };
 				this.manageExpressions[id] = !!members.manageExpressions;
 				if (members.perms) this.perms[id] = members.perms;
@@ -987,6 +994,7 @@ export class AppState {
 		this.personas.stopRenewal();
 		this.personas = new PersonasState(this);
 		this.dms = [];
+		this.seen.clear();
 		this.dmRequests = [];
 		this.notAsked = {};
 		this.statuses = {};
@@ -1004,10 +1012,12 @@ export class AppState {
 	/** The name and picture of a person in a place (a community or a conversation): their
 	 * persona there, or their account. */
 	shownIn(place: Id | null | undefined, userId: Id): Shown {
-		const user = this.users[userId];
 		const base = { id: userId, displayName: this.userName(userId) };
 		if (!place) return shownAs(base, undefined);
-		return shownAs(user ?? base, this.personaIn(place, userId));
+		const there = this.markOf(place, userId);
+		// Not (yet) known to be there: the account may be just what a persona hides.
+		if (!there && userId !== this.meId) return shownByAddress(userId);
+		return shownAs(base, there?.persona, there?.nick);
 	}
 
 	/** Who a message is from: the name shown where it stands (`shownAt`), or a webhook's own,
@@ -1039,13 +1049,39 @@ export class AppState {
 
 	/** The persona a person presents in a place (a community or a conversation), if any. */
 	personaIn(place: Id | null | undefined, userId: Id): PersonaMark | undefined {
-		return place ? markIn(this.roster[place]?.members, this.dm(place)?.personas, userId) : undefined;
+		return place ? this.markOf(place, userId)?.persona : undefined;
+	}
+
+	/** The persona and nick of somebody in a place, as they are or as last seen; `undefined` if
+	 * nothing is known of them there. */
+	private markOf(place: Id, userId: Id): Mark | undefined {
+		const member = this.roster[place]?.members.find((m) => m.userId === userId);
+		if (member) return member;
+		const dm = this.dm(place);
+		// Of two, the other one is always there.
+		if (dm && (dm.kind === 'dm' || dm.memberIds.includes(userId))) return { persona: dm.personas?.[userId] };
+		return this.seen.get(place)?.get(userId);
+	}
+
+	/** What was last seen of people in places they may have left since. Not state: it is written
+	 * just before the members or a conversation change, and that redraws. */
+	private seen = new Map<Id, Map<Id, Mark>>();
+
+	private keepSeen(place: Id, members: (Mark & { userId: Id })[]) {
+		const seen = this.seen.get(place) ?? new Map<Id, Mark>();
+		for (const m of members) seen.set(m.userId, { persona: m.persona, nick: m.nick });
+		this.seen.set(place, seen);
+	}
+
+	private keepSeenDm(dm: DirectConversation) {
+		this.keepSeen(dm.id, dm.memberIds.map((userId) => ({ userId, persona: dm.personas?.[userId] })));
 	}
 
 	/** Loads the personas shown in the places again (after one changed or was deleted). */
 	async refreshPersonas(): Promise<void> {
 		await Promise.all(this.communities.map((c) => this.loadCommunity(c.id)));
 		const dms = await this.backend.listDirectConversations();
+		this.dms.forEach((d) => this.keepSeenDm(d));
 		this.dms = dms.conversations;
 		this.dmsChanged();
 	}
@@ -1057,7 +1093,9 @@ export class AppState {
 
 	async setDmPersona(id: Id, pid: string | null): Promise<void> {
 		await this.backend.setDmPersona(id, pid);
-		this.dms = (await this.backend.listDirectConversations()).conversations;
+		const { conversations } = await this.backend.listDirectConversations();
+		this.dms.forEach((d) => this.keepSeenDm(d));
+		this.dms = conversations;
 		this.dmsChanged();
 	}
 
@@ -1126,19 +1164,19 @@ export class AppState {
 		return c;
 	}
 
-	/** Profile display names found so far (the nick of a community still comes first). */
+	/** Profile display names found so far. */
 	private profileNames: Record<Id, string> = {};
 	private nameAsked = new Set<Id>();
 
-	/** Keeps a person, named by their profile unless a community nick names them, and asks
-	 * for that profile once (desktop: community nick > profile name > local part). */
+	/** Keeps a person, named by their profile (a community's nick stays with its member), and asks
+	 * for that profile once. */
 	adopt(user: User) {
 		// Member lists say nothing true about this account: what it has stays until it, or another
 		// of its devices, chooses.
 		const presence = this.presenceSeen.get(user.id) ?? (user.id === this.meId ? this.users[user.id]?.presence : undefined);
 		if (presence) user = { ...user, presence };
 		const known = this.profileNames[user.id];
-		this.users[user.id] = known && !user.named ? { ...user, displayName: known } : user;
+		this.users[user.id] = known ? { ...user, displayName: known } : user;
 		this.wantName(user.id);
 	}
 
@@ -1155,7 +1193,7 @@ export class AppState {
 				if (!name) return;
 				this.profileNames[id] = name;
 				const u = this.users[id];
-				if (u && !u.named) u.displayName = name;
+				if (u) u.displayName = name;
 			},
 			() => this.nameAsked.delete(id)
 		);
@@ -1861,7 +1899,8 @@ export class AppState {
 	communityOf(conversationId: Id): Id | undefined {
 		const thread = this.threads.list.find(conversationId);
 		if (thread) conversationId = thread.channelId;
-		return Object.keys(this.structure).find((c) => this.structure[c].channels.some((ch) => ch.id === conversationId));
+		const has = (list: Channel[] | undefined) => !!list?.some((ch) => ch.id === conversationId);
+		return Object.keys(this.structure).find((c) => has(this.structure[c].channels) || has(this.structure[c].voice));
 	}
 
 	/** People who can be mentioned where the user is: the members of the community or the other
@@ -2312,8 +2351,10 @@ export class AppState {
 			case 'conversation.personas': {
 				const dm = this.dms.find((d) => d.id === e.conversationId);
 				if (!dm) break;
+				this.keepSeenDm(dm);
 				dm.personas = e.personas;
 				dm.myPersona = e.myPersona;
+				if (e.memberIds) dm.memberIds = e.memberIds;
 				break;
 			}
 			case 'message.edited':
@@ -2598,8 +2639,14 @@ export class AppState {
 		return this.loadBlocks();
 	}
 
-	askBlock(userId: Id) {
+	askBlock(userId: Id, place?: Id) {
 		this.blockAsk = userId;
+		this.blockPlace = place;
+	}
+
+	/** The name of who the question is about. */
+	blockName(): string | undefined {
+		return this.blockAsk ? this.shownIn(this.blockPlace, this.blockAsk).name : undefined;
 	}
 
 	async block(userId: Id) {

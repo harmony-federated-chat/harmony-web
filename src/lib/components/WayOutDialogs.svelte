@@ -12,7 +12,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const community = $derived(app.leaveAsk ? app.community(app.leaveAsk) : undefined);
 	const leave = $derived(community ? leaveWords(community.name, community.ownerId === app.me?.id) : null);
-	const block = $derived(app.blockAsk ? blockWords(app.userName(app.blockAsk)) : null);
+	const name = $derived(app.blockName());
+	const block = $derived(name ? blockWords(name) : null);
 </script>
 
 <Dialog bind:open={() => !!leave, (v) => { if (!v) app.leaveAsk = null; }} title={leave?.title ?? 'Leave'}>

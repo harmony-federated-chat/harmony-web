@@ -35,12 +35,8 @@ describe('display names from profiles', () => {
 		expect(app.shownIn(null, 'ghost@far.example').name).toBe('Ghost Rider');
 	});
 
-	it('a community nick wins over the profile name, also after the roster loads again', async () => {
-		const { app, backend } = await start();
-		backend.names['nick@far.example'] = 'Profile Name';
-		app.adopt(person('nick@far.example', { displayName: 'Nicky', named: true }));
-		await tick();
-		expect(app.userName('nick@far.example')).toBe('Nicky');
+	it('a later list keeps the profile name', async () => {
+		const { app } = await start();
 		app.adopt(person('ghost@far.example'));
 		await tick();
 		app.adopt(person('ghost@far.example'));

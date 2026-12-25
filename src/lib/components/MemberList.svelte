@@ -18,7 +18,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			return [{ key: 'members', title: 'Members', users }];
 		}
 		const r = app.roster[communityId];
-		return r ? groupMembers(r.roles, r.members, app.users) : [];
+		return r ? groupMembers(r.roles, r.members, app.users, (id) => app.shownIn(communityId, id).name) : [];
 	});
 	const shown = (userId: string) => app.shownIn(communityId ?? dmId, userId);
 	const roleColor = (userId: string) => {

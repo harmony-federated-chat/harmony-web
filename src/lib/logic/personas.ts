@@ -48,20 +48,16 @@ export interface Shown {
 	/** What the colour of somebody without a picture is made from: the persona where one is
 	 * presented (the account would tell whose it is), else the account. */
 	seed: string;
+	/** Nothing is known about them in this place: nothing of their account shows either. */
+	hidden?: boolean;
 }
 
-/** The name and picture of a person in a place: their persona there, or their account. */
-export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined): Shown {
-	if (!mark) return { name: user.displayName, picture: { user: user.id }, seed: user.id };
-	// Without a name of its own: the name in the address, which shows anyway, not the profile's.
-	return { name: mark.displayName || user.id.split('@')[0], picture: mark.avatar ? { user: user.id, image: mark.avatar } : undefined, seed: personaSeed(mark.pid) };
+/** The name and picture of a person in a place. The name: their nick there, their persona's name
+ * (or its ID), or their account's. With a persona, picture and colour are the persona's. */
+export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined, nick?: string): Shown {
+	if (!mark) return { name: nick || user.displayName, picture: { user: user.id }, seed: user.id };
+	return { name: nick || mark.displayName || mark.pid, picture: mark.avatar ? { user: user.id, image: mark.avatar } : undefined, seed: personaSeed(mark.pid) };
 }
 
-/** The persona of `userId` in a place: a community's roster or a conversation's marks. */
-export function markIn(
-	members: { userId: Id; persona?: PersonaMark }[] | undefined,
-	personas: Record<Id, PersonaMark> | undefined,
-	userId: Id
-): PersonaMark | undefined {
-	return members?.find((m) => m.userId === userId)?.persona ?? personas?.[userId];
-}
+/** Somebody of whom a place says nothing: the name in their address, which shows anyway. */
+export const shownByAddress = (id: Id): Shown => ({ name: id.split('@')[0], seed: id, hidden: true });

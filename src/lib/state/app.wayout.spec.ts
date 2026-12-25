@@ -211,3 +211,18 @@ describe('what a block hides in the app', () => {
 		expect(app.threads.list.unreadIn(channel)).toBe(0);
 	});
 });
+
+describe('blocking from a place where a persona is presented', () => {
+	it('asks about the persona, not the account', async () => {
+		const backend = new MockBackend({ latencyMs: 0, simulate: false });
+		const app = new AppState(backend);
+		await app.init();
+		const cid = app.communities[0].id;
+		const other = app.roster[cid].members.find((m) => m.userId !== app.meId)!;
+		other.persona = { pid: 'owl', displayName: 'Night Owl' };
+		app.askBlock(other.userId, cid);
+		expect(app.blockName()).toBe('Night Owl');
+		app.askBlock(other.userId);
+		expect(app.blockName()).toBe(app.userName(other.userId));
+	});
+});

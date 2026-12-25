@@ -74,7 +74,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				break;
 			}
 			case 'block':
-				app.askBlock(mm.user);
+				app.askBlock(mm.user, mm.community ?? mm.conversationId);
 				break;
 			case 'unblock':
 				await app.unblock(mm.user);

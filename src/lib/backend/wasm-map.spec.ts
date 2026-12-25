@@ -135,14 +135,20 @@ describe('communities and channels', () => {
 		expect(r.roles).toEqual([{ id: 'r1', name: 'Mods', color: '#00ff80', position: 2, hoist: true }]);
 		expect(r.members).toEqual([
 			{ userId: ME, roleIds: [] },
-			{ userId: BOB, roleIds: ['r1'] }
+			{ userId: BOB, roleIds: ['r1'], nick: 'Bobby' }
 		]);
-		expect(r.users.map((u) => u.displayName)).toEqual(['alice', 'Bobby']);
+		expect(r.users.map((u) => u.displayName)).toEqual(['alice', 'bob']);
 	});
 
 	it('carries whether a role can be mentioned', () => {
 		const r = toMembers([], [{ id: 'r1', name: 'Mods', position: 2, hoist: true, mentionable: true }]);
 		expect(r.roles[0].mentionable).toBe(true);
+	});
+
+	it('keeps a nick on the member, never as the name of the person', () => {
+		const r = toMembers([{ community_id: 'g1', fid: BOB, roles: [], nick: ' Bobby ' }], []);
+		expect(r.members).toEqual([{ userId: BOB, roleIds: [], nick: 'Bobby' }]);
+		expect(r.users[0].displayName).toBe('bob');
 	});
 
 	// Ported from the desktop's map.rs test of the MENTION_EVERYONE bit.
@@ -182,8 +188,7 @@ describe('people and DMs', () => {
 	it('names an unknown person by the local part of the address', () => {
 		expect(localPart(BOB)).toBe('bob');
 		expect(userOf(BOB)).toEqual({ id: BOB, handle: BOB, displayName: 'bob', presence: 'offline' });
-		// A nick is kept apart from a name that only stands in for one.
-		expect(userOf(BOB, 'Bobby')).toMatchObject({ displayName: 'Bobby', named: true });
+		expect(userOf(BOB, 'Bobby')).toMatchObject({ displayName: 'Bobby' });
 	});
 
 	it('maps a DM and a group DM', () => {

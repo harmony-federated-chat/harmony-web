@@ -64,10 +64,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const user = $derived(view?.user ?? (target ? app.users[target.userId] : undefined));
 	const mine = $derived(!!target && target.userId === app.me?.id);
 	// Somebody else's persona where the page was opened from: nothing of the account's profile
-	// shows (chat spec §2.11), only the address, which the place shows anyway.
+	// shows (chat spec §2.11), only the address, which the place shows anyway. The same for
+	// somebody the place says nothing about.
 	const place = $derived(target?.communityId ?? target?.place);
-	const masked = $derived(!!target && !mine && !!app.personaIn(place, target.userId));
-	const shown = $derived(masked && target ? app.shownIn(place, target.userId) : undefined);
+	const there = $derived(target && !mine ? app.shownIn(place, target.userId) : undefined);
+	const persona = $derived(target && !mine ? app.personaIn(place, target.userId) : undefined);
+	const masked = $derived(!!persona || !!there?.hidden);
+	const shown = $derived(masked ? there : undefined);
+	const bio = $derived(masked ? persona?.bio : view?.bio);
 	const line = $derived(target ? app.statusLineOf(target.userId) : null);
 
 	async function message() {
@@ -117,10 +121,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if !view && !error}<p class="muted">Loading the full profile…</p>{/if}
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			{#if view}
-				{#if view.bio && !masked}<div class="bio"><Markdown blocks={app.markdown(view.bio)} ctx={app.mdContext()} /></div>{/if}
+				{#if bio}<div class="bio"><Markdown blocks={app.markdown(bio)} ctx={app.mdContext()} /></div>{/if}
 				<div class="muted">Server: {view.server}</div>
 				{#if view.joined}<div class="muted">Joined this community on {dateText(view.joined, offset())}</div>{/if}
-				{#if view.created}<div class="muted">Account made on {dateText(view.created, offset())}</div>{/if}
+				{#if view.created && !masked}<div class="muted">Account made on {dateText(view.created, offset())}</div>{/if}
 				{#if view.note}<p class="muted">{view.note}</p>{/if}
 				{#if view.roles.length}
 					<h4>Roles</h4>
@@ -176,7 +180,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<button class="btn" onclick={() => app.unblock(target.userId)}>Unblock</button>
 				{:else}
 					<button class="btn primary" disabled={busy} onclick={message}>Message</button>
-					<button class="btn danger" onclick={() => app.askBlock(target.userId)}>Block</button>
+					<button class="btn danger" onclick={() => app.askBlock(target.userId, place)}>Block</button>
 				{/if}
 			{/if}
 			<button class="btn" onclick={() => (open = false)}>Close</button>

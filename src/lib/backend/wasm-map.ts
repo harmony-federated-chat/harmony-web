@@ -40,7 +40,6 @@ export const userOf = (fid: string, name?: string | null): User => ({
 	id: fid,
 	handle: fid,
 	displayName: name?.trim() || localPart(fid),
-	...(name?.trim() ? { named: true } : {}),
 	presence: 'offline'
 });
 
@@ -168,8 +167,8 @@ export function toMembers(
 			if (r.color) role.color = hex(r.color);
 			return role;
 		}),
-		members: members.map((m) => ({ userId: m.fid, roleIds: m.roles })),
-		users: members.map((m) => userOf(m.fid, m.nick))
+		members: members.map((m) => ({ userId: m.fid, roleIds: m.roles, ...(m.nick?.trim() ? { nick: m.nick.trim() } : {}) })),
+		users: members.map((m) => userOf(m.fid))
 	};
 }
 

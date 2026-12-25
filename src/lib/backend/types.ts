@@ -12,8 +12,6 @@ export interface User {
 	/** Federated handle, e.g. "alice@example.org". */
 	handle: string;
 	displayName: string;
-	/** The name is a community nick, which a profile's display name does not replace. */
-	named?: boolean;
 	presence: Presence;
 	statusText?: string;
 	/** Custom status and activity (spec §2.19). */
@@ -36,6 +34,8 @@ export interface Role {
 export interface Member {
 	userId: Id;
 	roleIds: Id[];
+	/** Their name in this community only. */
+	nick?: string;
 	/** The persona this member presents here, verified (instead of their account's name and picture). */
 	persona?: PersonaMark;
 }
@@ -536,7 +536,7 @@ export type BackendEvent =
 	| { type: 'readers.changed' }
 	| { type: 'conversation.created'; conversation: DirectConversation }
 	| { type: 'conversation.pending'; conversationId: Id; pending: Id[] }
-	| { type: 'conversation.personas'; conversationId: Id; personas: Record<Id, PersonaMark>; myPersona?: string }
+	| { type: 'conversation.personas'; conversationId: Id; personas: Record<Id, PersonaMark>; myPersona?: string; memberIds?: Id[] }
 	/** `device`: a mark that the edit adds. Without one the message keeps its own, until `message.checked`. */
 	| { type: 'message.edited'; conversationId: Id; messageId: Id; authorId: Id; content: string; device?: DeviceMark }
 	/** Only the mark of a message changes: it is no new one. */
@@ -789,6 +789,7 @@ export interface PersonaInfo {
 export interface PersonaMark {
 	pid: string;
 	displayName?: string;
+	bio?: string;
 	/** An image of the persona's owner. */
 	avatar?: string;
 }

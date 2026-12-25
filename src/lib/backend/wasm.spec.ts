@@ -630,6 +630,50 @@ describe('WasmBackend: messaging', () => {
 		return { f, b };
 	}
 
+	/** A group `g` whose `bob` presents a persona, checked once `checked` is called. */
+	async function presenting() {
+		const { b, f } = await signedIn();
+		const asked: (() => void)[] = [];
+		f.chatRef().verifyPersona = async (cert) => {
+			await new Promise<void>((r) => asked.push(r));
+			return { pid: 'owl', display_name: cert as string, bio: 'Hoots.', avatar: null };
+		};
+		const seen: BackendEvent[] = [];
+		b.subscribe((e) => seen.push(e));
+		const channel = (id: string, name: string) => ({ id, type: 'group_dm', recipients: [ME, BOB], personas: { [BOB]: name } }) as unknown as W.Channel;
+		const settle = async () => {
+			await new Promise((r) => setTimeout(r, 0));
+		};
+		return { b, f, seen, asked, channel, settle };
+	}
+
+	it('tells nothing of a conversation before the persona there is checked, and in order', async () => {
+		const { f, seen, asked, channel, settle } = await presenting();
+		f.emit({ type: 'dmCreated', channel: channel('g', 'Night Owl') });
+		f.emit({ type: 'messageCreated', message: textMessage('m1', 'g', 'hi') });
+		f.emit({ type: 'dmUpdated', channel: channel('g', 'Barn Owl') });
+		// Another conversation is not held up.
+		f.emit({ type: 'messageDeleted', channel_id: 'c1', id: 'x' });
+		await settle();
+		expect(seen.map((e) => e.type)).toEqual(['message.deleted']);
+		asked.shift()!();
+		await settle();
+		expect(seen.map((e) => e.type)).toEqual(['message.deleted', 'conversation.created', 'message.created']);
+		asked.shift()!();
+		await settle();
+		const last = seen.at(-1) as Extract<BackendEvent, { type: 'conversation.personas' }>;
+		expect(last).toMatchObject({ type: 'conversation.personas', memberIds: [ME, BOB], personas: { [BOB]: { displayName: 'Barn Owl', bio: 'Hoots.' } } });
+	});
+
+	it('goes on with a conversation after a check that fails', async () => {
+		const { f, seen, channel, settle } = await presenting();
+		f.chatRef().verifyPersona = async () => Promise.reject(new Error('down'));
+		f.emit({ type: 'dmCreated', channel: channel('g', 'Night Owl') });
+		f.emit({ type: 'messageDeleted', channel_id: 'g', id: 'm1' });
+		await settle();
+		expect(seen.map((e) => e.type)).toEqual(['conversation.created', 'message.deleted']);
+	});
+
 	it('edits and deletes', async () => {
 		const { b, f } = await signedIn();
 		await b.editMessage('c1', 'm1', 'new');
@@ -1540,7 +1584,7 @@ describe('WasmBackend: DMs, privacy, receipts and the rail', () => {
 		b.subscribe((e) => seen.push(e));
 		f.emit({ type: 'dmCreated', channel: dm });
 		f.emit({ type: 'dmUpdated', channel: dm });
-		await vi.waitFor(() => expect(seen).toContainEqual({ type: 'conversation.personas', conversationId: 'd1', personas: marks }));
+		await vi.waitFor(() => expect(seen).toContainEqual({ type: 'conversation.personas', conversationId: 'd1', personas: marks, memberIds: [ME, BOB] }));
 		expect(seen).toContainEqual(expect.objectContaining({ type: 'conversation.created', conversation: expect.objectContaining({ personas: marks }) }));
 	});
 

@@ -65,6 +65,21 @@ describe('what a place shows', () => {
 	});
 	it('a persona without name or picture shows the address name, never the account profile', () => {
 		const ada = { id: 'ada7@a.example', displayName: 'Ada Lovelace' };
-		expect(shownAs(ada, { pid: 'work' })).toEqual({ name: 'ada7', picture: undefined, seed: 'persona:work' });
+		expect(shownAs(ada, { pid: 'work' })).toEqual({ name: 'work', picture: undefined, seed: 'persona:work' });
+	});
+});
+
+describe('a nick in a community', () => {
+	const user = { id: 'u', displayName: 'Ada' };
+
+	it('wins over the persona name, which keeps its picture and colour', () => {
+		expect(shownAs(user, { pid: 'owl', displayName: 'Night Owl', avatar: 'img1' }, 'Bobby')).toEqual({
+			name: 'Bobby', picture: { user: 'u', image: 'img1' }, seed: 'persona:owl'
+		});
+		expect(shownAs(user, { pid: 'owl' }, 'Bobby')).toMatchObject({ name: 'Bobby', picture: undefined, seed: 'persona:owl' });
+	});
+
+	it('names the account without a persona too', () => {
+		expect(shownAs(user, undefined, 'Bobby')).toEqual({ name: 'Bobby', picture: { user: 'u' }, seed: 'u' });
 	});
 });
