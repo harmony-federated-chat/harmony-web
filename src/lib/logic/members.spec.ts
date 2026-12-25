@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { groupMembers, initials } from './members';
+import { groupMembers, hueFor, initials } from './members';
 import type { Member, Role, User } from '../backend/types';
 
 const u = (id: string, displayName: string, presence: User['presence']): User => ({
@@ -49,5 +49,13 @@ describe('initials', () => {
 		expect(initials('Ada Lindqvist')).toBe('AL');
 		expect(initials('cy')).toBe('C');
 		expect(initials('  ')).toBe('?');
+	});
+});
+
+// The same vectors are in the desktop's `theme.rs`: the same person has the same colour in both apps.
+describe('hueFor', () => {
+	it('gives the colours the desktop gives', () => {
+		const vectors = { 'alice@chat.example': 284, 'zoë@bücher.example': 210, '🦊fox@chat.example': 131, 'persona:work': 55 };
+		for (const [seed, hue] of Object.entries(vectors)) expect(hueFor(seed), seed).toBe(hue);
 	});
 });
