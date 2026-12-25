@@ -49,7 +49,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{#if p.message.content}<div class="pinned-text"><Markdown blocks={app.markdown(p.message.content)} ctx={app.mdContext(p.message.conversationId)} /></div>{:else if p.message.sticker}<p>[sticker]</p>{:else}<p>Attachment</p>{/if}
 					<DeviceNote message={p.message} />
 					<div class="foot">
-						<small>Pinned by {app.userName(p.pinnedBy)}</small>
+						<small>Pinned by {app.nameAt(conversationId, p.pinnedBy)}</small>
 						<button class="linklike" onclick={() => app.setPinned(conversationId, p.message.id, false)}>Unpin</button>
 					</div>
 				{/if}

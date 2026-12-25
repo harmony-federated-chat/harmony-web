@@ -431,6 +431,7 @@ export class WasmBackend implements Backend {
 			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
 				void this.recheck();
 			}
+			if (event.type === 'dmCreated' || event.type === 'dmUpdated') return this.dmEvent(event, me);
 			for (const e of toEvents(event, me)) {
 				if (e.type === 'message.created') this.tagsOf(event);
 				this.emit(e);
@@ -445,6 +446,20 @@ export class WasmBackend implements Backend {
 			this.env.storage.removeItem(PAIR_KEY);
 			await this.chat.requestApproval(secret).catch(() => {});
 		}
+	}
+
+	/** A DM made or changed, with the personas presented in it. Somebody's persona must be known
+	 * before the conversation shows, else it shows their account. */
+	private dmEvent(event: W.ChatEvent & { channel: W.Channel }, me: { fid: string; sessionId: string }): void {
+		const raw = event.channel;
+		const say = (dm?: DirectConversation) => {
+			for (const e of toEvents(event, me)) this.emit(dm && e.type === 'conversation.created' ? { ...e, conversation: dm } : e);
+			if (event.type === 'dmUpdated') {
+				this.emit({ type: 'conversation.personas', conversationId: raw.id, personas: dm?.personas ?? {}, ...(dm?.myPersona ? { myPersona: dm.myPersona } : {}) });
+			}
+		};
+		if (Object.keys(raw.personas ?? {}).length) void this.withPersonas(toDm(raw), raw).then(say);
+		else say();
 	}
 
 	/** Asks the server whether `session` is over, and again later until that is clear. Its keys go
@@ -1204,7 +1219,8 @@ export class WasmBackend implements Backend {
 	}
 
 	async acceptDmInvite(code: string, host?: string | null): Promise<DirectConversation> {
-		return toDm(await this.client().acceptDmInvite(host || (this.client().fid.split('@').pop() ?? ''), code));
+		const raw = await this.client().acceptDmInvite(host || (this.client().fid.split('@').pop() ?? ''), code);
+		return this.withPersonas(toDm(raw), raw);
 	}
 
 	private isHome(host: string): boolean {
@@ -1252,7 +1268,7 @@ export class WasmBackend implements Backend {
 			if (found.request && !(await this.client().listDmRequests()).some((r) => r.channel_id === found.id)) {
 				return draftOf(me, others[0], Date.now());
 			}
-			return { ...toDm(found), ...(found.request ? { request: true } : {}) };
+			return { ...(await this.withPersonas(toDm(found), found)), ...(found.request ? { request: true } : {}) };
 		}
 		return this.startGroup(others, name, null);
 	}
@@ -1265,7 +1281,10 @@ export class WasmBackend implements Backend {
 	}
 
 	async sendFirstMessage(to: Id, content: string, persona: string | null = null): Promise<DirectConversation> {
-		if (!persona) return toDm(await this.client().startDm(to, content));
+		if (!persona) {
+			const plain = await this.client().startDm(to, content);
+			return this.withPersonas(toDm(plain), plain);
+		}
 		// The persona goes into the request itself (desktop `send_first_message`).
 		const raw = await this.client().startDmAs(to, content, persona).catch((e) => Promise.reject(friendly(e)));
 		const dm = await this.withPersonas(toDm(raw), raw);
@@ -1283,7 +1302,8 @@ export class WasmBackend implements Backend {
 	}
 
 	async acceptDmRequest(id: Id): Promise<DirectConversation> {
-		return toDm(await this.client().acceptDmRequest(id));
+		const raw = await this.client().acceptDmRequest(id);
+		return this.withPersonas(toDm(raw), raw);
 	}
 
 	ignoreDmRequest(id: Id, ignored: boolean): Promise<void> {

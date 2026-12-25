@@ -29,11 +29,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		!!app.communityOf(conversationId)
 			? []
 			: [
-					...app.voice.recordsIn(conversationId).map((c) => ({ id: c.id, timestamp: c.started_at, text: callRecordText(c, app.me?.id ?? '', (f) => app.userName(f)) })),
+					...app.voice.recordsIn(conversationId).map((c) => ({ id: c.id, timestamp: c.started_at, text: callRecordText(c, app.me?.id ?? '', (f) => app.nameAt(conversationId, f)) })),
 					...(app.participantChanges[conversationId] ?? []).map((c, i) => ({
 						id: `people:${i}:${c.at}`,
 						timestamp: c.at,
-						text: participantText(c, app.me?.id ?? '', (f) => app.userName(f)),
+						text: participantText(c, app.me?.id ?? '', (f) => app.nameAt(conversationId, f)),
 						people: true
 					}))
 				]
@@ -278,12 +278,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{@const [shown, more] = split(readers, inCommunity)}
 		<button
 			class="readers"
-			aria-label="Read by {readers.map((r) => app.userName(r.user)).join(', ')}"
-			title={readers.slice(0, 12).map((r) => `${app.userName(r.user)} ${r.at ? 'read ' + formatAgo(app.prefs.now, r.at) : 'read'}`).join('\n')}
+			aria-label="Read by {readers.map((r) => app.nameAt(conversationId, r.user)).join(', ')}"
+			title={readers.slice(0, 12).map((r) => `${app.nameAt(conversationId, r.user)} ${r.at ? 'read ' + formatAgo(app.prefs.now, r.at) : 'read'}`).join('\n')}
 			onclick={() => (app.prefs.readers = { conversationId, messageId: id })}
 		>
 			{#each shown as r (r.user)}
-				<Avatar id={r.user} name={app.userName(r.user)} size={16} picture={{ user: r.user }} />
+				{@const who = app.shownAt(conversationId, r.user)}
+				<Avatar id={who.seed} name={who.name} size={16} picture={who.picture} />
 			{/each}
 			{#if more > 0}<span class="more">+{more}</span>{/if}
 		</button>

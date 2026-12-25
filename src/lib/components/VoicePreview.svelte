@@ -70,7 +70,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		onkeydown={key}
 	>
 		{#key main.id}<video use:show={main.stream} use:watch={{ id: main.id, report }} muted playsinline autoplay></video>{/key}
-		<span class="cap">{app.userName(main.fid)}{main.kind === 'screen' ? ' (screen)' : ''}</span>
+		<span class="cap">{call ? app.nameAt(call.channel, main.fid) : ''}{main.kind === 'screen' ? ' (screen)' : ''}</span>
 	</div>
 {/if}
 

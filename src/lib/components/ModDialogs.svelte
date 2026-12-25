@@ -57,12 +57,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			m.userMenu = null;
 			return;
 		}
-		const name = app.userName(mm.user);
+		const name = app.shownIn(mm.community ?? mm.conversationId, mm.user).name;
 		m.userMenu = null;
 		switch (item.kind) {
 			case 'profile':
 			case 'roles':
-				app.openProfile(mm.user, mm.community ?? undefined);
+				app.openProfile(mm.user, mm.community ?? undefined, mm.conversationId);
 				break;
 			case 'message': {
 				try {
@@ -113,8 +113,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {#if menu && lines.length}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="backdrop" onclick={() => (m.userMenu = null)} oncontextmenu={(e) => (e.preventDefault(), (m.userMenu = null))}>
-		<div class="menu" role="menu" tabindex="-1" aria-label="Menu for {app.userName(menu.user)}" style:left="{left}px" style:top="{top}px" onclick={(e) => e.stopPropagation()}>
-			<small>{app.userName(menu.user)}</small>
+		<div class="menu" role="menu" tabindex="-1" aria-label="Menu for {app.shownIn(menu.community ?? menu.conversationId, menu.user).name}" style:left="{left}px" style:top="{top}px" onclick={(e) => e.stopPropagation()}>
+			<small>{app.shownIn(menu.community ?? menu.conversationId, menu.user).name}</small>
 			{#each lines as it (it.kind + (it.kind === 'timeout' ? it.seconds : ''))}
 				<button role="menuitem" class:danger={it.kind === 'kick' || it.kind === 'ban' || it.kind === 'block'} onclick={() => pick(it)}>{itemLabel(it)}</button>
 			{/each}

@@ -82,7 +82,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	);
 
 	function startEdit() {
-		const text = app.mentionText(message.content);
+		const text = app.mentionText(message.content, message.conversationId);
 		app.edits[editKey] = { draft: text, original: text };
 		picker = false;
 	}
@@ -105,7 +105,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	async function saveEdit() {
 		const text = draft.trim();
 		if (saving) return;
-		if (!text || text === app.mentionText(message.content)) {
+		if (!text || text === app.mentionText(message.content, message.conversationId)) {
 			stopEdit();
 			return;
 		}
@@ -232,7 +232,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<strong class="author">{author.name}</strong>
 						<span class="hooked" title="Posted by a webhook. It is not encrypted.">Webhook</span>
 					{:else}
-						<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY))}>{author.name}</button>
+						<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community, message.conversationId)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY, message.conversationId))}>{author.name}</button>
 					{/if}
 					<time datetime={new Date(message.createdAt).toISOString()} title={dateAndTime(message.createdAt)}>
 						{clockTime(message.createdAt)}
@@ -334,7 +334,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 								class:mine={mineR}
 								aria-pressed={mineR}
 								aria-label="{emojiLabel(r.emoji)} {reactionCount(r)}, {mineR ? 'remove your reaction' : 'add your reaction'}"
-								title={app.reactorNames(message.id, r.emoji).join(', ') || undefined}
+								title={app.reactorNames(message.id, r.emoji, message.conversationId).join(', ') || undefined}
 								onmouseenter={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
 								onfocus={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
 								onclick={() => react(r.emoji)}
@@ -361,7 +361,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</p>
 			{:else if message.delivery === 'unverified'}
 				<p class="status warn" role="alert">
-					<Icon name="alert" size={14} /> This message could not be verified and may not be from {app.userName(message.authorId)}.
+					<Icon name="alert" size={14} /> This message could not be verified and may not be from {app.nameAt(message.conversationId, message.authorId)}.
 				</p>
 			{/if}
 		</div>

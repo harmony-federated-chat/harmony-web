@@ -72,7 +72,7 @@ describe('edit and reactions', () => {
 		await app.react(channel, id, '👍');
 		expect(app.conversation(channel).messages.at(-1)!.reactions).toHaveLength(1);
 		await app.loadReactors(channel, id, '👍');
-		expect(app.reactorNames(id, '👍')).toHaveLength(1);
+		expect(app.reactorNames(id, '👍', channel)).toHaveLength(1);
 		await app.react(channel, id, '👍');
 		expect(app.conversation(channel).messages.at(-1)!.reactions).toHaveLength(0);
 	});
@@ -265,7 +265,7 @@ describe('mentions and commands', () => {
 		await app.send(channel, 'hi @Ada Lindqvist and `@Bo Takahashi`');
 		expect(sent[0].content).toBe('hi <@u-ada> and `@Bo Takahashi`');
 		expect(sent[0].mentions).toEqual({ users: ['u-ada'], roles: [], everyone: false });
-		expect(app.mentionText('hi <@u-ada> <@&r1> <@zz>')).toBe('hi @Ada Lindqvist <@&r1> <@zz>');
+		expect(app.mentionText('hi <@u-ada> <@&r1> <@zz>', channel)).toBe('hi @Ada Lindqvist <@&r1> <@zz>');
 	});
 
 	it('roles are offered when mentionable, all roles and @everyone with the permission, not in DMs', async () => {

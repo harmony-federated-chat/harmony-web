@@ -43,7 +43,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{:else if mod.tab === 'reports'}
 					{#if mod.reports}<ModReports tab={mod.reports} community={mod.community} />{/if}
 				{:else if mod.tab === 'audit'}
-					{#if mod.audit}<ModAudit tab={mod.audit} />{/if}
+					{#if mod.audit}<ModAudit tab={mod.audit} community={mod.community} />{/if}
 				{:else if mod.tab === 'rules'}
 					{#if mod.rules}<ModRules tab={mod.rules} />{:else if !mod.notice}<p class="muted">Loading the rules...</p>{/if}
 				{:else if mod.tab === 'channels'}

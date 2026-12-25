@@ -8,11 +8,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import type { AuditTab } from '../logic/modtabs.svelte';
 	import { formatAgo } from '../logic/text';
 
-	let { tab }: { tab: AuditTab } = $props();
+	let { tab, community }: { tab: AuditTab; community: string } = $props();
 	const app = useApp();
-	const by = (actor: string) => (actor === 'system' ? "The host's rules" : app.userName(actor));
+	const by = (actor: string) => (actor === 'system' ? "The host's rules" : app.shownIn(community, actor).name);
 	const sub = (e: { target?: string; detail: string; reason?: string }) =>
-		[e.target ? `on ${app.userName(e.target)}` : '', e.detail, e.reason ? `reason: ${e.reason}` : ''].filter(Boolean).join(' · ');
+		[e.target ? `on ${app.shownIn(community, e.target).name}` : '', e.detail, e.reason ? `reason: ${e.reason}` : ''].filter(Boolean).join(' · ');
 </script>
 
 <h3>Audit log</h3>

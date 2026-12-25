@@ -78,7 +78,7 @@ export class VoiceUi {
 
 	constructor(
 		private engineOf: () => VoiceEngine | undefined,
-		private nameOf: (fid: string) => string,
+		private nameOf: (fid: string, channel: string) => string,
 		private meOf: () => string = () => '',
 		/** Who is blocked: their calls do not ring (empty while the list is not known). */
 		private blockedOf: () => readonly string[] = () => [],
@@ -379,7 +379,7 @@ export class VoiceUi {
 		const e = this.get();
 		if (!e) return [];
 		const own = e.own();
-		return roomMembers(e.room(channel), e.speaking(channel), this.nameOf, {
+		return roomMembers(e.room(channel), e.speaking(channel), (fid) => this.nameOf(fid, channel), {
 			own: own?.channel_id === channel ? own.connection_id : undefined,
 			ownSpeaking: e.localSpeaking?.() ?? false,
 			unverified: e.unverified?.() ?? []

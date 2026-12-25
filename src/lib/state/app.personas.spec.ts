@@ -4,6 +4,7 @@
 // Personas in the app state (desktop `app/profile.rs` `persona_tests`, `app/dialogs.rs`).
 import { describe, expect, it } from 'vitest';
 import { MockBackend } from '../backend/mock';
+import type { Message } from '../backend/types';
 import { AppState } from './app.svelte';
 
 async function start() {
@@ -165,5 +166,52 @@ describe('a first message that fails', () => {
 		await app.send(dm.id, 'a long first message');
 		expect(app.returned).toBeNull();
 		expect(app.dms.some((d) => d.memberIds.includes('u-new'))).toBe(true);
+	});
+});
+
+// Where a persona is presented, the account's name and picture show nowhere (chat spec §2.11).
+describe("somebody else's persona", () => {
+	async function masked() {
+		const { app } = await start();
+		const cid = app.communities[0].id;
+		const channel = app.structure[cid].channels[0].id;
+		const other = app.roster[cid].members.find((m) => m.userId !== app.meId)!;
+		const account = app.userName(other.userId);
+		other.persona = { pid: 'owl', displayName: 'Night Owl' };
+		return { app, cid, channel, fid: other.userId, account };
+	}
+
+	it('is shown in a thread of the community as in its channels', async () => {
+		const { app, channel, fid } = await masked();
+		const find = app.threads.list.find.bind(app.threads.list);
+		app.threads.list.find = (id) => (id === 'thread-1' ? ({ channelId: channel } as ReturnType<typeof find>) : find(id));
+		expect(app.shownAt('thread-1', fid).name).toBe('Night Owl');
+	});
+
+	it('is the name in mentions, suggestions, reactions, typing, notifications and editing', async () => {
+		const { app, channel, fid, account } = await masked();
+		const m = { id: 'm1', conversationId: channel, authorId: fid, content: `hi <@${fid}>` } as Message;
+		expect(app.mdContext(channel).userName(fid)).toBe('Night Owl');
+		expect(app.textOf(m)).toContain('@Night Owl');
+		expect(app.textOf(m)).not.toContain(account);
+		expect(app.writerName(m)).toBe('Night Owl');
+		expect(app.mentionText(`<@${fid}>`, channel)).toBe('@Night Owl');
+		expect(app.mentionables(channel).find((x) => x.id === fid)?.name).toBe('Night Owl');
+		(app as unknown as { reactors: Record<string, string[]> }).reactors[`m1 👍`] = [fid];
+		expect(app.reactorNames('m1', '👍', channel)).toEqual(['Night Owl']);
+		(app as unknown as { typing: { note(c: string, u: string, now: number): void } }).typing.note(channel, fid, Date.now());
+		expect(app.typingNames(channel)).toContain('Night Owl');
+		expect(app.typingNames(channel)).not.toContain(account);
+	});
+
+	it('is known as presented where the profile is opened from', async () => {
+		const { app, cid, channel, fid } = await masked();
+		const where = () => app.personaIn(app.profileOpen!.communityId ?? app.profileOpen!.place, fid);
+		app.openProfile(fid, cid);
+		expect(where()?.pid).toBe('owl');
+		app.openProfile(fid, undefined, channel);
+		expect(where()?.pid).toBe('owl');
+		app.openProfile(fid);
+		expect(where()).toBeUndefined();
 	});
 });

@@ -39,7 +39,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<li>
 						<button
 							class:offline={u.presence === 'offline'}
-							onclick={() => app.openProfile(u.id, communityId)}
+							onclick={() => app.openProfile(u.id, communityId, dmId ?? undefined)}
 							oncontextmenu={(e) => communityId && (e.preventDefault(), app.manage.openUserMenu(u.id, communityId, e.clientX, e.clientY))}
 							aria-label="{shown(u.id).name}, {presenceWord(u.presence, u.id === app.me?.id)}{u.id === app.me?.id ? ', you' : ', open profile'}"
 						>

@@ -36,7 +36,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const label = (t: StageTile) => {
 		const tile = tilesById.get(t.id);
-		const name = memberOf(t.connectionId)?.name ?? app.userName(t.fid);
+		const name = memberOf(t.connectionId)?.name ?? app.nameAt(channel, t.fid);
 		return `${name}${t.kind === 'screen' ? ' (screen)' : ''}${tile?.local || (t.kind === 'avatar' && t.connectionId === own) ? ' (you)' : ''}`;
 	};
 	const own = $derived(voice.ownConnection);
@@ -50,7 +50,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if real}
 			<video use:show={real.stream} use:watch={{ id: t.id, report }} muted playsinline autoplay></video>
 		{:else}
-			<div class="avatar"><Avatar id={t.fid} name={m?.name ?? app.userName(t.fid)} size={big ? 96 : 48} /></div>
+			{@const who = app.shownAt(channel, t.fid)}
+			<div class="avatar"><Avatar id={who.seed} name={who.name} size={big ? 96 : 48} /></div>
 		{/if}
 		{#if real}
 			<button class="icon-btn focus" aria-label={`${voice.focusId === t.id ? 'Unfocus' : 'Focus'} ${label(t)}`} onclick={() => voice.focus(t.id)}>

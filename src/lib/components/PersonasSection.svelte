@@ -27,7 +27,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<li class="card" data-testid="persona-{x.pid}">
 			<div class="who">
 				{#key p.version}
-					<Avatar id={personaSeed(x.pid)} name={x.displayName || x.pid} size={40} picture={app.meId ? { user: app.meId, image: x.avatar } : undefined} />
+					<Avatar id={personaSeed(x.pid)} name={x.displayName || x.pid} size={40} picture={app.meId && x.avatar ? { user: app.meId, image: x.avatar } : undefined} />
 				{/key}
 				<div>
 					<strong>{x.displayName || x.pid}</strong>

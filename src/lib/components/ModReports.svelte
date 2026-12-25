@@ -12,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 	const perms = $derived(app.permsOf(community));
 	const r = $derived(tab.selectedReport());
-	const who = (id?: string) => (id ? app.userName(id) : 'unknown');
+	const who = (id?: string) => (id ? app.shownIn(community, id).name : 'unknown');
 </script>
 
 <div class="head">

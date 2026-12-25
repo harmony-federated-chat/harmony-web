@@ -6,7 +6,7 @@
 // joins her community and sees it there.
 import { expect } from '@playwright/test';
 import { test } from './csp';
-import { JUDY, NIAJ, device, send } from './helpers';
+import { JUDY, NIAJ, composer, device, send } from './helpers';
 
 /** An 8x8 PNG, for a picture. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
@@ -58,6 +58,17 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(g.page).toHaveURL(channelUrl);
 	await expect(g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' })).toBeVisible();
 
+	// --- Niaj sees nothing of the account's profile: not on the persona's page, not in suggestions.
+	await g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' }).click();
+	const theirs = g.page.getByRole('dialog', { name: 'Profile' });
+	await expect(theirs.getByRole('heading', { name: 'Work Judy' })).toBeVisible();
+	await expect(theirs.getByText('Server:')).toBeVisible();
+	await expect(theirs).not.toContainText('judy Test');
+	await g.page.keyboard.press('Escape');
+	await composer(g.page).fill('@Work');
+	await expect(g.page.getByRole('option', { name: /Work Judy/ })).toBeVisible();
+	await composer(g.page).fill('');
+
 	// --- A DM as the persona: Message in Niaj's profile asks which identity.
 	// The new member shows live, without a reload.
 	await expect(members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Judy' })).toHaveCount(1);
@@ -74,6 +85,33 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await page.goto('/channels/@me');
 	await page.locator('a.dm').first().click();
 	await expect(page.getByRole('button', { name: 'Show as: Work Judy' })).toBeVisible();
+
+	// --- A call as the persona rings and shows as the persona.
+	await g.page.goto('/channels/@me');
+	await g.page.getByRole('button', { name: /Message requests/ }).click();
+	const requests = g.page.getByRole('dialog', { name: 'Message requests' });
+	await expect(requests).toContainText('Work Judy');
+	await expect(requests).not.toContainText('judy Test');
+	await requests.getByRole('button', { name: 'Accept' }).click();
+	await expect(g.page.locator('a.dm').first()).toContainText('Work Judy');
+	await page.getByRole('button', { name: 'Start a call' }).click();
+	const ringing = g.page.getByRole('alertdialog', { name: 'Incoming call' });
+	await expect(ringing).toContainText('Work Judy is calling');
+	await expect(ringing).not.toContainText('judy Test');
+	await ringing.getByRole('button', { name: 'Accept' }).click();
+	// The call's own view (`?call=1`), reached without a reload, which would leave the call.
+	await g.page.evaluate(() => {
+		const a = Object.assign(document.createElement('a'), { href: '?call=1' });
+		document.body.append(a);
+		a.click();
+		a.remove();
+	});
+	const stage = g.page.getByTestId('voice-stage');
+	await expect(stage.getByText('Work Judy').first()).toBeVisible();
+	await expect(stage).not.toContainText('judy Test');
+	await expect(stage.getByRole('img', { name: /judy Test/ })).toHaveCount(0);
+	await g.page.getByRole('button', { name: 'Leave call' }).first().click();
+	await page.getByRole('button', { name: 'Leave call' }).first().click();
 
 	// --- A picture for it.
 	await page.goto('/settings');

@@ -93,7 +93,7 @@ export class ManageState {
 	/** The menu on a user, drawn at the pointer. `community` is absent in a DM. */
 	userMenu = $state<{
 		user: Id;
-		community: Id | null;
+		community: Id | null; conversationId?: Id;
 		x: number;
 		y: number;
 	} | null>(null);
@@ -360,7 +360,7 @@ export class ManageState {
 		this.menu = null;
 		const r = this.app.roster[community];
 		const roles: [string, string][] = (r?.roles ?? []).filter((x) => x.id !== community).map((x) => [x.id, x.name]);
-		const members: [string, string][] = (r?.members ?? []).map((m) => [m.userId, this.app.userName(m.userId)]);
+		const members: [string, string][] = (r?.members ?? []).map((m) => [m.userId, this.app.shownIn(community, m.userId).name]);
 		const editor = new ChanPermsEditor(community, id, name, category, roles, members);
 		this.chanPerms = { community, editor };
 		try {
@@ -511,8 +511,8 @@ export class ManageState {
 	}
 
 	/** Opens the menu on a user at the pointer (a DM has no community). */
-	openUserMenu(user: Id, community: Id | null, x: number, y: number) {
-		this.userMenu = { user, community, x, y };
+	openUserMenu(user: Id, community: Id | null, x: number, y: number, conversationId?: Id) {
+		this.userMenu = { user, community, x, y, ...(conversationId ? { conversationId } : {}) };
 	}
 
 	askMod(community: Id, user: Id, target: ModTarget) {

@@ -63,6 +63,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const user = $derived(view?.user ?? (target ? app.users[target.userId] : undefined));
 	const mine = $derived(!!target && target.userId === app.me?.id);
+	// Somebody else's persona where the page was opened from: nothing of the account's profile
+	// shows (chat spec §2.11), only the address, which the place shows anyway.
+	const place = $derived(target?.communityId ?? target?.place);
+	const masked = $derived(!!target && !mine && !!app.personaIn(place, target.userId));
+	const shown = $derived(masked && target ? app.shownIn(place, target.userId) : undefined);
 	const line = $derived(target ? app.statusLineOf(target.userId) : null);
 
 	async function message() {
@@ -96,15 +101,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if target}
 		<div class="card">
 			<div class="banner">
-				{#if view?.hasBanner}
+				{#if view?.hasBanner && !masked}
 					{@const url = app.pictureUrl({ user: target.userId, kind: 'banner' })}
 					{#if url}<img src={url} alt="Banner" />{/if}
 				{/if}
 			</div>
 			<div class="head">
-				<Avatar id={target.userId} name={user?.displayName ?? target.userId} size={72} picture={{ user: target.userId }} />
+				<Avatar id={shown?.seed ?? target.userId} name={shown?.name ?? user?.displayName ?? target.userId} size={72} picture={shown ? shown.picture : { user: target.userId }} />
 				<div>
-					<h3>{user?.displayName ?? target.userId}</h3>
+					<h3>{shown?.name ?? user?.displayName ?? target.userId}</h3>
 					<div class="muted">{user?.handle ?? target.userId}</div>
 				</div>
 			</div>
@@ -112,7 +117,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if !view && !error}<p class="muted">Loading the full profile…</p>{/if}
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			{#if view}
-				{#if view.bio}<div class="bio"><Markdown blocks={app.markdown(view.bio)} ctx={app.mdContext()} /></div>{/if}
+				{#if view.bio && !masked}<div class="bio"><Markdown blocks={app.markdown(view.bio)} ctx={app.mdContext()} /></div>{/if}
 				<div class="muted">Server: {view.server}</div>
 				{#if view.joined}<div class="muted">Joined this community on {dateText(view.joined, offset())}</div>{/if}
 				{#if view.created}<div class="muted">Account made on {dateText(view.created, offset())}</div>{/if}

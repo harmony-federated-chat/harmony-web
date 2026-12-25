@@ -216,9 +216,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if p.readers}
 		<p class="muted">The last message each of them has read.</p>
 		{#each readers as r (r.user)}
+			{@const who = app.shownAt(p.readers.conversationId, r.user)}
 			<div class="card">
-				<Avatar id={r.user} name={app.userName(r.user)} size={28} picture={{ user: r.user }} />
-				<strong class="grow">{app.userName(r.user)}</strong>
+				<Avatar id={who.seed} name={who.name} size={28} picture={who.picture} />
+				<strong class="grow">{who.name}</strong>
 				<small class="muted">{r.at ? `read ${formatAgo(p.now, r.at)}` : 'read'}</small>
 			</div>
 		{:else}

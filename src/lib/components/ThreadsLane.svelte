@@ -79,7 +79,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if isUnread(info)}<span class="dot" aria-label="New messages"></span>{/if}
 			</span>
 			<small>
-				{app.userName(info.ownerId)} · {replies(replyCount(info))} · {formatAgo(Date.now(), info.lastActivity)}{t.isArchived(info) ? ' · archived' : ''}{info.locked ? ' · locked' : ''}
+				{app.nameAt(channelId, info.ownerId)} · {replies(replyCount(info))} · {formatAgo(Date.now(), info.lastActivity)}{t.isArchived(info) ? ' · archived' : ''}{info.locked ? ' · locked' : ''}
 			</small>
 		</button>
 	</li>

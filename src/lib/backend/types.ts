@@ -536,6 +536,7 @@ export type BackendEvent =
 	| { type: 'readers.changed' }
 	| { type: 'conversation.created'; conversation: DirectConversation }
 	| { type: 'conversation.pending'; conversationId: Id; pending: Id[] }
+	| { type: 'conversation.personas'; conversationId: Id; personas: Record<Id, PersonaMark>; myPersona?: string }
 	/** `device`: a mark that the edit adds. Without one the message keeps its own, until `message.checked`. */
 	| { type: 'message.edited'; conversationId: Id; messageId: Id; authorId: Id; content: string; device?: DeviceMark }
 	/** Only the mark of a message changes: it is no new one. */

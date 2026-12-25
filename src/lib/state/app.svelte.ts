@@ -9,7 +9,7 @@ import { countUnsent } from '../logic/unsent';
 import { untrack } from 'svelte';
 import { VoiceUi } from './voice.svelte';
 import type { Backend } from '../backend/backend';
-import type {
+import type { PersonaMark,
 	Attachment,
 	BackendEvent,
 	BotCommand,
@@ -197,7 +197,7 @@ export class AppState {
 	/** Voice channels: the rooms in the channel list and this device's call. */
 	voice = new VoiceUi(
 		() => this.backend?.voice?.(),
-		(fid) => this.userName(fid),
+		(fid, channel) => this.nameAt(channel, fid),
 		() => this.meId ?? '',
 		() => this.blocked,
 		(channel) => {
@@ -285,7 +285,7 @@ export class AppState {
 	/** What people wrote about themselves (custom status, activity), by user. */
 	statuses = $state<Record<Id, UserStatus>>({});
 	/** The profile page that is open (who, and which community's roles it shows). */
-	profileOpen = $state<{ userId: Id; communityId?: Id } | null>(null);
+	profileOpen = $state<{ userId: Id; communityId?: Id; place?: Id } | null>(null);
 	/** "Mention" in the user menu: the composer adds `@name`; `n` makes each request new. */
 	mentionRequest = $state<{ name: string; n: number } | null>(null);
 	/** The "Set status" dialog is open. */
@@ -333,7 +333,7 @@ export class AppState {
 			await this.backend.askAgain(conversationId, userId).catch(() => failed.push(userId));
 		}
 		this.notAsked[conversationId] = failed;
-		if (failed.length) this.note(notAskedNote(failed.map((id) => this.userName(id))));
+		if (failed.length) this.note(notAskedNote(failed.map((id) => this.shownIn(conversationId, id).name)));
 	}
 	/** "Write to somebody" is open, with this in its address field. */
 	writing = $state<string | null>(null);
@@ -1007,14 +1007,13 @@ export class AppState {
 		const user = this.users[userId];
 		const base = { id: userId, displayName: this.userName(userId) };
 		if (!place) return shownAs(base, undefined);
-		const mark = markIn(this.roster[place]?.members, this.dm(place)?.personas, userId);
-		return shownAs(user ?? base, mark);
+		return shownAs(user ?? base, this.personaIn(place, userId));
 	}
 
-	/** Who a message is from: the account's name, or a webhook's own, marked so that it cannot
-	 * pass for a person. */
+	/** Who a message is from: the name shown where it stands (`shownAt`), or a webhook's own,
+	 * marked so that it cannot pass for a person. */
 	writerName(m: Message): string {
-		return m.webhook ? `${m.webhook} (webhook)` : this.userName(m.authorId);
+		return m.webhook ? `${m.webhook} (webhook)` : this.nameAt(m.conversationId, m.authorId);
 	}
 
 	/** Who a message the search found is from, named as the message itself is where it stands. */
@@ -1025,15 +1024,22 @@ export class AppState {
 	/** The place a conversation belongs to: its community, or the conversation itself for a DM. */
 	placeOf(conversationId: Id): Id {
 		if (this.dm(conversationId)) return conversationId;
-		for (const [community, s] of Object.entries(this.structure)) {
-			if (s.channels.some((c) => c.id === conversationId)) return community;
-		}
-		return conversationId;
+		return this.communityOf(conversationId) ?? conversationId;
 	}
 
 	/** What a person shows in a conversation (their persona there, or their account). */
 	shownAt(conversationId: Id, userId: Id): Shown {
 		return this.shownIn(this.placeOf(conversationId), userId);
+	}
+
+	/** The name alone of `shownAt`: for every line about a person inside a conversation. */
+	nameAt(conversationId: Id, userId: Id): string {
+		return this.shownAt(conversationId, userId).name;
+	}
+
+	/** The persona a person presents in a place (a community or a conversation), if any. */
+	personaIn(place: Id | null | undefined, userId: Id): PersonaMark | undefined {
+		return place ? markIn(this.roster[place]?.members, this.dm(place)?.personas, userId) : undefined;
 	}
 
 	/** Loads the personas shown in the places again (after one changed or was deleted). */
@@ -1109,7 +1115,7 @@ export class AppState {
 		else if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
 		else await this.refreshPersonas();
 		if (!wanted()) return undefined;
-		if (dm.notAsked) this.note(notAskedNote(dm.notAsked.map((id) => this.userName(id))));
+		if (dm.notAsked) this.note(notAskedNote(dm.notAsked.map((id) => this.shownIn(dm.id, id).name)));
 		return dm;
 	}
 
@@ -1250,7 +1256,7 @@ export class AppState {
 	typingNames(conversationId: Id): string {
 		void this.tick; // re-evaluate when the timer fires
 		const ids = this.typing.who(conversationId, Date.now()).filter((u) => u !== this.me?.id && !this.isBlocked(u));
-		return typingLabel(ids.map((u) => this.userName(u)));
+		return typingLabel(ids.map((u) => this.nameAt(conversationId, u)));
 	}
 
 	// --- conversations ---------------------------------------------------
@@ -1495,7 +1501,7 @@ export class AppState {
 			if (channelOpened(e)) {
 				this.error = e.message;
 				// Its text goes back into the input field, if that is empty; files stay with the message.
-				if (!job.sticker && job.files.length === 0) this.returned = { conversationId, nonce, text: this.mentionText(job.content), replyTo: job.replyTo };
+				if (!job.sticker && job.files.length === 0) this.returned = { conversationId, nonce, text: this.mentionText(job.content, conversationId), replyTo: job.replyTo };
 			}
 			// A content rule of the community refused it: say which (the message stays to be changed).
 			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
@@ -1795,7 +1801,7 @@ export class AppState {
 		const community = conversationId ? this.communityOf(conversationId) : undefined;
 		const role = (id: Id) => Object.values(this.roster).flatMap((r) => r.roles).find((x) => x.id === id);
 		return {
-			userName: (id) => this.userName(id),
+			userName: (id) => (conversationId ? this.nameAt(conversationId, id) : this.userName(id)),
 			isMe: (id) => id === this.meId,
 			roleName: (id) => role(id)?.name,
 			roleColor: (id) => role(id)?.color,
@@ -1817,7 +1823,7 @@ export class AppState {
 	textOf(m: Message): string {
 		const names: Record<Id, string> = {};
 		// Someone not loaded is named by their address, as in the message.
-		for (const x of m.content.matchAll(/<@([^>\s&]+)>/g)) if (this.users[x[1]] || x[1].includes('@')) names[x[1]] = this.userName(x[1]);
+		for (const x of m.content.matchAll(/<@([^>\s&]+)>/g)) if (this.users[x[1]] || x[1].includes('@')) names[x[1]] = this.nameAt(m.conversationId, x[1]);
 		return this.backend.plainText(m.content, names);
 	}
 
@@ -1847,8 +1853,8 @@ export class AppState {
 		}
 	}
 
-	reactorNames(messageId: Id, emoji: string): string[] {
-		return (this.reactors[`${messageId} ${emoji}`] ?? []).map((u) => this.userName(u));
+	reactorNames(messageId: Id, emoji: string, conversationId: Id): string[] {
+		return (this.reactors[`${messageId} ${emoji}`] ?? []).map((u) => this.nameAt(conversationId, u));
 	}
 
 	/** The community a channel belongs to. */
@@ -1865,7 +1871,7 @@ export class AppState {
 		const dm = this.dms.find((d) => d.id === conversationId);
 		const community = dm ? undefined : this.communityOf(conversationId);
 		const ids = dm ? dm.memberIds : community ? (this.roster[community]?.members ?? []).map((m) => m.userId) : [];
-		const out: Mentionable[] = [...new Set(ids.filter((u) => u !== this.meId))].map((u) => ({ kind: 'user', id: u, name: this.userName(u) }));
+		const out: Mentionable[] = [...new Set(ids.filter((u) => u !== this.meId))].map((u) => ({ kind: 'user', id: u, name: this.shownIn(dm?.id ?? community, u).name }));
 		const roster = community ? this.roster[community] : undefined;
 		if (community && roster) {
 			const all = !!roster.mentionEveryone;
@@ -1902,8 +1908,8 @@ export class AppState {
 	}
 
 	/** Message text for editing: `<@fid>` shown as `@Name`. */
-	mentionText(content: string): string {
-		return toDisplay(content, (u) => (this.users[u] ? this.userName(u) : undefined), (r) => this.roleName(r));
+	mentionText(content: string, conversationId: Id): string {
+		return toDisplay(content, (u) => (this.users[u] ? this.nameAt(conversationId, u) : undefined), (r) => this.roleName(r));
 	}
 
 	/** Messages that came while the connection was down are not events: the read states say what is
@@ -2303,6 +2309,13 @@ export class AppState {
 				if (dm) dm.pending = e.pending.filter((p) => p !== this.meId);
 				break;
 			}
+			case 'conversation.personas': {
+				const dm = this.dms.find((d) => d.id === e.conversationId);
+				if (!dm) break;
+				dm.personas = e.personas;
+				dm.myPersona = e.myPersona;
+				break;
+			}
 			case 'message.edited':
 				this.applyEdit(e.conversationId, e.messageId, e.content, e.authorId, e.device);
 				break;
@@ -2525,8 +2538,11 @@ export class AppState {
 		if (this.meId) this.statuses[this.meId] = saved;
 	}
 
-	openProfile(userId: Id, communityId?: Id) {
-		this.profileOpen = { userId, ...(communityId ? { communityId } : {}) };
+	/** `conversationId` is where it was opened from when that is not a community: the persona
+	 * presented there is what the page shows. */
+	openProfile(userId: Id, communityId?: Id, conversationId?: Id) {
+		const place = !communityId && conversationId ? this.placeOf(conversationId) : undefined;
+		this.profileOpen = { userId, ...(communityId ? { communityId } : {}), ...(place ? { place } : {}) };
 		void this.loadBlocks();
 	}
 

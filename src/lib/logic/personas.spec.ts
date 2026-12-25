@@ -63,7 +63,8 @@ describe('what a place shows', () => {
 			seed: 'persona:work'
 		});
 	});
-	it('a persona without name keeps the account name; without picture it shows no picture', () => {
-		expect(shownAs(user, { pid: 'work' })).toEqual({ name: 'Ada', picture: { user: 'u', image: undefined }, seed: 'persona:work' });
+	it('a persona without name or picture shows the address name, never the account profile', () => {
+		const ada = { id: 'ada7@a.example', displayName: 'Ada Lovelace' };
+		expect(shownAs(ada, { pid: 'work' })).toEqual({ name: 'ada7', picture: undefined, seed: 'persona:work' });
 	});
 });

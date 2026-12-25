@@ -43,7 +43,8 @@ export const personaSeed = (pid: string) => `persona:${pid}`;
 
 export interface Shown {
 	name: string;
-	picture: PictureRef;
+	/** Missing for a persona without a picture: asking for the account's would show it. */
+	picture?: PictureRef;
 	/** What the colour of somebody without a picture is made from: the persona where one is
 	 * presented (the account would tell whose it is), else the account. */
 	seed: string;
@@ -52,7 +53,8 @@ export interface Shown {
 /** The name and picture of a person in a place: their persona there, or their account. */
 export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined): Shown {
 	if (!mark) return { name: user.displayName, picture: { user: user.id }, seed: user.id };
-	return { name: mark.displayName || user.displayName, picture: { user: user.id, image: mark.avatar }, seed: personaSeed(mark.pid) };
+	// Without a name of its own: the name in the address, which shows anyway, not the profile's.
+	return { name: mark.displayName || user.id.split('@')[0], picture: mark.avatar ? { user: user.id, image: mark.avatar } : undefined, seed: personaSeed(mark.pid) };
 }
 
 /** The persona of `userId` in a place: a community's roster or a conversation's marks. */

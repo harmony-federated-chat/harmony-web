@@ -1529,6 +1529,21 @@ describe('WasmBackend: DMs, privacy, receipts and the rail', () => {
 		expect(calls).toEqual(['startDmAs', 'setDmPersona d1 work']);
 	});
 
+	it('an accepted request and the DM events carry the personas, not only the list', async () => {
+		const { b, chat, f } = await signedIn();
+		const dm = { id: 'd1', type: 'dm', recipients: [ME, BOB], created_at: 1, personas: { [BOB]: 'cert' } };
+		chat.acceptDmRequest = async () => dm;
+		chat.verifyPersona = async () => ({ pid: 'owl', display_name: 'Owl' });
+		const marks = { [BOB]: { pid: 'owl', displayName: 'Owl' } };
+		expect((await b.acceptDmRequest('d1')).personas).toEqual(marks);
+		const seen: unknown[] = [];
+		b.subscribe((e) => seen.push(e));
+		f.emit({ type: 'dmCreated', channel: dm });
+		f.emit({ type: 'dmUpdated', channel: dm });
+		await vi.waitFor(() => expect(seen).toContainEqual({ type: 'conversation.personas', conversationId: 'd1', personas: marks }));
+		expect(seen).toContainEqual(expect.objectContaining({ type: 'conversation.created', conversation: expect.objectContaining({ personas: marks }) }));
+	});
+
 	it('the privacy settings and personal invites are mapped, the link is on the server', async () => {
 		const { b, chat } = await signedIn();
 		chat.dmSettings = async () => ({ dm_from: 'community', communities: { g1: false } });

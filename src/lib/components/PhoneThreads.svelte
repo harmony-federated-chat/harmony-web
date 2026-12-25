@@ -38,7 +38,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<strong>{thread.name}</strong>
 						{#if isUnread(thread)}<span class="dot" aria-label="New messages"></span>{/if}
 					</span>
-					<small>#{channelName} · {app.userName(thread.ownerId)} · {replies(replyCount(thread))} · {formatAgo(Date.now(), thread.lastActivity)}</small>
+					<small>#{channelName} · {app.nameAt(thread.channelId, thread.ownerId)} · {replies(replyCount(thread))} · {formatAgo(Date.now(), thread.lastActivity)}</small>
 				</button>
 			</li>
 		{:else}

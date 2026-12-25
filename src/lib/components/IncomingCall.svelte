@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const ring = $derived(app.voice.ringing);
-	const who = $derived(ring ? app.userName(ring.from) : '');
+	const who = $derived(ring ? app.nameAt(ring.channel, ring.from) : '');
 	const where = $derived.by(() => {
 		const dm = ring ? app.dm(ring.channel) : undefined;
 		return dm && dm.memberIds.length > 2 ? app.dmTitle(dm) : '';

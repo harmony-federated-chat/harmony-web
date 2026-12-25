@@ -14,6 +14,7 @@ vi.mock('../state/context', () => ({
 		pinsOf: () => [{ pinnedBy: 'b', message: { id: 'm', authorId: 'a', conversationId: 'c', content: 'hi', createdAt: 1, device: shown.device } }],
 		deviceMark: (m: { device?: DeviceMark }) => m.device,
 		userName: (id: string) => id,
+		nameAt: (_c: string, id: string) => id,
 		writerName: (m: { authorId: string }) => m.authorId,
 		markdown: () => [],
 		mdContext: () => ({})
