@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Somebody who chose Invisible is no longer seen online while the app connects or is reloaded. The status chosen (Online, Idle, Do not disturb, Invisible) is remembered on the device until signing out.
+- Somebody who chose Invisible is no longer seen online while the app connects or is reloaded. The status chosen (Online, Idle, Do not disturb, Invisible) is remembered on the device until signing out. The status menu shows what was chosen here; when another device makes others see something else, a line says so.
 - A persona no longer shows its account: not in call tiles of a voice channel, in a message request, when its owner leaves a place, while the members load, in the first notification of a conversation or in the question before blocking. A nick in a community wins over the persona's name and stays in that community.
 
 ### Changed
