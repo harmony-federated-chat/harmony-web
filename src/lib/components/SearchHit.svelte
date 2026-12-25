@@ -12,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 </script>
 
-<span class="who">{app.writerName(hit.message)} · {hit.label} · {whenLabel(hit.message.createdAt, Date.now())}</span>
+<span class="who">{app.hitName(hit.conversationId, hit.message)} · {hit.label} · {whenLabel(hit.message.createdAt, Date.now())}</span>
 <span class="piece">{#each markParts(snippet(hit.text, query), query) as p}{#if p.mark}<mark>{p.text}</mark>{:else}{p.text}{/if}{/each}</span>
 <DeviceNote message={hit.message} />
 

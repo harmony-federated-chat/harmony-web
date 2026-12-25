@@ -108,4 +108,15 @@ describe('messages in the search', () => {
 		app.nav.landed(path(second.id));
 		expect(app.nav.jumping).toBeNull();
 	});
+
+	it('name the writer as the message there does, and everyone mentioned', async () => {
+		const { app, community, channel, other } = await start();
+		const member = app.roster[community.id].members.find((m) => m.userId === other)!;
+		member.persona = { id: 'p1', displayName: 'Fox' };
+		const [hit] = app.nav.messages('sult');
+		expect(app.hitName(hit.conversationId, hit.message)).toBe('Fox');
+		expect(app.hitName(hit.conversationId, { ...hit.message, webhook: 'Ada' })).toBe('Ada (webhook)');
+		// Someone not loaded is named as the message names them, not by the whole address.
+		expect(app.textOf({ ...hit.message, content: 'hei <@kari@b.example>' })).toBe('hei @kari');
+	});
 });

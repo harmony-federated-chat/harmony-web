@@ -1011,6 +1011,11 @@ export class AppState {
 		return m.webhook ? `${m.webhook} (webhook)` : this.userName(m.authorId);
 	}
 
+	/** Who a message the search found is from, named as the message itself is where it stands. */
+	hitName(conversationId: Id, m: Message): string {
+		return m.webhook ? this.writerName(m) : this.shownAt(conversationId, m.authorId).name;
+	}
+
 	/** The place a conversation belongs to: its community, or the conversation itself for a DM. */
 	placeOf(conversationId: Id): Id {
 		if (this.dm(conversationId)) return conversationId;
@@ -1804,7 +1809,8 @@ export class AppState {
 	/** A message's text as it reads: without formatting, mentions by name. */
 	textOf(m: Message): string {
 		const names: Record<Id, string> = {};
-		for (const x of m.content.matchAll(/<@([^>\s&]+)>/g)) if (this.users[x[1]]) names[x[1]] = this.userName(x[1]);
+		// Someone not loaded is named by their address, as in the message.
+		for (const x of m.content.matchAll(/<@([^>\s&]+)>/g)) if (this.users[x[1]] || x[1].includes('@')) names[x[1]] = this.userName(x[1]);
 		return this.backend.plainText(m.content, names);
 	}
 
