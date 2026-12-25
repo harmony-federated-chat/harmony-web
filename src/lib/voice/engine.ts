@@ -307,6 +307,9 @@ export class WasmVoiceEngine implements VoiceEngine {
 		// may still make media (the callback follows these flags). The next join sets its own.
 		this.selfMute = true;
 		this.applySelf();
+		// Nothing is captured or played from here on either, before anything is waited for.
+		this.stopCapture();
+		this.media?.quiet();
 		await this.pendingJoin?.catch(() => {});
 		// During a move core's call names the room moved to, which may not have made its media yet.
 		const channel = this.chat.voiceCall()?.channel_id ?? this.channel;
@@ -330,9 +333,8 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.fire();
 	}
 
-	private cleanup() {
+	private stopCapture() {
 		this.stopLevel();
-		this.badMids = [];
 		this.mic?.stop();
 		this.mic = undefined;
 		this.cam?.track.stop();
@@ -340,6 +342,11 @@ export class WasmVoiceEngine implements VoiceEngine {
 		this.scr?.video.track.stop();
 		this.scr?.audio?.track.stop();
 		this.scr = undefined;
+	}
+
+	private cleanup() {
+		this.stopCapture();
+		this.badMids = [];
 		this.media?.close();
 		this.media = undefined;
 		this.remotes.clear();

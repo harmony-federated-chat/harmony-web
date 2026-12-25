@@ -472,6 +472,31 @@ describe('WasmBackend: sign-in', () => {
 		expect(f.log.filter((l) => ['push', 'signOut', 'close'].includes(l))).toEqual(['push', 'signOut', 'close']);
 	});
 
+	// S6: the microphone and camera must not stay on for as long as the sign-out takes.
+	it.each(['answered', 'refused', 'silent'])('leaves a call before anything is waited for (%s)', async (leave) => {
+		vi.useFakeTimers();
+		try {
+			const f = fake({ saved: true });
+			const b = new WasmBackend(f.mod, env().env);
+			await b.getAuthStatus();
+			const voice = {
+				leave: () => {
+					f.log.push('leave');
+					if (leave === 'refused') return Promise.reject(new Error('gone'));
+					return leave === 'silent' ? new Promise<void>(() => {}) : Promise.resolve();
+				}
+			};
+			(b as unknown as { voiceEngine: unknown }).voiceEngine = voice;
+			const done = b.logout(async () => void f.log.push('push'));
+			expect(f.log).toContain('leave');
+			await vi.advanceTimersByTimeAsync(5_000);
+			await done;
+			expect(f.log.filter((l) => ['leave', 'push', 'signOut'].includes(l))).toEqual(['leave', 'push', 'signOut']);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('signs out on this device even when the server cannot be reached', async () => {
 		const f = fake({ saved: true, offline: true });
 		const b = new WasmBackend(f.mod, env().env);

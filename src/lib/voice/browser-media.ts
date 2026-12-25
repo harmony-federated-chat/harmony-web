@@ -61,9 +61,9 @@ export class BrowserMedia implements PeerMedia {
 		if (!scriptTransform()) config.encodedInsertableStreams = true;
 		this.pc = new RTCPeerConnection(config);
 		this.sframe = new SframeWorker(
-			() => hooks.catchUp(),
-			() => hooks.keys(),
-			(mids) => hooks.unverified(mids)
+			() => void (this.quieted || hooks.catchUp()),
+			() => void (this.quieted || hooks.keys()),
+			(mids) => void (this.quieted || hooks.unverified(mids))
 		);
 		this.pc.onnegotiationneeded = () => hooks.negotiationNeeded();
 		this.pc.onconnectionstatechange = () => hooks.state(this.pc.connectionState);
@@ -193,9 +193,25 @@ export class BrowserMedia implements PeerMedia {
 	}
 
 	private held = false;
+	private quieted = false;
 
-	/** Keeps the connection open through `close` until the returned function is called. */
+	/** Stops playing what arrives and reporting on the connection: this device is done with it. */
+	quiet() {
+		this.quieted = true;
+		for (const el of this.audioEls.values()) {
+			el.srcObject = null;
+			el.remove();
+		}
+		this.audioEls.clear();
+		this.pc.onconnectionstatechange = null;
+		this.pc.onnegotiationneeded = null;
+		this.pc.onicecandidate = null;
+		this.pc.ontrack = null;
+	}
+
+	/** Keeps the connection open, silent, through `close` until the returned function is called. */
 	hold(): () => void {
+		this.quiet();
 		this.held = true;
 		return () => {
 			this.held = false;
@@ -204,12 +220,7 @@ export class BrowserMedia implements PeerMedia {
 	}
 
 	close() {
-		for (const el of this.audioEls.values()) {
-			el.srcObject = null;
-			el.remove();
-		}
-		this.audioEls.clear();
-		this.pc.onconnectionstatechange = null;
+		this.quiet();
 		if (this.held) return;
 		this.pc.close();
 		this.sframe.close();

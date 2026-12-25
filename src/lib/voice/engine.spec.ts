@@ -16,6 +16,10 @@ class FakeMedia {
 	) {
 		medias.push(this);
 	}
+	quieted = false;
+	quiet() {
+		this.quieted = true;
+	}
 	held = false;
 	hold() {
 		this.held = true;
@@ -456,5 +460,23 @@ describe('WasmVoiceEngine closing review (V1t4a)', () => {
 		};
 		await expect(engine.setDevice('mic', 'other')).rejects.toThrow();
 		expect(next.stopped).toBe(true);
+	});
+});
+
+describe('WasmVoiceEngine at Leave, before anything is waited for (UX 4a, S6 and S7)', () => {
+	it('stops the microphone and camera and silences the connection while a join is still pending', async () => {
+		const { engine, chat, cams } = setup();
+		await engine.join('A', opts);
+		await engine.setCamera(true);
+		const mic = engine['mic'] as unknown as ReturnType<typeof track>;
+		let finish!: () => void;
+		engine['pendingJoin'] = new Promise<void>((r) => (finish = r));
+		const leaving = engine.leave();
+		expect([mic.stopped, cams[0].stopped, medias[0].quieted]).toEqual([true, true, true]);
+		expect(chat.leaveVoice).not.toHaveBeenCalled();
+		finish();
+		await leaving;
+		expect(chat.leaveVoice).toHaveBeenCalledWith('A');
+		expect(medias.every((m) => m.closed)).toBe(true);
 	});
 });

@@ -169,7 +169,7 @@ const ASK_AGAIN = 35_000;
 const PUSH_LIMIT = 3_000;
 /** How long a closing client may take to store what it has. */
 const CLOSE_LIMIT = 10_000;
-/** How long leaving a call may take when another tab takes the client. */
+/** How long leaving a call may take at a sign-out, or when another tab takes the client. */
 const LEAVE_LIMIT = 3_000;
 /** How long a hand-over waits for a start that is running. */
 const START_LIMIT = 5_000;
@@ -678,11 +678,14 @@ export class WasmBackend implements Backend {
 		clearTimeout(this.ending);
 		const { chat, session } = this;
 		this.session = undefined;
+		// A call first: its microphone and camera go off at once, and the core finds none to wait for.
+		const left = this.voiceEngine && within(LEAVE_LIMIT, this.voiceEngine.leave());
 		this.env.storage.removeItem(PAIR_KEY);
 		// The keys before anything else: the server may not answer, or the page be closed. Only this
 		// session's, if another tab has signed in since. The client goes on from memory.
 		const removed = (await this.keyStore()).remove(SESSION, session?.sessionId);
 		await removed.catch(() => {});
+		await left;
 		if (first) await within(PUSH_LIMIT, first());
 		// Takes this device's key away and ends the session; offline, it signs out all the same.
 		const key = chat && (await within(SIGN_OUT_LIMIT, chat.signOut()));
