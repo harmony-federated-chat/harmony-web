@@ -27,7 +27,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<select
 				aria-label="Your status"
 				value={app.me.presence}
-				onchange={(e) => app.setPresence(e.currentTarget.value as Presence)}
+				onchange={async (e) => {
+					const select = e.currentTarget;
+					await app.setPresence(select.value as Presence);
+					// Not taken: the list shows again what the status is.
+					if (app.me) select.value = app.me.presence;
+				}}
 			>
 				{#each options as o}
 					<option value={o}>{label[o]}</option>

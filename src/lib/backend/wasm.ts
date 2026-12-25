@@ -1819,7 +1819,8 @@ export class WasmBackend implements Backend {
 	}
 
 	async setPresence(presence: Presence): Promise<void> {
-		await this.client().setPresence(presence);
+		// `offline` is how the app names Invisible; the server's word for it is `invisible`.
+		await this.client().setPresence(presence === 'offline' ? 'invisible' : presence);
 	}
 
 	async getReadStates(): Promise<ReadState[]> {

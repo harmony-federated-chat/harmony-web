@@ -696,7 +696,9 @@ describe('WasmBackend: messaging', () => {
 		await b.markRead('c1', '05');
 		expect(f.log).toContain('sendTyping c1');
 		expect(f.log).toContain('setPresence dnd');
-		expect(f.log).toContain('setPresence offline');
+		// The server knows no `offline`: what is shown as Invisible is sent as `invisible`.
+		expect(f.log).toContain('setPresence invisible');
+		expect(f.log).not.toContain('setPresence offline');
 		expect(f.log).toContain('markRead c1 05');
 	});
 
