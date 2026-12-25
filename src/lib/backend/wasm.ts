@@ -183,7 +183,7 @@ const CLIENT_HINT = 'Web browser';
 
 /** What the user is told for the errors the app reacts to (`ChatErrorName`). */
 const FRIENDLY: Record<string, string> = {
-	VaultKeyWrong: 'That recovery code is not right.',
+	VaultKeyWrong: 'That recovery code is not right. Check it and try again.',
 	ChannelOpened:
 		'This channel is no longer private, so nothing was sent. Send it again if everybody in the community may read it.',
 	NoVault: 'Your account has no key backup.',
@@ -203,13 +203,16 @@ const FRIENDLY: Record<string, string> = {
 
 function friendly(e: unknown): Error {
 	if (e instanceof Error) {
-		if (e.name === 'VaultKeyWrong' && /passkey|prf/i.test(e.message)) {
-			return new Error('That passkey does not open the key backup.');
-		}
 		const text = FRIENDLY[e.name];
 		return text ? Object.assign(new Error(text), { name: e.name }) : e;
 	}
 	return new Error(String(e));
+}
+
+/** A wrong key of a passkey: the client library says the same about a code and a passkey, so
+ * only the caller knows which one it was. */
+function friendlyPasskey(e: unknown): Error {
+	return e instanceof Error && e.name === 'VaultKeyWrong' ? new Error('That passkey does not open the key backup.') : friendly(e);
 }
 
 const toWrapper = (w: W.VaultWrapper): BackupWrapper => ({
@@ -765,11 +768,7 @@ export class WasmBackend implements Backend {
 	}
 
 	async approveWithPasskey(): Promise<void> {
-		await this.client().approveWithPasskey(this.passkeys()).catch((e) => {
-			throw e instanceof Error && e.name === 'VaultKeyWrong'
-				? new Error('That passkey does not open the key backup.')
-				: friendly(e);
-		});
+		await this.client().approveWithPasskey(this.passkeys()).catch((e) => Promise.reject(friendlyPasskey(e)));
 	}
 
 	async approveWithRecoveryCode(code: string): Promise<void> {
@@ -819,7 +818,7 @@ export class WasmBackend implements Backend {
 	restoreWithPasskey(): Promise<Restored> {
 		return this.client()
 			.restoreWithPasskey(this.passkeys())
-			.catch((e) => Promise.reject(friendly(e)));
+			.catch((e) => Promise.reject(friendlyPasskey(e)));
 	}
 
 	restoreWithRecoveryCode(code: string): Promise<Restored> {

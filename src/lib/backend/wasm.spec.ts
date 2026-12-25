@@ -833,11 +833,22 @@ describe('WasmBackend: approval', () => {
 		expect(f.log.filter((l) => l === 'deleteVault')).toHaveLength(2);
 	});
 
-	it('tells the user what a wrong recovery code means', async () => {
+	// The client library says the same about both ("that recovery code or passkey is not right").
+	const wrongKey = () => Promise.reject(Object.assign(new Error('that recovery code or passkey is not right'), { name: 'VaultKeyWrong' }));
+	const CODE_TEXT = 'That recovery code is not right. Check it and try again.';
+	const PASSKEY_TEXT = 'That passkey does not open the key backup.';
+
+	it.each([
+		['approveWithRecoveryCode', CODE_TEXT],
+		['restoreWithRecoveryCode', CODE_TEXT],
+		['approveWithPasskey', PASSKEY_TEXT],
+		['restoreWithPasskey', PASSKEY_TEXT]
+	] as const)('a wrong key of %s says which one it was', async (call, text) => {
 		const f = fake({ saved: true });
 		const b = new WasmBackend(f.mod, env().env);
 		await b.getAuthStatus();
-		await expect(b.approveWithRecoveryCode('AAAAA')).rejects.toThrow('That recovery code is not right.');
+		Object.assign(f.chatRef() as unknown as Record<string, unknown>, { [call]: wrongKey });
+		await expect(b[call]('AAAAA')).rejects.toThrow(text);
 	});
 });
 
