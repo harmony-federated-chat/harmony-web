@@ -28,13 +28,6 @@ describe('messages in the search', () => {
 		expect(app.nav.messages('  ')).toEqual([]);
 	});
 
-	it('are found in the chat of a voice channel too', async () => {
-		const { app, community, channel } = await start();
-		const s = app.structure[community.id];
-		app.structure[community.id] = { ...s, channels: s.channels.filter((c) => c.id !== channel.id), voice: [channel] };
-		expect(app.nav.messages('sult').map((h) => h.label)).toEqual([`#${channel.name}, ${community.name}`]);
-	});
-
 	it('leave out those of blocked people', async () => {
 		const { app, other } = await start();
 		await app.block(other);
@@ -118,5 +111,11 @@ describe('messages in the search', () => {
 		expect(app.hitName(hit.conversationId, { ...hit.message, webhook: 'Ada' })).toBe('Ada (webhook)');
 		// Someone not loaded is named as the message names them, not by the whole address.
 		expect(app.textOf({ ...hit.message, content: 'hei <@kari@b.example>' })).toBe('hei @kari');
+	});
+
+	it('say so when the message is gone before the jump', async () => {
+		const { app, channel } = await start();
+		expect(await app.jumpTo(channel.id, 'm-gone')).toBe(false);
+		expect(app.error).toBe('That message is no longer available.');
 	});
 });

@@ -1969,14 +1969,18 @@ export class AppState {
 		if (conv.messages.some((m) => m.id === messageId)) return true;
 		try {
 			const page = await this.backend.getMessages(conversationId, { around: messageId, limit: PAGE_SIZE });
-			if (!page.messages.some((m) => m.id === messageId)) return false;
+			if (!page.messages.some((m) => m.id === messageId)) {
+				this.error = 'That message is no longer available.';
+				return false;
+			}
 			conv.messages = page.messages;
 			conv.hasMore = page.hasMore;
 			conv.hasNewer = page.hasMoreAfter ?? false;
 			conv.loaded = true;
 			this.stale.delete(conversationId);
 			return true;
-		} catch {
+		} catch (e) {
+			this.error = plainText(e);
 			return false;
 		}
 	}

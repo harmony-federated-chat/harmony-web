@@ -29,6 +29,10 @@ export interface MessageHit {
 	text: string;
 }
 
+/** A text with the case taken out of it, as long as `toLowerCase` makes it. Greek's last sigma
+ * has a shape of its own, so a word typed in capitals would not be found inside a longer one. */
+const fold = (s: string) => s.toLowerCase().replaceAll('ς', 'σ');
+
 /** The loaded messages that contain the query (no case), newest first. There is no server-side
  * message search yet, so this covers what the client has loaded. */
 export function searchMessages(
@@ -37,14 +41,14 @@ export function searchMessages(
 	limit = 50,
 	textOf: (m: Message) => string = (m) => m.content
 ): MessageHit[] {
-	const q = query.trim().toLowerCase();
+	const q = fold(query.trim());
 	if (!q) return [];
 	return conversations
 		.flatMap((c) =>
 			c.messages
 				.filter((m) => m.delivery === 'sent')
 				.map((message) => ({ message, conversationId: c.id, label: c.label, text: textOf(message) }))
-				.filter((h) => h.text.toLowerCase().includes(q))
+				.filter((h) => fold(h.text).includes(q))
 		)
 		.sort((a, b) => b.message.createdAt - a.message.createdAt)
 		.slice(0, limit);
@@ -53,7 +57,7 @@ export function searchMessages(
 /** A long text cut around the first match. */
 export function snippet(text: string, query: string, width = 40): string {
 	if (text.length <= width * 2) return text;
-	const at = Math.max(0, text.toLowerCase().indexOf(query.trim().toLowerCase()));
+	const at = Math.max(0, fold(text).indexOf(fold(query.trim())));
 	const from = Math.max(0, at - width);
 	const to = Math.min(text.length, at + query.length + width);
 	return (from > 0 ? '...' : '') + text.slice(from, to) + (to < text.length ? '...' : '');

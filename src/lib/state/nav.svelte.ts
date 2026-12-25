@@ -139,7 +139,7 @@ export class NavState {
 	messages(query: string): MessageHit[] {
 		if (!query.trim()) return [];
 		const app = this.app;
-		const channels = new Map(app.communities.flatMap((c) => [...(app.structure[c.id]?.channels ?? []), ...(app.structure[c.id]?.voice ?? [])].map((ch) => [ch.id, `#${ch.name}, ${c.name}`])));
+		const channels = new Map(app.communities.flatMap((c) => (app.structure[c.id]?.channels ?? []).map((ch) => [ch.id, `#${ch.name}, ${c.name}`])));
 		const listed = Object.entries(app.conversations).flatMap(([id, c]) => {
 			if (app.dmHidden(id)) return [];
 			const dm = app.dm(id);

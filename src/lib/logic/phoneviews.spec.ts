@@ -82,3 +82,21 @@ describe('search results', () => {
 		expect(whenLabel(earlier, now)).toBe(new Date(earlier).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }));
 	});
 });
+
+describe('Greek capitals', () => {
+	// The last sigma of a lowercased word has a shape of its own.
+	const message = (content: string) => ({ id: 'm', content, createdAt: 1, delivery: 'sent' }) as Message;
+	const find = (text: string, query: string) => searchMessages([{ id: 'c', label: 'x', messages: [message(text)] }], query);
+
+	it('are found in the middle of a longer word, either way', () => {
+		expect(find('ΟΔΟΣΑ', 'ΟΔΟΣ')).toHaveLength(1);
+		expect(find('οδός οδος', 'ΟΔΟΣ')).toHaveLength(1);
+		expect(find('οδοσ', 'οδος')).toHaveLength(1);
+	});
+
+	it('are cut around and marked', () => {
+		const long = `${'α '.repeat(60)}ΟΔΟΣΑ ${'β '.repeat(60)}`;
+		expect(snippet(long, 'ΟΔΟΣ')).toContain('ΟΔΟΣΑ');
+		expect(markParts('ΟΔΟΣΑ', 'οδος').filter((p) => p.mark).map((p) => p.text)).toEqual(['ΟΔΟΣ']);
+	});
+});
