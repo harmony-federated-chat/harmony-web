@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createBackend } from '../lib/backend';
+	import ConfirmDialog from '../lib/components/ConfirmDialog.svelte';
 	import { AppState } from '../lib/state/app.svelte';
 	import { provideApp } from '../lib/state/context';
 	import ProfileDialog from '../lib/components/ProfileDialog.svelte';
@@ -113,6 +114,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <svelte:head><title>Harmony</title></svelte:head>
 
 <PwaBanner />
+<ConfirmDialog />
 {#if app.elsewhere}
 	<ElsewhereScreen />
 {:else if app.ready || parseRoute(page.url.pathname).kind === 'callback'}

@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { safeNext } from '../../../lib/logic/invite';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { CALLBACK_MESSAGE } from '../../../lib/backend/browser';
+	import { CALLBACK_MESSAGE } from '../../../lib/logic/confirm';
 	import { useApp } from '../../../lib/state/context';
 
 	// Where the identity provider sends the browser back: after signing in (a full-page

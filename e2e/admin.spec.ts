@@ -60,7 +60,16 @@ test('an administrator: signup links, a server setting and a login link', async 
 	await email.fill('ivan.not@example.org');
 	const popup = page.waitForEvent('popup');
 	await picked.getByRole('button', { name: 'Save', exact: true }).click();
-	await (await popup).close();
+	const first = await popup;
+	// The page says where to confirm, and can bring the one window there is back.
+	const confirm = page.getByRole('dialog', { name: 'Confirm it is you' });
+	await expect(confirm).toContainText('Confirm in the window that just opened.');
+	const windows = page.context().pages().length;
+	await confirm.getByRole('button', { name: 'Open it again' }).click();
+	expect(page.context().pages().length).toBe(windows);
+	expect(first.isClosed()).toBe(false);
+	await first.close();
+	await expect(confirm).toBeHidden();
 	await expect(page.getByText('Not saved: The confirmation was cancelled.')).toBeVisible();
 	await expect(picked).not.toContainText('ivan.not@example.org');
 
