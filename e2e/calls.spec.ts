@@ -36,7 +36,7 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	const lane = o.page.locator('[data-extra]').first();
 	await send(lane, 'hello pia');
 	await expect(lane.getByText('hello pia')).toBeVisible();
-	await o.page.getByRole('button', { name: 'Make main' }).click();
+	await o.page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(o.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
 	const dmUrl = o.page.url();
 	await p.page.goto('/channels/@me');

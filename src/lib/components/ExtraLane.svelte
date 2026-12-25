@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Timeline from './Timeline.svelte';
 
 	/** Another conversation beside the main chat (desktop `view_extras.rs`): its timeline and
-	 * its own composer. The header (switch channel, Make main, fold, close) is the lane's. */
+	 * its own composer. The header (switch channel, Open as main chat, fold, close) is the lane's. */
 	let { id }: { id: number } = $props();
 	const app = useApp();
 	const x = $derived(app.lanes.extras.get(id));

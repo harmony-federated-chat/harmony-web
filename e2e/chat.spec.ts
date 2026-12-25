@@ -28,10 +28,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR
 /** The extra chat lane (another conversation beside the main chat). */
 const extraLane = (page: Page) => page.locator('[data-extra]').first();
 
-/** "Make main" on the lane swaps it with the main chat; the lane that now shows the old one is closed.
+/** "Open as main chat" beside swaps it with the main chat; the lane that now shows the old one is closed.
  * Returns the address of the new main chat. */
 async function makeMainAndClose(page: Page): Promise<string> {
-	await page.getByRole('button', { name: 'Make main' }).click();
+	await page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
 	const url = page.url();
 	await page.locator('section.lane:has([data-extra])').getByRole('button', { name: /^Hide / }).click();

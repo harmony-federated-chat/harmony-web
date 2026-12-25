@@ -5,26 +5,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script module lang="ts">
 	import { unsentSource } from '../logic/unsent';
 
-	// Unsent text survives switching conversations, and goes with its conversation when a lane
-	// swaps with the main chat ("Make main").
-	const drafts = new Map<string, string>();
-	/** What the input fields on screen hold now. */
-	const shown = new Set<() => { id: string; text: string; files: number }>();
+	// What was written and chosen but not sent survives switching conversations, and goes with
+	// its conversation from beside the chat to the middle ("Open as main chat"). The input fields
+	// keep it up to date, so the next one to show a conversation finds it.
+	const drafts = new Map<string, { text: string; files: File[] }>();
+	const keep = (id: string, text: string, files: File[]) => void (text || files.length ? drafts.set(id, { text, files }) : drafts.delete(id));
 	unsentSource(() => {
-		const now = [...shown].map((get) => get());
-		// An input field that changed its conversation leaves an empty one.
-		const ids = new Set([...drafts].filter(([, text]) => text.trim()).map(([id]) => id));
-		for (const n of now) {
-			if (n.text.trim()) ids.add(n.id);
-			else ids.delete(n.id);
-		}
-		return { drafts: ids.size, uploads: now.reduce((sum, n) => sum + n.files, 0) };
+		const all = [...drafts.values()];
+		return { drafts: all.filter((d) => d.text.trim()).length, uploads: all.reduce((sum, d) => sum + d.files.length, 0) };
 	});
 </script>
 
 <script lang="ts">
 	import { heldLine } from '../logic/approval';
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { formatBytes } from '../logic/text';
 	import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from '../logic/compose-keys';
@@ -50,8 +44,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 
 	// svelte-ignore state_referenced_locally
-	let text = $state(drafts.get(conversationId) ?? '');
-	let files = $state<File[]>([]);
+	// svelte-ignore state_referenced_locally
+	let text = $state(drafts.get(conversationId)?.text ?? '');
+	// svelte-ignore state_referenced_locally
+	let files = $state.raw<File[]>(drafts.get(conversationId)?.files ?? []);
 	let area: HTMLTextAreaElement | undefined = $state();
 	let fileInput: HTMLInputElement | undefined = $state();
 	let emojiOpen = $state(false);
@@ -88,27 +84,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const replyMsg = $derived(app.conversation(conversationId).messages.find((m) => m.id === replyId));
 	const typing = $derived(app.typingNames(conversationId));
 
-	const holds = () => ({ id: current, text, files: files.length });
-	shown.add(holds);
-
-	onDestroy(() => {
-		shown.delete(holds);
-		if (text) drafts.set(current, text);
-		else drafts.delete(current);
-	});
-
 	// svelte-ignore state_referenced_locally
 	let current = conversationId;
 	$effect(() => {
 		// Switch drafts when the conversation changes.
 		const id = conversationId;
 		if (id !== current) {
-			drafts.set(current, text);
 			current = id;
-			text = drafts.get(id) ?? '';
-			files = [];
+			text = drafts.get(id)?.text ?? '';
+			files = drafts.get(id)?.files ?? [];
 		}
 	});
+	// Only what this field changes: `current` is not tracked, so a switch keeps the new one.
+	$effect(() => keep(current, text, files));
 
 	// What was written for a channel that is no longer private was not sent: here it is again.
 	$effect(() => {

@@ -109,7 +109,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 								</ul>
 							{/if}
 						</div>
-						<button class="btn small" onclick={() => lanes.makeMain(id)} title="Swap with the main chat">Make main</button>
+						<button class="btn small" onclick={() => lanes.makeMain(id)}>Open as main chat</button>
 						<button class="icon-btn" aria-label="Fold {labelOf(p.lane)}" onclick={() => lanes.collapse(p.lane)}><Icon name="right" size={16} /></button>
 						<button class="icon-btn" aria-label="Hide {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={16} /></button>
 					</header>
@@ -126,7 +126,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/each}
 	{#if canAdd.length || beside.length}
 		<div class="plus">
-			<button class="icon-btn" aria-label="Add a lane" aria-haspopup="menu" aria-expanded={plusOpen} title="Add a lane or open a conversation beside" onclick={() => (plusOpen = !plusOpen)}>
+			<button class="icon-btn" aria-label="Add a panel or a conversation beside" aria-haspopup="menu" aria-expanded={plusOpen} title="Add a panel or a conversation beside" onclick={() => (plusOpen = !plusOpen)}>
 				<Icon name="plus" size={18} />
 				{#if dot}<span class="dot badge"></span>{/if}
 			</button>

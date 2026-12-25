@@ -60,7 +60,7 @@ describe('extra lanes', () => {
 		expect(app.lanes.extras.list).toHaveLength(0);
 	});
 
-	it('Make main swaps the extra with the main chat, keeping its place in the row', async () => {
+	it('Open as main chat swaps the extra with the main chat, keeping its place in the row', async () => {
 		const { app, ch, dm, went } = await start();
 		app.lanes.openPlace(dm(0), 'beside');
 		app.lanes.openPlace(dm(1), 'beside');
@@ -118,6 +118,30 @@ describe('extra lanes', () => {
 		expect(app.lanes.lanes.openLanes()).toContain(extraLane(x.id));
 		app.lanes.enter(ch(0));
 		expect(app.lanes.lanes.openLanes().at(-1)).toBe('members');
+	});
+
+	it('a conversation beside that is opened in the middle is closed beside', async () => {
+		const { app, ch, dm } = await start();
+		app.lanes.openPlace(dm(0), 'beside');
+		app.lanes.openPlace(dm(1), 'beside');
+		// Not through the lanes: a link, a notification, quick search.
+		app.lanes.enter(dm(0));
+		expect(app.lanes.extras.list.map((x) => x.place)).toEqual([dm(1)]);
+		expect(app.lanes.lanes.extras()).toHaveLength(1);
+		app.lanes.enter(ch(0));
+		expect(app.lanes.extras.list.map((x) => x.place)).toEqual([dm(1)]);
+		expect(app.lanes.lanes.extras()).toHaveLength(1);
+	});
+
+	it('what was left beside is not restored next to the same conversation in the middle', async () => {
+		const { app, dm } = await start();
+		app.lanes.openPlace(dm(0), 'beside');
+		app.lanes.enter(dm(1));
+		const again = new AppState(app.backend);
+		await again.init();
+		again.lanes.enter(dm(0));
+		again.lanes.load(again.meId!);
+		expect(again.lanes.extras.list).toEqual([]);
 	});
 
 	it('two people have no member list, a group has one', async () => {

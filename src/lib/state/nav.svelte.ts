@@ -9,7 +9,7 @@
  * query (`/channels/<community>/<channel>?thread=<id>`; the open thread is part of the place).
  * Back and forward are `history.go(delta)`, so the browser's buttons and the app's agree, and a
  * place that is gone (a deleted channel) is stepped over. Extra chat lanes are not places (they
- * are beside, not visited); "Make main" and every other change of the main chat is. */
+ * are beside, not visited); "Open as main chat" and every other change of the main chat is. */
 
 import { searchMessages, type MessageHit } from '../logic/phoneviews';
 import { Places } from '../logic/navhistory';

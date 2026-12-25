@@ -185,7 +185,7 @@ test('writing, and the buttons on messages', async ({ browser }) => {
 	await expect.soft(lane.getByRole('textbox', { name: 'Edit message' }), 'arrow up beside').toBeFocused({ timeout: 3000 });
 	await page.keyboard.press('Escape');
 	// U8: no persona yet, and a button that leads there.
-	await page.getByRole('button', { name: 'Make main' }).click();
+	await page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
 	await page.getByRole('button', { name: /^Show as/ }).click();
 	const none = page.getByRole('alert').filter({ hasText: 'no personas yet' });

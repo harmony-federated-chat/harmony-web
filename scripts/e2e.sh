@@ -128,7 +128,7 @@ user() { # name [admin] -> Pocket ID user id; with a second argument a Pocket ID
 }
 # Each becomes NAME_ID for the tests (e2e/helpers.ts).
 names="alice bob carol dave erin frank grace heidi ivan judy niaj kate leo mia noah oscar pia quinn ruby sam tina uma victor wendy xena yara zoe vera walt
-    amy ben cleo dan eva finn gina hugo iris jack kira lars maya nils olga paul sven pavel tess hana nora omar rosa ulla rolf dora emil frida wilma xaver abel birk cora edda falk"
+    amy ben cleo dan eva finn gina hugo iris jack kira lars maya nils olga paul sven pavel tess hana nora omar rosa ulla rolf dora emil frida wilma xaver abel birk cora edda falk gwen hal ines"
 ids=() vars=()
 for name in $names; do
     id=$(user "$name")

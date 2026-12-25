@@ -115,12 +115,12 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 	await links(g.page).getByRole('link', { name: /^news/ }).click();
 	await expect(g.page.locator('[data-extra]')).toHaveCount(1);
 	await expect(g.page.locator('section.lane').last()).toHaveAttribute('aria-label', 'Members');
-	// Make main swaps the lane with the main chat; the channel moves into the lane.
-	await g.page.getByRole('button', { name: 'Make main' }).click();
+	// "Open as main chat" swaps the lane with the main chat; the channel moves into the lane.
+	await g.page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(g.page).toHaveURL(/\/channels\/@me\/.+/);
 	await expect(main(g.page).getByText('hello beside')).toBeVisible();
 	await expect(g.page.locator('[data-extra]').getByText('big news')).toBeVisible();
-	await g.page.getByRole('button', { name: 'Make main' }).click();
+	await g.page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(g.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
 	await g.page.locator('section.lane:has([data-extra])').getByRole('button', { name: /^Hide / }).click();
 	await expect(g.page.locator('[data-extra]')).toHaveCount(0);

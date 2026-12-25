@@ -76,8 +76,9 @@ export class LaneState {
 		const extras = new Extras();
 		for (const s of this.memory.extras) {
 			const place = { community: s.community, channel: s.channel };
-			// Missing ones (left channels, closed DMs) are dropped.
-			if (!this.exists(place) || extras.find(place) !== undefined) continue;
+			// Missing ones (left channels, closed DMs) are dropped, and the one in the middle.
+			const inMiddle = this.main && this.main.community === place.community && this.main.channel === place.channel;
+			if (inMiddle || !this.exists(place) || extras.find(place) !== undefined) continue;
 			extras.add(place, s.id);
 			lanes.open(extraLane(s.id));
 			if (s.collapsed) lanes.collapse(extraLane(s.id));
@@ -124,6 +125,15 @@ export class LaneState {
 		if (old && place && old.community === place.community && old.channel === place.channel) return;
 		if (old) this.memory.remember(old.channel, this.lanes);
 		this.main = place;
+		// A conversation stands in one place: in the middle now, it is closed beside (what was
+		// written for it stays with the input field's memory).
+		const beside = place ? this.extras.find(place) : undefined;
+		if (beside !== undefined) {
+			this.removeExtra(beside);
+			const l = this.lanes.clone();
+			l.close(extraLane(beside));
+			this.lanes = l;
+		}
 		if (place) {
 			const l = this.memory.restore(place.channel, this.lanes);
 			this.lanes = l;
