@@ -18,7 +18,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ExprPicture from './ExprPicture.svelte';
 	import DeviceNote from './DeviceNote.svelte';
 	import Icon from './Icon.svelte';
-	import { unsentSource } from '../logic/unsent';
 	import Markdown from './Markdown.svelte';
 	import ImageViewer from './ImageViewer.svelte';
 	import MessageSheet from './MessageSheet.svelte';
@@ -63,8 +62,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		sheetPicker = false;
 		pushState('', { sheet: sheetKey });
 	}
-	let editing = $state(false);
-	let draft = $state('');
+	/** A half-finished edit is the app's, so that it comes along when the chat moves. */
+	const editKey = $derived(`${message.conversationId}/${message.id}`);
+	const edit = $derived(app.edits[editKey]);
+	const editing = $derived(edit !== undefined);
+	const draft = $derived(edit?.draft ?? '');
+	const type = (text: string) => {
+		if (edit) edit.draft = text;
+	};
 	/** The picture shown full size (the viewer). */
 	let viewing = $state<Attachment | null>(null);
 	const pinned = $derived(app.isPinned(message.conversationId, message.id));
@@ -77,15 +82,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		message.delivery === 'sent' && !message.inThread && !thread && !!community && app.threads.canCreate(channelId) && app.threads.kindOf(channelId) !== 'forum'
 	);
 
-	// An edit that is not saved yet counts as a draft.
-	$effect(() => {
-		if (!editing) return;
-		return unsentSource(() => ({ drafts: draft.trim() === app.mentionText(message.content) ? 0 : 1 }));
-	});
-
 	function startEdit() {
-		draft = app.mentionText(message.content);
-		editing = true;
+		const text = app.mentionText(message.content);
+		app.edits[editKey] = { draft: text, original: text };
 		picker = false;
 	}
 
@@ -99,7 +98,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	/** Back to the text field, once the one that edited is gone. */
 	function stopEdit() {
-		editing = false;
+		delete app.edits[editKey];
 		paneField(root)?.focus();
 	}
 
@@ -117,7 +116,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (saved) stopEdit();
 	}
 
-	function editKey(e: KeyboardEvent) {
+	function onEditKey(e: KeyboardEvent) {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault();
 			void saveEdit();
@@ -244,7 +243,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 
 			{#if editing}
-				<textarea class="input edit" bind:value={draft} onkeydown={editKey} readonly={saving} rows="2" aria-label="Edit message" use:focusAtEnd></textarea>
+				<textarea class="input edit" bind:value={() => draft, type} onkeydown={onEditKey} readonly={saving} rows="2" aria-label="Edit message" use:focusAtEnd></textarea>
 				<small class="hint">Enter to save, Escape to cancel</small>
 			{:else if message.delivery === 'problem'}
 				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->

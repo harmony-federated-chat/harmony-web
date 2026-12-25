@@ -292,6 +292,8 @@ export class AppState {
 	statusOpen = $state(false);
 	collapsed = $state<Record<Id, boolean>>({});
 	replyTo = $state<Record<Id, Id | undefined>>({});
+	/** The half-finished edits, by `conversation/message`: what is typed, and what was there. */
+	edits = $state<Record<string, { draft: string; original: string }>>({});
 	/** Conversation the user is looking at, for unread bookkeeping. */
 	activeId = $state<Id | null>(null);
 	/** Conversations shown beside the main one (an open thread, extra lanes), counted by view. */
@@ -1542,7 +1544,8 @@ export class AppState {
 	private unsentCounts(): Unsent | undefined {
 		const messages = Object.values(this.conversations).reduce((n, c) => n + c.messages.filter((m) => m.id.startsWith('pending:')).length, 0);
 		const uploads = [...this.outbox.values()].reduce((n, job) => n + job.files.length - job.uploaded.filter(Boolean).length, 0);
-		return countUnsent({ messages, uploads });
+		const drafts = Object.values(this.edits).filter((e) => e.draft.trim() !== e.original).length;
+		return countUnsent({ messages, uploads, drafts });
 	}
 
 	/** The texts of the messages that are not sent yet. */
@@ -2267,6 +2270,7 @@ export class AppState {
 				this.applyUpdate(e.message);
 				break;
 			case 'message.deleted':
+				delete this.edits[`${e.conversationId}/${e.messageId}`];
 				this.applyDelete(e.conversationId, e.messageId);
 				break;
 			case 'typing':

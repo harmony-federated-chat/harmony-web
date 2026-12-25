@@ -84,4 +84,26 @@ test('a conversation stands in one place, and shows what fits it', async ({ brow
 	await page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(page).toHaveURL(dm);
 	await expect(page.getByRole('heading', { name: 'hal Test', level: 1 })).toBeVisible();
+
+	// A half-finished edit comes along, as the draft does: by the button, and by the list.
+	const editField = page.getByRole('textbox', { name: 'Edit message' });
+	const editBeside = async () => {
+		await openBeside();
+		await beside(page).getByRole('article').filter({ hasText: 'hello hal' }).hover();
+		await beside(page).getByRole('button', { name: 'Edit message' }).click();
+		await editField.fill('hello hal, half');
+	};
+	await page.goto(channel);
+	await editBeside();
+	await page.getByRole('button', { name: 'Open as main chat' }).click();
+	await expect(page).toHaveURL(dm);
+	await expect(editField).toHaveValue('hello hal, half');
+	await editField.press('Escape');
+	await expect(editField).toHaveCount(0);
+	await page.goto(channel);
+	await editBeside();
+	await page.getByRole('navigation', { name: 'Communities' }).getByRole('link', { name: /^Direct messages/ }).click();
+	await page.getByRole('group', { name: 'Direct messages' }).getByRole('link', { name: /^hal Test/ }).click();
+	await expect(page).toHaveURL(dm);
+	await expect(editField).toHaveValue('hello hal, half');
 });
