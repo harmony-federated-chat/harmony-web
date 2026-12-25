@@ -154,6 +154,18 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(pic).toBeHidden();
 	await expect(page.getByTestId('persona-work').locator('img')).toBeVisible();
 
+	// --- And a banner, which the persona's page shows to others.
+	await page.getByTestId('persona-work').getByRole('button', { name: 'Banner' }).click();
+	const banner = page.getByRole('dialog', { name: 'Banner of persona work' });
+	await banner.locator('input[type=file]').setInputFiles({ name: 'sky.png', mimeType: 'image/png', buffer: PNG });
+	await banner.getByRole('button', { name: /^Use this/ }).click();
+	await expect(banner).toBeHidden();
+	await expect(async () => {
+		await g.page.goto(channelUrl);
+		await g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' }).click();
+		await expect(g.page.getByRole('dialog', { name: 'Profile' }).getByRole('img', { name: 'Banner' })).toBeVisible({ timeout: 5_000 });
+	}).toPass({ timeout: 60_000 });
+
 	// --- Deleting it while it is in use: the account shows again, at once and after a reload.
 	await page.getByTestId('persona-work').getByRole('button', { name: 'Delete' }).click();
 	await page.getByRole('dialog', { name: 'Delete this persona?' }).getByRole('button', { name: 'Delete', exact: true }).click();

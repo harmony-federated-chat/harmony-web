@@ -241,6 +241,17 @@ function conversationOf(event: W.ChatEvent): Id | undefined {
 	return e.channel?.id ?? e.message?.channel_id ?? e.channel_id;
 }
 
+/** `dm` with every persona there taken as not checked. */
+function unchecked(dm: DirectConversation, raw: W.Channel): DirectConversation {
+	return { ...dm, personas: Object.fromEntries(Object.keys(raw.personas ?? {}).map((fid) => [fid, { pid: '', unchecked: true }])) };
+}
+
+/** The persona the signed-in user presents, also where its own check could not be made. */
+function ownPid(marks: Record<Id, PersonaMark>, certs: Record<Id, unknown> | undefined, me: Id): string | undefined {
+	const mark = marks[me];
+	return mark && (mark.pid || (certs?.[me] as { statement?: { pid?: string } } | undefined)?.statement?.pid);
+}
+
 /**
  * The backend on the Harmony client library in the browser (`harmony-wasm`): the same
  * `ChatClient` the desktop app uses, so behaviour matches. Encryption stays inside it.
@@ -486,7 +497,7 @@ export class WasmBackend implements Backend {
 			}
 		};
 		if (!Object.keys(raw.personas ?? {}).length) return say();
-		return this.withPersonas(toDm(raw), raw).then(say, () => say());
+		return this.withPersonas(toDm(raw), raw).then(say, () => say(unchecked(toDm(raw), raw)));
 	}
 
 	/** Asks the server whether `session` is over, and again later until that is clear. Its keys go
@@ -734,6 +745,7 @@ export class WasmBackend implements Backend {
 		if (chat) await within(CLOSE_LIMIT, chat.close());
 		this.chat = undefined;
 		this.views.clear();
+		this.checked.clear();
 		await removed;
 		return key;
 	}
@@ -1139,7 +1151,8 @@ export class WasmBackend implements Backend {
 		const marks = await this.verified(members.map((m) => [m.fid, m.persona] as const), `chat:${communityId}`);
 		const list = toMembers(members, view.roles ?? []);
 		for (const m of list.members) if (marks[m.userId]) m.persona = marks[m.userId];
-		const mine = marks[chat.fid]?.pid;
+		const certs = Object.fromEntries(members.map((m) => [m.fid, m.persona]));
+		const mine = ownPid(marks, certs, chat.fid);
 		return { ...list, ...(mine ? { myPersona: mine } : {}), mentionEveryone: mayMentionEveryone(view), manageExpressions: mayManageExpressions(view), perms: modPerms(view) };
 	}
 
@@ -1645,7 +1658,11 @@ export class WasmBackend implements Backend {
 
 	// --- personas, bots, the administration, moving the account -------------
 
-	/** The personas a place's certificates present, verified; those that fail show the account. */
+	/** The persona verified last by scope and FID, shown on while another check cannot be made. */
+	private checked = new Map<string, PersonaMark>();
+
+	/** The personas a place's certificates present. Only one that is over shows the account
+	 * (spec §2.11.4); any other that cannot be verified is marked `unchecked`. */
 	private async verified(certs: (readonly [Id, unknown])[], scope: string): Promise<Record<Id, PersonaMark>> {
 		const chat = this.client();
 		const out: Record<Id, PersonaMark> = {};
@@ -1653,8 +1670,18 @@ export class WasmBackend implements Backend {
 			certs
 				.filter(([, cert]) => cert)
 				.map(async ([fid, cert]) => {
-					const shown = await chat.verifyPersona(cert, scope).catch(() => null);
-					if (shown) out[fid] = { pid: shown.pid, ...(shown.display_name ? { displayName: shown.display_name } : {}), ...(shown.bio ? { bio: shown.bio } : {}), ...(shown.avatar ? { avatar: shown.avatar } : {}) };
+					const key = `${scope} ${fid}`;
+					const shown = await chat.verifyPersona(cert, scope).catch(() => ({ unchecked: true as const, unknown: true }));
+					if (!shown) return void this.checked.delete(key);
+					if ('unchecked' in shown) {
+						const before = shown.unknown ? this.checked.get(key) : undefined;
+						if (!before) this.checked.delete(key);
+						out[fid] = before ?? { pid: '', unchecked: true };
+						return;
+					}
+					const mark = { pid: shown.pid, ...(shown.display_name ? { displayName: shown.display_name } : {}), ...(shown.bio ? { bio: shown.bio } : {}), ...(shown.avatar ? { avatar: shown.avatar } : {}), ...(shown.banner ? { banner: shown.banner } : {}) };
+					this.checked.set(key, mark);
+					out[fid] = mark;
 				})
 		);
 		return out;
@@ -1663,7 +1690,7 @@ export class WasmBackend implements Backend {
 	private async withPersonas(dm: DirectConversation, raw: W.Channel): Promise<DirectConversation> {
 		const marks = await this.verified(Object.entries(raw.personas ?? {}), `dm:${raw.id}`);
 		if (!Object.keys(marks).length) return dm;
-		const mine = marks[this.client().fid]?.pid;
+		const mine = ownPid(marks, raw.personas, this.client().fid);
 		return { ...dm, personas: marks, ...(mine ? { myPersona: mine } : {}) };
 	}
 

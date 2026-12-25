@@ -636,7 +636,7 @@ describe('WasmBackend: messaging', () => {
 		const asked: (() => void)[] = [];
 		f.chatRef().verifyPersona = async (cert) => {
 			await new Promise<void>((r) => asked.push(r));
-			return { pid: 'owl', display_name: cert as string, bio: 'Hoots.', avatar: null };
+			return { pid: 'owl', display_name: cert as string, bio: 'Hoots.', avatar: null, banner: null };
 		};
 		const seen: BackendEvent[] = [];
 		b.subscribe((e) => seen.push(e));
@@ -663,6 +663,34 @@ describe('WasmBackend: messaging', () => {
 		await settle();
 		const last = seen.at(-1) as Extract<BackendEvent, { type: 'conversation.personas' }>;
 		expect(last).toMatchObject({ type: 'conversation.personas', memberIds: [ME, BOB], personas: { [BOB]: { displayName: 'Barn Owl', bio: 'Hoots.' } } });
+	});
+
+	it('never shows the account for a persona it cannot check', async () => {
+		const { b, f, seen, channel, settle } = await presenting();
+		const unchecked = { [BOB]: { pid: '', unchecked: true } };
+		let answer: () => Promise<unknown> = async () => ({ unchecked: true, unknown: false });
+		f.chatRef().verifyPersona = (async () => answer()) as never;
+		const raw = channel('g', 'Night Owl');
+		const read = async () => {
+			f.chatRef().acceptDmRequest = (async () => raw) as never;
+			return (await b.acceptDmRequest('g')).personas;
+		};
+		expect(await read()).toEqual(unchecked);
+		answer = async () => Promise.reject(new Error('down'));
+		f.emit({ type: 'dmCreated', channel: raw });
+		await settle();
+		expect(seen.at(-1)).toMatchObject({ type: 'conversation.created', conversation: { personas: unchecked } });
+		// Verified once: it stays while the certificates are not known, with its banner.
+		const owl = { [BOB]: { pid: 'owl', displayName: 'Owl', banner: 'img9' } };
+		answer = async () => ({ pid: 'owl', display_name: 'Owl', bio: null, avatar: null, banner: 'img9' });
+		expect(await read()).toEqual(owl);
+		answer = async () => ({ unchecked: true, unknown: true });
+		expect(await read()).toEqual(owl);
+		answer = async () => ({ unchecked: true, unknown: false });
+		expect(await read()).toEqual(unchecked);
+		// Only one that is over shows the account.
+		answer = async () => null;
+		expect(await read()).toBeUndefined();
 	});
 
 	it('goes on with a conversation after a check that fails', async () => {

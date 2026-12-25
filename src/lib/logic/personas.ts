@@ -55,6 +55,7 @@ export interface Shown {
 /** The name and picture of a person in a place. The name: their nick there, their persona's name
  * (or its ID), or their account's. With a persona, picture and colour are the persona's. */
 export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined, nick?: string): Shown {
+	if (mark?.unchecked) return { ...shownByAddress(user.id), ...(nick ? { name: nick } : {}) };
 	if (!mark) return { name: nick || user.displayName, picture: { user: user.id }, seed: user.id };
 	return { name: nick || mark.displayName || mark.pid, picture: mark.avatar ? { user: user.id, image: mark.avatar } : undefined, seed: personaSeed(mark.pid) };
 }

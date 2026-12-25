@@ -105,8 +105,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if target}
 		<div class="card">
 			<div class="banner">
-				{#if view?.hasBanner && !masked}
-					{@const url = app.pictureUrl({ user: target.userId, kind: 'banner' })}
+				{#if masked ? persona?.banner : view?.hasBanner}
+					{@const url = app.pictureUrl(masked ? { user: target.userId, image: persona?.banner } : { user: target.userId, kind: 'banner' })}
 					{#if url}<img src={url} alt="Banner" />{/if}
 				{/if}
 			</div>

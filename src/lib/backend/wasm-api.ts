@@ -125,6 +125,13 @@ export interface PersonaShown {
 	display_name: string | null;
 	bio: string | null;
 	avatar: string | null;
+	banner: string | null;
+}
+
+/** A persona that could not be checked. `unknown`: its certificates are not known yet. */
+export interface PersonaUnchecked {
+	unchecked: true;
+	unknown: boolean;
 }
 export interface BotKeyRecord {
 	id: string;
@@ -727,7 +734,7 @@ export interface WasmChat extends WasmVoice {
 	setCommunityPersona(community: string, pid: string | null): Promise<void>;
 	setDmPersona(channel: string, pid: string | null): Promise<void>;
 	renewPersonas(): Promise<void>;
-	verifyPersona(cert: unknown, scope: string): Promise<PersonaShown | null>;
+	verifyPersona(cert: unknown, scope: string): Promise<PersonaShown | PersonaUnchecked | null>;
 	bots(): Promise<BotRecord[]>;
 	createBot(username: string, name: string, proof?: string | null): Promise<{ bot: BotRecord; secret: string }>;
 	deleteBot(id: string, proof?: string | null): Promise<void>;

@@ -83,3 +83,13 @@ describe('a nick in a community', () => {
 		expect(shownAs(user, undefined, 'Bobby')).toEqual({ name: 'Bobby', picture: { user: 'u' }, seed: 'u' });
 	});
 });
+
+describe('a persona that could not be checked', () => {
+	const user = { id: 'ada@a.example', displayName: 'Ada Lindqvist' };
+	const mark = { pid: '', unchecked: true };
+
+	it('shows the address and no picture, or the nick', () => {
+		expect(shownAs(user, mark)).toEqual({ name: 'ada', seed: user.id, hidden: true });
+		expect(shownAs(user, mark, 'Bobby')).toEqual({ name: 'Bobby', seed: user.id, hidden: true });
+	});
+});

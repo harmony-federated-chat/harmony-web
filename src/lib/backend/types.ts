@@ -792,6 +792,11 @@ export interface PersonaMark {
 	bio?: string;
 	/** An image of the persona's owner. */
 	avatar?: string;
+	/** An image of the persona's owner, above its profile. */
+	banner?: string;
+	/** There is a persona that could not be checked: nothing is known of it (`pid` is empty),
+	 * and nothing of the account may show for it. */
+	unchecked?: boolean;
 }
 
 /** An API key of a bot, without its secret. */
