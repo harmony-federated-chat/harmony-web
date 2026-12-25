@@ -53,8 +53,11 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	// The first call: Pia is rung and declines; Oscar stays in it alone.
 	await o.page.getByRole('button', { name: 'Start a call' }).click();
 	await expect(ring(p.page)).toContainText('oscar Test is calling');
+	// The ring closes before the server has the answer; Oscar must not hang up ahead of it.
+	const declined = p.page.waitForResponse((r) => r.url().endsWith('/call/decline'));
 	await ring(p.page).getByRole('button', { name: 'Decline' }).click();
 	await expect(ring(p.page)).toHaveCount(0);
+	expect((await declined).ok()).toBe(true);
 	await expect(call(o.page)).toBeVisible();
 	await call(o.page).getByRole('button', { name: 'Leave call' }).click();
 	await expect(call(o.page)).toHaveCount(0);
