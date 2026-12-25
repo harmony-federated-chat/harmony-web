@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
 
+const backend = (app: AppState) => app['backend'] as MockBackend;
+
 async function start() {
 	const backend = new MockBackend({ latencyMs: 0, simulate: false });
 	const app = new AppState(backend);
@@ -44,5 +46,66 @@ describe('messages in the search', () => {
 		const [hit] = app.nav.messages('sult');
 		app.nav.pickMessage(hit);
 		expect(app.nav.jumping).toEqual({ conversationId: channel.id, messageId: hit.message.id });
+	});
+
+	it('are gone to in a thread, also in a thread lane that is folded', async () => {
+		const { app, channel, other } = await start();
+		const thread = backend(app)['addThread'](channel.id, 'Sides', backend(app)['append'](channel.id, other, 'first', {}).id);
+		backend(app)['append'](thread.id, other, 'mere sult', {});
+		await app.threads.load(channel.id, true);
+		await app.open(thread.id, true);
+		app.lanes.width = 2400;
+		const went: string[] = [];
+		app.lanes.navigate = (p) => void went.push(p);
+		app.lanes.enter({ community: app.communityOf(channel.id)!, channel: channel.id }, thread.id);
+		app.lanes.open('threads');
+		app.lanes.collapse('threads');
+		const [hit] = app.nav.messages('mere sult');
+		app.nav.pickMessage(hit);
+		expect(app.lanes.shown('threads')).toBe(true);
+		expect(went.at(-1)).toContain(`thread=${thread.id}`);
+		expect(app.nav.jumping?.conversationId).toBe(thread.id);
+	});
+
+	it('leave out a thread whose channel is gone', async () => {
+		const { app, community, channel, other } = await start();
+		const thread = backend(app)['addThread'](channel.id, 'Sides', backend(app)['append'](channel.id, other, 'first', {}).id);
+		backend(app)['append'](thread.id, other, 'mere sult', {});
+		await app.threads.load(channel.id, true);
+		await app.open(thread.id, true);
+		expect(app.nav.messages('mere')).toHaveLength(1);
+		const s = app.structure[community.id];
+		app.structure[community.id] = { ...s, channels: s.channels.filter((c) => c.id !== channel.id) };
+		expect(app.nav.messages('mere')).toEqual([]);
+	});
+
+	it('are gone to in a DM, which opens beside the channel', async () => {
+		const { app, community, channel, other } = await start();
+		const dm = app.dms[0];
+		backend(app)['append'](dm.id, other, 'sult hjemme', {});
+		await app.open(dm.id, true);
+		app.lanes.width = 2400;
+		app.lanes.enter({ community: community.id, channel: channel.id });
+		const hit = app.nav.messages('hjemme')[0];
+		app.nav.pickMessage(hit);
+		expect(app.lanes.extras.list.map((x) => x.place.channel)).toEqual([dm.id]);
+		// Nothing moved the main chat, so the jump still waits for the lane.
+		expect(app.nav.jumping?.conversationId).toBe(dm.id);
+	});
+
+	it('are given up when the main chat goes elsewhere', async () => {
+		const { app, community, channel } = await start();
+		const [, second] = app.structure[community.id].channels;
+		const path = (id: string) => `/channels/${community.id}/${id}`;
+		app.nav.landed(path(second.id));
+		const [hit] = app.nav.messages('sult');
+		app.nav.pickMessage(hit);
+		app.nav.landed(path(channel.id));
+		expect(app.nav.jumping?.conversationId).toBe(channel.id);
+		// The same chat again (a thread opened or closed beside it) keeps it.
+		app.nav.landed(`${path(channel.id)}?thread=t1`);
+		expect(app.nav.jumping).not.toBeNull();
+		app.nav.landed(path(second.id));
+		expect(app.nav.jumping).toBeNull();
 	});
 });

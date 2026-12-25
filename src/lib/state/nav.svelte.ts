@@ -20,6 +20,13 @@ import type { AppState } from './app.svelte';
 
 const KEY = 'harmony.recent.';
 
+/** The conversation that is the main chat at a path, and the thread open beside it. */
+const chatOf = (path: string) => {
+	const r = parseRoute(path.split('?')[0]);
+	return r.kind === 'channel' ? r.channelId : r.kind === 'dm' ? r.dmId : null;
+};
+const threadOf = (path: string) => new URLSearchParams(path.split('?')[1] ?? '').get('thread');
+
 export class NavState {
 	/** Bumped when the history changes, so that the buttons follow it. */
 	private rev = $state(0);
@@ -71,6 +78,10 @@ export class NavState {
 		else this.history.visit(path);
 		this.replacing = false;
 		this.rev++;
+		// A message still to be gone to is given up when the main chat becomes another one.
+		const chat = chatOf(path);
+		const wanted = this.jumping?.conversationId;
+		if (wanted && (!was || chat !== chatOf(was)) && chat !== wanted && threadOf(path) !== wanted) this.jumping = null;
 		const place = placeOf(r.kind === 'channel' ? r : r.kind === 'dm' ? { dmId: r.dmId } : {});
 		if (place) {
 			const next = new Recent([...this.recent.list]);
@@ -133,7 +144,9 @@ export class NavState {
 			if (app.dmHidden(id)) return [];
 			const dm = app.dm(id);
 			const channel = channels.get(id);
-			const label = app.threads.list.find(id)?.name ?? (dm ? app.dmTitle(dm) : channel);
+			// A thread whose channel is gone cannot be opened.
+			const thread = app.threads.list.find(id);
+			const label = thread ? (app.communityOf(thread.channelId) ? thread.name : undefined) : dm ? app.dmTitle(dm) : channel;
 			return label ? [{ id, label, messages: c.messages.filter((m) => !app.isHidden(m)) }] : [];
 		});
 		return searchMessages(listed, query, 50, (m) => app.textOf(m));
@@ -144,7 +157,12 @@ export class NavState {
 		this.searchOpen = false;
 		this.jumping = { conversationId: hit.conversationId, messageId: hit.message.id };
 		const thread = this.app.threads.list.find(hit.conversationId);
-		if (thread) return this.app.openThread(thread);
+		if (thread) {
+			this.app.openThread(thread);
+			// The address may be the one already open, with the lane folded to a strip.
+			this.app.lanes.open('threads');
+			return;
+		}
 		this.app.lanes.openPlace({ community: this.app.communityOf(hit.conversationId) ?? null, channel: hit.conversationId }, 'auto');
 	}
 
