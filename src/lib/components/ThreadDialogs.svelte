@@ -72,7 +72,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if t.starting}
 		<form onsubmit={start}>
 			<p class="note">Replies go to the thread, not to the channel.</p>
-			<input class="input" bind:value={t.starting.name} placeholder="Thread name" aria-label="Thread name" maxlength="100" />
+			<!-- svelte-ignore a11y_autofocus -->
+			<input class="input" autofocus bind:value={t.starting.name} placeholder="Thread name" aria-label="Thread name" maxlength="100" />
 			{#if t.starting.error}<p class="error" role="alert">{t.starting.error}</p>{/if}
 			<div class="actions">
 				<button type="button" class="btn" onclick={() => (starting = false)}>Cancel</button>
@@ -85,7 +86,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <Dialog bind:open={posting} title="New post">
 	{#if t.posting}
 		<form onsubmit={post}>
-			<input class="input" bind:value={t.posting.title} placeholder="Title" aria-label="Title" maxlength="100" />
+			<!-- svelte-ignore a11y_autofocus -->
+			<input class="input" autofocus bind:value={t.posting.title} placeholder="Title" aria-label="Title" maxlength="100" />
 			<textarea class="input" bind:value={t.posting.body} placeholder="First message" aria-label="First message" rows="5"></textarea>
 			<input type="file" multiple aria-label="Attach files" onchange={pick} />
 			{#each t.posting.files as f, i}

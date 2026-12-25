@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { tick, type ComponentProps } from 'svelte';
 	import type { Attachment, Message } from '../backend/types';
 	import { useApp } from '../state/context';
+	import { focusAtEnd, paneField } from '../field';
 	import { blockedLine, focusShown, showLabel } from '../logic/blocks';
 	import { hasReacted, reactionCount } from '../logic/reactions';
 	import { isImage } from '../logic/files';
@@ -78,19 +79,31 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 
 	let saving = $state(false);
+	let root: HTMLDivElement | undefined = $state();
+
+	function reply() {
+		app.setReply(message.conversationId, message.id);
+		paneField(root)?.focus();
+	}
+
+	/** Back to the text field, once the one that edited is gone. */
+	function stopEdit() {
+		editing = false;
+		paneField(root)?.focus();
+	}
 
 	/** The field stays open until the server has the edit: a refused one keeps its text. */
 	async function saveEdit() {
 		const text = draft.trim();
 		if (saving) return;
 		if (!text || text === app.mentionText(message.content)) {
-			editing = false;
+			stopEdit();
 			return;
 		}
 		saving = true;
 		const saved = await app.edit(message.conversationId, message.id, text);
 		saving = false;
-		if (saved) editing = false;
+		if (saved) stopEdit();
 	}
 
 	function editKey(e: KeyboardEvent) {
@@ -98,7 +111,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			e.preventDefault();
 			void saveEdit();
 		} else if (e.key === 'Escape') {
-			editing = false;
+			stopEdit();
 		}
 	}
 
@@ -113,6 +126,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	interface Action {
 		/** The accessible name, the tooltip and the words. */
 		label: string;
+		/** Arrow up in the composer presses this one. */
+		edit?: boolean;
 		icon: ComponentProps<typeof Icon>['name'];
 		run: (e: MouseEvent) => void;
 		pressed?: boolean;
@@ -122,11 +137,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** What can be done with the message, after the reactions: the row of buttons and the sheet
 	 * of a long press show the same. */
 	const actions = $derived.by((): Action[] => {
-		const list: Action[] = [{ label: 'Reply', icon: 'reply', run: () => app.setReply(message.conversationId, message.id) }];
+		const list: Action[] = [{ label: 'Reply', icon: 'reply', run: reply }];
 		if (canStartThread) list.push({ label: 'Start thread', icon: 'thread', run: () => app.threads.askStart(channelId, message.id) });
 		if (canPin) list.push({ label: pinned ? 'Unpin message' : 'Pin message', icon: 'pin', pressed: pinned, run: () => app.setPinned(message.conversationId, message.id, !pinned) });
 		if (mine) {
-			list.push({ label: 'Edit message', icon: 'edit', run: startEdit });
+			list.push({ label: 'Edit message', edit: true, icon: 'edit', run: startEdit });
 			list.push({
 				label: 'Delete message',
 				icon: 'trash',
@@ -151,6 +166,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
+	bind:this={root}
 	class="msg"
 	class:compact
 	class:pending
@@ -207,8 +223,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 
 			{#if editing}
-				<!-- svelte-ignore a11y_autofocus -->
-				<textarea class="input edit" bind:value={draft} onkeydown={editKey} readonly={saving} rows="2" aria-label="Edit message" autofocus></textarea>
+				<textarea class="input edit" bind:value={draft} onkeydown={editKey} readonly={saving} rows="2" aria-label="Edit message" use:focusAtEnd></textarea>
 				<small class="hint">Enter to save, Escape to cancel</small>
 			{:else if message.delivery === 'problem'}
 				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->
@@ -348,7 +363,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/if}
 			</div>
 			{#each actions as action (action.label)}
-				<button class="icon-btn" aria-label={action.label} title={action.hint ?? action.label} aria-pressed={action.pressed} onclick={action.run}>
+				<button class="icon-btn" aria-label={action.label} title={action.hint ?? action.label} data-edit={action.edit || undefined} aria-pressed={action.pressed} onclick={action.run}>
 					<Icon name={action.icon} size={16} />
 				</button>
 			{/each}

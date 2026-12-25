@@ -336,6 +336,10 @@ export class AppState {
 	/** The message of `error` that is not a failure (it stays a shorter time), and its button. */
 	noted = $state<{ text: string; action?: { label: string; href: string } } | null>(null);
 
+	/** A text field asked for: its conversation's composer takes the focus. `channel`: only
+	 * because it was opened, so no keyboard comes up on a phone. */
+	fieldRequest = $state<{ id: Id; why: 'channel' | 'asked' } | null>(null);
+
 	note(text: string, action?: { label: string; href: string }) {
 		this.noted = { text, ...(action && { action }) };
 		this.error = text;
@@ -1276,7 +1280,9 @@ export class AppState {
 	/** Opens a thread in the thread lane of its channel (the thread is part of the URL). */
 	openThread(t: ThreadInfo) {
 		const community = this.communityOf(t.channelId);
-		if (community) this.lanes.navigate(threadPath(community, t.channelId, t.id));
+		if (!community) return;
+		this.fieldRequest = { id: t.id, why: 'channel' };
+		this.lanes.navigate(threadPath(community, t.channelId, t.id));
 	}
 
 	/** Shows a conversation beside the main one (an extra lane, an open thread): it loads, and

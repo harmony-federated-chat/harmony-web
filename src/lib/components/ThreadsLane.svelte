@@ -86,7 +86,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {/snippet}
 
 {#if open}
-	<div class="thread">
+	<div class="thread" data-pane>
 		{#if !screen}
 			<div class="bar">
 				<button class="linklike" onclick={showList}>All threads</button>

@@ -30,12 +30,23 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from '../logic/compose-keys';
 	import { commandQuery, completeCommand, suggestions } from '../logic/mentions';
 	import { mayAttach } from '../logic/files';
+	import { lastOwnToEdit, mayTakeFocus } from '../logic/writing';
+	import { isField, overlayOpen, touchScreen } from '../field';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import Icon from './Icon.svelte';
 	import { emojiSuggestions, parseToken, pickLabel, pickText, type Pick as EmojiPick } from '../logic/expressions';
 	import ExprPicture from './ExprPicture.svelte';
 
-	let { conversationId, placeholder }: { conversationId: string; placeholder: string } = $props();
+	let {
+		conversationId,
+		placeholder,
+		primary = false
+	}: {
+		conversationId: string;
+		placeholder: string;
+		/** The main chat's field: it takes the focus when its conversation is opened. */
+		primary?: boolean;
+	} = $props();
 	const app = useApp();
 
 	// svelte-ignore state_referenced_locally
@@ -128,9 +139,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		area.style.height = Math.min(area.scrollHeight, 200) + 'px';
 	});
 
-	export function focus() {
-		area?.focus();
+	/** Takes the focus, unless that would steal it or bring up a phone's keyboard unasked. After
+	 * a moment: a dialog that is closing gives the focus back first. */
+	function takeFocus(why: 'channel' | 'asked') {
+		setTimeout(() => {
+			const active = document.activeElement;
+			const at = { touch: touchScreen(), inField: active !== area && isField(active), overlay: overlayOpen() };
+			if (mayTakeFocus(why, at)) area?.focus();
+		});
 	}
+
+	$effect(() => {
+		void conversationId;
+		if (primary) untrack(() => takeFocus('channel'));
+	});
+
+	$effect(() => {
+		const asked = app.fieldRequest;
+		if (asked?.id !== conversationId) return;
+		app.fieldRequest = null;
+		untrack(() => takeFocus(asked.why));
+	});
 
 	function submit() {
 		if (!text.trim() && files.length === 0) return;
@@ -222,7 +251,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			submit();
 		} else if (e.key === 'Escape' && replyId) {
 			app.setReply(conversationId, undefined);
+		} else if (e.key === 'ArrowUp' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !text && !files.length) {
+			editLast(e);
 		}
+	}
+
+	/** Arrow up in an empty field: the own last message is edited, by the button it has for that. */
+	function editLast(e: KeyboardEvent) {
+		const conv = app.conversation(conversationId);
+		const last = conv.hasNewer ? undefined : lastOwnToEdit(conv.messages, app.me?.id ?? '');
+		const button = last && area?.closest('[data-pane]')?.querySelector<HTMLElement>(`#msg-${CSS.escape(last.id)} [data-edit]`);
+		if (!button) return;
+		e.preventDefault();
+		button.click();
 	}
 
 	function track() {
@@ -236,16 +277,29 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (text.trim()) app.notifyTyping(conversationId);
 	}
 
-	function pick(e: Event) {
-		const input = e.currentTarget as HTMLInputElement;
+	/** Adds chosen or pasted files; Enter then sends. */
+	function attach(chosen: File[]) {
 		const next = [...files];
-		for (const f of Array.from(input.files ?? [])) {
+		for (const f of chosen) {
 			const why = mayAttach(next.length, 0, f.size);
 			if (why) app.error = why;
 			else next.push(f);
 		}
 		files = next;
+		area?.focus();
+	}
+
+	function pick(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		attach(Array.from(input.files ?? []));
 		input.value = '';
+	}
+
+	function onpaste(e: ClipboardEvent) {
+		const pasted = Array.from(e.clipboardData?.files ?? []);
+		if (!pasted.length) return;
+		e.preventDefault();
+		attach(pasted);
 	}
 </script>
 
@@ -298,6 +352,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			bind:value={text}
 			{onkeydown}
 			{oninput}
+			{onpaste}
+			data-composer
 			onkeyup={track}
 			onclick={track}
 			rows="1"

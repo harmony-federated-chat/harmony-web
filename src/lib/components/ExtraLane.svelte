@@ -34,7 +34,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 {#if place}
-	<div class="extra" data-extra={id}>
+	<div class="extra" data-extra={id} data-pane>
 		<Timeline {conversationId} {title} />
 		{#if note}
 			<p class="note">{note}</p>

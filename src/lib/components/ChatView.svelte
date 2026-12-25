@@ -114,7 +114,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <svelte:head><title>{isChannel ? '#' : ''}{title} · Harmony</title></svelte:head>
 
 <div class="chat" use:swipes={onswipe}>
-	<div class="main">
+	<div class="main" data-pane>
 		<header>
 			<button class="icon-btn menu" aria-label="Back" title="Channels and communities" onclick={() => (app.navOpen = true)}>
 				<Icon name="left" />
@@ -207,7 +207,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if announceNote}
 				<p class="note">{announceNote}</p>
 			{:else}
-				<Composer {conversationId} placeholder={isChannel ? `Message #${title}` : `Message ${title}`} />
+				<Composer primary {conversationId} placeholder={isChannel ? `Message #${title}` : `Message ${title}`} />
 			{/if}
 		{/if}
 	</div>

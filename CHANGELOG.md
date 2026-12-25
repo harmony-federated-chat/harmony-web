@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The cursor is in the field that was just opened: after Reply, Edit, choosing or pasting a file, "Message" in a profile, starting a thread and, on a computer, opening a channel. Files can be pasted into the message field.
+- Arrow up in an empty message field edits your last message there; Escape goes back.
 - Messages from the app stand above the text field, go away by themselves (errors later, and not while the pointer or the focus is on them), and say what happened without codes or names of permissions. "You have no personas yet" has a button to the settings.
 - Pin is shown only to those who may pin, every button on a message has a tooltip, and the row of buttons no longer covers its message.
 - The two ways to sign in with another device are named "Show a code to approve on my other device" and "Enter a code from my other device". The second takes the code or link from "Add another device", or a one-time link from an administrator; its field takes the width and has the cursor when it opens.

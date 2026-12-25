@@ -73,6 +73,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			if (!dm) return;
 			app.profileOpen = null;
 			app.lanes.openPlace({ community: null, channel: dm.id }, 'auto');
+			app.fieldRequest = { id: dm.id, why: 'asked' };
 		} catch (e) {
 			error = plainText(e);
 		} finally {
