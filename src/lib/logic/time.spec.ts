@@ -24,4 +24,12 @@ describe('times', () => {
 		expect(dateAndTime(at)).toContain('25 Dec 2026');
 		expect(dateAndTime(at)).toContain('09:10');
 	});
+
+	it('are still said when the browser names a language that is none', () => {
+		browser('C', 'en_US.UTF-8', 'en-US@posix', 'de-DE');
+		expect(clockTime(at)).toBe('09:10');
+		browser('C');
+		expect(() => clockTime(at)).not.toThrow();
+		expect(() => dateAndTime(at)).not.toThrow();
+	});
 });

@@ -5,8 +5,18 @@
 
 /** The languages of the browser, for every date and time said; none: the runtime's own. */
 export function languages(): string[] | undefined {
-	const l = globalThis.navigator?.languages;
-	return l?.length ? [...l] : undefined;
+	const l = globalThis.navigator?.languages?.filter(isLanguage);
+	return l?.length ? l : undefined;
+}
+
+/** Whether `Intl` takes it: it throws on `C`, `en_US.UTF-8` and the like. */
+function isLanguage(tag: string): boolean {
+	try {
+		Intl.getCanonicalLocales(tag);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /** The time of day. */
