@@ -24,7 +24,7 @@ import {
 	type Group,
 	type Step
 } from '../logic/chanlayout';
-import { firstTab, type ModTab, type Screen } from '../logic/moderation';
+import { firstTab, modTabs, settingsTabs, type ModTab, type Screen } from '../logic/moderation';
 import { checkImage } from '../logic/profile';
 import { AuditTab, HooksTab, ReportsTab, REPORT_REASONS, RulesTab, SlowTab } from '../logic/modtabs.svelte';
 import { doneText, type ModTarget } from '../logic/usermenu';
@@ -416,6 +416,16 @@ export class ManageState {
 		m.tab = tab;
 		this.moderate = m;
 		await this.showTab(tab);
+	}
+
+	/** After the permissions or the communities changed: goes to a tab one may still use, and
+	 * closes the screen when there is none or the community is gone. */
+	async keepTab() {
+		const m = this.moderate;
+		if (!m) return;
+		const tabs = (m.screen === 'settings' ? settingsTabs : modTabs)(this.app.permsOf(m.community));
+		if (!this.app.community(m.community) || !tabs.length) this.closeModerate();
+		else if (!tabs.includes(m.tab)) await this.showTab(tabs[0]);
 	}
 
 	async showTab(tab: ModTab) {

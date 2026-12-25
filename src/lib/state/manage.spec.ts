@@ -191,6 +191,22 @@ describe('the Moderate screen and mod actions', () => {
 		expect(m.hooks).not.toBeNull();
 	});
 
+	it('leaves a tab one may no longer use, and closes when none is left or the community is gone', async () => {
+		const { app, c } = await start();
+		app.perms[c] = { ...NO_PERMS, reports: true, auditLog: true };
+		await app.manage.openModerate(c);
+		app.perms[c] = { ...NO_PERMS, auditLog: true };
+		await app.manage.keepTab();
+		expect(app.manage.moderate!.tab).toBe('audit');
+		app.perms[c] = { ...NO_PERMS };
+		await app.manage.keepTab();
+		expect(app.manage.moderate).toBeNull();
+		app.manage.openSettings(c);
+		app.communities = app.communities.filter((x) => x.id !== c);
+		await app.manage.keepTab();
+		expect(app.manage.moderate).toBeNull();
+	});
+
 	it('reports a message with the chosen reason', async () => {
 		const { app, backend } = await start();
 		const sent: unknown[][] = [];

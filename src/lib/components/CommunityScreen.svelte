@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <!-- Community settings and moderation (desktop `view_moderation.rs`): one window with tabs, a
 	tab per permission (`logic/moderation.ts` says which screen has which). -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { TAB_LABELS, modTabs, settingsTabs } from '../logic/moderation';
 	import Dialog from './Dialog.svelte';
@@ -23,6 +24,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const tabs = $derived(mod ? (mod.screen === 'settings' ? settingsTabs : modTabs)(app.permsOf(mod.community)) : []);
 	const title = $derived(mod?.screen === 'settings' ? 'Community settings' : 'Moderation');
 	const name = $derived(app.communities.find((c) => c.id === mod?.community)?.name ?? '');
+
+	// The tabs follow the permissions live, and so does the open one.
+	$effect(() => {
+		void [tabs, app.communities];
+		untrack(() => void m.keepTab());
+	});
 </script>
 
 <Dialog wide bind:open={() => !!m.moderate, (v) => { if (!v) m.closeModerate(); }} {title}>
