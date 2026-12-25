@@ -16,7 +16,7 @@ async function join(page: Page, invite: string, channel: string) {
 	await expect(page).toHaveURL(channel);
 }
 
-test('block, unblock, leave, kicked and log out', async ({ browser }) => {
+test('block, unblock, leave, kicked and sign out', async ({ browser }) => {
 	const [ulla, rolf] = [person('ulla'), person('rolf')];
 	const a = (await device(browser, ulla.id)).page;
 	await expect(home(a)).toBeVisible();
@@ -104,8 +104,8 @@ test('block, unblock, leave, kicked and log out', async ({ browser }) => {
 	await expect(timeline(b).getByText('welcome')).toBeVisible();
 	await b.goto('/settings');
 
-	// The only device and no key backup: logging out asks first.
-	await b.getByRole('button', { name: 'Log out' }).click();
+	// The only device and no key backup: signing out asks first.
+	await b.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Sign out' }).click();
 	const lose = b.getByRole('dialog', { name: 'You will lose your messages' });
 	await expect(lose.getByRole('button', { name: 'Make a recovery code' })).toBeVisible();
 	await lose.getByRole('button', { name: 'Cancel' }).click();

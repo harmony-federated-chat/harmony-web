@@ -3,6 +3,7 @@
 
 /** The lists of the phone's Threads and Search tabs. */
 import type { Message, ThreadInfo } from '../backend/types';
+import { clockTime, languages } from './time';
 
 export interface ThreadEntry {
 	thread: ThreadInfo;
@@ -78,6 +79,6 @@ export function markParts(text: string, query: string): { text: string; mark: bo
 export function whenLabel(at: number, now: number): string {
 	const d = new Date(at);
 	return d.toDateString() === new Date(now).toDateString()
-		? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-		: d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+		? clockTime(at)
+		: d.toLocaleDateString(languages(), { day: 'numeric', month: 'short', year: 'numeric' });
 }

@@ -43,7 +43,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				onauxclick={(e) => app.lanes.sidebarClick(e, { community: null, channel: dm.id })}
 			>
 				{#if peer}
-					<Avatar id={peer.id} name={app.shownIn(dm.id, peer.id).name} size={32} presence={peer.presence} picture={app.shownIn(dm.id, peer.id).picture} />
+					<Avatar id={app.shownIn(dm.id, peer.id).seed} name={app.shownIn(dm.id, peer.id).name} size={32} presence={peer.presence} picture={app.shownIn(dm.id, peer.id).picture} />
 				{:else}
 					<Avatar id={dm.id} name={title} size={32} />
 				{/if}

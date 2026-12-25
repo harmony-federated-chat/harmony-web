@@ -139,7 +139,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if isChannel}
 				<span class="hash"><Icon name="hash" size={20} /></span>
 			{:else if peer}
-				<Avatar id={peer.id} name={app.shownIn(conversationId, peer.id).name} size={28} presence={peer.presence} picture={app.shownIn(conversationId, peer.id).picture} />
+				<Avatar id={app.shownIn(conversationId, peer.id).seed} name={app.shownIn(conversationId, peer.id).name} size={28} presence={peer.presence} picture={app.shownIn(conversationId, peer.id).picture} />
 			{/if}
 			<div class="heading">
 				<h1>{title}</h1>

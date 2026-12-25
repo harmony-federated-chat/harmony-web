@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import type { BackupStatus, BackupWrapper } from '../backend/types';
 	import Dialog from './Dialog.svelte';
 	import { useApp } from '../state/context';
+	import { languages } from '../logic/time';
 
 	/** Settings, Key backup (desktop Settings, Security): the backup's status, backing up now,
 	 * adding a passkey or a recovery code, and the ways to open it. */
@@ -64,7 +65,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 
 	const keys = (n: number) => (n === 1 ? '1 key' : `${n} keys`);
-	const when = (ts: number) => new Date(ts).toLocaleDateString([], { dateStyle: 'medium' });
+	const when = (ts: number) => new Date(ts).toLocaleDateString(languages(), { dateStyle: 'medium' });
 
 	const newKey = () => run(async () => app.devices.replaceKey());
 	const addPasskey = () =>

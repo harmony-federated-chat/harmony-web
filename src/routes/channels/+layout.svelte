@@ -56,7 +56,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		return () => mq.removeEventListener('change', sync);
 	});
 	const showDms = $derived(phone ? app.navTab === 'messages' : isDm);
-	/** The community whose channels the Servers tab lists: the open one, else the first. */
+	/** The community whose channels the Communities tab lists: the open one, else the first. */
 	const listed = $derived(communityId ?? (phone ? app.communities[0]?.id : undefined));
 
 	// The on-screen keyboard: the shell takes the visible height, the tab bar gives up its row.

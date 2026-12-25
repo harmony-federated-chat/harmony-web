@@ -28,6 +28,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import type { QrModules, SecurityInfo } from '../../lib/backend/types';
 	import { useApp } from '../../lib/state/context';
 	import type { Theme } from '../../lib/state/app.svelte';
+	import { dateAndTime } from '../../lib/logic/time';
 
 	const app = useApp();
 	const themes: { id: Theme; label: string }[] = [
@@ -200,7 +201,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void app.devices.newWay.makeInSettings();
 	}
 
-	const when = (ts: number) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
 <svelte:head><title>Settings · Harmony</title></svelte:head>
@@ -220,7 +220,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			>
 		{/each}
 		<button class="logout" disabled={checking} onclick={logout}>
-			<Icon name="logout" size={16} /> {checking ? 'Checking...' : 'Log out'}
+			<Icon name="logout" size={16} /> {checking ? 'Checking...' : 'Sign out'}
 		</button>
 	</nav>
 
@@ -462,7 +462,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							<strong>{s.device}</strong>
 							{#if s.current}<span class="tag">This device</span>{/if}
 							<div class="muted">{s.location} · {s.current ? 'active now' : formatAgo(Date.now(), s.lastSeenAt)}</div>
-							<div class="muted">Signed in {when(s.createdAt)}</div>
+							<div class="muted">Signed in {dateAndTime(s.createdAt)}</div>
 						</div>
 						{#if !s.current}
 							<button class="btn danger sign-out" aria-label="Sign out {s.device}" onclick={() => app.devices.signOut.ask(s)}>
@@ -594,11 +594,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<button class="btn danger" onclick={logout}>Sign out anyway</button>
 			</div>
 		</Dialog>
-		<Dialog bind:open={() => !!lossAsk, (v) => { if (!v) lossAsk = null; }} title={lossWords?.title ?? 'Log out?'}>
+		<Dialog bind:open={() => !!lossAsk, (v) => { if (!v) lossAsk = null; }} title={lossWords?.title ?? 'Sign out?'}>
 			<p>{lossWords?.body}</p>
 			<div class="row end">
 				<button class="btn" onclick={() => (lossAsk = null)}>Cancel</button>
-				<button class="btn danger" onclick={logoutNow}>Log out anyway</button>
+				<button class="btn danger" onclick={logoutNow}>Sign out anyway</button>
 				{#if lossAsk === 'unopened'}
 					<button class="btn primary" onclick={openBackup}>Open the backup</button>
 				{:else if lossAsk !== 'unsaved'}

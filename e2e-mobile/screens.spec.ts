@@ -24,7 +24,7 @@ async function noOverflow(page: Page) {
 async function openChannel(page: Page) {
 	await page.goto('/channels/@me');
 	await expect(tabs(page)).toBeVisible();
-	await tab(page, 'Servers').click();
+	await tab(page, 'Communities').click();
 	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /general/ }).first().click();
 	await expect(page.getByRole('log')).toBeVisible();
 }
@@ -95,7 +95,7 @@ test('the Search tab finds a message and opens its channel', async ({ page }, in
 	await openChannel(page);
 	await send(page, /Message #/, 'zebra crossing ahead');
 	await expect(page.getByRole('log')).toContainText('zebra crossing');
-	await tab(page, 'Servers').click();
+	await tab(page, 'Communities').click();
 	await tab(page, 'Search').click();
 	const view = page.getByRole('region', { name: 'Search' });
 	// What is listed changes only with the words, and a message still on its way is not listed.

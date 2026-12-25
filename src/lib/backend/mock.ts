@@ -1664,7 +1664,7 @@ export class MockBackend implements Backend {
 	async signOutDevice(session: Session): Promise<KeyRemoval> {
 		const s = this.sessions.find((x) => x.id === session.id);
 		if (!s) throw new Error('Unknown session');
-		if (s.current) throw new Error('Cannot sign out the current session; log out instead');
+		if (s.current) throw new Error('Cannot sign out the current session; use Sign out instead');
 		this.drop(s.sessionId ? [s.sessionId] : []);
 		return this.delay(this.outcome.key);
 	}

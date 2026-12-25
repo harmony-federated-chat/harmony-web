@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { communityThreads, markParts, searchMessages, snippet, whenLabel } from './phoneviews';
+import { clockTime, languages } from './time';
 import type { Message, ThreadInfo } from '../backend/types';
 
 const thread = (id: string, channelId: string, lastActivity: number, extra: Partial<ThreadInfo> = {}): ThreadInfo => ({
@@ -78,8 +79,8 @@ describe('search results', () => {
 		const now = new Date(2026, 11, 25, 15, 0).getTime();
 		const today = new Date(2026, 11, 25, 8, 5).getTime();
 		const earlier = new Date(2026, 11, 24, 8, 5).getTime();
-		expect(whenLabel(today, now)).toBe(new Date(today).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-		expect(whenLabel(earlier, now)).toBe(new Date(earlier).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }));
+		expect(whenLabel(today, now)).toBe(clockTime(today));
+		expect(whenLabel(earlier, now)).toBe(new Date(earlier).toLocaleDateString(languages(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	});
 });
 

@@ -17,6 +17,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { AT_END, afterChange, anchorOf, lastTopAfter, onNewLast, pinnedAfterScroll, type Anchor } from '../logic/scroll';
 	import { formatAgo } from '../logic/text';
 	import type { Message } from '../backend/types';
+	import { languages } from '../logic/time';
 
 	let { conversationId, title }: { conversationId: string; title: string } = $props();
 	const app = useApp();
@@ -119,7 +120,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const yesterday = new Date(Date.now() - 86_400_000);
 		if (d.toDateString() === today.toDateString()) return 'Today';
 		if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-		return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+		return d.toLocaleDateString(languages(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 	};
 
 	function onscroll() {

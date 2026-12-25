@@ -10,6 +10,7 @@
 import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 import type { OldBackup, SignedOutBy } from '../backend/types';
+import { languages } from './time';
 
 export interface NewWayUi {
 	open: boolean;
@@ -110,7 +111,7 @@ export class NewWayFlow {
 }
 
 const day = (ts: number, locale?: string, year = true) =>
-	new Date(ts).toLocaleDateString(locale, { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
+	new Date(ts).toLocaleDateString(locale ?? languages(), { day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}) });
 
 export function signedOutText(by: SignedOutBy, locale?: string): string {
 	const who = by.name ?? 'another of your devices';

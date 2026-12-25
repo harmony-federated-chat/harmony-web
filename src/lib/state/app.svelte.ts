@@ -62,7 +62,7 @@ import { NO_PERMS } from '../logic/moderation';
 import { draftPeer, isDraft, notAskedLine, requestNote } from '../logic/dm-draft';
 import { threadPath } from '../logic/routes';
 import { ManageState } from './manage.svelte';
-import { markIn, shownAs } from '../logic/personas';
+import { markIn, shownAs , type Shown } from '../logic/personas';
 import { PersonasState, type Chosen } from './personas.svelte';
 import { PrefsState } from './prefs.svelte';
 import { ThreadState } from './threads.svelte';
@@ -1003,7 +1003,7 @@ export class AppState {
 
 	/** The name and picture of a person in a place (a community or a conversation): their
 	 * persona there, or their account. */
-	shownIn(place: Id | null | undefined, userId: Id): { name: string; picture: PictureRef } {
+	shownIn(place: Id | null | undefined, userId: Id): Shown {
 		const user = this.users[userId];
 		const base = { id: userId, displayName: this.userName(userId) };
 		if (!place) return shownAs(base, undefined);
@@ -1032,7 +1032,7 @@ export class AppState {
 	}
 
 	/** What a person shows in a conversation (their persona there, or their account). */
-	shownAt(conversationId: Id, userId: Id): { name: string; picture: PictureRef } {
+	shownAt(conversationId: Id, userId: Id): Shown {
 		return this.shownIn(this.placeOf(conversationId), userId);
 	}
 

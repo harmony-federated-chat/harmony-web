@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { dateAndTime } from '../logic/time';
 	// The new-sign-in notices above the main view (the desktop's `view_approval::banner`).
 	import { methodLabel, SHOWN, spaced } from '../logic/approval';
 	import { useApp } from '../state/context';
@@ -16,7 +17,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const minutes = Math.round((Date.now() - at) / 60_000);
 		if (minutes < 1) return 'Just now';
 		if (minutes < 60) return `${minutes} min ago`;
-		return new Date(at).toLocaleString();
+		return dateAndTime(at);
 	}
 </script>
 

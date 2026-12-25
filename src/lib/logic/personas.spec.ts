@@ -8,6 +8,17 @@ import { planChoice, personaIdProblem, shownAs } from './personas';
 
 const persona = (pid: string): PersonaInfo => ({ pid });
 
+describe('the colour of somebody without a picture', () => {
+	it('is made from the persona where one is presented, never from the account', () => {
+		const mark = { pid: 'work' };
+		const ada = shownAs({ id: 'ada@a.example', displayName: 'Ada' }, mark);
+		const bob = shownAs({ id: 'bob@b.example', displayName: 'Bob' }, mark);
+		expect(ada.seed).toBe(bob.seed);
+		expect(ada.seed).not.toContain('ada');
+		expect(ada.seed).toContain('work');
+	});
+});
+
 describe('the persona choice', () => {
 	it('without personas there is nothing to choose', () => {
 		expect(planChoice({ kind: 'join', code: 'c' }, [], null)).toEqual({ kind: 'run' });
@@ -43,15 +54,16 @@ describe('persona forms', () => {
 describe('what a place shows', () => {
 	const user = { id: 'u', displayName: 'Ada' };
 	it('the account when there is no persona', () => {
-		expect(shownAs(user, undefined)).toEqual({ name: 'Ada', picture: { user: 'u' } });
+		expect(shownAs(user, undefined)).toEqual({ name: 'Ada', picture: { user: 'u' }, seed: 'u' });
 	});
 	it('the persona name and picture when there is one', () => {
 		expect(shownAs(user, { pid: 'work', displayName: 'Ada W', avatar: 'img1' })).toEqual({
 			name: 'Ada W',
-			picture: { user: 'u', image: 'img1' }
+			picture: { user: 'u', image: 'img1' },
+			seed: 'persona:work'
 		});
 	});
 	it('a persona without name keeps the account name; without picture it shows no picture', () => {
-		expect(shownAs(user, { pid: 'work' })).toEqual({ name: 'Ada', picture: { user: 'u', image: undefined } });
+		expect(shownAs(user, { pid: 'work' })).toEqual({ name: 'Ada', picture: { user: 'u', image: undefined }, seed: 'persona:work' });
 	});
 });

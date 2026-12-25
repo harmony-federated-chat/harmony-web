@@ -47,6 +47,12 @@ describe('what logging out risks', () => {
 		expect(logoutRisk(null, backup())).toBe('unknown');
 		expect(logoutRisk(0, null)).toBe('unknown');
 		expect(logoutWords('unknown').body).toContain('does not know');
+		// One word for leaving this device: "Sign out".
+		for (const risk of ['lose', 'unopened', 'unsaved', 'unknown'] as const) {
+			const words = logoutWords(risk);
+			expect(`${words.title} ${words.body}`).not.toMatch(/log(ged|ging)? (out|in)/i);
+		}
+		expect(logoutWords('unknown').title).toBe('Sign out?');
 		expect(logoutWords('lose').title).toBe('You will lose your messages');
 	});
 

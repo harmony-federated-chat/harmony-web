@@ -7,6 +7,14 @@
  * line of text. Pure; the dialog is `StatusDialog.svelte`.
  */
 
+import type { Presence } from '../backend/types';
+
+/** A presence in words. `offline` is what one chooses as Invisible; others only see Offline. */
+export function presenceWord(presence: Presence, own = false): string {
+	if (presence === 'offline') return own ? 'Invisible' : 'Offline';
+	return { online: 'Online', idle: 'Idle', dnd: 'Do not disturb' }[presence];
+}
+
 /** The longest custom status or activity text (spec §2.19.2). */
 export const MAX_TEXT = 128;
 const MINUTE = 60_000;

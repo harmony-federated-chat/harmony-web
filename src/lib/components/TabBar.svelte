@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 
 	/**
-	 * The bottom tab bar of a phone (hidden on wider windows): Servers and Messages open the
+	 * The bottom tab bar of a phone (hidden on wider windows): Communities and Messages open the
 	 * navigation drawer on the communities or the direct messages, Threads lists the threads of
 	 * the community and Search finds channels and messages (PhoneThreads, PhoneSearch).
 	 */
@@ -43,7 +43,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {#if !app.keyboardOpen}
 <nav class="tabs" aria-label="Main">
 	<button aria-current={current === 'servers' ? 'page' : undefined} onclick={servers}>
-		<Icon name="hash" /><span>Servers</span>
+		<Icon name="hash" /><span>Communities</span>
 	</button>
 	<button aria-current={current === 'messages' ? 'page' : undefined} onclick={messages} aria-label={app.requestWaiting ? 'Messages, a message request waits' : 'Messages'}>
 		<Icon name="chat" /><span>Messages</span>

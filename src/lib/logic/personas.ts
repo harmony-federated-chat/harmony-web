@@ -38,10 +38,18 @@ export function personaIdProblem(typed: string): string | null {
 /** The ID as it is made. */
 export const personaId = (typed: string) => typed.trim().toLowerCase();
 
+export interface Shown {
+	name: string;
+	picture: PictureRef;
+	/** What the colour of somebody without a picture is made from: the persona where one is
+	 * presented (the account would tell whose it is), else the account. */
+	seed: string;
+}
+
 /** The name and picture of a person in a place: their persona there, or their account. */
-export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined): { name: string; picture: PictureRef } {
-	if (!mark) return { name: user.displayName, picture: { user: user.id } };
-	return { name: mark.displayName || user.displayName, picture: { user: user.id, image: mark.avatar } };
+export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined): Shown {
+	if (!mark) return { name: user.displayName, picture: { user: user.id }, seed: user.id };
+	return { name: mark.displayName || user.displayName, picture: { user: user.id, image: mark.avatar }, seed: `persona:${mark.pid}` };
 }
 
 /** The persona of `userId` in a place: a community's roster or a conversation's marks. */

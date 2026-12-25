@@ -162,7 +162,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	await expect(composer(a1.page)).toBeVisible();
 	const aliceMembers = a1.page.getByRole('complementary', { name: 'Members' });
 	if (!(await aliceMembers.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
-	await expect(aliceMembers.getByRole('button', { name: new RegExp(`^${BOB_NAME}, online`) })).toBeVisible();
+	await expect(aliceMembers.getByRole('button', { name: new RegExp(`^${BOB_NAME}, Online`) })).toBeVisible();
 	// Alice herself is in the list under her profile name too.
 	await expect(aliceMembers.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, `) })).toBeVisible();
 

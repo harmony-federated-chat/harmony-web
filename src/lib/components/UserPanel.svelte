@@ -7,20 +7,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import type { Presence } from '../backend/types';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import { presenceWord } from '../logic/status';
 
 	const app = useApp();
 	const options: Presence[] = ['online', 'idle', 'dnd', 'offline'];
-	const label: Record<Presence, string> = {
-		online: 'Online',
-		idle: 'Idle',
-		dnd: 'Do not disturb',
-		offline: 'Invisible'
-	};
 </script>
 
 {#if app.me}
 	<div class="panel">
-		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} picture={{ user: app.me.id }} />
+		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} self picture={{ user: app.me.id }} />
 		<div class="who">
 			<button class="name" onclick={() => app.openProfile(app.me!.id)}>{app.me.displayName}</button>
 			{#if app.statusLineOf(app.me.id)}<small class="line">{app.statusLineOf(app.me.id)}</small>{/if}
@@ -35,7 +30,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				}}
 			>
 				{#each options as o}
-					<option value={o}>{label[o]}</option>
+					<option value={o}>{presenceWord(o, true)}</option>
 				{/each}
 			</select>
 		</div>

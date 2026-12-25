@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import type { PictureRef, Presence } from '../backend/types';
 	import { useApp } from '../state/context';
 	import { hueFor, initials } from '../logic/members';
+	import { presenceWord } from '../logic/status';
 
 	let {
 		id,
@@ -13,8 +14,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		size = 40,
 		presence,
 		square = false,
+		self = false,
 		picture
-	}: { id: string; name: string; size?: number; presence?: Presence; square?: boolean; picture?: PictureRef } = $props();
+	}: { id: string; name: string; size?: number; presence?: Presence; square?: boolean; self?: boolean; picture?: PictureRef } = $props();
 	const app = useApp();
 	// The picture once loaded; letters until then, and when there is none.
 	const url = $derived(picture ? app.pictureUrl(picture) : undefined);
@@ -34,7 +36,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<span aria-hidden="true">{initials(name)}</span>
 	{/if}
 	{#if presence}
-		<span class="dot {presence}" title={presence}></span>
+		<span class="dot {presence}" title={presenceWord(presence, self)}></span>
 	{/if}
 </span>
 

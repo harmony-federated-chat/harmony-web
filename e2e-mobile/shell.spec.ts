@@ -34,7 +34,7 @@ async function noOverflow(page: Page) {
 async function openChannel(page: Page) {
 	await page.goto('/channels/@me');
 	await expect(tabs(page)).toBeVisible();
-	await tab(page, 'Servers').click();
+	await tab(page, 'Communities').click();
 	await expect(page.getByRole('group', { name: 'Channels' })).toBeVisible();
 	await page.getByRole('group', { name: 'Channels' }).getByRole('link').first().click();
 	await expect(page.getByRole('log')).toBeVisible();
@@ -46,7 +46,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('the four tabs are there, big enough, inside the screen', async ({ page }, info) => {
-	for (const name of ['Servers', 'Messages', 'Threads', 'Search']) {
+	for (const name of ['Communities', 'Messages', 'Threads', 'Search']) {
 		const box = await tab(page, name).boundingBox();
 		expect(box!.height).toBeGreaterThanOrEqual(44);
 		expect(box!.width).toBeGreaterThanOrEqual(44);
@@ -62,10 +62,10 @@ test('Servers shows the rail and the channel list, Messages the DM list', async 
 	await expect(page.getByRole('group', { name: 'Direct messages' })).toBeVisible();
 	await expect(tab(page, 'Messages')).toHaveAttribute('aria-current', 'page');
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-messages.png` });
-	await tab(page, 'Servers').click();
+	await tab(page, 'Communities').click();
 	await expect(rail(page)).toBeVisible();
 	await expect(page.getByRole('group', { name: 'Channels' })).toBeVisible();
-	await expect(tab(page, 'Servers')).toHaveAttribute('aria-current', 'page');
+	await expect(tab(page, 'Communities')).toHaveAttribute('aria-current', 'page');
 	await noOverflow(page);
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-servers.png` });
 });
@@ -74,7 +74,7 @@ test('Search opens the search screen', async ({ page }) => {
 	await tab(page, 'Search').click();
 	await expect(page.getByRole('region', { name: 'Search' })).toBeVisible();
 	await expect(tab(page, 'Search')).toHaveAttribute('aria-current', 'page');
-	await tab(page, 'Servers').click();
+	await tab(page, 'Communities').click();
 	await expect(page.getByRole('region', { name: 'Search' })).toBeHidden();
 });
 

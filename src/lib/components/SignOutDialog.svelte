@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { backupAfterLoss, keyText, reportLabel } from '../logic/signout';
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
+	import { languages } from '../logic/time';
 
 	/** `note` gets what a plain sign-out has to say. */
 	let { note }: { note: (text: string) => void } = $props();
@@ -18,7 +19,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const title = $derived(
 		ui.step === 'yours' ? 'Are these yours?' : ui.step === 'result' ? 'Signed out' : `Sign out ${ui.target?.device ?? ''}?`
 	);
-	const when = (ts: number) => new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+	const when = (ts: number) => new Date(ts).toLocaleDateString(languages(), { day: 'numeric', month: 'long', year: 'numeric' });
 
 	/** For the calls that may end in a plain sign-out, or in a new backup key. */
 	async function say(action: Promise<string | undefined>) {

@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import DeviceNote from './DeviceNote.svelte';
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
+	import { dateAndTime } from '../logic/time';
 
 	/** The pinned messages beside the conversation (desktop `pins_panel`). */
 	let { conversationId, onjump }: { conversationId: string; onjump: (id: string) => void } = $props();
@@ -23,7 +24,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void conversationId;
 		revealed = [];
 	});
-	const time = (ts: number) => new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
 <aside class="pins" aria-label="Pinned messages">
@@ -43,7 +43,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{:else}
 					<button class="head" id="pin-{p.message.id}" onclick={() => onjump(p.message.id)}>
 						<strong>{app.writerName(p.message)}</strong>
-						<time>{time(p.message.createdAt)}</time>
+						<time>{dateAndTime(p.message.createdAt)}</time>
 						<span class="jump">Jump</span>
 					</button>
 					{#if p.message.content}<div class="pinned-text"><Markdown blocks={app.markdown(p.message.content)} ctx={app.mdContext(p.message.conversationId)} /></div>{:else if p.message.sticker}<p>[sticker]</p>{:else}<p>Attachment</p>{/if}

@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { groupMembers } from '../logic/members';
 	import Avatar from './Avatar.svelte';
+	import { presenceWord } from '../logic/status';
 
 	/** The members of a community, or of a group conversation (which has no roles). */
 	let { communityId, dmId }: { communityId?: string; dmId?: string } = $props();
@@ -40,9 +41,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							class:offline={u.presence === 'offline'}
 							onclick={() => app.openProfile(u.id, communityId)}
 							oncontextmenu={(e) => communityId && (e.preventDefault(), app.manage.openUserMenu(u.id, communityId, e.clientX, e.clientY))}
-							aria-label="{shown(u.id).name}, {u.presence}{u.id === app.me?.id ? ', you' : ', open profile'}"
+							aria-label="{shown(u.id).name}, {presenceWord(u.presence, u.id === app.me?.id)}{u.id === app.me?.id ? ', you' : ', open profile'}"
 						>
-							<Avatar id={u.id} name={shown(u.id).name} size={32} presence={u.presence} picture={shown(u.id).picture} />
+							<Avatar id={shown(u.id).seed} name={shown(u.id).name} size={32} presence={u.presence} picture={shown(u.id).picture} />
 							<span class="text">
 								<span class="name" style:color={roleColor(u.id)}>{shown(u.id).name}</span>
 								{#if (app.statusLineOf(u.id) ?? u.statusText) && u.presence !== 'offline'}

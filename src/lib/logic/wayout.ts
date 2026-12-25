@@ -59,19 +59,19 @@ function after(ms: number) {
 const WORDS: Record<Exclude<LogoutRisk, 'none'>, { title: string; body: string }> = {
 	lose: {
 		title: 'You will lose your messages',
-		body: 'This is your only device and you have no key backup. If you log out, you cannot read your messages again.'
+		body: 'This is your only device and you have no key backup. If you sign out, you cannot read your messages again.'
 	},
 	unopened: {
 		title: 'This device is not using your key backup',
-		body: 'This is your only device and it does not have the key of your backup. If you log out, you may not be able to read your messages again.'
+		body: 'This is your only device and it does not have the key of your backup. If you sign out, you may not be able to read your messages again.'
 	},
 	unsaved: {
 		title: 'Your newest messages may not be in the backup yet',
-		body: 'They could not be added to it just now. If you log out, you may not be able to read them again.'
+		body: 'They could not be added to it just now. If you sign out, you may not be able to read them again.'
 	},
 	unknown: {
-		title: 'Log out?',
-		body: 'Harmony does not know whether you have another device or a key backup. Without either, you lose your messages when you log out.'
+		title: 'Sign out?',
+		body: 'Harmony does not know whether you have another device or a key backup. Without either, you lose your messages when you sign out.'
 	}
 };
 

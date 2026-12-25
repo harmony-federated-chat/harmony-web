@@ -40,16 +40,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	/** Who wrote it as shown in its place: a persona there, or the account. */
-	const author = $derived(message.webhook ? { name: message.webhook, picture: undefined } : app.shownAt(message.conversationId, message.authorId));
+	const author = $derived(message.webhook ? { name: message.webhook, picture: undefined, seed: message.authorId } : app.shownAt(message.conversationId, message.authorId));
 	import { page } from '$app/state';
 	import { threadPath } from '../logic/routes';
 	import { isUnread, replies, replyCount } from '../logic/threads.svelte';
+	import { clockTime, dateAndTime } from '../logic/time';
 	const mine = $derived(message.authorId === app.me?.id);
 	const community = $derived(app.communityOf(message.conversationId));
 	const quick = $derived(app.quickReactions(message.conversationId));
 	const sticker = $derived(message.sticker && community ? app.pickerStickers(message.conversationId).find((x) => x.id === message.sticker) : undefined);
-	const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	const full = (ts: number) => new Date(ts).toLocaleString();
 
 	let picker = $state(false);
 	/** The sheet of a long press: an entry of the browser's history, so that Back closes it. */
@@ -218,10 +217,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	<div class="body">
 		{#if !compact}
-			<Avatar id={message.authorId} name={author.name} size={40} picture={author.picture} />
+			<Avatar id={author.seed} name={author.name} size={40} picture={author.picture} />
 		{:else}
-			<time class="gutter-time" datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
-				{time(message.createdAt)}
+			<time class="gutter-time" datetime={new Date(message.createdAt).toISOString()} title={dateAndTime(message.createdAt)}>
+				{clockTime(message.createdAt)}
 			</time>
 		{/if}
 		<div class="content">
@@ -235,8 +234,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{:else}
 						<button class="author" onclick={() => app.openProfile(message.authorId, page.params.community)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, page.params.community ?? null, e.clientX, e.clientY))}>{author.name}</button>
 					{/if}
-					<time datetime={new Date(message.createdAt).toISOString()} title={full(message.createdAt)}>
-						{time(message.createdAt)}
+					<time datetime={new Date(message.createdAt).toISOString()} title={dateAndTime(message.createdAt)}>
+						{clockTime(message.createdAt)}
 					</time>
 					{#if pinned}<span class="pinmark" title="Pinned" aria-label="Pinned">📌</span>{/if}
 				</div>
@@ -251,7 +250,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{:else if message.content}
 				<div class="text">
 					<Markdown blocks={app.markdown(message.content)} ctx={app.mdContext(message.conversationId)} />
-					{#if message.editedAt}<span class="edited" title={full(message.editedAt)}>(edited)</span>{/if}
+					{#if message.editedAt}<span class="edited" title={dateAndTime(message.editedAt)}>(edited)</span>{/if}
 				</div>
 			{/if}
 
