@@ -29,7 +29,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import WriteDialog from '../lib/components/WriteDialog.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
 	import Toast from '../lib/components/Toast.svelte';
+	import { isField, overlayOpen, paneField } from '../lib/field';
 	import { placeOf } from '../lib/logic/recent';
+	import { startsTyping } from '../lib/logic/writing';
 	import { channelPath, dmPath, parseRoute } from '../lib/logic/routes';
 	import type { LayoutProps } from './$types';
 
@@ -91,6 +93,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && app.me) {
 			e.preventDefault();
 			app.nav.searchOpen = !app.nav.searchOpen;
+			return;
+		}
+		// A letter typed outside a field starts writing: the field takes the focus while the key is
+		// down, and so gets the letter.
+		const active = document.activeElement;
+		if (app.me && startsTyping(e, { field: isField(active), overlay: overlayOpen() })) {
+			const field = paneField(active) ?? document.querySelector<HTMLTextAreaElement>('.main textarea[data-composer]');
+			if (field?.checkVisibility()) field.focus();
 		}
 	}
 

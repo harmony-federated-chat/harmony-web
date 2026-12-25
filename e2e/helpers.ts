@@ -66,8 +66,8 @@ export async function idpSignIn(context: BrowserContext, user: string) {
 }
 
 /** A new browser (its own storage: a new device) signed in to the app. */
-export async function device(browser: Browser, user: string): Promise<{ context: BrowserContext; page: Page }> {
-	const context = await browser.newContext();
+export async function device(browser: Browser, user: string, options?: Parameters<Browser['newContext']>[0]): Promise<{ context: BrowserContext; page: Page }> {
+	const context = await browser.newContext(options);
 	owners.set(context, user);
 	await idpSignIn(context, user);
 	const page = await context.newPage();

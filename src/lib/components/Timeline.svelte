@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
 	import { LongPress } from '../logic/long-press';
+	import { roving } from '../roving';
 	import { useApp } from '../state/context';
 	import { groupTimeline, participantText } from '../logic/grouping';
 	import { callRecordText } from '../logic/voice';
@@ -176,6 +177,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		el.classList.add('flash');
 	}
 
+	/** Arrow keys past what is loaded load more. */
+	function past(end: 'start' | 'end') {
+		if (end === 'start' && conv.hasMore && !conv.loading) void app.loadOlder(conversationId);
+		else if (end === 'end' && conv.hasNewer) void toLatest();
+	}
+
 	async function toLatest() {
 		await app.loadLatest(conversationId);
 		await tick();
@@ -203,7 +210,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <div class="timeline">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<div class="scroller" bind:this={scroller} onscroll={() => (press.cancel(), onscroll())} onwheel={userMoves} ontouchmove={userMoves} onpointerdown={pointerdown} onpointermove={pointermove} onpointerup={() => press.cancel()} onpointercancel={() => press.cancel()} oncontextmenu={contextmenu} onkeydown={keydown} role="log" aria-label="Messages in {title}" aria-live="polite">
+	<div class="scroller" bind:this={scroller} use:roving={{ past }} onscroll={() => (press.cancel(), onscroll())} onwheel={userMoves} ontouchmove={userMoves} onpointerdown={pointerdown} onpointermove={pointermove} onpointerup={() => press.cancel()} onpointercancel={() => press.cancel()} oncontextmenu={contextmenu} onkeydown={keydown} role="log" aria-label="Messages in {title}" aria-live="polite">
 		{#if conv.hasMore}
 			<div class="older">
 				<button class="btn" disabled={conv.loading} onclick={() => app.loadOlder(conversationId)}>
