@@ -443,6 +443,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.frame {
 		max-width: 100%;
+		max-height: 18rem;
 		overflow: hidden;
 	}
 	.frame .thumb {
@@ -453,7 +454,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.frame .thumb img {
 		width: 100%;
 		height: 100%;
-		object-fit: contain;
+		object-fit: scale-down;
 		object-position: left;
 	}
 	.thumb img {

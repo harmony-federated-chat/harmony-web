@@ -24,11 +24,17 @@ export const isImage = (mime: string) => ['image/png', 'image/jpeg', 'image/gif'
 export const uploaded = (a: Attachment) => !!a.id && !a.id.startsWith('tmp:');
 
 /** The room a picture has in a message before it is there, so that nothing moves when it comes:
- * its size fitted in 384 by 288, or a fixed frame when the message does not say it. */
+ * its size fitted in 384 by 288, or a fixed frame when the message does not say it. The sender
+ * says the size: one that is not two whole numbers, or leaves less than a pixel either way, counts
+ * as not said. */
 export function previewFrame({ width, height }: { width?: number; height?: number }): { width: number; ratio: string } {
-	if (!width || !height) return { width: 384, ratio: '384 / 240' };
+	const unsaid = { width: 384, ratio: '384 / 240' };
+	const whole = (n: number | undefined): n is number => Number.isInteger(n) && n! > 0;
+	if (!whole(width) || !whole(height)) return unsaid;
 	const scale = Math.min(1, 384 / width, 288 / height);
-	return { width: Math.max(1, Math.round(width * scale)), ratio: `${width} / ${height}` };
+	if (width * scale < 1 || height * scale < 1) return unsaid;
+	// Rounded down: up would make the frame higher than 288.
+	return { width: Math.floor(width * scale), ratio: `${width} / ${height}` };
 }
 
 /** Why one more file may not be attached to a message that has `attached` files and `uploading`

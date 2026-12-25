@@ -85,6 +85,25 @@ describe('the room of a picture before it is there', () => {
 		expect(previewFrame({ width: 40, height: 20 })).toEqual({ width: 40, ratio: '40 / 20' });
 	});
 
+	// The sender says the size, so it can be anything.
+	it('is never higher than 288, and a size that fits no picture is not taken', () => {
+		for (const size of [
+			{ width: 1, height: 1_000_000 },
+			{ width: 2, height: 3000 },
+			{ width: 1_000_000, height: 1 },
+			{ width: -40, height: 20 },
+			{ width: 40.5, height: 20 },
+			{ width: Infinity, height: 20 },
+			{ width: NaN, height: 20 }
+		]) {
+			expect(previewFrame(size), JSON.stringify(size)).toEqual({ width: 384, ratio: '384 / 240' });
+		}
+		for (const { width, height } of [{ width: 3, height: 576 }, { width: 1, height: 288 }, { width: 7, height: 1999 }]) {
+			const room = previewFrame({ width, height });
+			expect((room.width * height) / width, `${width} x ${height}`).toBeLessThanOrEqual(288);
+		}
+	});
+
 	it('is a fixed frame when the message does not say', () => {
 		expect(previewFrame({})).toEqual({ width: 384, ratio: '384 / 240' });
 		expect(previewFrame({ width: 0, height: 100 })).toEqual({ width: 384, ratio: '384 / 240' });
