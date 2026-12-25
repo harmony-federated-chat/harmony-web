@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
 	import SearchHit from './SearchHit.svelte';
@@ -31,8 +31,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void tick().then(() => input?.focus());
 	});
 
-	const hits = $derived(app.nav.search(query).slice(0, 30));
-	const messages = $derived(open ? app.nav.messages(query) : []);
+	/** What is listed, found anew only when the dialog opens or the words change: what arrives or
+	 * goes meanwhile must not move the choice under the user. */
+	const found = $derived.by(() => {
+		const words = query;
+		const on = open;
+		return untrack(() => ({
+			hits: app.nav.search(words).slice(0, 30),
+			messages: on ? app.nav.messages(words) : [],
+			recent: !words.trim() && app.nav.recents().length > 0
+		}));
+	});
+	const hits = $derived(found.hits);
+	const messages = $derived(found.messages);
 	/** Something that looks like an address can be written to, before the places. */
 	const address = $derived(parseAddress(query));
 	const first = $derived(address ? 1 : 0);
@@ -40,7 +51,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		open = false;
 		app.writing = address;
 	}
-	const recent = $derived(!query.trim() && app.nav.recents().length > 0);
+	const recent = $derived(found.recent);
+	const count = $derived(first + hits.length + messages.length);
 	$effect(() => {
 		void query;
 		selected = 0;
@@ -54,9 +66,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 
 	function onkeydown(e: KeyboardEvent) {
+		// Enter and the arrows that end or choose a word being composed are the keyboard's.
+		if (e.isComposing) return;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
-			selected = Math.max(0, Math.min(selected + 1, first + hits.length + messages.length - 1));
+			selected = Math.max(0, Math.min(selected + 1, count - 1));
 		} else if (e.key === 'ArrowUp') {
 			e.preventDefault();
 			selected = Math.max(selected - 1, 0);
@@ -81,19 +95,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		spellcheck="false"
 		placeholder="Search messages and channels"
 		aria-label="Search messages and channels"
+		role="combobox"
+		aria-expanded="true"
+		aria-autocomplete="list"
+		aria-controls="search-results"
+		aria-activedescendant={count ? `search-option-${selected}` : undefined}
 		{onkeydown}
 	/>
 	{#if recent}<p class="head">Recent</p>{/if}
-	<ul role="listbox" aria-label="Results">
+	<ul id="search-results" role="listbox" aria-label="Results">
 		{#if address}
-			<li role="option" aria-selected={selected === 0}>
+			<li id="search-option-0" role="option" aria-selected={selected === 0}>
 				<button class:selected={selected === 0} use:follow={selected === 0} onclick={write} onmousemove={() => (selected = 0)}>
 					<span class="label">Write to {address}</span>
 				</button>
 			</li>
 		{/if}
 		{#each hits as h, i (h.target.community + '/' + h.target.channel)}
-			<li role="option" aria-selected={i + first === selected}>
+			<li id="search-option-{i + first}" role="option" aria-selected={i + first === selected}>
 				<button class:selected={i + first === selected} use:follow={i + first === selected} onclick={() => app.nav.pick(h)} onmousemove={() => (selected = i + first)}>
 					<span class="label">{h.target.community ? '#' : ''}{h.label}</span>
 					<span class="ctx">{h.context}</span>
@@ -105,7 +124,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if messages.length}<li class="head" role="presentation">Messages</li>{/if}
 		{#each messages as h, i (h.conversationId + h.message.id)}
 			{@const at = first + hits.length + i}
-			<li role="option" aria-selected={at === selected}>
+			<li id="search-option-{at}" role="option" aria-selected={at === selected}>
 				<button class="message" class:selected={at === selected} use:follow={at === selected} onclick={() => app.nav.pickMessage(h)} onmousemove={() => (selected = at)}>
 					<SearchHit hit={h} {query} />
 				</button>

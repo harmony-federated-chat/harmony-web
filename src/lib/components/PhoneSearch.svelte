@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import type { MessageHit } from '../logic/phoneviews';
 	import SearchHit from './SearchHit.svelte';
@@ -16,7 +16,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	void tick().then(() => input?.focus());
 
 	const places = $derived(query.trim() ? app.nav.search(query).slice(0, 10) : app.nav.recents());
-	const messages = $derived(app.nav.messages(query));
+	// Found anew only when the words change: a hit must not move under the finger.
+	const messages = $derived.by(() => {
+		const words = query;
+		return untrack(() => app.nav.messages(words));
+	});
 
 	function pickPlace(h: ReturnType<typeof app.nav.search>[number]) {
 		app.phoneView = null;
