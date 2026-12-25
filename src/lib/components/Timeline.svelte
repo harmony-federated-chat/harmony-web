@@ -70,6 +70,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let firstId: string | undefined;
 	let lastId: string | undefined;
 	let lastAt = 0;
+	/** The message a jump went to, by element id: it is what stays put until the user moves. */
+	let target: string | null = null;
 	let newBelow = $state(false);
 	/** The last move of the view was the user's, not one made here. */
 	let byUser = false;
@@ -140,12 +142,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	 * nothing scrolls, so it counts at once. */
 	function userMoves() {
 		byUser = true;
+		target = null;
 		onscroll();
 	}
 
 	function toBottom(asked = false) {
 		byUser = asked;
 		if (!scroller) return;
+		target = null;
 		pinned = true;
 		scroller.scrollTop = scroller.scrollHeight;
 		remember();
@@ -163,7 +167,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function remember() {
 		if (!scroller || !content) return;
 		lastTop = scroller.scrollTop;
-		anchor = pinned ? null : anchorOf(placed(), scroller.getBoundingClientRect().top);
+		const viewTop = scroller.getBoundingClientRect().top;
+		const wanted = target ? document.getElementById(target) : null;
+		if (pinned) anchor = null;
+		else if (wanted && scroller.contains(wanted)) anchor = { id: wanted.id, offset: wanted.getBoundingClientRect().top - viewTop };
+		else anchor = anchorOf(placed(), viewTop);
 	}
 
 	/** The list or the view on it changed size. */
@@ -233,7 +241,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const box = el.getBoundingClientRect();
 		const view = scroller!.getBoundingClientRect();
 		pinned = scroller!.scrollTop + box.top - view.top - (view.height - box.height) / 2 >= scroller!.scrollHeight - scroller!.clientHeight - 1;
-		el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		// At once: a smooth scroll is ended by the first thing that is added above on the way.
+		el.scrollIntoView({ block: 'center', behavior: 'instant' });
+		target = el.id;
+		remember();
 		el.classList.remove('flash');
 		void el.offsetWidth;
 		el.classList.add('flash');
