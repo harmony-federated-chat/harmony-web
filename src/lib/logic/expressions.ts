@@ -128,15 +128,22 @@ export function emojiSuggestions(query: string, custom: readonly CustomEmoji[]):
 	return searchEmoji(query, custom).slice(0, EMOJI_SUGGESTIONS);
 }
 
-/** The first `k` keywords of `words` as a key. */
-const firstWords = (words: string, k: number) => words.split(' ').slice(0, k);
+/** For every beginning of an emoji's keywords, the emoji that start with it. */
+const beginnings = new Map<string, Set<string>>();
+for (const [glyph, words] of UNICODE_EMOJI) {
+	const own = words.split(' ');
+	for (let k = 1; k <= own.length; k++) {
+		const start = own.slice(0, k).join(' ');
+		beginnings.set(start, (beginnings.get(start) ?? new Set()).add(glyph));
+	}
+}
 
 /** The fewest first keywords of the emoji (as `_`-joined) that no other emoji starts with. */
 function shortestLabel(glyph: string, words: string): string {
 	const own = words.split(' ');
 	for (let k = 1; k <= own.length; k++) {
-		const unique = UNICODE_EMOJI.every(([g, w]) => g === glyph || !(w.split(' ').length >= k && firstWords(w, k).join(' ') === own.slice(0, k).join(' ')));
-		if (unique) return own.slice(0, k).join('_');
+		const others = beginnings.get(own.slice(0, k).join(' '));
+		if (!others || [...others].every((g) => g === glyph)) return own.slice(0, k).join('_');
 	}
 	return own.join('_');
 }
