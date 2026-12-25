@@ -65,3 +65,17 @@ test('signing in over plain http to another address says to use https', async ({
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await expect(page.getByRole('alert')).toHaveText('This address is not secure. Use https://.');
 });
+
+// Nor is the page of a one-time code opened there.
+test('a one-time code over plain http to another address says to use https', async ({ browser, baseURL }) => {
+	const url = new URL('/login', baseURL);
+	url.hostname = '127.0.0.1';
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	await page.goto(url.href);
+	await page.getByRole('button', { name: 'Enter a code from my other device' }).click();
+	await page.getByRole('textbox', { name: 'Code or link' }).fill('abcd-efgh');
+	await page.getByRole('button', { name: 'Open', exact: true }).click();
+	await expect(page.getByRole('alert')).toHaveText('This address is not secure. Use https://.');
+	expect(context.pages()).toHaveLength(1);
+});

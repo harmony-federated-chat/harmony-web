@@ -49,7 +49,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			pasted = '';
 			pasting = false;
 		} catch (err) {
-			pasteError = err instanceof Error ? err.message : String(err);
+			const said = err instanceof Error ? err.message : String(err);
+			pasteError = /not secure/.test(said) ? NOT_SECURE : said;
 		}
 	}
 
