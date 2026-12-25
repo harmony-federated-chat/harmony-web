@@ -6,6 +6,7 @@
  * on the old account, "Finish a move to this account" on the new one. Widget: `MoveDialog.svelte`.
  */
 
+import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 
 export const MOVE_TEXTS = {
@@ -36,7 +37,7 @@ export const initialMove = (): MoveUi => ({ open: false, finish: false, input: '
 /** `name@server`, with an optional `:port`. The server checks the rest. */
 export const isAddress = (s: string): boolean => /^[^@\s]+@[^@\s]+$/.test(s.trim());
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 export interface MoveHooks {
 	/** The result text, shown under the account section. */

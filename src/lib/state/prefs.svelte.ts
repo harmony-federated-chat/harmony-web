@@ -7,6 +7,7 @@
  * who may message the user, personal invite links, and message requests. The widgets are in
  * `components/`. */
 
+import { plainText } from '../logic/errors';
 import type { Channel, DmInvite, DmPrivacy, Id, Message, RailItem } from '../backend/types';
 import type { Step } from '../logic/chanlayout';
 import { Settings, updateFor, type Choice, type Scope } from '../logic/notif.svelte';
@@ -19,7 +20,7 @@ import { disablePush, enablePush, pushStatus, syncHostPush, type PushStatus } fr
 import { browserHostPush, browserPush } from '../logic/push-browser';
 import type { AppState } from './app.svelte';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 interface Form {
 	busy: boolean;

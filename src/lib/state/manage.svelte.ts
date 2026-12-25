@@ -6,6 +6,7 @@
  * changing a community, its channels and categories, their order, their permissions and the
  * roles does. The widgets are in `components/`. */
 
+import { plainText } from '../logic/errors';
 import type { Channel, Id, MemberAction, ReportAction } from '../backend/types';
 import { ChanPermsEditor } from '../logic/chanperms.svelte';
 import {
@@ -30,7 +31,7 @@ import { MemberRoles, RolesTab } from '../logic/roles.svelte';
 import type { AppState } from './app.svelte';
 
 export type ChannelKind = 'text' | 'announcement' | 'forum' | 'voice';
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 /** The Moderate screen of one community. */
 export class ModerateState {

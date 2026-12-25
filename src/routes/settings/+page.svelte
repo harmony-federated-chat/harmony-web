@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { plainText } from '../../lib/logic/errors';
 	import { goto } from '$app/navigation';
 	import Avatar from '../../lib/components/Avatar.svelte';
 	import Dialog from '../../lib/components/Dialog.svelte';
@@ -36,6 +37,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	];
 	type Section = 'account' | 'backup' | 'sessions' | 'approve' | 'appearance' | 'bots' | 'admin';
 	let section = $state<Section>('account');
+	// The message about personas leads to them.
+	if (typeof location !== 'undefined' && location.hash === '#security') section = 'backup';
 	let note = $state<string | null>(null);
 
 	// --- account
@@ -115,7 +118,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			note = `Signed out ${count} other device(s). ${keyText(key, false)}`.trim();
 			confirmOthers = false;
 		} catch (e) {
-			note = e instanceof Error ? e.message : String(e);
+			note = plainText(e);
 		} finally {
 			signingOut = false;
 		}
@@ -136,7 +139,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			if (app.meId) app.forgetPictures(app.meId);
 			profileNote = kind === 'avatar' ? 'Avatar changed.' : 'Banner changed.';
 		} catch (e) {
-			profileNote = `Could not save the picture: ${e instanceof Error ? e.message : String(e)}`;
+			profileNote = `Could not save the picture: ${plainText(e)}`;
 		}
 	}
 
@@ -147,7 +150,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			editingBio = false;
 			profileNote = 'Bio saved.';
 		} catch (e) {
-			profileNote = `Could not save the bio: ${e instanceof Error ? e.message : String(e)}`;
+			profileNote = `Could not save the bio: ${plainText(e)}`;
 		}
 	}
 

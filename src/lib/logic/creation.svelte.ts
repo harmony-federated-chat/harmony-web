@@ -5,6 +5,7 @@
  * community lives ("On my server" or "Another server"), the check of that server, and the notice
  * about who hosts it. */
 
+import { plainText } from './errors';
 import type { CreationCheck } from '../backend/types';
 
 /** What the create dialog says about who hosts the community and what that means. `host` is empty
@@ -78,7 +79,7 @@ export class CreateCommunityForm {
 	async check() {
 		const host = this.typed;
 		if (!host) return;
-		const check = await this.ask(host).catch((e): CreationCheck => ({ allowed: false, note: e instanceof Error ? e.message : String(e), host }));
+		const check = await this.ask(host).catch((e): CreationCheck => ({ allowed: false, note: plainText(e), host }));
 		this.checked = { host, check };
 	}
 
@@ -89,7 +90,7 @@ export class CreateCommunityForm {
 		try {
 			await this.create(this.name.trim(), this.other ? this.typed : null);
 		} catch (e) {
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = plainText(e);
 		} finally {
 			this.busy = false;
 		}

@@ -5,6 +5,7 @@
  * device is in and its panel (mute, deafen, camera, screen, leave). The media itself is the
  * `VoiceEngine`'s; the state here is read from it whenever it says something changed. */
 
+import { plainText } from '../logic/errors';
 import { arrangeTiles, callPhase, layerChoices, phaseText, reduceIncoming, roomMembers, type CallPhase, type Incoming, type RoomMember, type TileSize, type VoiceItem, type VoiceSubject } from '../logic/voice';
 import type { CallEvent, CallInfo, Devices, VoiceEngine, VoiceTile } from '../voice/types';
 
@@ -24,7 +25,7 @@ export interface Call {
 	screen: boolean;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 export class VoiceUi {
 	/** The call this device is in, null when not in one. */

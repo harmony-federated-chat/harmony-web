@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { plainText } from '../logic/errors';
 	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
 	import type { ProfileView } from '../backend/types';
@@ -53,7 +54,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		error = null;
 		app.backend.profileOf(userId, { communityId }).then(
 			(v) => target === app.profileOpen && (view = v),
-			(e) => (error = e instanceof Error ? e.message : String(e))
+			(e) => (error = plainText(e))
 		);
 	});
 	$effect(() => {
@@ -73,7 +74,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			app.profileOpen = null;
 			app.lanes.openPlace({ community: null, channel: dm.id }, 'auto');
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = plainText(e);
 		} finally {
 			busy = false;
 		}

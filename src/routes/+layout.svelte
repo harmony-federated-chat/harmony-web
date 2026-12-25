@@ -28,6 +28,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import CommunityDialogs from '../lib/components/CommunityDialogs.svelte';
 	import WriteDialog from '../lib/components/WriteDialog.svelte';
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
+	import Toast from '../lib/components/Toast.svelte';
 	import { placeOf } from '../lib/logic/recent';
 	import { channelPath, dmPath, parseRoute } from '../lib/logic/routes';
 	import type { LayoutProps } from './$types';
@@ -155,21 +156,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="btn primary" onclick={() => app.login(page.url.pathname + page.url.search)}>Sign in again</button>
 		</div>
 	{/if}
-	{#if app.error}
-		<div class="toast" role="alert">
-			<span>{app.error}</span>
-			<button class="icon-btn" aria-label="Dismiss" onclick={() => (app.error = null)}>×</button>
-		</div>
-	{/if}
+	<Toast />
 {:else}
 	<div class="splash" role="status">Loading Harmony…</div>
 {/if}
 
 <style>
+	/* The session is over: it stays until the user signs in again. */
 	.toast {
 		position: fixed;
 		left: 50%;
-		bottom: 24px;
+		bottom: 88px;
 		transform: translateX(-50%);
 		z-index: 100;
 		display: flex;
@@ -181,10 +178,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: var(--bg-raised, var(--bg-sidebar));
 		color: var(--text);
 		box-shadow: var(--shadow);
-	}
-	/* Above the error toast's place: it stays until the user signs in again. */
-	.ended {
-		bottom: 88px;
 	}
 	.ended p {
 		margin: 0 0 8px;

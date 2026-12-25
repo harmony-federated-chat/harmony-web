@@ -7,6 +7,7 @@
  * deleting are sensitive actions: the backend asks for the step-up. Widget: `BotsSection.svelte`.
  */
 
+import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 import type { BotInfo } from '../backend/types';
 import { validUsername } from '../backend/wasm-admin';
@@ -14,7 +15,7 @@ import { validUsername } from '../backend/wasm-admin';
 export const BOTS_INTRO =
 	'A bot is an account that a program signs in to with a key. It can join communities with an invite and send messages, like any member. Whoever holds its key can act as the bot, so keep keys secret.';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 /** A secret shown once. */
 export interface ShownSecret {

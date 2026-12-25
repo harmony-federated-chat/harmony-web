@@ -7,6 +7,7 @@
  * thread's id, so the timeline and the composer work on it like on a channel. The widgets are
  * in `components/`. */
 
+import { plainText } from '../logic/errors';
 import { messageName } from '../logic/optimistic';
 import type { BackendEvent, Id, Message, ThreadEdit, ThreadInfo } from '../backend/types';
 import { resolve } from '../logic/mentions';
@@ -15,7 +16,7 @@ import { mayAttach } from '../logic/files';
 import { Threads, canEditThread, isArchived } from '../logic/threads.svelte';
 import type { AppState } from './app.svelte';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 interface Form {
 	busy: boolean;

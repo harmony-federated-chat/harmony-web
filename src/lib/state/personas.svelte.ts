@@ -5,12 +5,13 @@
  * Settings, its dialogs, the choice of an identity ("Join as", "Show as", ...) and the renewal of
  * the certificates. The places that show a persona are in `AppState.shownIn`. */
 
+import { plainText } from '../logic/errors';
 import type { PersonaFor, PersonaInfo } from '../backend/types';
 import { checkImage } from '../logic/profile';
 import { personaId, personaIdProblem, planChoice } from '../logic/personas';
 import type { AppState } from './app.svelte';
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 /** The certificates last 14 days and are renewed once half spent: look every hour. */
 const RENEW_EVERY_MS = 60 * 60 * 1000;
@@ -65,7 +66,7 @@ export class PersonasState {
 		const plan = planChoice(purpose, personas, this.shownNow(purpose));
 		if (plan.kind === 'run') return { persona: null };
 		if (plan.kind === 'toast') {
-			this.app.error = plan.text;
+			this.app.noPersonas();
 			return undefined;
 		}
 		this.resolve?.(undefined);

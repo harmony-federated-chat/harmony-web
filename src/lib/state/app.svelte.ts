@@ -53,6 +53,8 @@ import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
 import { DevicesState } from './devices.svelte';
 import { logoutText } from '../logic/signout';
+import { isDenied, PIN_DENIED_TEXT, plainText, UNPIN_DENIED_TEXT } from '../logic/errors';
+import { NO_PERSONAS_TEXT } from '../logic/personas';
 import type { MdContext } from '../logic/markdown';
 import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
@@ -318,7 +320,7 @@ export class AppState {
 			await this.backend.askAgain(conversationId, userId).catch(() => failed.push(userId));
 		}
 		this.notAsked[conversationId] = failed;
-		if (failed.length) this.error = notAskedNote(failed.map((id) => this.userName(id)));
+		if (failed.length) this.note(notAskedNote(failed.map((id) => this.userName(id))));
 	}
 	/** "Write to somebody" is open, with this in its address field. */
 	writing = $state<string | null>(null);
@@ -331,6 +333,18 @@ export class AppState {
 	/** On a phone: the on-screen keyboard is open (the tab bar gives its row to it). */
 	keyboardOpen = $state(false);
 	error = $state<string | null>(null);
+	/** The message of `error` that is not a failure (it stays a shorter time), and its button. */
+	noted = $state<{ text: string; action?: { label: string; href: string } } | null>(null);
+
+	note(text: string, action?: { label: string; href: string }) {
+		this.noted = { text, ...(action && { action }) };
+		this.error = text;
+	}
+
+	/** Says why there is no persona to choose, with the way to where one is made. */
+	noPersonas() {
+		this.note(NO_PERSONAS_TEXT, { label: 'Open Settings', href: '/settings#security' });
+	}
 
 	/** The community the screen is at (set by the layout), to leave it when it is taken away. */
 	shownCommunity: Id | null = null;
@@ -413,7 +427,7 @@ export class AppState {
 			this.devices.signedOut = auth.signedOut ?? null;
 			if (auth.authenticated && auth.user) await this.signedIn(auth.user);
 		} catch (e) {
-			this.error = `Could not start: ${e instanceof Error ? e.message : String(e)}`;
+			this.error = `Could not start: ${plainText(e)}`;
 		}
 		this.ready = true;
 	}
@@ -489,7 +503,7 @@ export class AppState {
 		} catch (e) {
 			if (!this.listsFailed) this.freshFailure();
 			this.listsFailed = true;
-			this.failed(`Could not load everything: ${e instanceof Error ? e.message : String(e)}`);
+			this.failed(`Could not load everything: ${plainText(e)}`);
 			return undefined;
 		}
 	}
@@ -838,7 +852,7 @@ export class AppState {
 			}
 			if (this.failedRefresh.size === 0) this.freshFailure();
 			this.failedRefresh.add(id);
-			this.failed(`Could not load the messages again: ${e instanceof Error ? e.message : String(e)}`);
+			this.failed(`Could not load the messages again: ${plainText(e)}`);
 			return;
 		} finally {
 			conv.loading = false;
@@ -879,7 +893,7 @@ export class AppState {
 		done.forEach((r, i) => {
 			if (r.status === 'fulfilled') failed.delete(parts[i]);
 			else {
-				why = r.reason instanceof Error ? r.reason.message : String(r.reason);
+				why = plainText(r.reason);
 				// What is gone or not to be seen is not asked for again.
 				if (gone(r.reason)) failed.delete(parts[i]);
 				else failed.add(parts[i]);
@@ -1025,7 +1039,7 @@ export class AppState {
 			if (purpose.kind === 'community') await this.setCommunityPersona(purpose.id, chosen.persona);
 			else await this.setDmPersona(purpose.id, chosen.persona);
 		} catch (e) {
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = plainText(e);
 		}
 	}
 
@@ -1071,7 +1085,7 @@ export class AppState {
 		else if (!this.dm(dm.id)) this.handleEvent({ type: 'conversation.created', conversation: dm });
 		else await this.refreshPersonas();
 		if (!wanted()) return undefined;
-		if (dm.notAsked) this.error = notAskedNote(dm.notAsked.map((id) => this.userName(id)));
+		if (dm.notAsked) this.note(notAskedNote(dm.notAsked.map((id) => this.userName(id))));
 		return dm;
 	}
 
@@ -1246,7 +1260,7 @@ export class AppState {
 				conv.loaded = true;
 				if (this.error === this.openError) this.error = null;
 			} catch (e) {
-				this.error = this.openError = String(e);
+				this.error = this.openError = plainText(e);
 			} finally {
 				conv.loading = false;
 				this.forgetLate(conversationId);
@@ -1349,7 +1363,7 @@ export class AppState {
 			this.draftStarted[draftId] = dm.id;
 			this.lanes.draftStarted(draftId, dm.id);
 		} catch (e) {
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = plainText(e);
 			this.giveBack(draftId, content);
 		}
 	}
@@ -1367,7 +1381,7 @@ export class AppState {
 			try {
 				await this.backend.sendCommand(conversationId, command);
 			} catch (e) {
-				this.error = e instanceof Error ? e.message : String(e);
+				this.error = plainText(e);
 			}
 			return;
 		}
@@ -1546,7 +1560,7 @@ export class AppState {
 		try {
 			await this.backend.editMessage(conversationId, messageId, content);
 		} catch (e) {
-			this.error = channelOpened(e) ? e.message : `Could not save the edit: ${e instanceof Error ? e.message : String(e)}`;
+			this.error = channelOpened(e) ? e.message : `Could not save the edit: ${plainText(e)}`;
 			return false;
 		}
 		this.applyEdit(conversationId, messageId, content);
@@ -1574,7 +1588,7 @@ export class AppState {
 			await this.backend.deleteMessage(conversationId, messageId);
 			this.applyDelete(conversationId, messageId);
 		} catch (e) {
-			this.error = `Could not delete the message: ${e instanceof Error ? e.message : String(e)}`;
+			this.error = `Could not delete the message: ${plainText(e)}`;
 		}
 	}
 
@@ -1682,7 +1696,7 @@ export class AppState {
 			await this.loadExpressions(communityId);
 			return note;
 		} catch (e) {
-			return e instanceof Error ? e.message : String(e);
+			return plainText(e);
 		}
 	}
 
@@ -1910,7 +1924,11 @@ export class AppState {
 			await this.backend.setPinned(conversationId, messageId, pinned);
 			await this.loadPins(conversationId);
 		} catch (e) {
-			this.error = `Could not ${pinned ? 'pin' : 'unpin'} the message: ${e instanceof Error ? e.message : String(e)}`;
+			const text = plainText(e);
+			this.error =
+				isDenied(e) && this.communityOf(conversationId)
+					? pinned ? PIN_DENIED_TEXT : UNPIN_DENIED_TEXT
+					: `Could not ${pinned ? 'pin' : 'unpin'} the message: ${text}`;
 		}
 	}
 
@@ -1963,7 +1981,7 @@ export class AppState {
 			const blob = await this.backend.downloadAttachment(conversationId, a);
 			this.files.previewDone(a.id, { url: URL.createObjectURL(blob) });
 		} catch (e) {
-			this.files.previewDone(a.id, { error: e instanceof Error ? e.message : String(e) });
+			this.files.previewDone(a.id, { error: plainText(e) });
 		}
 		this.filesTick++;
 	}
@@ -2002,7 +2020,7 @@ export class AppState {
 			setTimeout(() => URL.revokeObjectURL(url), 10_000);
 			this.files.saveDone(a.id, {});
 		} catch (e) {
-			this.files.saveDone(a.id, { error: e instanceof Error ? e.message : String(e) });
+			this.files.saveDone(a.id, { error: plainText(e) });
 		}
 		this.filesTick++;
 	}
@@ -2483,7 +2501,7 @@ export class AppState {
 		this.shownCommunity = null;
 		this.goHome++;
 		const text = removedText(reason, gone.name);
-		if (text) this.error = text;
+		if (text) this.note(text);
 	}
 
 	async leaveCommunity(communityId: Id) {
@@ -2492,7 +2510,7 @@ export class AppState {
 			await this.backend.leaveCommunity(communityId);
 			this.dropCommunity(communityId, 'left');
 		} catch (e) {
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = plainText(e);
 		}
 	}
 
@@ -2533,7 +2551,7 @@ export class AppState {
 			this.blocksRev++;
 			if (!this.isBlocked(userId)) this.blocked = [...this.blocked, userId];
 		} catch (e) {
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = plainText(e);
 		}
 	}
 
@@ -2543,7 +2561,7 @@ export class AppState {
 			this.blocksRev++;
 			this.blocked = this.blocked.filter((u) => u !== userId);
 		} catch (e) {
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = plainText(e);
 		}
 	}
 

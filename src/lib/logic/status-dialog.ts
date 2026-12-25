@@ -4,6 +4,7 @@
 /** The "Set status" dialog (desktop `app/status.rs`): opening, saving and clearing. The form is
  * in `status.ts`; the widget is `StatusDialog.svelte`. */
 
+import { plainText } from './errors';
 import { emptyForm, formFromStatus, noStatus, toStatus, type StatusForm, type UserStatus } from './status';
 
 export interface StatusDialogUi {
@@ -51,7 +52,7 @@ export class StatusDialogFlow {
 			await this.send(status);
 			this.ui.open = false;
 		} catch (e) {
-			this.ui.error = e instanceof Error ? e.message : String(e);
+			this.ui.error = plainText(e);
 		}
 		this.ui.busy = false;
 	}

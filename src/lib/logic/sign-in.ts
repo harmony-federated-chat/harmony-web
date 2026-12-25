@@ -7,6 +7,7 @@
  * is not. Widgets: `routes/settings`, `routes/login`.
  */
 
+import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 import type { QrModules, SignInCode, SignInRequest } from '../backend/types';
 
@@ -24,7 +25,7 @@ export function normalizeUserCode(input: string): string | null {
 	return `${chars.slice(0, 4).join('')}-${chars.slice(4).join('')}`;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 export interface ApproveUi {
 	code: string;

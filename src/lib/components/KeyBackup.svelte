@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { plainText } from '../logic/errors';
 	import { noBackupText } from '../logic/wayout';
 	import { restoredText } from '../logic/backup';
 	import { oldBackupText } from '../logic/newway';
@@ -46,7 +47,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		load().catch((e) => (error = message(e)));
 	});
 
-	const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+	const message = plainText;
 
 	async function run(action: () => Promise<string | void>) {
 		busy = true;

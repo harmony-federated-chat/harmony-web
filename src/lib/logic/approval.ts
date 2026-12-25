@@ -8,6 +8,7 @@
  * The widgets are `ApprovalBanner.svelte` and `WaitingScreen.svelte`.
  */
 
+import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 import type { Approval, BackendEvent, BackupStatus, Id, SignInNotice, Held } from '../backend/types';
 
@@ -83,7 +84,7 @@ export function methodLabel(method: string): string {
 	}
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const message = plainText;
 
 /** Why nothing is sent in an encrypted chat, or in the call there. */
 export function refusedText(e: Extract<BackendEvent, { type: 'signin.refused' }>): string {

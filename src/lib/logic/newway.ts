@@ -7,6 +7,7 @@
  * screen says.
  */
 
+import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 import type { OldBackup, SignedOutBy } from '../backend/types';
 
@@ -88,7 +89,7 @@ export class NewWayFlow {
 		try {
 			await action();
 		} catch (e) {
-			this.ui.error = e instanceof Error ? e.message : String(e);
+			this.ui.error = plainText(e);
 		} finally {
 			this.ui.busy = false;
 		}

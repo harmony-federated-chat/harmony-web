@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, type ComponentProps } from 'svelte';
 	import type { Attachment, Message } from '../backend/types';
 	import { useApp } from '../state/context';
 	import { blockedLine, focusShown, showLabel } from '../logic/blocks';
@@ -56,7 +56,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** The picture shown full size (the viewer). */
 	let viewing = $state<Attachment | null>(null);
 	const pinned = $derived(app.isPinned(message.conversationId, message.id));
-	const canPin = $derived(message.delivery === 'sent' && !message.inThread);
+	const inChannel = $derived(message.delivery === 'sent' && !message.inThread);
+	const canPin = $derived(inChannel && (!community || app.permsOf(community).pinMessages));
 	// Threads (desktop `view_threads::thread_link`, `start_button`).
 	const channelId = $derived(message.conversationId);
 	const thread = $derived(message.inThread ? undefined : app.threads.list.ofMessage(channelId, message.id));
@@ -107,6 +108,39 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 
 	const pending = $derived(message.delivery === 'pending');
+	const actionable = $derived(!pending && message.delivery !== 'failed' && message.delivery !== 'problem' && !editing);
+
+	interface Action {
+		/** The accessible name, the tooltip and the words. */
+		label: string;
+		icon: ComponentProps<typeof Icon>['name'];
+		run: (e: MouseEvent) => void;
+		pressed?: boolean;
+		/** A tooltip that says more than the name. */
+		hint?: string;
+	}
+	/** What can be done with the message, after the reactions: the row of buttons and the sheet
+	 * of a long press show the same. */
+	const actions = $derived.by((): Action[] => {
+		const list: Action[] = [{ label: 'Reply', icon: 'reply', run: () => app.setReply(message.conversationId, message.id) }];
+		if (canStartThread) list.push({ label: 'Start thread', icon: 'thread', run: () => app.threads.askStart(channelId, message.id) });
+		if (canPin) list.push({ label: pinned ? 'Unpin message' : 'Pin message', icon: 'pin', pressed: pinned, run: () => app.setPinned(message.conversationId, message.id, !pinned) });
+		if (mine) {
+			list.push({ label: 'Edit message', icon: 'edit', run: startEdit });
+			list.push({
+				label: 'Delete message',
+				icon: 'trash',
+				hint: 'Delete message (hold Shift to skip the question)',
+				run: (e) => app.askDelete(message.conversationId, message.id, e.shiftKey)
+			});
+		} else if (inChannel && community) {
+			if (app.permsOf(community).manageMessages) {
+				list.push({ label: 'Delete message', icon: 'trash', run: () => app.askDelete(message.conversationId, message.id, false) });
+			}
+			list.push({ label: 'Report message', icon: 'alert', run: () => app.manage.openReport(message.conversationId, message.id) });
+		}
+		return list;
+	});
 
 	async function showQuote() {
 		onshowreplied?.();
@@ -295,16 +329,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</div>
 	</div>
 
-	{#if !pending && message.delivery !== 'failed' && message.delivery !== 'problem' && !editing}
+	{#if actionable}
 		<div class="toolbar" role="toolbar" aria-label="Message actions">
 			{#each quick as e}
 				{@const t = parseToken(e)}
-				<button class="icon-btn emoji" aria-label="React with {emojiLabel(e)}" onclick={() => react(e)}>
+				<button class="icon-btn emoji" aria-label="React with {emojiLabel(e)}" title="React with {emojiLabel(e)}" onclick={() => react(e)}>
 					{#if t && community}<ExprPicture {community} id={t.id} label=":{t.name}:" size={18} />{:else}{e}{/if}
 				</button>
 			{/each}
 			<div class="pickwrap">
-				<button class="icon-btn" data-picker-toggle aria-label="Add reaction" aria-expanded={picker} onclick={() => (picker = !picker)}>
+				<button class="icon-btn" data-picker-toggle aria-label="Add reaction" title="Add reaction" aria-expanded={picker} onclick={() => (picker = !picker)}>
 					<Icon name="smile" size={16} />
 				</button>
 				{#if picker}
@@ -313,39 +347,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					</div>
 				{/if}
 			</div>
-			<button class="icon-btn" aria-label="Reply" onclick={() => app.setReply(message.conversationId, message.id)}>
-				<Icon name="reply" size={16} />
-			</button>
-			{#if canStartThread}
-				<button class="icon-btn" aria-label="Start thread" title="Start thread" onclick={() => app.threads.askStart(channelId, message.id)}>
-					<Icon name="thread" size={16} />
+			{#each actions as action (action.label)}
+				<button class="icon-btn" aria-label={action.label} title={action.hint ?? action.label} aria-pressed={action.pressed} onclick={action.run}>
+					<Icon name={action.icon} size={16} />
 				</button>
-			{/if}
-			{#if canPin}
-				<button class="icon-btn" aria-label={pinned ? 'Unpin message' : 'Pin message'} aria-pressed={pinned} onclick={() => app.setPinned(message.conversationId, message.id, !pinned)}>
-					<Icon name="pin" size={16} />
-				</button>
-			{/if}
-			{#if mine}
-				<button class="icon-btn" aria-label="Edit message" onclick={startEdit}><Icon name="edit" size={16} /></button>
-				<button
-					class="icon-btn"
-					aria-label="Delete message"
-					title="Delete message (hold Shift to skip the question)"
-					onclick={(e) => app.askDelete(message.conversationId, message.id, e.shiftKey)}
-				>
-					<Icon name="trash" size={16} />
-				</button>
-			{:else if canPin && community}
-				{#if app.permsOf(community).manageMessages}
-					<button class="icon-btn" aria-label="Delete message" title="Delete message" onclick={() => app.askDelete(message.conversationId, message.id, false)}>
-						<Icon name="trash" size={16} />
-					</button>
-				{/if}
-				<button class="icon-btn" aria-label="Report message" title="Report message" onclick={() => app.manage.openReport(message.conversationId, message.id)}>
-					<Icon name="alert" size={16} />
-				</button>
-			{/if}
+			{/each}
 		</div>
 	{/if}
 </div>
@@ -593,7 +599,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.toolbar {
 		position: absolute;
-		top: -14px;
+		bottom: 100%;
 		right: 1rem;
 		display: flex;
 		opacity: 0;
