@@ -17,9 +17,9 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	const page = e.page;
 	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 
-	// --- Make it, in Settings, Security. Its secret is shown once.
+	// --- Make it, in Settings, Personas. Its secret is shown once.
 	await page.goto('/settings');
-	await page.getByRole('button', { name: 'Security', exact: true }).click();
+	await page.getByRole('button', { name: 'Personas', exact: true }).click();
 	await page.getByRole('button', { name: 'New persona' }).click();
 	const make = page.getByRole('dialog', { name: 'New persona' });
 	await make.getByRole('textbox', { name: /^ID/ }).fill('work');
@@ -77,7 +77,7 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 
 	// --- A picture for it.
 	await page.goto('/settings');
-	await page.getByRole('button', { name: 'Security', exact: true }).click();
+	await page.getByRole('button', { name: 'Personas', exact: true }).click();
 	await page.getByTestId('persona-work').getByRole('button', { name: 'Picture' }).click();
 	const pic = page.getByRole('dialog', { name: 'Picture of persona work' });
 	await pic.locator('input[type=file]').setInputFiles({ name: 'mask.png', mimeType: 'image/png', buffer: PNG });

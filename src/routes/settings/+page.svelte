@@ -4,7 +4,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { plainText } from '../../lib/logic/errors';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Avatar from '../../lib/components/Avatar.svelte';
 	import Dialog from '../../lib/components/Dialog.svelte';
 	import Icon from '../../lib/components/Icon.svelte';
@@ -28,6 +29,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import type { QrModules, SecurityInfo } from '../../lib/backend/types';
 	import { useApp } from '../../lib/state/context';
 	import type { Theme } from '../../lib/state/app.svelte';
+	import { backFromSettings, dmPath, settingsSection, type SettingsSection } from '../../lib/logic/routes';
 	import { dateAndTime } from '../../lib/logic/time';
 
 	const app = useApp();
@@ -36,10 +38,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{ id: 'light', label: 'Light' },
 		{ id: 'system', label: 'Match system' }
 	];
-	type Section = 'account' | 'backup' | 'sessions' | 'approve' | 'appearance' | 'bots' | 'admin';
-	let section = $state<Section>('account');
-	// The message about personas leads to them.
-	if (typeof location !== 'undefined' && location.hash === '#security') section = 'backup';
+	let section = $state<SettingsSection>('account');
+	// An address may name a page (the message about personas leads to them), also while here.
+	$effect(() => {
+		if (page.url.hash) section = settingsSection(page.url.hash);
+	});
+	let back = $state(dmPath());
+	afterNavigate(({ from }) => {
+		back = backFromSettings(from?.url) ?? back;
+	});
 	let note = $state<string | null>(null);
 
 	// --- account
@@ -211,12 +218,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<img class="on-dark" src="/brand/lockup.svg" alt="" />
 			<img class="on-light" src="/brand/lockup-light.svg" alt="" />
 		</span>
-		<a class="back" href="/channels/@me"><Icon name="chevron" size={14} /> Back to chat</a>
-		{#each [['account', 'Account'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in'], ['bots', 'Bots'], ...(acct.info?.isAdmin ? [['admin', 'Administration']] : [])] as [id, label]}
+		<a class="back" href={back}><Icon name="chevron" size={14} /> Back to chat</a>
+		{#each [['account', 'Account'], ['personas', 'Personas'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in'], ['bots', 'Bots'], ...(acct.info?.isAdmin ? [['admin', 'Administration']] : [])] as [id, label]}
 			<button
 				class:active={section === id}
 				aria-current={section === id ? 'page' : undefined}
-				onclick={() => (section = id as Section)}>{label}</button
+				onclick={() => (section = id as SettingsSection)}>{label}</button
 			>
 		{/each}
 		<button class="logout" disabled={checking} onclick={logout}>
@@ -230,10 +237,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<h1>My account</h1>
 			<div class="card account">
 				<Avatar id={app.me.id} name={app.me.displayName} size={72} picture={{ user: app.me.id }} />
-				<div class="grow">
-					<strong>{app.me.displayName}</strong>
+				<div class="grow col">
 					<div class="muted">{app.me.handle}</div>
 					{#if app.statusLineOf(app.me.id)}<div class="muted">{app.statusLineOf(app.me.id)}</div>{/if}
+					{#if acct.info}
+						<form
+							class="col"
+							onsubmit={(e) => {
+								e.preventDefault();
+								void account.saveProfile();
+							}}
+						>
+							<label class="field"><span>Display name</span><input class="input" bind:value={acct.name} /></label>
+							<label class="field"><span>Email</span><input class="input" type="email" bind:value={acct.email} /></label>
+							<span class="muted">Username: {acct.info.username} (it does not change)</span>
+							<div class="row"><button class="btn primary" type="submit" disabled={acct.busy}>{acct.busy ? 'Saving…' : 'Save'}</button></div>
+						</form>
+					{:else}
+						<strong>{app.me.displayName}</strong>
+					{/if}
 				</div>
 			</div>
 			<div class="row">
@@ -286,20 +308,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if !acct.info}
 				<p class="muted">Loading…</p>
 			{:else}
-				<form
-					class="card col"
-					onsubmit={(e) => {
-						e.preventDefault();
-						void account.saveProfile();
-					}}
-				>
-					<strong>Profile</strong>
-					<label class="field"><span>Display name</span><input class="input" bind:value={acct.name} /></label>
-					<label class="field"><span>Email</span><input class="input" type="email" bind:value={acct.email} /></label>
-					<span class="muted">Username: {acct.info.username} (it does not change)</span>
-					<div class="row"><button class="btn primary" type="submit" disabled={acct.busy}>{acct.busy ? 'Saving…' : 'Save'}</button></div>
-				</form>
-
 				<div class="card col">
 					<strong>Add another device</strong>
 					<span class="muted">1. On the new device, open Harmony and choose "Enter a code from my other device".</span>
@@ -423,9 +431,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				Your account lives on your server. Your handle works on other servers too, and you sign in with a
 				passkey.
 			</p>
-		{:else if section === 'backup'}
-			<KeyBackup />
+		{:else if section === 'personas'}
 			<PersonasSection />
+		{:else if section === 'backup'}
+			<h1>Security</h1>
+			<KeyBackup />
 			<h2>Services</h2>
 			<p class="muted">Where your account is offered for each service. Others look this up to reach you.</p>
 			{#if !security}
@@ -698,6 +708,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.account {
 		justify-content: flex-start;
+		align-items: flex-start;
 		margin-bottom: 1rem;
 	}
 	.list {

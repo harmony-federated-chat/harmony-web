@@ -360,7 +360,7 @@ export class AppState {
 
 	/** Says why there is no persona to choose, with the way to where one is made. */
 	noPersonas() {
-		this.note(NO_PERSONAS_TEXT, { label: 'Open Settings', href: '/settings#security' });
+		this.note(NO_PERSONAS_TEXT, { label: 'Open Settings', href: '/settings#personas' });
 	}
 
 	/** The community the screen is at (set by the layout), to leave it when it is taken away. */

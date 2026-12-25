@@ -12,7 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { languages } from '../logic/time';
 
-	/** Settings, Key backup (desktop Settings, Security): the backup's status, backing up now,
+	/** Settings, Security, Key backup (desktop Settings, Security): the backup's status, backing up now,
 	 * adding a passkey or a recovery code, and the ways to open it. */
 	const app = useApp();
 
@@ -91,7 +91,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		});
 </script>
 
-<h1>Key backup</h1>
+<h2>Key backup</h2>
 <p class="muted">
 	Your messages are end-to-end encrypted. Your devices share the keys with each other, so a new device reads your
 	history without any step from you.
@@ -150,7 +150,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 
 	{#if status.exists && !status.holdsKey}
-		<h2>Restore from the backup</h2>
+		<h3>Restore from the backup</h3>
 		<p class="muted">
 			This device does not have the backup's key yet. Open the backup to read old messages and to add to it.
 		</p>
@@ -189,7 +189,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	{#if status.old.length}
-		<h2>Older backups</h2>
+		<h3>Older backups</h3>
 		<ul class="wrappers">
 			{#each status.old as o (o.id)}
 				<li class="card old">
@@ -231,7 +231,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 
 	{#if wrappers.length}
-		<h2>Ways to open the backup</h2>
+		<h3>Ways to open the backup</h3>
 		<ul class="wrappers">
 			{#each wrappers as w (w.id)}
 				<li class="card">
@@ -264,11 +264,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
-	h1 {
-		margin-top: 0;
-		font-size: 1.5rem;
-	}
 	h2 {
+		margin: 0 0 0.5rem;
+		font-size: 1.15rem;
+	}
+	h3 {
 		margin: 1.5rem 0 0.5rem;
 		font-size: 1.05rem;
 	}

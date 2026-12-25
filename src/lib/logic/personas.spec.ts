@@ -31,7 +31,7 @@ describe('the persona choice', () => {
 
 	it('changing the persona of a community needs a persona', () => {
 		const plan = planChoice({ kind: 'community', id: 'g' }, [], null);
-		expect(plan).toEqual({ kind: 'toast', text: 'You have no personas yet. Make one in Settings, Security.' });
+		expect(plan).toEqual({ kind: 'toast', text: 'You have no personas yet. Make one in Settings, Personas.' });
 	});
 
 	it('a persona still shown after it was deleted can be switched off', () => {

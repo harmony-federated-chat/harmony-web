@@ -11,6 +11,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 	const flow = $derived(app.devices.newWay);
 	const ui = $derived(app.devices.newWayUi);
+
+	/** The code that is in the clipboard; a new code is not. */
+	let copied = $state<string | null>(null);
+
+	async function copy(code: string) {
+		try {
+			await navigator.clipboard.writeText(code);
+			copied = code;
+		} catch {
+			// The code stands there to be selected.
+			copied = null;
+		}
+	}
 </script>
 
 <Dialog
@@ -25,7 +38,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if ui.code}
 		<p>Write it down and keep it safe. It is shown only now.</p>
 		<code data-testid="recovery-code">{ui.code}</code>
+		<p class="copied" role="status">{copied === ui.code ? 'Copied' : ''}</p>
 		<div class="choices">
+			<button class="btn" onclick={() => copy(ui.code!)}>Copy</button>
 			<button class="btn primary" onclick={() => flow.saved()}>I saved it</button>
 		</div>
 	{:else if ui.kind === 'settings'}
@@ -63,6 +78,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <style>
 	p {
 		margin: 0 0 0.75rem;
+	}
+	.copied {
+		min-height: 1.5em;
+		margin-bottom: 0.25rem;
+		color: var(--text-muted);
 	}
 	code {
 		display: block;

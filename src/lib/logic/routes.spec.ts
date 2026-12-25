@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { channelPath, dmPath, invitePath, inviteSignupPath, parseInvite, parseRoute, ME } from './routes';
+import { backFromSettings, channelPath, dmPath, invitePath, inviteSignupPath, parseInvite, parseRoute, settingsSection, ME } from './routes';
 
 describe('routes', () => {
 	it('builds paths', () => {
@@ -54,5 +54,23 @@ describe('invites typed or pasted into "Join with an invite"', () => {
 	it('puts the server into the invite page path', () => {
 		expect(invitePath('k 3', null)).toBe('/invite/k%203');
 		expect(invitePath('zz9', 'a.localhost:8443')).toBe('/invite/zz9?host=a.localhost%3A8443');
+	});
+});
+
+describe('own settings', () => {
+	it('open on the page an address names, old addresses too', () => {
+		expect(settingsSection('#personas')).toBe('personas');
+		expect(settingsSection('#security')).toBe('backup');
+		expect(settingsSection('')).toBe('account');
+		expect(settingsSection('#nothing')).toBe('account');
+	});
+
+	it('lead back to where one came from in the chat, else to the messages', () => {
+		const from = (path: string) => backFromSettings(new URL(path, 'https://h.example'));
+		expect(from('/channels/c1/ch2?thread=t3')).toBe('/channels/c1/ch2?thread=t3');
+		expect(from('/channels/@me/dm1')).toBe('/channels/@me/dm1');
+		expect(from('/login')).toBeNull();
+		expect(from('/settings#personas')).toBeNull();
+		expect(backFromSettings(undefined)).toBeNull();
 	});
 });

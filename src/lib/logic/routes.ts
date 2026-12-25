@@ -17,6 +17,17 @@ export type Route =
 	| { kind: 'channel'; communityId: string; channelId: string }
 	| { kind: 'unknown' };
 
+/** The pages of one's own settings. */
+export type SettingsSection = 'account' | 'personas' | 'backup' | 'sessions' | 'approve' | 'appearance' | 'bots' | 'admin';
+
+/** The page an address of the settings asks for: `#security` is Security, as it was. */
+export const settingsSection = (hash: string): SettingsSection =>
+	hash === '#personas' ? 'personas' : hash === '#security' ? 'backup' : 'account';
+
+/** Where "Back to chat" leads: the place in the chat that the settings were opened from. */
+export const backFromSettings = (from: URL | undefined): string | null =>
+	from?.pathname.startsWith('/channels/') ? from.pathname + from.search : null;
+
 const enc = encodeURIComponent;
 
 export const channelPath = (communityId: string, channelId: string) =>

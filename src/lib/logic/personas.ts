@@ -5,7 +5,7 @@
  * `view_profile.rs`, `app/dialogs.rs`). */
 import type { Id, PersonaFor, PersonaInfo, PersonaMark, PictureRef, User } from '../backend/types';
 
-export const NO_PERSONAS_TEXT = 'You have no personas yet. Make one in Settings, Security.';
+export const NO_PERSONAS_TEXT = 'You have no personas yet. Make one in Settings, Personas.';
 
 export type ChoicePlan =
 	/** Nothing to choose: go on with the account. */
@@ -38,6 +38,9 @@ export function personaIdProblem(typed: string): string | null {
 /** The ID as it is made. */
 export const personaId = (typed: string) => typed.trim().toLowerCase();
 
+/** What the colour of a persona without a picture is made from. */
+export const personaSeed = (pid: string) => `persona:${pid}`;
+
 export interface Shown {
 	name: string;
 	picture: PictureRef;
@@ -49,7 +52,7 @@ export interface Shown {
 /** The name and picture of a person in a place: their persona there, or their account. */
 export function shownAs(user: Pick<User, 'id' | 'displayName'>, mark: PersonaMark | undefined): Shown {
 	if (!mark) return { name: user.displayName, picture: { user: user.id }, seed: user.id };
-	return { name: mark.displayName || user.displayName, picture: { user: user.id, image: mark.avatar }, seed: `persona:${mark.pid}` };
+	return { name: mark.displayName || user.displayName, picture: { user: user.id, image: mark.avatar }, seed: personaSeed(mark.pid) };
 }
 
 /** The persona of `userId` in a place: a community's roster or a conversation's marks. */

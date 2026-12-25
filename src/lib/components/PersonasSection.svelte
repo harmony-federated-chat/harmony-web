@@ -3,8 +3,9 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	/* The Personas list of Settings, Security (desktop `view/settings.rs`); its dialogs are in
+	/* The Personas list of the Settings page "Personas" (desktop `view/settings.rs`); its dialogs are in
 	   `PersonaDialogs.svelte`. */
+	import { personaSeed } from '../logic/personas';
 	import { useApp } from '../state/context';
 	import Avatar from './Avatar.svelte';
 
@@ -15,7 +16,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<h2>Personas</h2>
+<h1>Personas</h1>
 <p class="muted">Other sides of you, each with its own name and picture. Others only see a persona where you choose it.</p>
 {#if p.error}<p class="error" role="alert">{p.error}</p>{/if}
 {#if p.list && p.list.length === 0}
@@ -26,7 +27,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<li class="card" data-testid="persona-{x.pid}">
 			<div class="who">
 				{#key p.version}
-					<Avatar id={x.pid} name={x.displayName || x.pid} size={40} picture={app.meId ? { user: app.meId, image: x.avatar } : undefined} />
+					<Avatar id={personaSeed(x.pid)} name={x.displayName || x.pid} size={40} picture={app.meId ? { user: app.meId, image: x.avatar } : undefined} />
 				{/key}
 				<div>
 					<strong>{x.displayName || x.pid}</strong>

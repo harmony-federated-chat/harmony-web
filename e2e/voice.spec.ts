@@ -32,6 +32,20 @@ async function connected(page: Page, who: string) {
 const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
 const room = (page: Page, channel: string) => page.getByRole('list', { name: `${channel} participants` });
 
+/** Pictures in both themes, wide and at 1024 px, into test-results/looks (not kept in git). */
+async function looks(page: Page, name: string) {
+	const size = page.viewportSize()!;
+	for (const width of [1280, 1024, 390]) {
+		await page.setViewportSize({ width, height: size.height });
+		for (const theme of ['dark', 'light']) {
+			await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+			await page.screenshot({ path: `test-results/looks/${name}-${width}-${theme}.png` });
+		}
+	}
+	await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+	await page.setViewportSize(size);
+}
+
 /** Kate makes a community with a voice channel, Leo joins it; both join the call. */
 async function twoInCall(browser: Browser, first: string, second: string) {
 	const k = await device(browser, first);
@@ -300,10 +314,18 @@ test('reloading the page in a call: joining again works at once, the room shows 
 	// The reload drops the socket; the host still has the old connection for a while.
 	await k.page.reload();
 	await expect(join).toBeVisible();
+	// The call's own window: its button is the app's, not the browser's grey one.
+	const stage = k.page.getByTestId('voice-stage').getByRole('button', { name: 'Join lounge' });
+	await expect(stage).toBeVisible();
+	await looks(k.page, 'u32-join');
+	expect.soft(await stage.evaluate((b) => getComputedStyle(b).borderTopStyle)).not.toBe('outset');
 	const t0 = Date.now();
 	await join.click();
 	await connected(k.page, 'sam again');
 	console.log(`[sam] rejoined ${Date.now() - t0} ms after the reload`);
 	expect(Date.now() - t0).toBeLessThan(5_000);
 	await expect(room(k.page, 'lounge').getByTestId('voice-member')).toHaveCount(1);
+	// Each in the list has a face: the picture, or the letters.
+	await looks(k.page, 'u32-voice-people');
+	await expect.soft(room(k.page, 'lounge').getByRole('img')).toHaveCount(1);
 });
