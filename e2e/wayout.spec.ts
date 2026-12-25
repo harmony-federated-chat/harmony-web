@@ -95,7 +95,9 @@ test('block, unblock, leave, kicked and sign out', async ({ browser }) => {
 	await b.goto('/settings');
 	await b.getByRole('button', { name: 'Who can message me' }).click();
 	const privacy = b.getByRole('dialog', { name: 'Who can message me' });
-	await privacy.getByRole('button', { name: `Unblock ${ulla.name}` }).click();
+	// By address alone: a block made from a persona would tell whose it is.
+	await expect(privacy).not.toContainText(ulla.name);
+	await privacy.getByRole('button', { name: /^Unblock [^@ ]+@/ }).click();
 	await expect(privacy.getByText('You have not blocked anybody.')).toBeVisible();
 	await privacy.getByRole('button', { name: 'Done' }).click();
 

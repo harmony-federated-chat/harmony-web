@@ -153,8 +153,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<strong>Blocked people</strong>
 			{#each app.blocked as id (id)}
 				<div class="blocked">
-					<span>{app.userName(id)} <span class="muted">{id}</span></span>
-					<button class="btn" aria-label="Unblock {app.userName(id)}" onclick={() => app.unblock(id)}>Unblock</button>
+					<!-- By address alone: a block made from a persona would tell whose it is. -->
+					<span>{id}</span>
+					<button class="btn" aria-label="Unblock {id}" onclick={() => app.unblock(id)}>Unblock</button>
 				</div>
 			{:else}
 				<p class="muted">You have not blocked anybody.</p>
