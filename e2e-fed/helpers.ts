@@ -175,7 +175,8 @@ export async function community(browser: Browser, host: string, guest?: string, 
 	await m.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(m.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
 	const home = m.page.url();
-	await m.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await m.page.locator('.community-name').click();
+	await m.page.getByRole('menuitem', { name: 'Create a channel', exact: true }).click();
 	const dialog = m.page.getByRole('dialog', { name: 'New channel' });
 	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');

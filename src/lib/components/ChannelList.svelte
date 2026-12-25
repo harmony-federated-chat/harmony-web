@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { channelPath } from '../logic/routes';
 	import { NO_CATEGORY, dropAt, type DragItem, type DragRow, type DropAt, type Half } from '../logic/chanlayout';
-	import { anyPerms } from '../logic/moderation';
+	import { communityMenu, type CommunityAction } from '../logic/moderation';
 	import Icon from './Icon.svelte';
 	import Dialog from './Dialog.svelte';
 
@@ -59,6 +59,51 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		} catch {
 			copied = false;
 		}
+	}
+
+	// --- the menu under the community's name --------------------------------
+	const ACTION_LABELS: Record<CommunityAction, string> = {
+		invite: 'Invite people',
+		channel: 'Create a channel',
+		moderation: 'Moderation',
+		settings: 'Community settings',
+		leave: 'Leave community'
+	};
+	let nameButton = $state<HTMLButtonElement>();
+	const menuOpen = $derived(manage.menu?.kind === 'community' && manage.menu.id === communityId);
+
+	function toggleCommunityMenu(e: Event) {
+		e.stopPropagation();
+		manage.menu = menuOpen ? null : { kind: 'community', id: communityId };
+	}
+	const focusFirst = (menu: HTMLElement) => menu.querySelector('button')?.focus();
+
+	function menuKeys(e: KeyboardEvent) {
+		const items = [...(e.currentTarget as HTMLElement).querySelectorAll('button')];
+		const at = items.indexOf(document.activeElement as HTMLButtonElement);
+		if (e.key === 'ArrowDown') items[(at + 1) % items.length]?.focus();
+		else if (e.key === 'ArrowUp') items[(at + items.length - 1) % items.length]?.focus();
+		else if (e.key === 'Home') items[0]?.focus();
+		else if (e.key === 'End') items.at(-1)?.focus();
+		else if (e.key === 'Escape' || e.key === 'Tab') {
+			// Tab goes on from the name, where the menu came from.
+			manage.menu = null;
+			nameButton?.focus();
+			if (e.key === 'Tab') return;
+		} else return;
+		e.preventDefault();
+		e.stopPropagation();
+	}
+
+	function runAction(action: CommunityAction) {
+		manage.menu = null;
+		// A dialog gives the focus back to where it was opened from: the name, not the menu.
+		nameButton?.focus();
+		if (action === 'invite') void openInvite();
+		else if (action === 'channel') manage.openNewChannel(communityId, null);
+		else if (action === 'moderation') void manage.openModerate(communityId);
+		else if (action === 'settings') manage.openSettings(communityId);
+		else app.leaveAsk = communityId;
 	}
 
 	// --- drag and drop (HTML5; the desktop uses the pointer, `chanlayout.rs`) ---------------
@@ -186,24 +231,29 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<img class="banner" src={bannerUrl} alt="" />
 	{/if}
 	<header>
-		<h2>{community?.name ?? '…'}</h2>
-		<button class="icon-btn" aria-label="Community settings" title="Community settings" onclick={() => manage.openSettings(communityId)}>
-			<Icon name="settings" />
-		</button>
+		<h2>
+			<button
+				bind:this={nameButton}
+				class="community-name"
+				aria-haspopup="menu"
+				aria-expanded={menuOpen}
+				onclick={toggleCommunityMenu}
+			>
+				<span class="name">{community?.name ?? '…'}</span>
+				<Icon name="chevron" size={14} />
+			</button>
+		</h2>
 		{#if perms.createInvite}
 			<button class="icon-btn" aria-label="Invite people" title="Invite people" onclick={openInvite}>
 				<Icon name="link" />
 			</button>
 		{/if}
-		{#if anyPerms(perms)}
-			<button class="icon-btn" aria-label="Moderate" title="Moderate" onclick={() => manage.openModerate(communityId)}>
-				<Icon name="alert" />
-			</button>
-		{/if}
-		{#if perms.manageChannels}
-			<button class="icon-btn" aria-label="Create a channel" title="Create a channel" onclick={() => manage.openNewChannel(communityId, null)}>
-				<Icon name="plus" />
-			</button>
+		{#if menuOpen}
+			<div class="menu community-menu" role="menu" tabindex="-1" aria-label="Community {community?.name ?? ''}" use:focusFirst onkeydown={menuKeys}>
+				{#each communityMenu(perms) as action (action)}
+					<button role="menuitem" class:danger={action === 'leave'} onclick={() => runAction(action)}>{ACTION_LABELS[action]}</button>
+				{/each}
+			</div>
 		{/if}
 	</header>
 	<div class="list" role="group" aria-label="Channels">
@@ -341,6 +391,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex: 1;
 	}
 	header {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 0.15rem;
@@ -351,11 +402,42 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	h2 {
 		flex: 1;
+		min-width: 0;
 		margin: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		font-size: 1rem;
+	}
+	.community-name {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		max-width: 100%;
+		margin-left: -0.4rem;
+		padding: 0.3rem 0.4rem;
+		border: 0;
+		border-radius: var(--h-radius-sm);
+		background: none;
+		color: var(--text);
+		font: inherit;
+		text-align: left;
+	}
+	.community-name:hover,
+	.community-name[aria-expanded='true'] {
+		background: var(--bg-hover);
+	}
+	.community-name > :global(svg) {
+		flex: none;
+	}
+	.community-menu {
+		position: absolute;
+		top: calc(100% - 4px);
+		left: 0.6rem;
+		right: 0.6rem;
+		z-index: 30;
+		margin: 0;
+		box-shadow: var(--shadow);
+	}
+	.menu button.danger {
+		color: var(--danger);
 	}
 	.list {
 		flex: 1;

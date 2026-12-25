@@ -2,11 +2,13 @@
 SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
-<!-- The Moderate screen (desktop `view_moderation.rs`): a tab per permission.  -->
+<!-- Community settings and moderation (desktop `view_moderation.rs`): one window with tabs, a
+	tab per permission (`logic/moderation.ts` says which screen has which). -->
 <script lang="ts">
 	import { useApp } from '../state/context';
-	import { AVAILABLE_TABS, TAB_LABELS, modTabs } from '../logic/moderation';
+	import { TAB_LABELS, modTabs, settingsTabs } from '../logic/moderation';
 	import Dialog from './Dialog.svelte';
+	import CommunityOverview from './CommunityOverview.svelte';
 	import RolesTab from './RolesTab.svelte';
 	import ExpressionsTab from './ExpressionsTab.svelte';
 	import ModReports from './ModReports.svelte';
@@ -18,14 +20,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 	const m = app.manage;
 	const mod = $derived(m.moderate);
-	const tabs = $derived(mod ? modTabs(app.permsOf(mod.community), AVAILABLE_TABS) : []);
+	const tabs = $derived(mod ? (mod.screen === 'settings' ? settingsTabs : modTabs)(app.permsOf(mod.community)) : []);
+	const title = $derived(mod?.screen === 'settings' ? 'Community settings' : 'Moderation');
 	const name = $derived(app.communities.find((c) => c.id === mod?.community)?.name ?? '');
 </script>
 
-<Dialog wide bind:open={() => !!m.moderate, (v) => { if (!v) m.closeModerate(); }} title="Moderation">
+<Dialog wide bind:open={() => !!m.moderate, (v) => { if (!v) m.closeModerate(); }} {title}>
 	{#if mod}
 		<div class="layout">
-			<nav aria-label="Moderation">
+			<nav aria-label={title}>
 				<small class="muted">{name}</small>
 				{#each tabs as t (t)}
 					<button class:on={mod.tab === t} aria-current={mod.tab === t ? 'page' : undefined} onclick={() => m.showTab(t)}>{TAB_LABELS[t]}</button>
@@ -33,7 +36,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</nav>
 			<section>
 				{#if mod.notice}<p class="notice" role="status">{mod.notice}</p>{/if}
-				{#if mod.tab === 'roles'}
+				{#if mod.tab === 'overview'}
+					<CommunityOverview />
+				{:else if mod.tab === 'roles'}
 					{#if mod.roles}<RolesTab tab={mod.roles} />{:else if !mod.notice}<p class="muted">Loading the roles...</p>{/if}
 				{:else if mod.tab === 'reports'}
 					{#if mod.reports}<ModReports tab={mod.reports} community={mod.community} />{/if}
@@ -83,6 +88,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		min-width: 0;
 		max-height: 70vh;
 		overflow-y: auto;
+	}
+	@media (max-width: 600px) {
+		.layout {
+			flex-direction: column;
+			gap: 0.75rem;
+		}
+		nav {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			width: auto;
+		}
+		nav small {
+			width: 100%;
+		}
 	}
 	.muted {
 		color: var(--text-muted);

@@ -5,7 +5,7 @@
 // forward buttons, on the real backend (F2g). Frank owns a community; Grace is a member.
 import { expect, type Page } from '@playwright/test';
 import { test } from './csp';
-import { FRANK, GRACE, device, send } from './helpers';
+import { fromCommunityMenu, FRANK, GRACE, device, send } from './helpers';
 
 /** The main chat's column (the lanes are beside it). */
 const main = (page: Page) => page.locator('.main');
@@ -17,7 +17,7 @@ const message = (log: ReturnType<typeof mainLog>, text: string) => log.getByRole
 const links = (page: Page) => page.getByRole('group', { name: 'Channels' });
 
 async function createChannel(page: Page, name: string, kind?: 'Announcement' | 'Forum') {
-	await page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await fromCommunityMenu(page, 'Create a channel');
 	const dialog = page.getByRole('dialog', { name: 'New channel' });
 	if (kind) await dialog.getByRole('button', { name: kind, exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);

@@ -4,7 +4,7 @@
 // One tab of a browser runs the client, on the real backend: two pages of one context.
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { test } from './csp';
-import { composer, device, person, send, timeline } from './helpers';
+import { fromCommunityMenu, composer, device, person, send, timeline } from './helpers';
 
 const home = (page: Page) => page.getByRole('heading', { name: 'Direct messages', level: 2 });
 const elsewhere = (page: Page) => page.getByRole('heading', { name: 'Harmony was opened somewhere else' });
@@ -165,7 +165,7 @@ test('a call ends for the others when another tab takes over', async ({ browser 
 	test.setTimeout(180_000);
 	const o = await device(browser, person('omar').id);
 	const channel = await community(o.page, 'Tab call');
-	await o.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await fromCommunityMenu(o.page, 'Create a channel');
 	const dialog = o.page.getByRole('dialog', { name: 'New channel' });
 	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');

@@ -2,57 +2,18 @@
 SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
-<!-- The community management dialogs (desktop `view/dialog/community.rs`): community settings,
-	delete community, new channel, new category, rename, delete channel or category. Their form
-	state is in `ManageState`. -->
+<!-- The community management dialogs (desktop `view/dialog/community.rs`): delete community, new channel, new category, rename, delete channel or category. Their form
+	state is in `ManageState`; community settings themselves are a tab of `CommunityScreen`. -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
-	import { checkImage } from '../logic/profile';
 	import { channelPath } from '../logic/routes';
 	import Dialog from './Dialog.svelte';
 
 	const app = useApp();
 	const m = app.manage;
 
-	const settings = $derived(m.settings);
-	const mayManage = $derived(settings ? app.permsOf(settings.community).manageCommunity : false);
-	const isOwner = $derived(settings ? app.permsOf(settings.community).owner : false);
 	const communityName = (id: string) => app.communities.find((c) => c.id === id)?.name ?? '';
-
-	async function saveSettings(e: SubmitEvent) {
-		e.preventDefault();
-		const s = m.settings;
-		if (!s) return;
-		if (!s.name.trim()) {
-			s.error = 'Give it a name.';
-			return;
-		}
-		const ok = await m.attempt(s, async () => {
-			await m.saveCommunity(s.community, s.name, s.description);
-			return true;
-		});
-		if (ok) s.note = 'Saved.';
-	}
-
-	async function pick(e: Event, kind: 'icon' | 'banner') {
-		const input = e.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
-		input.value = '';
-		const s = kind === 'icon' ? m.settings : m.banner;
-		if (!file || !s) return;
-		const bad = checkImage(file);
-		if (bad) {
-			s.error = bad;
-			return;
-		}
-		const ok = await m.attempt(s, async () => {
-			if (kind === 'icon') await m.setIcon(s.community, file);
-			else await m.setBanner(s.community, file);
-			return true;
-		});
-		if (ok) s.note = kind === 'icon' ? 'Icon set.' : 'Banner set.';
-	}
 
 	async function deleteCommunity(e: SubmitEvent) {
 		e.preventDefault();
@@ -91,41 +52,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (f) await m.attempt(f, () => m.deleteChannel(f.community, f.id));
 	}
 </script>
-
-<Dialog bind:open={() => !!m.settings, (v) => { if (!v) m.settings = null; }} title="Community settings">
-	{#if settings}
-		{#if mayManage}
-			<form onsubmit={saveSettings}>
-				<div class="field">
-					<label for="cs-name">Name</label>
-					<input id="cs-name" class="input" placeholder="Community name" bind:value={settings.name} autocomplete="off" />
-				</div>
-				<div class="field">
-					<label for="cs-desc">Description</label>
-					<input id="cs-desc" class="input" placeholder="What is this community about?" bind:value={settings.description} autocomplete="off" />
-				</div>
-				<button class="btn primary" disabled={settings.busy}>{settings.busy ? 'Working...' : 'Save'}</button>
-			</form>
-			<div class="field">
-				<label for="cs-icon">Icon</label>
-				<p class="muted">PNG, JPEG or WebP, up to 2 MB.</p>
-				<input id="cs-icon" type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick(e, 'icon')} />
-			</div>
-			<div class="field">
-				<button class="btn" onclick={() => m.openBanner(settings.community)}>Change the banner...</button>
-			</div>
-		{:else}
-			<p class="muted">{communityName(settings.community)}. Only people who manage the community can change its icon and banner.</p>
-		{/if}
-		{#if settings.error}<p class="error" role="alert">{settings.error}</p>{/if}
-		{#if settings.note}<p class="note" role="status">{settings.note}</p>{/if}
-		<button class="btn danger" onclick={() => ((app.leaveAsk = settings.community), (m.settings = null))}>Leave community</button>
-		{#if isOwner}
-			<h3 class="danger-title">Danger zone</h3>
-			<button class="btn danger" onclick={() => m.openDeleteCommunity(settings.community)}>Delete community...</button>
-		{/if}
-	{/if}
-</Dialog>
 
 <Dialog bind:open={() => !!m.deleteCommunity, (v) => { if (!v) m.deleteCommunity = null; }} title="Delete {m.deleteCommunity?.name ?? ''}?">
 	{#if m.deleteCommunity}
@@ -221,7 +147,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <Dialog bind:open={() => !!m.banner, (v) => { if (!v) m.banner = null; }} title="Community banner">
 	{#if m.banner}
 		<p class="muted">A wide PNG, JPEG or WebP picture, up to 2 MB.</p>
-		<input id="cs-banner" type="file" aria-label="Banner picture" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick(e, 'banner')} />
+		<input id="cs-banner" type="file" aria-label="Banner picture" accept="image/png,image/jpeg,image/webp" onchange={(e) => m.pickImage(m.banner, 'banner', e.currentTarget)} />
 		{#if m.banner.busy}<p class="note">Working...</p>{/if}
 		{#if m.banner.error}<p class="error" role="alert">{m.banner.error}</p>{/if}
 		{#if m.banner.note}<p class="note" role="status">{m.banner.note}</p>{/if}
@@ -263,10 +189,5 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: flex;
 		gap: 0.4rem;
 		margin-bottom: 1rem;
-	}
-	.danger-title {
-		margin: 1.25rem 0 0.5rem;
-		color: var(--danger);
-		font-size: 0.95rem;
 	}
 </style>

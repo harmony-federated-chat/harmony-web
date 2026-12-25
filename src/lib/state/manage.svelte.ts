@@ -24,7 +24,8 @@ import {
 	type Group,
 	type Step
 } from '../logic/chanlayout';
-import { AVAILABLE_TABS, firstTab, type ModTab } from '../logic/moderation';
+import { firstTab, type ModTab, type Screen } from '../logic/moderation';
+import { checkImage } from '../logic/profile';
 import { AuditTab, HooksTab, ReportsTab, REPORT_REASONS, RulesTab, SlowTab } from '../logic/modtabs.svelte';
 import { doneText, type ModTarget } from '../logic/usermenu';
 import { MemberRoles, RolesTab } from '../logic/roles.svelte';
@@ -35,7 +36,7 @@ const message = plainText;
 
 /** The Moderate screen of one community. */
 export class ModerateState {
-	tab = $state<ModTab>('roles');
+	tab = $state<ModTab>('reports');
 	roles = $state<RolesTab | null>(null);
 	reports = $state<ReportsTab | null>(null);
 	audit = $state<AuditTab | null>(null);
@@ -43,7 +44,10 @@ export class ModerateState {
 	slow = $state<SlowTab | null>(null);
 	hooks = $state<HooksTab | null>(null);
 	notice = $state<string | null>(null);
-	constructor(readonly community: Id) {}
+	constructor(
+		readonly community: Id,
+		readonly screen: Screen = 'moderation'
+	) {}
 }
 
 interface Form {
@@ -80,8 +84,8 @@ export class ManageState {
 	banner = $state<(Form & { community: Id; note: string | null }) | null>(null);
 	renaming = $state<(Form & { community: Id; id: Id; name: string; category: boolean }) | null>(null);
 	deletingChannel = $state<(Form & { community: Id; id: Id; title: string; body: string }) | null>(null);
-	/** The channel or category whose menu is open. */
-	menu = $state<{ kind: 'channel' | 'category' | 'pinned'; id: Id } | null>(null);
+	/** The channel, category or community (the menu under its name) whose menu is open. */
+	menu = $state<{ kind: 'channel' | 'category' | 'pinned' | 'community'; id: Id } | null>(null);
 	chanPerms = $state<{ community: Id; editor: ChanPermsEditor } | null>(null);
 	moderate = $state<ModerateState | null>(null);
 	/** Reporting a message: the reason (an index into `REPORT_REASONS`) and a comment. */
@@ -131,6 +135,9 @@ export class ManageState {
 			busy: false,
 			error: null
 		};
+		const screen = new ModerateState(community, 'settings');
+		screen.tab = 'overview';
+		this.moderate = screen;
 	}
 
 	openDeleteCommunity(community: Id) {
@@ -170,6 +177,24 @@ export class ManageState {
 		}
 	}
 
+	/** A picture chosen for the icon or the banner, checked and set; `form` says what came of it. */
+	async pickImage(form: (Form & { community: Id; note: string | null }) | null, kind: 'icon' | 'banner', input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file || !form) return;
+		const bad = checkImage(file);
+		if (bad) {
+			form.error = bad;
+			return;
+		}
+		const ok = await this.attempt(form, async () => {
+			if (kind === 'icon') await this.setIcon(form.community, file);
+			else await this.setBanner(form.community, file);
+			return true;
+		});
+		if (ok) form.note = kind === 'icon' ? 'Icon set.' : 'Banner set.';
+	}
+
 	async setIcon(community: Id, file: File) {
 		await this.backend.setCommunityIcon(community, file);
 		this.app.forgetCommunityPictures(community);
@@ -190,7 +215,7 @@ export class ManageState {
 		await this.backend.deleteCommunity(community);
 		this.app.handleEvent({ type: 'community.removed', communityId: community, reason: 'deleted' });
 		this.deleteCommunity = null;
-		this.settings = null;
+		this.closeModerate();
 	}
 
 	// --- channels and categories -----------------------------------------
@@ -382,10 +407,10 @@ export class ManageState {
 		}
 	}
 
-	// --- roles and the Moderate screen ---------------------------------------
+	// --- community settings and moderation ---------------------------------------
 
 	async openModerate(community: Id) {
-		const tab = firstTab(this.app.permsOf(community), AVAILABLE_TABS);
+		const tab = firstTab(this.app.permsOf(community));
 		if (!tab) return;
 		const m = new ModerateState(community);
 		m.tab = tab;
@@ -539,8 +564,10 @@ export class ManageState {
 		}
 	}
 
+	/** Closes moderation or community settings. */
 	closeModerate() {
 		this.moderate = null;
+		this.settings = null;
 	}
 
 	/** The role checklist of a member's profile: `current` are their roles, `highest` the position of the highest. */

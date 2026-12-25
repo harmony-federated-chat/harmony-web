@@ -5,7 +5,7 @@
 import { deflateSync } from 'node:zlib';
 import { expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { test } from './csp';
-import { composer, device, person, slow } from './helpers';
+import { fromCommunityMenu, composer, device, person, slow } from './helpers';
 
 async function createCommunity(page: Page, name: string) {
 	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
@@ -15,7 +15,7 @@ async function createCommunity(page: Page, name: string) {
 }
 
 async function createChannel(page: Page, name: string, kind?: 'Voice') {
-	await page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await fromCommunityMenu(page, 'Create a channel');
 	const dialog = page.getByRole('dialog', { name: 'New channel' });
 	if (kind) await dialog.getByRole('button', { name: kind, exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);

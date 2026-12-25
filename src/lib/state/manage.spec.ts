@@ -140,12 +140,17 @@ describe('the Permissions dialog', () => {
 });
 
 describe('the Moderate screen', () => {
-	it('opens on the Roles tab and loads the roles', async () => {
+	it('community settings open on name and pictures for everyone, and load the roles when asked', async () => {
 		const { app, c } = await start();
 		app.perms[c] = { ...NO_PERMS, manageRoles: true };
-		await app.manage.openModerate(c);
-		expect(app.manage.moderate!.tab).toBe('roles');
+		app.manage.openSettings(c);
+		expect(app.manage.moderate).toMatchObject({ screen: 'settings', tab: 'overview' });
+		expect(app.manage.settings?.community).toBe(c);
+		await app.manage.showTab('roles');
 		expect(app.manage.moderate!.roles).not.toBeNull();
+		app.manage.closeModerate();
+		expect(app.manage.moderate).toBeNull();
+		expect(app.manage.settings).toBeNull();
 	});
 
 	it('does not open for someone with no permissions', async () => {
@@ -158,7 +163,8 @@ describe('the Moderate screen', () => {
 	it('makes a role and selects it', async () => {
 		const { app, c } = await start();
 		app.perms[c] = { ...NO_PERMS, manageRoles: true };
-		await app.manage.openModerate(c);
+		app.manage.openSettings(c);
+		await app.manage.showTab('roles');
 		const t = app.manage.moderate!.roles!;
 		t.newName = 'Helpers';
 		await t.create();

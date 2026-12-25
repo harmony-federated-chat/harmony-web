@@ -15,7 +15,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import StatusDialog from '../lib/components/StatusDialog.svelte';
 	import ManageDialogs from '../lib/components/ManageDialogs.svelte';
 	import ChanPermsDialog from '../lib/components/ChanPermsDialog.svelte';
-	import ModerateDialog from '../lib/components/ModerateDialog.svelte';
+	import CommunityScreen from '../lib/components/CommunityScreen.svelte';
 	import ModDialogs from '../lib/components/ModDialogs.svelte';
 	import PersonaDialogs from '../lib/components/PersonaDialogs.svelte';
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
@@ -135,7 +135,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<StatusDialog />
 		<ManageDialogs />
 		<ChanPermsDialog />
-		<ModerateDialog />
+		<CommunityScreen />
 		<ModDialogs />
 		<PersonaDialogs />
 		<PrefsDialogs />

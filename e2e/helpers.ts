@@ -183,3 +183,12 @@ export async function maybeStepUp(page: Page, passkeys: Awaited<ReturnType<typeo
 	await closed;
 	await done();
 }
+
+/** Opens the menu under the community's name. */
+export const openCommunityMenu = (page: Page) => page.locator('.community-name').click();
+
+/** Chooses something from the menu under the community's name. */
+export async function fromCommunityMenu(page: Page, action: string) {
+	await openCommunityMenu(page);
+	await page.getByRole('menuitem', { name: action, exact: true }).click();
+}

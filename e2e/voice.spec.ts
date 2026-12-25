@@ -7,7 +7,7 @@
 // decrypted frames and the audio level of the inbound stream is above zero).
 import { expect, type Browser, type Page } from '@playwright/test';
 import { test } from './csp';
-import { KATE, LEO, MIA, NOAH, QUINN, RUBY, SAM, TINA, UMA, device } from './helpers';
+import { fromCommunityMenu, KATE, LEO, MIA, NOAH, QUINN, RUBY, SAM, TINA, UMA, device } from './helpers';
 
 /** The debug hook of the engine (`window.__harmonyVoice`): frames decrypted and
  * dropped by the SFrame worker, and the inbound audio of the peer connection. */
@@ -44,7 +44,7 @@ async function twoInCall(browser: Browser, first: string, second: string) {
 	k.page.on('console', (m) => /voice/i.test(m.text()) && console.log(`[kate] ${m.text()}`));
 
 	// A voice channel, made like any channel.
-	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await fromCommunityMenu(k.page, 'Create a channel');
 	const dialog = k.page.getByRole('dialog', { name: 'New channel' });
 	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');
@@ -137,7 +137,7 @@ test('a moderator moves a muted member: the panel shows the new room, still mute
 	const { k, l } = await twoInCall(browser, TINA, UMA);
 
 	// A second room to move him to.
-	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await fromCommunityMenu(k.page, 'Create a channel');
 	const dialog = k.page.getByRole('dialog', { name: 'New channel' });
 	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('den');
@@ -287,7 +287,7 @@ test('reloading the page in a call: joining again works at once, the room shows 
 	await k.page.getByLabel('Community name').fill('Reload');
 	await k.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(k.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
-	await k.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await fromCommunityMenu(k.page, 'Create a channel');
 	const dialog = k.page.getByRole('dialog', { name: 'New channel' });
 	await dialog.getByRole('button', { name: 'Voice', exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');

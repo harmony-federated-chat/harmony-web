@@ -18,7 +18,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { test } from './csp';
-import { ALICE, ALICE_NAME, BOB, BOB_NAME, CAROL, DAVE, ERIN, apiKey, authenticator, composer, device, idpPasskey, person, pocketId, room, send, slow, stepUp, timeline } from './helpers';
+import { fromCommunityMenu, openCommunityMenu, ALICE, ALICE_NAME, BOB, BOB_NAME, CAROL, DAVE, ERIN, apiKey, authenticator, composer, device, idpPasskey, person, pocketId, room, send, slow, stepUp, timeline } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -99,8 +99,8 @@ async function startDm(a: Page, b: Page, bobName: string) {
 /** Alice makes the role "Helpers", which may manage channels, and gives it to Bob. */
 async function helpersRole(a: Page, b: Page, bobName: string) {
 	// A role with a permission that changes what Bob can do: with "Manage channels" he gets the buttons.
-	await a.getByRole('button', { name: 'Moderate' }).click();
-	const mod = a.getByRole('dialog', { name: 'Moderation' });
+	await fromCommunityMenu(a, 'Community settings');
+	const mod = a.getByRole('dialog', { name: 'Community settings' });
 	await mod.getByRole('button', { name: 'Roles', exact: true }).click();
 	await mod.getByLabel('New role name').fill('Helpers');
 	await mod.getByRole('button', { name: 'Add', exact: true }).click();
@@ -119,7 +119,9 @@ async function helpersRole(a: Page, b: Page, bobName: string) {
 	await a.getByRole('button', { name: 'Save roles' }).click();
 	await expect(a.getByRole('button', { name: 'Manage roles' })).toBeVisible();
 	await a.keyboard.press('Escape');
-	await expect(b.getByRole('button', { name: 'Create a channel', exact: true })).toBeVisible();
+	await openCommunityMenu(b);
+	await expect(b.getByRole('menuitem', { name: 'Create a channel' })).toBeVisible();
+	await b.keyboard.press('Escape');
 }
 
 test('sign-in, a second device, and live messages in a channel and a DM', async ({ browser }) => {
@@ -452,8 +454,8 @@ test('markdown, code colouring, custom emoji and stickers', async ({ browser }) 
 	await b.page.getByRole('dialog', { name: 'Reaction picker' }).getByRole('button', { name: 'rocket', exact: true }).click();
 	await expect(msg(a1.page, 'bold words').getByRole('button', { name: /🚀 1/ })).toBeVisible();
 	// Alice uploads a custom emoji and a sticker, then uses them; Bob sees pictures.
-	await a1.page.getByRole('button', { name: 'Moderate', exact: true }).click();
-	const expr = a1.page.getByRole('dialog', { name: 'Moderation' });
+	await fromCommunityMenu(a1.page, 'Community settings');
+	const expr = a1.page.getByRole('dialog', { name: 'Community settings' });
 	await expr.getByRole('button', { name: 'Emoji & stickers', exact: true }).click();
 	await expr.locator('input[type=file]').setInputFiles({ name: 'blob.png', mimeType: 'image/png', buffer: PNG });
 	await expect(expr.getByLabel('Name', { exact: true })).toHaveValue('blob');
@@ -530,8 +532,11 @@ test('community management: categories, channels, roles, permissions and setting
 	await expect(composer(b.page)).toBeVisible();
 	const list = (page: Page) => page.getByRole('group', { name: 'Channels' });
 	// A plain member sees none of the management buttons.
-	await expect(b.page.getByRole('button', { name: 'Create a channel', exact: true })).toHaveCount(0);
-	await expect(b.page.getByRole('button', { name: 'Moderate' })).toHaveCount(0);
+	await openCommunityMenu(b.page);
+	await expect(b.page.getByRole('menuitem', { name: 'Community settings' })).toBeVisible();
+	await expect(b.page.getByRole('menuitem', { name: 'Create a channel' })).toHaveCount(0);
+	await expect(b.page.getByRole('menuitem', { name: 'Moderation' })).toHaveCount(0);
+	await b.page.keyboard.press('Escape');
 
 	// A category and channels in it.
 	await list(a1.page).getByRole('button', { name: '+ New category' }).click();
@@ -575,7 +580,7 @@ test('community management: categories, channels, roles, permissions and setting
 	await helpersRole(a1.page, b.page, BOB_NAME);
 
 	// A channel permission override: a private channel nobody sees until a role is let in.
-	await a1.page.getByRole('button', { name: 'Create a channel', exact: true }).click();
+	await fromCommunityMenu(a1.page, 'Create a channel');
 	await a1.page.getByRole('textbox', { name: 'Name', exact: true }).fill('secret');
 	await a1.page.getByRole('dialog', { name: 'New channel' }).getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(list(b.page).getByRole('link', { name: 'secret' })).toBeVisible();
@@ -600,7 +605,7 @@ test('community management: categories, channels, roles, permissions and setting
 	await expect(b.page.getByRole('button', { name: 'Private channel', exact: true })).toHaveAttribute('title', 'Private channel');
 
 	// Community settings: name, description, icon and banner.
-	await a1.page.getByRole('button', { name: 'Community settings' }).click();
+	await fromCommunityMenu(a1.page, 'Community settings');
 	const settings = a1.page.getByRole('dialog', { name: 'Community settings' });
 	await settings.getByLabel('Description').fill('Where the tests live');
 	await settings.getByRole('button', { name: 'Save', exact: true }).click();
@@ -615,7 +620,7 @@ test('community management: categories, channels, roles, permissions and setting
 	await a1.page.keyboard.press('Escape');
 	await expect(a1.page.locator('img.banner')).toBeVisible();
 	// Bob only reads the settings; deleting is the owner's alone.
-	await b.page.getByRole('button', { name: 'Community settings' }).click();
+	await fromCommunityMenu(b.page, 'Community settings');
 	await expect(b.page.getByText('Only people who manage the community can change its icon and banner.')).toBeVisible();
 	await expect(b.page.getByRole('button', { name: 'Delete community...' })).toHaveCount(0);
 	await b.page.keyboard.press('Escape');
@@ -629,7 +634,7 @@ test('community management: categories, channels, roles, permissions and setting
 	await a1.page.getByLabel('Community name').fill('Scratch');
 	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(a1.page.getByRole('heading', { name: 'Scratch' })).toBeVisible();
-	await a1.page.getByRole('button', { name: 'Community settings' }).click();
+	await fromCommunityMenu(a1.page, 'Community settings');
 	await a1.page.getByRole('button', { name: 'Delete community...' }).click();
 	const del = a1.page.getByRole('dialog', { name: 'Delete Scratch?' });
 	await expect(del.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
@@ -651,7 +656,7 @@ test('moderation: auto-moderation, slow mode, a webhook, a report and a timeout'
 	await expect(composer(b.page)).toBeVisible();
 	const list = (page: Page) => page.getByRole('group', { name: 'Channels' });
 	const here = (await list(a1.page).locator('a[aria-current=page]').first().innerText()).trim();
-	await a1.page.getByRole('button', { name: 'Moderate', exact: true }).click();
+	await fromCommunityMenu(a1.page, 'Moderation');
 	const modal = a1.page.getByRole('dialog', { name: 'Moderation' });
 	// A blocking rule: Bob's app refuses the message and says which rule.
 	await modal.getByRole('button', { name: 'Auto-moderation' }).click();
@@ -672,8 +677,10 @@ test('moderation: auto-moderation, slow mode, a webhook, a report and a timeout'
 	await a1.page.getByRole('button', { name: 'Save roles' }).click();
 	await expect(a1.page.getByRole('button', { name: 'Manage roles' })).toBeVisible();
 	await a1.page.keyboard.press('Escape');
-	await expect(b.page.getByRole('button', { name: 'Create a channel', exact: true })).toHaveCount(0);
-	await a1.page.getByRole('button', { name: 'Moderate', exact: true }).click();
+	await openCommunityMenu(b.page);
+	await expect(b.page.getByRole('menuitem', { name: 'Create a channel' })).toHaveCount(0);
+	await b.page.keyboard.press('Escape');
+	await fromCommunityMenu(a1.page, 'Moderation');
 	await modal.getByRole('button', { name: 'Slow mode' }).click();
 	await modal.getByLabel(`Slow mode seconds for ${here}`).fill('300');
 	await modal.getByRole('button', { name: `Set slow mode of ${here}` }).click();
@@ -687,25 +694,28 @@ test('moderation: auto-moderation, slow mode, a webhook, a report and a timeout'
 	await modal.getByRole('button', { name: `Set slow mode of ${here}` }).click();
 	await expect(modal.getByText('Slow mode is off.')).toBeVisible();
 	// A webhook: created, its link shown once, and a program posts through it.
-	await modal.getByRole('button', { name: 'Webhooks' }).click();
-	await modal.getByLabel('Webhook name').fill('Deploys');
-	await modal.getByRole('button', { name: 'Create webhook' }).click();
-	await expect(modal.getByText('Webhook "Deploys" is ready')).toBeVisible();
-	const hookUrl = await modal.getByLabel('Webhook link').inputValue();
+	await a1.page.keyboard.press('Escape');
+	await fromCommunityMenu(a1.page, 'Community settings');
+	const hooks = a1.page.getByRole('dialog', { name: 'Community settings' });
+	await hooks.getByRole('button', { name: 'Webhooks' }).click();
+	await hooks.getByLabel('Webhook name').fill('Deploys');
+	await hooks.getByRole('button', { name: 'Create webhook' }).click();
+	await expect(hooks.getByText('Webhook "Deploys" is ready')).toBeVisible();
+	const hookUrl = await hooks.getByLabel('Webhook link').inputValue();
 	expect(hookUrl).toMatch(/^https?:\/\//);
 	const posted = await a1.page.request.post(hookUrl, { data: { content: 'build passed' } });
 	expect(posted.ok()).toBe(true);
 	await expect(msg(a1.page, 'build passed')).toBeVisible();
 	await expect(msg(b.page, 'build passed')).toBeVisible();
-	await modal.getByRole('button', { name: 'Done' }).click();
-	await expect(modal.getByRole('list', { name: 'Webhooks' }).getByText('Deploys')).toBeVisible();
-	await modal.getByRole('button', { name: 'Rename Deploys' }).click();
-	await modal.getByLabel('New name').fill('Builds');
-	await modal.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(modal.getByRole('list', { name: 'Webhooks' }).getByText('Builds')).toBeVisible();
-	await modal.getByRole('button', { name: 'Delete Builds' }).click();
-	await modal.getByRole('button', { name: 'Confirm delete Builds' }).click();
-	await expect(modal.getByText('No webhooks yet.')).toBeVisible();
+	await hooks.getByRole('button', { name: 'Done' }).click();
+	await expect(hooks.getByRole('list', { name: 'Webhooks' }).getByText('Deploys')).toBeVisible();
+	await hooks.getByRole('button', { name: 'Rename Deploys' }).click();
+	await hooks.getByLabel('New name').fill('Builds');
+	await hooks.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(hooks.getByRole('list', { name: 'Webhooks' }).getByText('Builds')).toBeVisible();
+	await hooks.getByRole('button', { name: 'Delete Builds' }).click();
+	await hooks.getByRole('button', { name: 'Confirm delete Builds' }).click();
+	await expect(hooks.getByText('No webhooks yet.')).toBeVisible();
 	await a1.page.keyboard.press('Escape');
 	// Bob reports a message of Alice; Alice acts on the report and the message goes.
 	await slow(a1.page, 'rude words from Alice');
@@ -716,7 +726,7 @@ test('moderation: auto-moderation, slow mode, a webhook, a report and a timeout'
 	await report.getByLabel('Comment').fill('please look');
 	await report.getByRole('button', { name: 'Report', exact: true }).click();
 	await expect(b.page.getByText('Reported. The moderators will look at it.')).toBeVisible();
-	await a1.page.getByRole('button', { name: 'Moderate', exact: true }).click();
+	await fromCommunityMenu(a1.page, 'Moderation');
 	await modal.getByRole('button', { name: 'Reports' }).click();
 	await expect(modal.getByText('Comment: please look')).toBeVisible();
 	await modal.getByRole('button', { name: 'Delete message' }).click();
