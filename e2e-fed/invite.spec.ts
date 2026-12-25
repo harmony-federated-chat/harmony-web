@@ -83,7 +83,7 @@ test('an invite link opened signed out shows the invitation and leads to the own
 	const field = page.getByLabel('I have an account on another server');
 	await field.fill('http://elsewhere.example/x');
 	await field.press('Enter');
-	await expect(page.getByRole('alert')).toContainText('Enter a server');
+	await expect(page.getByRole('alert')).toContainText('This address is not secure. Use https://.');
 	expect(toB).toEqual([]);
 
 	await field.fill(`britt@${b}`);
