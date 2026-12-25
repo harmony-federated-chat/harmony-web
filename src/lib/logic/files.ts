@@ -20,6 +20,14 @@ export const MAX_PREVIEWS_AT_ONCE = 4;
 
 export const isImage = (mime: string) => ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp'].includes(mime);
 
+/** The room a picture has in a message before it is there, so that nothing moves when it comes:
+ * its size fitted in 384 by 288, or a fixed frame when the message does not say it. */
+export function previewFrame({ width, height }: { width?: number; height?: number }): { width: number; ratio: string } {
+	if (!width || !height) return { width: 384, ratio: '384 / 240' };
+	const scale = Math.min(1, 384 / width, 288 / height);
+	return { width: Math.max(1, Math.round(width * scale)), ratio: `${width} / ${height}` };
+}
+
 /** Why one more file may not be attached to a message that has `attached` files and `uploading`
  * more on their way; `null` if it may. */
 export function mayAttach(attached: number, uploading: number, size: number): string | null {

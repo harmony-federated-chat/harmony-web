@@ -106,6 +106,9 @@ export interface Attachment {
 	size: number;
 	mime: string;
 	url?: string;
+	/** A picture's size in pixels, when the message says it. */
+	width?: number;
+	height?: number;
 	/** What the backend needs to download it (the key material), opaque to the UI. */
 	ref?: unknown;
 }

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // One's own status, the place in a channel and the search (U15, U9, U18), on the real backend.
+import { deflateSync } from 'node:zlib';
 import { expect, type Page } from '@playwright/test';
 import { test } from './csp';
-import { device, person } from './helpers';
+import { composer, device, person, slow } from './helpers';
 
 async function createCommunity(page: Page, name: string) {
 	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
@@ -59,5 +60,90 @@ test('the corner keeps the chosen status while a community of one grows', async 
 	await createChannel(page, 'quiet');
 	await page.waitForTimeout(1500);
 	await expect(status).toHaveValue('dnd');
+	await context.close();
+});
+
+/** A grey PNG of the given size. */
+function png(width: number, height: number) {
+	const crc = (data: Buffer) => {
+		let c = ~0;
+		for (const byte of data) {
+			c ^= byte;
+			for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+		}
+		return ~c >>> 0;
+	};
+	const chunk = (type: string, data: Buffer) => {
+		const out = Buffer.alloc(data.length + 12);
+		out.writeUInt32BE(data.length, 0);
+		out.write(type, 4, 'latin1');
+		data.copy(out, 8);
+		out.writeUInt32BE(crc(out.subarray(4, data.length + 8)), data.length + 8);
+		return out;
+	};
+	const head = Buffer.alloc(13);
+	head.writeUInt32BE(width, 0);
+	head.writeUInt32BE(height, 4);
+	head.set([8, 0], 8);
+	const rows = Buffer.alloc((width + 1) * height, 128);
+	for (let y = 0; y < height; y++) rows[y * (width + 1)] = 0;
+	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** How far the list is from its end. */
+const below = (page: Page) => page.getByRole('log').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+const atEnd = (page: Page) => expect.poll(() => below(page)).toBeLessThan(2);
+const top = (page: Page, text: string) => page.getByRole('article').filter({ hasText: text }).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+
+test('the reader at the newest message stays there, and one further up is not moved', async ({ browser }) => {
+	const { context, page } = await device(browser, person('birk').id);
+	await createCommunity(page, 'Reading');
+	const log = page.getByRole('log');
+	for (let i = 1; i <= 8; i++) await slow(page, `line ${i}`);
+	for (let i = 1; i <= 3; i++) {
+		await page.locator('input[type=file]').setInputFiles({ name: `picture${i}.png`, mimeType: 'image/png', buffer: png(800, 600) });
+		await slow(page, `with picture ${i}`);
+		await atEnd(page);
+	}
+	await slow(page, 'the last words');
+
+	// A channel opens at the newest message, pictures and all.
+	await page.reload();
+	await expect(log.getByRole('img', { name: 'picture3.png' })).toBeVisible();
+	await expect(log.getByRole('img', { name: 'picture1.png' })).toBeVisible();
+	await atEnd(page);
+
+	// A lower window, a taller text field and a reaction keep it there.
+	const size = page.viewportSize()!;
+	await page.setViewportSize({ width: size.width, height: size.height - 250 });
+	await atEnd(page);
+	await composer(page).fill('one\ntwo\nthree\nfour\nfive\nsix');
+	await atEnd(page);
+	await composer(page).fill('');
+	const last = page.getByRole('article').filter({ hasText: 'the last words' });
+	await last.hover();
+	await last.getByRole('button', { name: /^React with/ }).first().click();
+	await expect(last.getByRole('list', { name: 'Reactions' })).toBeVisible();
+	await atEnd(page);
+
+	// Scrolled up: a change of size above, below or around does not move what is read.
+	await log.hover();
+	await page.mouse.wheel(0, -700);
+	await expect.poll(() => below(page)).toBeGreaterThan(300);
+	await page.waitForTimeout(500);
+	const read = await log.evaluate((el) => {
+		const view = el.getBoundingClientRect().top;
+		const first = [...el.querySelectorAll('.msg')].find((a) => a.getBoundingClientRect().top >= view)!;
+		return first.textContent!.match(/line \d|with picture \d/)![0];
+	});
+	const before = await top(page, read);
+	await log.getByRole('article').filter({ hasText: 'line 1' }).evaluate((el) => ((el as HTMLElement).style.paddingBottom = '200px'));
+	// (A pixel of rounding.)
+	const moved = async () => Math.abs((await top(page, read)) - before);
+	await expect.poll(moved).toBeLessThanOrEqual(1);
+	await page.setViewportSize(size);
+	await composer(page).fill('one\ntwo\nthree');
+	await page.waitForTimeout(500);
+	expect(await moved()).toBeLessThanOrEqual(1);
 	await context.close();
 });

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Attachment, Message } from '../backend/types';
-import { Files, MAX_ATTACHMENT_BYTES, MAX_PREVIEW_BYTES, isImage, mayAttach, safeFileName } from './files';
+import { Files, MAX_ATTACHMENT_BYTES, MAX_PREVIEW_BYTES, isImage, mayAttach, safeFileName, previewFrame } from './files';
 
 // Ported from the desktop's files.rs tests.
 const att = (id: string, mime: string, size: number): Attachment => ({ id, name: id, mime, size });
@@ -68,5 +68,18 @@ describe('previews and saves', () => {
 		expect(safeFileName('.bashrc')).toBe('bashrc');
 		expect(safeFileName('  ')).toBe('file');
 		expect(safeFileName('a\nb.txt')).toBe('a_b.txt');
+	});
+});
+
+describe('the room of a picture before it is there', () => {
+	it('is its size, fitted in 384 by 288 and never enlarged', () => {
+		expect(previewFrame({ width: 1200, height: 600 })).toEqual({ width: 384, ratio: '1200 / 600' });
+		expect(previewFrame({ width: 600, height: 1200 })).toEqual({ width: 144, ratio: '600 / 1200' });
+		expect(previewFrame({ width: 40, height: 20 })).toEqual({ width: 40, ratio: '40 / 20' });
+	});
+
+	it('is a fixed frame when the message does not say', () => {
+		expect(previewFrame({})).toEqual({ width: 384, ratio: '384 / 240' });
+		expect(previewFrame({ width: 0, height: 100 })).toEqual({ width: 384, ratio: '384 / 240' });
 	});
 });

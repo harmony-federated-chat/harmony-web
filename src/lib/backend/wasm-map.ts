@@ -75,7 +75,7 @@ export function toMessage(m: W.ChatMessage, me?: string): Message {
 	if (m.edited) out.editedAt = m.created_at;
 	if (m.state === 'ready' && m.body) {
 		out.content = m.body.text;
-		out.attachments = m.body.attachments.map((a) => ({ id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a }));
+		out.attachments = m.body.attachments.map((a) => ({ id: a.id, name: a.name, size: a.size, mime: a.mime, ...(a.width && a.height ? { width: a.width, height: a.height } : {}), ref: a }));
 		if (m.body.sticker) out.sticker = m.body.sticker;
 		if (m.body.webhook) out.webhook = m.body.webhook.name;
 		const device = toDeviceMark(m.body.verification);

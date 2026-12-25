@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 	import MessageItem from './MessageItem.svelte';
 	import { split } from '../logic/receipts.svelte';
+	import { AT_END, afterChange, anchorOf, pinnedAfterScroll, type Anchor } from '../logic/scroll';
 	import { formatAgo } from '../logic/text';
 	import type { Message } from '../backend/types';
 
@@ -59,8 +60,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const byId = $derived(new Map(conv.messages.map((m) => [m.id, m])));
 
 	let scroller: HTMLDivElement | undefined = $state();
-	let atBottom = $state(true);
-	let prevHeight = 0;
+	let content: HTMLDivElement | undefined = $state();
+	/** The reader is at the newest message, and stays there. */
+	let pinned = true;
+	/** Where the view was when last heard of, and what was then read. */
+	let lastTop = 0;
+	let anchor: Anchor | null = null;
+	let shownConversation: string | undefined;
 	let firstId: string | undefined;
 	let lastId: string | undefined;
 	let newBelow = $state(false);
@@ -115,8 +121,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	function onscroll() {
 		if (!scroller) return;
-		atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
-		if (atBottom) {
+		const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+		pinned = pinnedAfterScroll(pinned, { top: scroller.scrollTop, lastTop, distance });
+		remember();
+		if (distance < AT_END) {
 			newBelow = false;
 			// What was missed during a break counts as read once the user has scrolled to the end.
 			if (byUser && app.isWatched(conversationId) && !conv.hasNewer) app.markConversationRead(conversationId);
@@ -134,12 +142,49 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function toBottom(asked = false) {
 		byUser = asked;
 		if (!scroller) return;
+		pinned = true;
 		scroller.scrollTop = scroller.scrollHeight;
+		remember();
 		newBelow = false;
 	}
 
+	/** The messages in the list, by id, with where they are on the screen. */
+	function* placed() {
+		for (const el of content!.querySelectorAll<HTMLElement>('[id^="msg-"]')) {
+			const { top, bottom } = el.getBoundingClientRect();
+			yield { id: el.id, top, bottom };
+		}
+	}
+
+	function remember() {
+		if (!scroller || !content) return;
+		lastTop = scroller.scrollTop;
+		anchor = pinned ? null : anchorOf(placed(), scroller.getBoundingClientRect().top);
+	}
+
+	/** The list or the view on it changed size. */
+	function settle() {
+		if (!scroller) return;
+		const el = anchor && document.getElementById(anchor.id);
+		const offset = el && scroller.contains(el) ? el.getBoundingClientRect().top - scroller.getBoundingClientRect().top : null;
+		const change = afterChange(pinned, anchor, offset);
+		if (change && 'to' in change) scroller.scrollTop = scroller.scrollHeight;
+		else if (change) scroller.scrollTop += change.by;
+		remember();
+	}
+
+	// Pictures, reactions, a notice under a message, the text field, the window.
+	$effect(() => {
+		if (!scroller || !content) return;
+		const sizes = new ResizeObserver(settle);
+		sizes.observe(scroller);
+		sizes.observe(content);
+		return () => sizes.disconnect();
+	});
+
 	// Keep the scroll position sensible when messages change.
 	$effect(() => {
+		const id = conversationId;
 		const msgs = conv.messages;
 		const el = scroller;
 		if (!el) return;
@@ -148,17 +193,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const quiet = !!msgs.at(-1) && app.isHidden(msgs.at(-1)!);
 		const lastMine = msgs.at(-1)?.authorId === app.me?.id;
 		void tick().then(() => {
+			if (id !== shownConversation) {
+				firstId = lastId = undefined;
+				newBelow = false;
+			}
 			if (firstId === undefined && last) {
+				shownConversation = id;
 				toBottom(); // first render of this conversation
-			} else if (first !== firstId && last === lastId) {
-				el.scrollTop += el.scrollHeight - prevHeight; // older page prepended
-			} else if (last !== lastId) {
-				if (atBottom || lastMine) toBottom();
-				else if (!quiet) newBelow = true;
+			} else if (last !== lastId && (pinned || lastMine)) {
+				toBottom();
+			} else {
+				if (last !== lastId && first === firstId && !quiet) newBelow = true;
+				settle(); // an older page above, or a message below the view
 			}
 			firstId = first;
 			lastId = last;
-			prevHeight = el.scrollHeight;
 			// A short first page may not fill the viewport; fetch more.
 			if (el.scrollHeight <= el.clientHeight && conv.hasMore && !conv.loading) void app.loadOlder(conversationId);
 		});
@@ -171,6 +220,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const el = document.getElementById('msg-' + id);
 		if (!el) return;
 		byUser = false;
+		// Going to a message is leaving the end.
+		pinned = false;
 		el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		el.classList.remove('flash');
 		void el.offsetWidth;
@@ -211,56 +262,58 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="timeline">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div class="scroller" bind:this={scroller} use:roving={{ past }} onscroll={() => (press.cancel(), onscroll())} onwheel={userMoves} ontouchmove={userMoves} onpointerdown={pointerdown} onpointermove={pointermove} onpointerup={() => press.cancel()} onpointercancel={() => press.cancel()} oncontextmenu={contextmenu} onkeydown={keydown} role="log" aria-label="Messages in {title}" aria-live="polite">
-		{#if conv.hasMore}
-			<div class="older">
-				<button class="btn" disabled={conv.loading} onclick={() => app.loadOlder(conversationId)}>
-					{conv.loading ? 'Loading…' : 'Load older messages'}
-				</button>
-			</div>
-		{:else if conv.loaded}
-			<div class="start">
-				<h2>This is the beginning of {title}</h2>
-				<p>Say something to get things going.</p>
-			</div>
-		{/if}
-
-		{#each items as item (item.key)}
-			{#if item.kind === 'day'}
-				<div class="day" role="separator"><span>{dayLabel(item.timestamp)}</span></div>
-			{:else if item.kind === 'call'}
-				<div class="callline" role="status"><Icon name={item.people ? 'users' : 'phone'} size={14} /> {item.text}</div>
-			{:else if item.kind === 'blocked'}
-				<div class="group">
-					{#each item.messages as m (m.id)}<span id="msg-{m.id}"></span>{/each}
-					<BlockedLine count={item.messages.length} shows="msg-{item.messages[0].id}" onshow={() => show(item.messages)} />
-					{#each item.messages as m (m.id)}{@render readersOf(m.id)}{/each}
+		<div bind:this={content}>
+			{#if conv.hasMore}
+				<div class="older">
+					<button class="btn" disabled={conv.loading} onclick={() => app.loadOlder(conversationId)}>
+						{conv.loading ? 'Loading…' : 'Load older messages'}
+					</button>
 				</div>
-			{:else}
-				<div class="group">
-					{#each item.messages as m, i (m.id)}
-						{@const replied = m.replyTo ? byId.get(m.replyTo) : undefined}
-						<MessageItem
-							message={m}
-							compact={i > 0}
-							{replied}
-							onshowreplied={replied && hidden(replied) ? () => show([replied]) : undefined}
-							onjump={jump}
-						/>
-						{@render readersOf(m.id)}
-					{/each}
+			{:else if conv.loaded}
+				<div class="start">
+					<h2>This is the beginning of {title}</h2>
+					<p>Say something to get things going.</p>
 				</div>
 			{/if}
-		{/each}
 
-		{#if conv.hasNewer}
-			<div class="older">
-				<button class="btn" onclick={toLatest}>Jump to the latest messages</button>
-			</div>
-		{/if}
+			{#each items as item (item.key)}
+				{#if item.kind === 'day'}
+					<div class="day" role="separator"><span>{dayLabel(item.timestamp)}</span></div>
+				{:else if item.kind === 'call'}
+					<div class="callline" role="status"><Icon name={item.people ? 'users' : 'phone'} size={14} /> {item.text}</div>
+				{:else if item.kind === 'blocked'}
+					<div class="group">
+						{#each item.messages as m (m.id)}<span id="msg-{m.id}"></span>{/each}
+						<BlockedLine count={item.messages.length} shows="msg-{item.messages[0].id}" onshow={() => show(item.messages)} />
+						{#each item.messages as m (m.id)}{@render readersOf(m.id)}{/each}
+					</div>
+				{:else}
+					<div class="group">
+						{#each item.messages as m, i (m.id)}
+							{@const replied = m.replyTo ? byId.get(m.replyTo) : undefined}
+							<MessageItem
+								message={m}
+								compact={i > 0}
+								{replied}
+								onshowreplied={replied && hidden(replied) ? () => show([replied]) : undefined}
+								onjump={jump}
+							/>
+							{@render readersOf(m.id)}
+						{/each}
+					</div>
+				{/if}
+			{/each}
 
-		{#if !conv.loaded && conv.loading}
-			<p class="loading">Loading messages…</p>
-		{/if}
+			{#if conv.hasNewer}
+				<div class="older">
+					<button class="btn" onclick={toLatest}>Jump to the latest messages</button>
+				</div>
+			{/if}
+
+			{#if !conv.loaded && conv.loading}
+				<p class="loading">Loading messages…</p>
+			{/if}
+		</div>
 	</div>
 
 	{#if newBelow}

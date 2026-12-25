@@ -10,7 +10,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { focusAtEnd, paneField } from '../field';
 	import { blockedLine, focusShown, showLabel } from '../logic/blocks';
 	import { hasReacted, reactionCount } from '../logic/reactions';
-	import { isImage } from '../logic/files';
+	import { MAX_PREVIEW_BYTES, isImage, previewFrame } from '../logic/files';
 	import { formatBytes } from '../logic/text';
 	import { emojiLabel, parseToken } from '../logic/expressions';
 	import Avatar from './Avatar.svelte';
@@ -266,29 +266,33 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<ul class="attachments" aria-label="Attachments">
 					{#each message.attachments as a (a.id)}
 						<li>
-							{#if isImage(a.mime) && a.id && !a.id.startsWith('tmp:')}
-								{@const p = app.preview(a.id)}
-								{#if p?.kind === 'ready'}
-									<button class="thumb" aria-label="View {a.name}" onclick={() => (viewing = a)}>
-										<img src={p.url} alt={a.name} />
-									</button>
-								{:else if p?.kind === 'failed'}
-									<span class="chip">
-										<span class="fname">{a.name}</span>
-										<span class="err">Could not load the picture: {p.error}</span>
-										<button class="btn small" onclick={() => app.showImage(message.conversationId, a)}>Try again</button>
-									</span>
-								{:else}
-									<span class="chip">
-										<span class="fname">{a.name}</span>
-										<small>{formatBytes(a.size)}</small>
-										{#if p?.kind === 'loading'}
-											<small>Loading...</small>
-										{:else}
-											<button class="btn small" onclick={() => app.showImage(message.conversationId, a)}>Show</button>
-										{/if}
-									</span>
-								{/if}
+							{#if isImage(a.mime)}
+								<!-- One that is fetched unasked has its room before it is there. -->
+								{@const p = a.id && !a.id.startsWith('tmp:') ? app.preview(a.id) : undefined}
+								{@const room = a.size <= MAX_PREVIEW_BYTES || p?.kind === 'ready' ? previewFrame(a) : undefined}
+								<div class={{ frame: room }} style:width={room && `${room.width}px`} style:aspect-ratio={room?.ratio}>
+									{#if p?.kind === 'ready'}
+										<button class="thumb" aria-label="View {a.name}" onclick={() => (viewing = a)}>
+											<img src={p.url} alt={a.name} />
+										</button>
+									{:else if p?.kind === 'failed'}
+										<span class="chip">
+											<span class="fname">{a.name}</span>
+											<span class="err">Could not load the picture: {p.error}</span>
+											<button class="btn small" onclick={() => app.showImage(message.conversationId, a)}>Try again</button>
+										</span>
+									{:else}
+										<span class="chip">
+											<span class="fname">{a.name}</span>
+											<small>{formatBytes(a.size)}</small>
+											{#if p?.kind === 'loading'}
+												<small>Loading...</small>
+											{:else if a.id && !a.id.startsWith('tmp:')}
+												<button class="btn small" onclick={() => app.showImage(message.conversationId, a)}>Show</button>
+											{/if}
+										</span>
+									{/if}
+								</div>
 							{:else}
 								{@const sv = app.saveState(a.id)}
 								<span class="chip">
@@ -436,6 +440,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border: 0;
 		background: none;
 		cursor: zoom-in;
+	}
+	.frame {
+		max-width: 100%;
+		overflow: hidden;
+	}
+	.frame .thumb {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.frame .thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		object-position: left;
 	}
 	.thumb img {
 		display: block;
