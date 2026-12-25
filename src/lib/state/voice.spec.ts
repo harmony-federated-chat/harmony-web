@@ -737,7 +737,7 @@ describe('VoiceUi calls in a conversation', () => {
 		expect(ui.notice).toBeNull();
 	});
 
-	it.each(['timeout', 'disconnected', 'media_failed', 'replaced'])('waits for one who was lost (%s)', async (reason) => {
+	it.each(['timeout', 'disconnected', 'media_failed'])('waits for one who was lost (%s)', async (reason) => {
 		const { engine, ui } = setup();
 		await ui.startCall('dm1');
 		comes(engine);
@@ -745,6 +745,92 @@ describe('VoiceUi calls in a conversation', () => {
 		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current?.channel).toBe('dm1');
 		expect(ui.notice).toBeNull();
+	});
+
+	// The host ends the connection as replaced when the same account joins elsewhere.
+	it('goes on when the other one was replaced and is in the room again', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		comes(engine);
+		goes(engine, 'replaced');
+		comes(engine);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(ui.current?.channel).toBe('dm1');
+		expect(ui.notice).toBeNull();
+	});
+
+	it('ends when the other one was replaced and did not come back: gone to another call', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('dm1');
+		comes(engine);
+		goes(engine, 'replaced');
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(ui.current).toBeNull();
+		expect(ui.notice).toEqual({ channel: 'dm1', text: 'alice left the call.' });
+	});
+
+	const groupCall = (over: Partial<CallInfo> = {}) => mine({ id: 'kg', channel_id: 'g1', ...over });
+	const tell = (engine: FakeEngine, call: CallInfo, name: 'call.create' | 'call.update' | 'call.end' = 'call.update') => {
+		engine.live = name === 'call.end' ? [] : [call];
+		engine.say({ type: 'changed', name, call });
+	};
+	/** The host ends the call: this device's connection goes, then the call is told as over. */
+	const hostEnds = (engine: FakeEngine, call: CallInfo) => {
+		engine.me = null;
+		engine.callState = null;
+		engine.rooms[call.channel_id] = [];
+		engine.fire();
+		tell(engine, { ...call, ended_at: 9 }, 'call.end');
+	};
+
+	it('waits for others in a group when the ringing stops, and says when the host ends it unanswered', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('g1');
+		tell(engine, groupCall(), 'call.create');
+		expect(ui.current?.text).toBe('Calling...');
+		tell(engine, groupCall({ ringing: [], declined: ['alice@x'] }));
+		expect(ui.current).toMatchObject({ calling: true, text: 'Waiting for others' });
+		engine.fire();
+		expect(ui.current?.text).toBe('Waiting for others');
+		await vi.advanceTimersByTimeAsync(200_000);
+		expect(ui.current?.channel).toBe('g1');
+		hostEnds(engine, groupCall({ ringing: [] }));
+		expect(ui.current).toBeNull();
+		expect(ui.notice).toEqual({ channel: 'g1', text: 'Nobody answered.' });
+	});
+
+	it('waits for others in a group where nothing was heard of anybody', async () => {
+		const { engine, ui } = setup();
+		await ui.startCall('g1');
+		engine.live = [groupCall()];
+		await vi.advanceTimersByTimeAsync(70_000);
+		expect(ui.current?.text).toBe('Waiting for others');
+		hostEnds(engine, groupCall({ ringing: [] }));
+		expect(ui.notice?.text).toBe('Nobody answered.');
+	});
+
+	it('says nothing of a group call that somebody came into, was left here, or is an older one', async () => {
+		const { engine, ui } = setup();
+		const stopped = groupCall({ ringing: [], missed: ['alice@x'] });
+		// Somebody came.
+		await ui.startCall('g1');
+		tell(engine, stopped);
+		comes(engine, 'g1');
+		expect(ui.current?.text).toBe('Voice connected');
+		hostEnds(engine, { ...stopped, joined: ['me@x', 'alice@x'] });
+		expect(ui.notice).toBeNull();
+		// Left here.
+		await ui.startCall('g1');
+		tell(engine, stopped);
+		await ui.leave();
+		tell(engine, { ...stopped, ended_at: 9 }, 'call.end');
+		expect(ui.notice).toBeNull();
+		// Told again after a break, about a call before this one.
+		await ui.startCall('g1');
+		tell(engine, stopped);
+		engine.say({ type: 'changed', name: 'call.end', call: groupCall({ id: 'old', ringing: [], ended_at: 2 }) });
+		expect(ui.notice).toBeNull();
+		expect(ui.current?.text).toBe('Waiting for others');
 	});
 
 	it('does not end on old news: back again, a connection this call never had, or oneself', async () => {

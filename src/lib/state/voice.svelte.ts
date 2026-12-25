@@ -40,12 +40,15 @@ export class VoiceUi {
 	/** The call this device is in, null when not in one. */
 	current = $state<Call | null>(null);
 	error = $state<string | null>(null);
-	/** Why a call between two was ended, to be read in that conversation. */
+	/** Why a call ended, to be read wherever one is by then. */
 	notice = $state<{ channel: string; text: string } | null>(null);
 	/** The connections of others this call has had. */
 	private others = new Set<string>();
 	/** The calls that were ended here: what is still told about them does not count. */
 	private over = new Set<string>();
+	/** The group call this device started and nobody else has been in yet: its id once heard of,
+	 * and whether the ringing has stopped. */
+	private lonely: { channel: string; id: string | null; waiting: boolean } | null = null;
 	/** Bumped on every engine change: the rooms are read from the engine's cache. */
 	private tick = $state(0);
 	/** The pictures of the call (camera, screen). */
@@ -95,6 +98,26 @@ export class VoiceUi {
 		void this.leave();
 	}
 
+	/** A group's call stays open when the ringing stops, waiting for others. */
+	private ringingOf(call: CallInfo) {
+		const lonely = this.lonely;
+		const cur = this.current;
+		if (!lonely || !cur?.calling || lonely.channel !== call.channel_id || cur.channel !== call.channel_id) return;
+		if (call.started_by !== this.meOf() || this.engine?.dmCalls?.().find((c) => c.channel_id === cur.channel)?.id !== call.id) return;
+		lonely.id = call.id;
+		lonely.waiting = call.ringing.length === 0;
+		this.current = { ...cur, text: this.textOf(cur.channel, cur.phase, true) };
+	}
+
+	/** The host ended a group call: said when the ringing was over and nobody had come. */
+	private unansweredGroup(call: CallInfo) {
+		const lonely = this.lonely;
+		if (!lonely || lonely.id !== call.id) return;
+		this.lonely = null;
+		const me = this.meOf();
+		if (lonely.waiting && call.joined.every((f) => f === me)) this.notice = { channel: call.channel_id, text: 'Nobody answered.' };
+	}
+
 	/** Declined or not answered: the caller of a call between two does not stay in it alone. */
 	private unanswered(call: CallInfo) {
 		const cur = this.current;
@@ -110,19 +133,27 @@ export class VoiceUi {
 		this.end(cur.channel, `${dm.name} ${declined ? 'declined the call' : 'did not answer'}.`);
 	}
 
-	/** Ends a call between two that is still only this device when the ring is over. */
+	/** When the ring is over and this device is still alone: ends a call between two, and says of a
+	 * group's (where nothing was heard of the ringing) that it waits. */
 	private giveUp(channel: string, seq: number) {
 		const dm = this.dmOf(channel);
-		if (!dm || dm.group) return;
+		if (!dm) return;
 		setTimeout(() => {
-			if (seq === this.joinSeq && this.current?.calling) this.end(channel, `${dm.name} did not answer.`);
+			const cur = this.current;
+			if (seq !== this.joinSeq || !cur?.calling) return;
+			if (!dm.group) return this.end(channel, `${dm.name} did not answer.`);
+			if (!this.lonely) return;
+			this.lonely.id ??= this.engine?.dmCalls?.().find((c) => c.channel_id === channel)?.id ?? null;
+			this.lonely.waiting = true;
+			this.current = { ...cur, text: this.textOf(channel, cur.phase, true) };
 		}, UNANSWERED_MS);
 	}
 
-	/** The other one of a call between two left it (a lost connection is waited for). */
+	/** The other one of a call between two left it, or joined another call elsewhere (`replaced`;
+	 * a lost connection is waited for). Joining this one again looks the same, hence the wait. */
 	private gone(e: Extract<CallEvent, { type: 'left' }>) {
 		const cur = this.current;
-		if (e.reason !== 'left' || !cur || cur.channel !== e.channelId || e.fid === this.meOf() || !this.others.has(e.connectionId)) return;
+		if ((e.reason !== 'left' && e.reason !== 'replaced') || !cur || cur.channel !== e.channelId || e.fid === this.meOf() || !this.others.has(e.connectionId)) return;
 		const dm = this.dmOf(cur.channel);
 		if (!dm || dm.group) return;
 		const seq = this.joinSeq;
@@ -137,7 +168,8 @@ export class VoiceUi {
 	private textOf(channel: string, phase: CallPhase, calling: boolean): string {
 		if (!calling || (phase !== 'connecting' && phase !== 'connected')) return phaseText(phase);
 		const dm = this.dmOf(channel);
-		return dm && !dm.group ? `Calling ${dm.name}...` : 'Calling...';
+		if (dm && !dm.group) return `Calling ${dm.name}...`;
+		return this.lonely?.channel === channel && this.lonely.waiting ? 'Waiting for others' : 'Calling...';
 	}
 
 	/** The backend has voice (a browser build with the client library). */
@@ -149,7 +181,10 @@ export class VoiceUi {
 
 	private onCall(e: CallEvent) {
 		if (e.type === 'left') return this.gone(e);
-		if (e.type === 'changed' && e.name !== 'call.end') this.unanswered(e.call);
+		if (e.type === 'changed' && e.name !== 'call.end') {
+			this.unanswered(e.call);
+			this.ringingOf(e.call);
+		} else if (e.type === 'changed') this.unansweredGroup(e.call);
 		this.incoming = reduceIncoming(this.incoming, e, this.meOf());
 		if (e.type === 'changed' && e.name === 'call.end') {
 			for (const load of this.loading) if (load.channel === e.call.channel_id) load.came.unshift(e.call);
@@ -277,6 +312,7 @@ export class VoiceUi {
 		for (const s of others) this.others.add(s.connection_id);
 		const joined = e.dmCalls?.().some((c) => c.channel_id === channel && !this.over.has(c.id) && c.joined.some((f) => f !== me));
 		const calling = cur.calling && others.length === 0 && !joined;
+		if ((others.length > 0 || joined) && this.lonely?.channel === channel) this.lonely = null;
 		this.current = {
 			...cur,
 			channel,
@@ -383,6 +419,7 @@ export class VoiceUi {
 			this.mutedBeforeDeaf = false;
 			this.others.clear();
 			const calling = ring && !!this.dmOf(channel);
+			if (calling && this.dmOf(channel)?.group) this.lonely = { channel, id: null, waiting: false };
 			this.current = { channel, phase: 'connecting', calling, text: this.textOf(channel, 'connecting', calling), muted: false, deafened: false, selfMute: false, selfDeaf: false, serverMuted: false, camera: false, screen: false };
 			this.joining = true;
 			await e.join(channel, { selfMute: false, selfDeaf: false, ...(ring ? { ring: true } : {}) });
@@ -408,6 +445,7 @@ export class VoiceUi {
 	private async leaveCall() {
 		const e = this.engine;
 		this.left = true;
+		this.lonely = null;
 		this.joining = false;
 		this.current = null;
 		this.tiles = [];
