@@ -11,6 +11,7 @@
  * place that is gone (a deleted channel) is stepped over. Extra chat lanes are not places (they
  * are beside, not visited); "Make main" and every other change of the main chat is. */
 
+import { searchMessages, type MessageHit } from '../logic/phoneviews';
 import { Places } from '../logic/navhistory';
 import { placeOf, Recent } from '../logic/recent';
 import { parseRoute } from '../logic/routes';
@@ -27,6 +28,8 @@ export class NavState {
 	private key = '';
 	/** Quick search is open. */
 	searchOpen = $state(false);
+	/** A message to go to, until the timeline of its conversation has. */
+	jumping = $state<{ conversationId: string; messageId: string } | null>(null);
 	/** The next navigation replaces the current entry of the browser's history. */
 	private replacing = false;
 	replaceNext() {
@@ -120,9 +123,35 @@ export class NavState {
 		return recentHits(this.source());
 	}
 
+	/** The loaded messages with the query in their text, newest first; blocked people's and
+	 * those of hidden conversations are left out. There is no search on a server. */
+	messages(query: string): MessageHit[] {
+		if (!query.trim()) return [];
+		const app = this.app;
+		const channels = new Map(Object.values(app.structure).flatMap((s) => s.channels.map((c) => [c.id, c.name])));
+		const listed = Object.entries(app.conversations).flatMap(([id, c]) => {
+			if (app.dmHidden(id)) return [];
+			const dm = app.dm(id);
+			const channel = channels.get(id);
+			const label = app.threads.list.find(id)?.name ?? (dm ? app.dmTitle(dm) : channel && `#${channel}`);
+			return label ? [{ id, label, messages: c.messages.filter((m) => !app.isHidden(m)) }] : [];
+		});
+		return searchMessages(listed, query, 50, (m) => app.textOf(m));
+	}
+
+	/** Goes to a message found: its chat opens, and the timeline there goes to it. */
+	pickMessage(hit: MessageHit) {
+		this.searchOpen = false;
+		this.jumping = { conversationId: hit.conversationId, messageId: hit.message.id };
+		const thread = this.app.threads.list.find(hit.conversationId);
+		if (thread) return this.app.openThread(thread);
+		this.app.lanes.openPlace({ community: this.app.communityOf(hit.conversationId) ?? null, channel: hit.conversationId }, 'auto');
+	}
+
 	/** Picks a result: a DM opens beside a channel, as the desktop's switcher does. */
 	pick(hit: Hit) {
 		this.searchOpen = false;
+		this.jumping = null;
 		this.app.lanes.openPlace(hit.target, 'auto');
 	}
 }

@@ -16,6 +16,11 @@ describe('whether the reader is at the newest message', () => {
 		expect(pinnedAfterScroll(true, { top: 100, lastTop: 500, distance: 400 })).toBe(false);
 	});
 
+	it('is not so again from a scroll that moved nothing', () => {
+		// The app's own scroll to the end, heard of once it has set out for a message further up.
+		expect(pinnedAfterScroll(false, { top: 400, lastTop: 400, distance: 0 })).toBe(false);
+	});
+
 	it('is so again near the end, and at the end after the list became shorter', () => {
 		expect(pinnedAfterScroll(false, { top: 450, lastTop: 400, distance: 40 })).toBe(true);
 		expect(pinnedAfterScroll(false, { top: 100, lastTop: 400, distance: 200 })).toBe(false);

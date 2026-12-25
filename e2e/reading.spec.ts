@@ -147,3 +147,49 @@ test('the reader at the newest message stays there, and one further up is not mo
 	expect(await moved()).toBeLessThanOrEqual(1);
 	await context.close();
 });
+
+test('the search finds loaded messages and goes to them, at desktop and phone size', async ({ browser }) => {
+	const { context, page } = await device(browser, person('cora').id);
+	await createCommunity(page, 'Kitchen');
+	await slow(page, 'the word is Sult, <b>bold</b> or not');
+	for (let i = 1; i <= 12; i++) await slow(page, `filler ${i}`);
+	await createChannel(page, 'other');
+	await expect(page.getByRole('heading', { name: /other/ }).first()).toBeVisible();
+
+	const heard: string[] = [];
+	page.on('console', (m) => heard.push(m.text()));
+	page.on('request', (r) => heard.push(r.url() + (r.postData() ?? '')));
+	page.on('websocket', (ws) => ws.on('framesent', (f) => heard.push(f.payload.toString())));
+	// A window so low that the message is out of sight at the newest one.
+	await page.setViewportSize({ width: 1280, height: 320 });
+	await createChannel(page, 'third');
+	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /^general/ }).click();
+	await expect(page.getByRole('log').getByText('filler 12')).toBeInViewport();
+	await expect(page.getByRole('log').getByText('the word is Sult')).not.toBeInViewport();
+	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /^other/ }).click();
+	await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible();
+	await page.keyboard.press('Control+k');
+	const search = page.getByRole('dialog', { name: 'Search' });
+	await expect(search.getByText('Searches the messages loaded on this device.')).toBeVisible();
+	await search.getByRole('textbox', { name: 'Search messages and channels' }).fill('sult');
+	const hit = search.getByRole('option').filter({ hasText: 'the word is' });
+	await expect(hit).toContainText('cora Test · #general');
+	await expect(hit.locator('mark')).toHaveText('Sult');
+	await expect(search.locator('b')).toHaveCount(0);
+	await search.getByRole('textbox').press('Enter');
+	await expect(search).toHaveCount(0);
+	await expect(page.getByRole('log').getByText('the word is Sult')).toBeInViewport();
+	expect(heard.filter((h) => /sult/i.test(h))).toEqual([]);
+	expect(page.url()).not.toMatch(/sult/i);
+
+	// The phone's tab finds and shows the same, and goes there too.
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Search' }).click();
+	const tab = page.getByRole('region', { name: 'Search' });
+	await tab.getByRole('searchbox', { name: 'Search messages and channels' }).fill('sult');
+	await expect(tab.getByText('Searches the messages loaded on this device.')).toBeVisible();
+	await expect(tab.locator('mark')).toHaveText('Sult');
+	await tab.getByRole('button', { name: /the word is/ }).click();
+	await expect(page.getByRole('log').getByText('the word is Sult')).toBeInViewport();
+	await context.close();
+});

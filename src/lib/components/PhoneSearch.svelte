@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { useApp } from '../state/context';
-	import { searchMessages, snippet, type MessageHit } from '../logic/phoneviews';
-	import DeviceNote from './DeviceNote.svelte';
+	import type { MessageHit } from '../logic/phoneviews';
+	import SearchHit from './SearchHit.svelte';
 
 	/** The phone's Search tab: channels and conversations by name, and the loaded messages by their
 	 * text (there is no server-side message search yet). */
@@ -16,25 +16,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	void tick().then(() => input?.focus());
 
 	const places = $derived(query.trim() ? app.nav.search(query).slice(0, 10) : app.nav.recents());
-	const messages = $derived.by(() => {
-		if (!query.trim()) return [];
-		const listed = Object.entries(app.conversations).filter(([id]) => !app.dmHidden(id));
-		const convs = listed.map(([id, c]) => {
-			const thread = app.threads.list.find(id);
-			const label = thread
-				? thread.name
-				: (app.dm(id) ? app.dmTitle(app.dm(id)!) : (channelName(id) ?? id));
-			return { id, label, messages: c.messages.filter((m) => !app.isHidden(m)) };
-		});
-		return searchMessages(convs, query);
-	});
-	function channelName(id: string): string | undefined {
-		for (const s of Object.values(app.structure)) {
-			const c = s.channels.find((x) => x.id === id);
-			if (c) return `#${c.name}`;
-		}
-		return undefined;
-	}
+	const messages = $derived(app.nav.messages(query));
 
 	function pickPlace(h: ReturnType<typeof app.nav.search>[number]) {
 		app.phoneView = null;
@@ -42,10 +24,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	function pickMessage(h: MessageHit) {
 		app.phoneView = null;
-		const thread = app.threads.list.find(h.conversationId);
-		if (thread) return app.openThread(thread);
-		const community = app.communityOf(h.conversationId);
-		app.lanes.openPlace({ community: community ?? null, channel: h.conversationId }, 'auto');
+		app.nav.pickMessage(h);
 	}
 </script>
 
@@ -56,6 +35,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			bind:value={query}
 			type="search"
 			class="input"
+			autocomplete="off"
+			spellcheck="false"
 			placeholder="Search messages and channels"
 			aria-label="Search messages and channels"
 		/>
@@ -80,9 +61,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#each messages as h (h.conversationId + h.message.id)}
 					<li>
 						<button onclick={() => pickMessage(h)}>
-							<span class="ctx">{h.label} · {app.writerName(h.message)}</span>
-							<span class="label">{snippet(h.message.content, query)}</span>
-							<DeviceNote message={h.message} />
+							<SearchHit hit={h} {query} />
 						</button>
 					</li>
 				{:else}
@@ -90,6 +69,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/each}
 			</ul>
 		{/if}
+		<p class="note">Searches the messages loaded on this device.</p>
 	</div>
 </section>
 
@@ -148,6 +128,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		overflow-wrap: anywhere;
 	}
 	.ctx {
+		color: var(--text-muted);
+		font-size: 0.8rem;
+	}
+	.note {
+		margin: 1rem 0.6rem 0;
 		color: var(--text-muted);
 		font-size: 0.8rem;
 	}

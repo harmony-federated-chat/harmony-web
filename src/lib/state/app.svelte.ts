@@ -1789,9 +1789,14 @@ export class AppState {
 	/** The preview line of a message: its text without formatting, or `[sticker]`. */
 	snippetOf(m: Message): string {
 		if (m.sticker && !m.content) return '[sticker]';
+		return snippet(this.textOf(m));
+	}
+
+	/** A message's text as it reads: without formatting, mentions by name. */
+	textOf(m: Message): string {
 		const names: Record<Id, string> = {};
 		for (const x of m.content.matchAll(/<@([^>\s&]+)>/g)) if (this.users[x[1]]) names[x[1]] = this.userName(x[1]);
-		return snippet(this.backend.plainText(m.content, names));
+		return this.backend.plainText(m.content, names);
 	}
 
 	/** The parsed Markdown of a message or bio, kept while the same text is shown. */

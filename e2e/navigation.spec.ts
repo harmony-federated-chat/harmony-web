@@ -127,7 +127,7 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 
 	// --- Quick search: empty it lists the places opened last; typing finds a channel; Enter goes.
 	await g.page.keyboard.press('Control+k');
-	const search = g.page.getByRole('dialog', { name: 'Jump to a channel or conversation' });
+	const search = g.page.getByRole('dialog', { name: 'Search' });
 	await expect(search.getByText('Recent')).toBeVisible();
 	await search.getByRole('textbox').fill('gener');
 	await search.getByRole('textbox').press('Enter');

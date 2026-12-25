@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import Icon from './Icon.svelte';
 
-	/** Back and forward through the places visited (the browser's history) and quick search. */
+	/** Back and forward through the places visited (the browser's history) and the search. */
 	const app = useApp();
 </script>
 
@@ -17,9 +17,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<button class="icon-btn" aria-label="Forward" title="Forward (Alt+Right)" disabled={!app.nav.canForward} onclick={() => app.nav.forward()}>
 		<Icon name="right" size={16} />
 	</button>
-	<button class="search" aria-label="Quick search" title="Jump to a channel or conversation (Ctrl+K)" onclick={() => (app.nav.searchOpen = true)}>
+	<button class="search" aria-label="Search" title="Search messages and channels (Ctrl+K)" onclick={() => (app.nav.searchOpen = true)}>
 		<Icon name="search" size={14} />
-		<span>Jump to...</span>
+		<span>Search</span>
 		<kbd>Ctrl K</kbd>
 	</button>
 </div>

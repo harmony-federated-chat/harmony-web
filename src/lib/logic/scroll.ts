@@ -10,11 +10,12 @@
 export const AT_END = 80;
 
 /** Whether the reader is at the newest message after a scroll from `lastTop` to `top`. `distance`
- * is what is left below the view. Only a move up leaves the end: a scroll of the app's own may be
- * heard of after more was added below. */
+ * is what is left below the view. Only a move up leaves the end, and only a move down comes back
+ * to it: a scroll of the app's own may be heard of after more was added below, or after it was
+ * already decided to go elsewhere. */
 export function pinnedAfterScroll(pinned: boolean, { top, lastTop, distance }: { top: number; lastTop: number; distance: number }): boolean {
 	if (top < lastTop - 1) return distance < 2;
-	return distance < AT_END || pinned;
+	return (top > lastTop && distance < AT_END) || pinned;
 }
 
 /** A message and how far below the top of the view it starts. */

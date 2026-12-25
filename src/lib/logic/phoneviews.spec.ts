@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { communityThreads, searchMessages, snippet } from './phoneviews';
+import { communityThreads, markParts, searchMessages, snippet, whenLabel } from './phoneviews';
 import type { Message, ThreadInfo } from '../backend/types';
 
 const thread = (id: string, channelId: string, lastActivity: number, extra: Partial<ThreadInfo> = {}): ThreadInfo => ({
@@ -52,5 +52,33 @@ describe('snippet', () => {
 		const s = snippet(long, 'needle');
 		expect(s).toContain('needle');
 		expect(s.length).toBeLessThan(110);
+	});
+});
+
+describe('search results', () => {
+	it('match what is shown, not what is stored', () => {
+		const convs = [{ id: 'c', label: '#general', messages: [msg('m', 'ask <@ada@x.example>', 1)] }];
+		const text = () => 'ask @Ada';
+		expect(searchMessages(convs, 'ada@x', 50, text)).toEqual([]);
+		expect(searchMessages(convs, '@ada', 50, text)[0].text).toBe('ask @Ada');
+	});
+
+	it('mark every occurrence of the word, as text', () => {
+		expect(markParts('Soup and <b>SOUP</b>', ' soup ')).toEqual([
+			{ text: 'Soup', mark: true },
+			{ text: ' and <b>', mark: false },
+			{ text: 'SOUP', mark: true },
+			{ text: '</b>', mark: false }
+		]);
+		expect(markParts('a.b (c)', '.b (')).toEqual([{ text: 'a', mark: false }, { text: '.b (', mark: true }, { text: 'c)', mark: false }]);
+		expect(markParts('plain', '')).toEqual([{ text: 'plain', mark: false }]);
+	});
+
+	it('say when: the time today, else the date', () => {
+		const now = new Date(2026, 11, 25, 15, 0).getTime();
+		const today = new Date(2026, 11, 25, 8, 5).getTime();
+		const earlier = new Date(2026, 11, 24, 8, 5).getTime();
+		expect(whenLabel(today, now)).toBe(new Date(today).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+		expect(whenLabel(earlier, now)).toBe(new Date(earlier).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }));
 	});
 });

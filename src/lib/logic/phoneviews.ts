@@ -25,6 +25,8 @@ export interface MessageHit {
 	conversationId: string;
 	/** Where it is: the channel, thread or conversation name. */
 	label: string;
+	/** The message as it reads: what was searched. */
+	text: string;
 }
 
 /** The loaded messages that contain the query (no case), newest first. There is no server-side
@@ -32,15 +34,17 @@ export interface MessageHit {
 export function searchMessages(
 	conversations: { id: string; label: string; messages: Message[] }[],
 	query: string,
-	limit = 50
+	limit = 50,
+	textOf: (m: Message) => string = (m) => m.content
 ): MessageHit[] {
 	const q = query.trim().toLowerCase();
 	if (!q) return [];
 	return conversations
 		.flatMap((c) =>
 			c.messages
-				.filter((m) => m.delivery === 'sent' && m.content.toLowerCase().includes(q))
-				.map((message) => ({ message, conversationId: c.id, label: c.label }))
+				.filter((m) => m.delivery === 'sent')
+				.map((message) => ({ message, conversationId: c.id, label: c.label, text: textOf(message) }))
+				.filter((h) => h.text.toLowerCase().includes(q))
 		)
 		.sort((a, b) => b.message.createdAt - a.message.createdAt)
 		.slice(0, limit);
@@ -53,4 +57,23 @@ export function snippet(text: string, query: string, width = 40): string {
 	const from = Math.max(0, at - width);
 	const to = Math.min(text.length, at + query.length + width);
 	return (from > 0 ? '...' : '') + text.slice(from, to) + (to < text.length ? '...' : '');
+}
+
+/** A text in pieces, the query's occurrences apart, to be marked by elements around text. */
+export function markParts(text: string, query: string): { text: string; mark: boolean }[] {
+	const q = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	if (!q) return [{ text, mark: false }];
+	// Splitting at a captured pattern puts the matches at the odd places.
+	return text
+		.split(new RegExp(`(${q})`, 'giu'))
+		.map((part, i) => ({ text: part, mark: i % 2 === 1 }))
+		.filter((p) => p.text);
+}
+
+/** When a hit was written: the time today, else the date. */
+export function whenLabel(at: number, now: number): string {
+	const d = new Date(at);
+	return d.toDateString() === new Date(now).toDateString()
+		? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+		: d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 }

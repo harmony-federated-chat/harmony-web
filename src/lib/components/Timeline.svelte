@@ -220,13 +220,23 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const el = document.getElementById('msg-' + id);
 		if (!el) return;
 		byUser = false;
-		// Going to a message is leaving the end.
-		pinned = false;
+		// Going to a message further up is leaving the end; one near it may move nothing.
+		const box = el.getBoundingClientRect();
+		const view = scroller!.getBoundingClientRect();
+		pinned = scroller!.scrollTop + box.top - view.top - (view.height - box.height) / 2 >= scroller!.scrollHeight - scroller!.clientHeight - 1;
 		el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		el.classList.remove('flash');
 		void el.offsetWidth;
 		el.classList.add('flash');
 	}
+
+	// A message the search found: gone to once the conversation is shown here.
+	$effect(() => {
+		const want = app.nav.jumping;
+		if (!want || want.conversationId !== conversationId || !conv.loaded) return;
+		app.nav.jumping = null;
+		void tick().then(() => jump(want.messageId));
+	});
 
 	/** Arrow keys past what is loaded load more. */
 	function past(end: 'start' | 'end') {
