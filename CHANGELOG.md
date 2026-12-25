@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A server typed as `http://` is refused unless it is `localhost` or a name under `.localhost` (`127.0.0.1` too), and the app says to use `https://`, also at sign-in over plain http.
 - The message list is one stop for Tab. Arrow up and down go between messages, arrow left and right (or Enter, and Escape out) reach a message's buttons, Tab goes on to the message field, and typing a letter anywhere starts writing there.
 - On a touch screen a tap on a message does nothing any more. A long press opens its actions at the bottom of the screen: the quick reactions, then the actions with words. A tap outside, Escape or Back closes them.
 - The cursor is in the field that was just opened: after Reply, Edit, choosing or pasting a file, "Message" in a profile, starting a thread and, on a computer, opening a channel. Files can be pasted into the message field.

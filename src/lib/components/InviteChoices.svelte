@@ -4,7 +4,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { inviteOnServer, serverOrigin } from '../logic/invite';
+	import { inviteOnServer, serverError, serverOrigin } from '../logic/invite';
 	import { invitePath } from '../logic/routes';
 
 	/** What someone who is not signed in here can do with an invite of this server. */
@@ -21,7 +21,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function go(e: SubmitEvent) {
 		e.preventDefault();
 		const origin = serverOrigin(server);
-		error = origin ? '' : 'Enter a server like example.org, or your address name@example.org.';
+		error = serverError(server);
 		if (!origin) return;
 		if (origin === location.origin) void goto(here);
 		else location.assign(inviteOnServer(origin, code, location.origin));

@@ -8,14 +8,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import { APP_NAME } from '../../lib/app';
 	import Qr from '../../lib/components/Qr.svelte';
-	import { safeNext } from '../../lib/logic/invite';
+	import { NOT_SECURE, safeNext } from '../../lib/logic/invite';
 	import { inviteSignupPath } from '../../lib/logic/routes';
 	import { DeviceSignInFlow, initialDeviceSignIn } from '../../lib/logic/sign-in';
 	import { useApp } from '../../lib/state/context';
 
 	const app = useApp();
 	let busy = $state(false);
-	let failed = $state(false);
+	let failed = $state('');
 	/** Someone who followed an invite link may have no account yet. */
 	const signupPath = $derived(inviteSignupPath(page.url.searchParams.get('next')));
 	/** Only where the server lets the invite make an account. */
@@ -55,12 +55,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	async function login() {
 		busy = true;
-		failed = false;
+		failed = '';
 		try {
 			await app.login(page.url.searchParams.get('next') ?? undefined);
 			await goto(next());
-		} catch {
-			failed = true;
+		} catch (err) {
+			// The client library sends nothing to an unencrypted address: trying again is no use.
+			failed = /not secure/.test(String(err)) ? NOT_SECURE : 'Sign-in failed. Please try again.';
 		} finally {
 			busy = false;
 		}
@@ -93,7 +94,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{busy ? 'Redirecting…' : 'Sign in'}
 		</button>
 		{#if failed}
-			<p class="error" role="alert">Sign-in failed. Please try again.</p>
+			<p class="error" role="alert">{failed}</p>
 		{/if}
 		<small>You will be sent to your server's sign-in page to sign in with your passkey.</small>
 		<button class="link" onclick={() => device.start()}>Show a code to approve on my other device</button>

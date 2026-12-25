@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { clip, inviteOnServer, linkHost, safeNext, serverOrigin, validCode } from './invite';
+import { clip, inviteOnServer, linkHost, safeNext, serverError, serverOrigin, validCode } from './invite';
 
 describe('the server someone types to open an invite there', () => {
 	it('takes a server, an address name@server or a web address, as https', () => {
@@ -18,9 +18,18 @@ describe('the server someone types to open an invite there', () => {
 	it('allows plain http only for a localhost name written out', () => {
 		expect(serverOrigin('http://localhost:8080')).toBe('http://localhost:8080');
 		expect(serverOrigin('http://a.localhost:8080')).toBe('http://a.localhost:8080');
-		expect(serverOrigin('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080');
+		expect(serverOrigin('http://127.0.0.1:8080')).toBeNull();
+		expect(serverOrigin('http://[::1]:8080')).toBeNull();
 		expect(serverOrigin('http://b.example')).toBeNull();
 		expect(serverOrigin('http://localhost.evil.example')).toBeNull();
+	});
+
+	it('says why a server is refused', () => {
+		for (const typed of ['http://b.example', ' HTTP://127.0.0.1:8080/ ']) {
+			expect(serverError(typed), typed).toBe('This address is not secure. Use https://.');
+		}
+		for (const typed of ['b.example', '127.0.0.1', 'http://localhost:8080']) expect(serverError(typed), typed).toBe('');
+		expect(serverError('nina')).toBe('Enter a server like example.org, or your address name@example.org.');
 	});
 
 	it('refuses everything that is more or other than a host and a port', () => {

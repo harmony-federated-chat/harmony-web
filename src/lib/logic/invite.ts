@@ -8,8 +8,9 @@ import { invitePath, parseInvite } from './routes';
 
 const AUTHORITY = /^(\[[0-9a-f:.]+\]|[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)*)(:\d{1,5})?$/iu;
 const MAX_SERVER = 255;
+export const NOT_SECURE = 'This address is not secure. Use https://.';
 
-const isLocalName = (host: string) => /^(localhost|.+\.localhost|127\.0\.0\.1|\[::1\])$/.test(host);
+const isLocalName = (host: string) => /^(localhost|.+\.localhost)$/.test(host);
 
 /** The origin of the server someone typed: `server`, `name@server` or a web address. Always
  * https, but for a localhost name written out with `http://`. `null` for anything else. */
@@ -29,6 +30,12 @@ export function serverOrigin(input: string): string | null {
 	}
 	if (url.port === '0' || (url.protocol === 'http:' && !isLocalName(url.hostname))) return null;
 	return url.origin;
+}
+
+/** Why `serverOrigin` refuses what was typed, or '' if it takes it. */
+export function serverError(input: string): string {
+	if (serverOrigin(input)) return '';
+	return /^\s*http:\/\//i.test(input) ? NOT_SECURE : 'Enter a server like example.org, or your address name@example.org.';
 }
 
 /** The `?host=` of an invite link, as the browser would go to it (a look-alike name comes out

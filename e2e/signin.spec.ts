@@ -54,3 +54,14 @@ for (const [size, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
 		await context.close();
 	});
 }
+
+// Over plain http only localhost names are served; the client library sends nothing elsewhere.
+test('signing in over plain http to another address says to use https', async ({ browser, baseURL }) => {
+	const url = new URL('/login', baseURL);
+	url.hostname = '127.0.0.1';
+	const context = await browser.newContext();
+	const page = await context.newPage();
+	await page.goto(url.href);
+	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(page.getByRole('alert')).toHaveText('This address is not secure. Use https://.');
+});
