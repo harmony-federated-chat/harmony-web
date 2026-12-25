@@ -48,6 +48,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		dragging = null;
 	}
 
+	const isPrivate = (id: number) => {
+		const p = lanes.extras.get(id)?.place;
+		return !!p?.community && !!app.channel(p.community, p.channel)?.private;
+	};
 	const dmTitle = (id: string) => {
 		const dm = app.dm(id);
 		return dm ? app.dmTitle(dm) : id;
@@ -95,7 +99,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<header>
 						<div class="switch">
 							<button class="title" aria-haspopup="menu" aria-expanded={lanes.menu === id} onclick={() => (lanes.menu = lanes.menu === id ? null : id)} disabled={sameCommunity(p.lane).length === 0}>
-								{labelOf(p.lane)}{#if sameCommunity(p.lane).length}<Icon name="chevron" size={12} />{/if}
+								{labelOf(p.lane)}{#if isPrivate(id)}<span class="private" role="img" aria-label="Private channel" title="Private channel"><Icon name="lock" size={14} /></span>{/if}{#if sameCommunity(p.lane).length}<Icon name="chevron" size={12} />{/if}
 							</button>
 							{#if lanes.menu === id}
 								<ul class="menu" role="menu">

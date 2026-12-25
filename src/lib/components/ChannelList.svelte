@@ -159,12 +159,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			class:muted={app.prefs.isMuted(ch.id)}
 			href={channelPath(communityId, ch.id)}
 			aria-current={active ? 'page' : undefined}
-			aria-label="{ch.name}{u.unread ? `, ${u.unread} unread${u.mentions ? `, ${u.mentions} mentions` : ''}` : ''}"
+			aria-label="{ch.name}{ch.private ? ', private channel' : ''}{u.unread ? `, ${u.unread} unread${u.mentions ? `, ${u.mentions} mentions` : ''}` : ''}"
 			onclick={(e) => (app.lanes.sidebarClick(e, { community: communityId, channel: ch.id }) ? undefined : onnavigate?.())}
 			onauxclick={(e) => app.lanes.sidebarClick(e, { community: communityId, channel: ch.id })}
 		>
 			<Icon name="hash" size={16} />
 			<span class="name">{ch.name}</span>
+			{#if ch.private}{@render privateMark()}{/if}
 			{#if u.mentions > 0}
 				<span class="badge">{u.mentions}</span>
 			{/if}
@@ -174,6 +175,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{#if manage.menu?.kind === (pinned ? 'pinned' : 'channel') && manage.menu.id === ch.id}
 		{@render channelMenu(ch, catId, pinned)}
 	{/if}
+{/snippet}
+
+{#snippet privateMark()}
+	<span class="private" title="Private channel"><Icon name="lock" size={14} /></span>
 {/snippet}
 
 <div class="sidebar">
@@ -270,9 +275,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#each struct.voice as vc (vc.id)}
 					{@const members = app.voice.membersIn(vc.id)}
 					<div class="row" role="presentation" oncontextmenu={(e) => perms.manageChannels && menuOf('channel', vc.id, e)}>
-						<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}" disabled={!!app.voice.unsupportedReason} onclick={() => openVoice(vc.id)}>
+						<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}{vc.private ? ', private channel' : ''}" disabled={!!app.voice.unsupportedReason} onclick={() => openVoice(vc.id)}>
 							<Icon name="speaker" size={16} />
 							<span class="name">{vc.name}</span>
+							{#if vc.private}{@render privateMark()}{/if}
 						</button>
 						{#if perms.manageChannels}
 							<button class="icon-btn small more" aria-label="Menu of {vc.name}" aria-haspopup="menu" onclick={(e) => menuOf('channel', vc.id, e)}>…</button>
@@ -428,6 +434,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.chan.active {
 		background: var(--accent-soft);
 		color: var(--text);
+	}
+	.private {
+		display: flex;
+		flex: none;
 	}
 	.name {
 		flex: 1;

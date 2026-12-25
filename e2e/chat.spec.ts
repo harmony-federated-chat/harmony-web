@@ -593,6 +593,11 @@ test('community management: categories, channels, roles, permissions and setting
 	await perms.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(perms).toBeHidden();
 	await expect(list(b.page).getByRole('link', { name: 'secret' })).toBeVisible();
+	// It looks private, in the list and in its heading; the others do not.
+	await expect(list(b.page).getByRole('link', { name: 'secret, private channel' })).toBeVisible();
+	await expect(list(b.page).getByTitle('Private channel')).toHaveCount(1);
+	await list(b.page).getByRole('link', { name: 'secret, private channel' }).click();
+	await expect(b.page.getByRole('button', { name: 'Private channel', exact: true })).toHaveAttribute('title', 'Private channel');
 
 	// Community settings: name, description, icon and banner.
 	await a1.page.getByRole('button', { name: 'Community settings' }).click();

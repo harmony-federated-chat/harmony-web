@@ -45,7 +45,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <!-- svelte-ignore a11y_no_static_element_interactions (Escape, from the button or the list) -->
 <div class="readers" bind:this={root} {onkeydown}>
-	<button bind:this={button} class="icon-btn" aria-label="Who can read this channel" title="Who can read this channel" aria-haspopup="dialog" aria-expanded={readers.open} onclick={() => (readers.open ? close() : readers.show(channel))}>
+	<button bind:this={button} class="icon-btn" aria-label="Private channel" title="Private channel" aria-haspopup="dialog" aria-expanded={readers.open} onclick={() => (readers.open ? close() : readers.show(channel))}>
 		<Icon name="lock" size={16} />
 	</button>
 	{#if readers.open}
