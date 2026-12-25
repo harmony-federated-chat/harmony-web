@@ -65,9 +65,9 @@ test('an empty account says what to do, and writes to one person and to a group 
 	// Ctrl+K with an address offers to write to it.
 	await page.keyboard.press('Control+k');
 	const search = page.getByRole('dialog', { name: 'Search' });
-	await search.getByRole('textbox').fill('frida@localhost');
+	await search.getByRole('combobox').fill('frida@localhost');
 	await expect(search.getByRole('option', { name: 'Write to frida@localhost' })).toBeVisible();
-	await search.getByRole('textbox').press('Enter');
+	await search.getByRole('combobox').press('Enter');
 	await expect(dialog.getByLabel('Address')).toHaveValue('frida@localhost');
 	await page.keyboard.press('Escape');
 

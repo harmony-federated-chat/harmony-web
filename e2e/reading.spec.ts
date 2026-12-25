@@ -3,7 +3,7 @@
 
 // One's own status, the place in a channel and the search (U15, U9, U18), on the real backend.
 import { deflateSync } from 'node:zlib';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { test } from './csp';
 import { composer, device, person, slow } from './helpers';
 
@@ -191,12 +191,18 @@ test('the search finds loaded messages and goes to them, at desktop and phone si
 	await page.keyboard.press('Control+k');
 	const search = page.getByRole('dialog', { name: 'Search' });
 	await expect(search.getByText('Searches the messages loaded on this device.')).toBeVisible();
-	await search.getByRole('textbox', { name: 'Search messages and channels' }).fill('sult');
+	const field = search.getByRole('combobox', { name: 'Search messages and channels' });
+	await field.fill('sult');
 	const hit = search.getByRole('option').filter({ hasText: 'the word is' });
 	await expect(hit).toContainText('cora Test · #general');
 	await expect(hit.locator('mark')).toHaveText('Sult');
 	await expect(search.locator('b')).toHaveCount(0);
-	await search.getByRole('textbox').press('Enter');
+	// A screen reader hears the choice, and Enter that ends a composed word picks nothing.
+	await expect(field).toHaveAttribute('aria-activedescendant', (await hit.getAttribute('id'))!);
+	await field.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+	await page.waitForTimeout(300);
+	await expect(search).toBeVisible();
+	await field.press('Enter');
 	await expect(search).toHaveCount(0);
 	await expect(page.getByRole('log').getByText('the word is Sult')).toBeInViewport();
 	expect(heard.filter((h) => /sult/i.test(h))).toEqual([]);
@@ -212,4 +218,52 @@ test('the search finds loaded messages and goes to them, at desktop and phone si
 	await tab.getByRole('button', { name: /the word is/ }).click();
 	await expect(page.getByRole('log').getByText('the word is Sult')).toBeInViewport();
 	await context.close();
+});
+
+test('who chose Invisible stays offline for others, also after the connection was lost', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const a = await device(browser, person('edda').id);
+	await expect(a.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	// The first one's way to the server, to be cut.
+	const open: { app: WebSocketRoute; server: WebSocketRoute }[] = [];
+	let sockets = 0;
+	let down = false;
+	await a.context.routeWebSocket(/\/\.p2\/core\/v1\/gateway/, (app) => {
+		if (down) return void app.close({ code: 4000, reason: 'down for the test' });
+		const server = app.connectToServer();
+		sockets++;
+		open.push({ app, server });
+		app.onMessage((m) => server.send(m));
+		server.onMessage((m) => app.send(m));
+	});
+	await a.page.reload();
+	await createCommunity(a.page, 'Hidden');
+	await a.page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await a.page.getByLabel('Invite link').inputValue();
+	await a.page.keyboard.press('Escape');
+	const b = await device(browser, person('falk').id);
+	await expect(b.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await b.page.goto(invite);
+	await b.page.getByRole('button', { name: 'Accept invite' }).click();
+	const seen = (status: string) => b.page.getByRole('button', { name: `edda Test, ${status}, open profile` });
+	await expect(seen('online')).toBeVisible();
+
+	const status = a.page.getByRole('combobox', { name: 'Your status' });
+	await status.selectOption('offline');
+	await expect(seen('offline')).toBeVisible();
+
+	down = true;
+	for (const s of open.splice(0)) {
+		await s.app.close({ code: 4010, reason: 'cut by the test' });
+		await s.server.close({ code: 4000, reason: 'cut by the test' });
+	}
+	const before = sockets;
+	await a.page.waitForTimeout(1000);
+	down = false;
+	await expect.poll(() => sockets, { timeout: 60_000 }).toBeGreaterThan(before);
+	await a.page.waitForTimeout(4000);
+	await expect(seen('offline')).toBeVisible();
+	await expect(status).toHaveValue('offline');
+	await a.context.close();
+	await b.context.close();
 });

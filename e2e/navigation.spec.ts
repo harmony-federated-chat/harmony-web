@@ -129,8 +129,8 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 	await g.page.keyboard.press('Control+k');
 	const search = g.page.getByRole('dialog', { name: 'Search' });
 	await expect(search.getByText('Recent')).toBeVisible();
-	await search.getByRole('textbox').fill('gener');
-	await search.getByRole('textbox').press('Enter');
+	await search.getByRole('combobox').fill('gener');
+	await search.getByRole('combobox').press('Enter');
 	await expect(g.page).toHaveURL(generalUrl);
 
 	// --- Back and forward: the app's buttons and the browser's own agree.
