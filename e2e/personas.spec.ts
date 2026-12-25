@@ -6,7 +6,7 @@
 // joins her community and sees it there.
 import { expect } from '@playwright/test';
 import { test } from './csp';
-import { JUDY, NIAJ, composer, device, send } from './helpers';
+import { JUDY, NIAJ, composer, device, fromCommunityMenu, person, send } from './helpers';
 
 /** An 8x8 PNG, for a picture. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGOwP7gUK2IYWhIABq9pQTis8YIAAAAASUVORK5CYII=', 'base64');
@@ -69,6 +69,23 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(g.page.getByRole('option', { name: /Work Judy/ })).toBeVisible();
 	await composer(g.page).fill('');
 
+	// --- A voice channel of the community names the persona in the call, not the account.
+	await fromCommunityMenu(page, 'Create a channel');
+	const newChannel = page.getByRole('dialog', { name: 'New channel' });
+	await newChannel.getByRole('button', { name: 'Voice', exact: true }).click();
+	await newChannel.getByRole('textbox', { name: 'Name', exact: true }).fill('lounge');
+	await newChannel.getByRole('button', { name: 'Create', exact: true }).click();
+	for (const p of [page, g.page]) await p.getByRole('button', { name: 'Join voice channel lounge' }).click();
+	const room = g.page.getByTestId('voice-stage');
+	await expect(room.getByText('Work Judy', { exact: true }).first()).toBeVisible();
+	await expect(room).not.toContainText('judy Test');
+	for (const p of [g.page, page]) {
+		await p.getByRole('button', { name: 'Leave call' }).first().click();
+		await p.goto(channelUrl);
+		await expect(composer(p)).toBeVisible();
+	}
+	if (!(await members.isVisible())) await page.getByRole('button', { name: 'Toggle member list' }).click();
+
 	// --- A DM as the persona: Message in Niaj's profile asks which identity.
 	// The new member shows live, without a reload.
 	await expect(members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Judy' })).toHaveCount(1);
@@ -113,6 +130,20 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await g.page.getByRole('button', { name: 'Leave call' }).first().click();
 	await page.getByRole('button', { name: 'Leave call' }).first().click();
 
+	// --- The DM beside another community: the name there still opens the persona's page.
+	await g.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
+	await g.page.getByLabel('Community name').fill('Elsewhere');
+	await g.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(g.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	await g.page.getByRole('button', { name: /^Add a / }).click();
+	await g.page.getByRole('menuitem', { name: 'Work Judy' }).click();
+	await g.page.locator('[data-extra]').first().getByRole('article').getByRole('button', { name: 'Work Judy' }).first().click();
+	const beside = g.page.getByRole('dialog', { name: 'Profile' });
+	await expect(beside.getByRole('heading', { name: 'Work Judy' })).toBeVisible();
+	await expect(beside).not.toContainText('judy Test');
+	await expect(beside).not.toContainText('Account made on');
+	await g.page.keyboard.press('Escape');
+
 	// --- A picture for it.
 	await page.goto('/settings');
 	await page.getByRole('button', { name: 'Personas', exact: true }).click();
@@ -138,4 +169,42 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await page.locator('a.dm').first().click();
 	await expect(page.getByRole('button', { name: 'Conversation menu' })).toBeVisible();
 	await expect(page.getByRole('button', { name: /^Show as/ })).toHaveCount(0);
+});
+
+test('a message request with a persona asks for no profile of its sender', async ({ browser }) => {
+	test.setTimeout(240_000);
+	const lou = await device(browser, person('lou').id);
+	await expect(lou.page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	const asked: string[] = [];
+	lou.page.on('request', (r) => {
+		const url = decodeURIComponent(r.url());
+		if (url.includes('/actors/kim@')) asked.push(url);
+	});
+
+	const { page } = await device(browser, person('kim').id);
+	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await page.goto('/settings');
+	await page.getByRole('button', { name: 'Personas', exact: true }).click();
+	await page.getByRole('button', { name: 'New persona' }).click();
+	const make = page.getByRole('dialog', { name: 'New persona' });
+	await make.getByRole('textbox', { name: /^ID/ }).fill('night');
+	await make.getByRole('textbox', { name: /^Display name/ }).fill('Night Kim');
+	await make.getByRole('button', { name: 'Create', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Persona created' }).getByRole('button', { name: 'I saved it' }).click();
+	await page.getByRole('link', { name: /Back to chat/ }).click();
+	await page.getByRole('button', { name: 'Write to somebody' }).first().click();
+	const write = page.getByRole('dialog', { name: 'Write to somebody' });
+	await write.getByLabel('Address').fill('lou@localhost');
+	await write.getByLabel('Address').press('Enter');
+	const messageAs = page.getByRole('dialog', { name: 'Message as' });
+	await messageAs.getByRole('radio', { name: /Night Kim/ }).click();
+	await messageAs.getByRole('button', { name: 'Continue' }).click();
+	await send(page, 'hello from the night');
+
+	await lou.page.getByRole('button', { name: /Message requests/ }).click();
+	const requests = lou.page.getByRole('dialog', { name: 'Message requests' });
+	await expect(requests).toContainText('Night Kim');
+	// A picture would be asked for as soon as its place is drawn.
+	await lou.page.waitForTimeout(1500);
+	expect(asked).toEqual([]);
 });
