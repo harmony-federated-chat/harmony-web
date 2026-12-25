@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { counted } from '../../lib/logic/text';
 	import { plainText } from '../../lib/logic/errors';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -556,7 +557,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<div class="card col">
 					<span class="muted">A device asks to sign in to your account</span>
 					<strong class="big">{appr.request.device}</strong>
-					<span class="muted">The code works for {Math.max(1, Math.round(appr.request.expiresIn / 60))} more minutes.</span>
+					<span class="muted">The code works for {counted(Math.max(1, Math.round(appr.request.expiresIn / 60)), 'more minute')}.</span>
 					<div class="row">
 						<button class="btn primary" disabled={appr.busy} onclick={() => approve.answer(true)}>{appr.busy ? 'Working…' : 'Approve'}</button>
 						<button class="btn" disabled={appr.busy} onclick={() => approve.answer(false)}>Refuse</button>

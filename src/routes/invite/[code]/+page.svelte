@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { counted } from '../../../lib/logic/text';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { InvitePreview } from '../../../lib/backend';
@@ -98,7 +99,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<Avatar id={invite.code} name={clip(invite.communityName, 80)} size={72} square />
 				<p>{inviter} invited you to join</p>
 				<h1>{clip(invite.communityName, 80)}</h1>
-				<p class="count">{invite.memberCount} members</p>
+				<p class="count">{counted(invite.memberCount, 'member')}</p>
 			{/if}
 			<p class="count" data-testid="invite-host">on {invite.host ?? location.host}</p>
 			{#if !app.me}

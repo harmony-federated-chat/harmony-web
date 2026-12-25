@@ -26,7 +26,8 @@ async function openChannel(page: Page) {
 	await expect(tabs(page)).toBeVisible();
 	await tab(page, 'Communities').click();
 	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /general/ }).first().click();
-	await expect(page.getByRole('log')).toBeVisible();
+	// The history is there: what is sent before it would be replaced by it.
+	await expect(page.getByRole('log').locator('.msg').first()).toBeVisible();
 }
 
 async function send(page: Page, placeholder: RegExp | string, text: string) {

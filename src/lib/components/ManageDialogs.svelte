@@ -187,6 +187,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.kinds {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.4rem;
 		margin-bottom: 1rem;
 	}

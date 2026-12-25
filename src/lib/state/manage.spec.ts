@@ -37,7 +37,7 @@ describe('channel and category dialogs', () => {
 		await expect(app.manage.rename(c, cat.id, ' ')).rejects.toThrow('Give it a name.');
 		const ch = await app.createChannel(c, 'chess', cat.id);
 		app.manage.askDeleteChannel(c, cat.id);
-		expect(app.manage.deletingChannel).toMatchObject({ title: 'Delete Games?', body: 'Its 1 channel(s) are kept and move out of the category.' });
+		expect(app.manage.deletingChannel).toMatchObject({ title: 'Delete Games?', body: 'Its channel is kept and moves out of the category.' });
 		await app.manage.deleteChannel(c, cat.id);
 		expect(struct().categories.some((x) => x.id === cat.id)).toBe(false);
 		expect(struct().channels.find((x) => x.id === ch.id)!.categoryId).toBeNull();

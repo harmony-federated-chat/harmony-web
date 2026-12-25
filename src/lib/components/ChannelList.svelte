@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import Avatar from './Avatar.svelte';
+	import { counted } from '../logic/text';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { useApp } from '../state/context';
@@ -204,7 +206,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			class:muted={app.prefs.isMuted(ch.id)}
 			href={channelPath(communityId, ch.id)}
 			aria-current={active ? 'page' : undefined}
-			aria-label="{ch.name}{ch.private ? ', private channel' : ''}{u.unread ? `, ${u.unread} unread${u.mentions ? `, ${u.mentions} mentions` : ''}` : ''}"
+			aria-label="{ch.name}{ch.private ? ', private channel' : ''}{u.unread ? `, ${u.unread} unread${u.mentions ? `, ${counted(u.mentions, 'mention')}` : ''}` : ''}"
 			onclick={(e) => (app.lanes.sidebarClick(e, { community: communityId, channel: ch.id }) ? undefined : onnavigate?.())}
 			onauxclick={(e) => app.lanes.sidebarClick(e, { community: communityId, channel: ch.id })}
 		>
@@ -346,9 +348,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{#if members.length > 0}
 						<ul class="members" aria-label="{vc.name} participants">
 							{#each members as m (m.connectionId)}
+								{@const shown = app.shownIn(communityId, m.fid)}
 								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened} data-camera={m.camera} oncontextmenu={(e) => { e.preventDefault(); manage.openUserMenu(m.fid, communityId, e.clientX, e.clientY); }}>
-									<span class="dot" class:speaking={m.speaking}></span>
-									<span class="name">{m.name}</span>
+									<span class="face" class:speaking={m.speaking}><Avatar id={shown.seed} name={shown.name} size={20} picture={shown.picture} /></span>
+									<span class="name">{shown.name}</span>
 									{#if m.unverified}<span class="unverified" title="Their media failed the source check (the server may have swapped streams): not verified" aria-label="not verified">not verified</span>{/if}
 									{#if m.deafened}<Icon name="headphonesOff" size={13} />{:else if m.muted}<Icon name="micOff" size={13} />{/if}
 									{#if m.camera}<Icon name="video" size={13} />{/if}
@@ -627,12 +630,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--text-muted);
 		font-size: 0.85rem;
 	}
-	.dot {
-		width: 1.1rem;
-		height: 1.1rem;
+	.face {
+		display: flex;
 		flex: none;
 		border-radius: 50%;
-		background: var(--bg-hover);
 		box-shadow: 0 0 0 2px transparent;
 	}
 	.unverified {
@@ -640,7 +641,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font-size: 0.7rem;
 		font-weight: 600;
 	}
-	.dot.speaking {
+	.face.speaking {
 		box-shadow: 0 0 0 2px var(--success);
 	}
 	.new-cat {

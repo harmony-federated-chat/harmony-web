@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { counted } from '../logic/text';
 	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { isUnread, replies, replyCount } from '../logic/threads.svelte';
@@ -23,7 +24,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <div class="forum">
 	<div class="head">
-		<span class="count">{posts.length} posts</span>
+		<span class="count">{counted(posts.length, 'post')}</span>
 		{#if t.canCreate(channelId)}
 			<button class="btn primary" onclick={() => t.askPost(channelId)}>New post</button>
 		{/if}

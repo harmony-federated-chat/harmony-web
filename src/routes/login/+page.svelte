@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { counted } from '../../lib/logic/text';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { APP_NAME } from '../../lib/app';
@@ -80,7 +81,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{:else if dev.code}
 				<div class="user-code" aria-label="Sign-in code">{dev.code.code}</div>
 				{#if dev.qr}<Qr qr={dev.qr} label="QR code of the sign-in link" size={180} />{/if}
-				<p>Waiting for approval. The code works for {Math.round(dev.code.expiresIn / 60)} minutes.</p>
+				<p>Waiting for approval. The code works for {counted(Math.round(dev.code.expiresIn / 60), 'minute')}.</p>
 			{:else}
 				<p>Asking the server for a code…</p>
 			{/if}

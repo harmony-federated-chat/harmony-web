@@ -181,7 +181,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(9, 1fr);
+		grid-template-columns: repeat(9, minmax(0, 1fr));
 		gap: 2px;
 	}
 	.cell {
@@ -189,6 +189,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: center;
 		justify-content: center;
 		height: 2rem;
+		min-width: 0;
+		padding: 0;
 		border: 0;
 		border-radius: var(--h-radius-sm);
 		background: none;

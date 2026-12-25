@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { formatAgo, formatBytes, tokenize } from './text';
+import { formatAgo, formatBytes, tokenize, counted } from './text';
 
 describe('tokenize', () => {
 	it('splits mentions from text', () => {
@@ -38,5 +38,13 @@ describe('formatAgo', () => {
 		expect(formatAgo(now, now - 2 * 3_600_000)).toBe('2 hours ago');
 		expect(formatAgo(now, now - 86_400_000)).toBe('1 day ago');
 		expect(formatAgo(now, now + 5000)).toBe('just now');
+	});
+});
+
+describe('counted words', () => {
+	it('say one as one', () => {
+		expect([0, 1, 2].map((n) => counted(n, 'member'))).toEqual(['0 members', '1 member', '2 members']);
+		expect(counted(1, 'reply', 'replies')).toBe('1 reply');
+		expect(counted(3, 'reply', 'replies')).toBe('3 replies');
 	});
 });

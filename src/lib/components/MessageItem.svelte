@@ -571,7 +571,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
-		max-width: 100%;
+		/* Not wider than what is left of the column beside the picture's place. */
+		max-width: calc(100% - 40px - 0.75rem);
 		margin: 0.35rem 0 0.1rem calc(40px + 0.75rem);
 		padding: 0;
 		border: 0;
@@ -581,7 +582,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		overflow: hidden;
 		white-space: nowrap;
 	}
+	.reply-ref strong {
+		flex: none;
+	}
 	.reply-ref span {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}

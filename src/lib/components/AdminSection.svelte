@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { counted } from '../logic/text';
 	/* Settings, Administration (desktop `view_account.rs::admin_page`); the logic is in `logic/admin.ts`. */
 	import { AdminFlow, adminWarning, foreignLabel, initialAdmin, localLabel } from '../logic/admin';
 	import { formatAgo } from '../logic/text';
@@ -136,7 +137,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 	{#each ui.signupLinks ?? [] as l (l.id)}
 		<div class="row between" data-testid="signup-link">
-			<span class="grow"><code>{l.url}</code><span class="muted block">{l.usesLeft} use(s) left, until {l.expires}</span></span>
+			<span class="grow"><code>{l.url}</code><span class="muted block">{counted(l.usesLeft, 'use')} left, until {l.expires}</span></span>
 			<button class="btn" onclick={() => void navigator.clipboard?.writeText(l.url)}>Copy</button>
 			<button class="btn" aria-label="Delete signup link" disabled={ui.busy} onclick={() => flow.deleteSignupLink(l.id)}>Delete</button>
 		</div>

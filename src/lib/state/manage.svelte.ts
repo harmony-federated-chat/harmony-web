@@ -284,7 +284,7 @@ export class ManageState {
 			community,
 			id,
 			title: `Delete ${cat.name}?`,
-			body: n ? `Its ${n} channel(s) are kept and move out of the category.` : 'The category is deleted.',
+			body: n ? `${n === 1 ? 'Its channel is kept and moves' : `Its ${n} channels are kept and move`} out of the category.` : 'The category is deleted.',
 			busy: false,
 			error: null
 		};

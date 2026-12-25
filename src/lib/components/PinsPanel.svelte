@@ -59,6 +59,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </aside>
 
 <style>
+	.linklike {
+		border: 0;
+		background: none;
+		color: var(--accent);
+		font: inherit;
+		font-size: 0.85rem;
+		cursor: pointer;
+		padding: 0;
+	}
 	.pins {
 		width: 18rem;
 		flex: none;

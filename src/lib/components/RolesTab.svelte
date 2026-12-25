@@ -101,7 +101,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<label class="check perm">
 						<input type="checkbox" checked={on} disabled={!(editable && (on || canGrant(tab.set, p.bit)))} onchange={(e) => tab.setPerm(p.bit, e.currentTarget.checked)} />
 						<span>
-							{p.label}{#if p.danger}<small class="danger"> Powerful</small>{/if}
+							{p.label}{#if p.danger}<small class="danger powerful">Powerful</small>{/if}
 							<small class="muted block">{p.help}</small>
 						</span>
 					</label>
@@ -117,6 +117,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </div>
 
 <style>
+	.powerful {
+		margin-left: 0.4rem;
+	}
 	h3,
 	h4,
 	h5 {

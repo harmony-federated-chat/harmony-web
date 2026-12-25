@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { counted } from '../logic/text';
 	import { page } from '$app/state';
 	import { useApp } from '../state/context';
 	import { dmPath } from '../logic/routes';
@@ -49,7 +50,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/if}
 				<span class="name">
 					{title}
-					{#if dm.kind === 'group'}<small>{dm.memberIds.length} members</small>{/if}
+					{#if dm.kind === 'group'}<small>{counted(dm.memberIds.length, 'member')}</small>{/if}
 				</span>
 				{#if u.unread > 0 && !active}
 					<span class="badge">{u.unread}</span>
