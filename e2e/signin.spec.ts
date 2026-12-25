@@ -19,8 +19,8 @@ test('a pasted one-time code signs in at the identity provider', async ({ browse
 	const context = await browser.newContext();
 	const page = await context.newPage();
 	await page.goto('/login');
-	await page.getByRole('button', { name: 'Sign in with a one-time code or link' }).click();
-	await page.getByRole('textbox', { name: 'One-time link or code' }).fill(token);
+	await page.getByRole('button', { name: 'Enter a code from my other device' }).click();
+	await page.getByRole('textbox', { name: 'Code or link' }).fill(token);
 	const opened = page.waitForEvent('popup');
 	await page.getByRole('button', { name: 'Open', exact: true }).click();
 	const idp = await opened;
@@ -31,3 +31,26 @@ test('a pasted one-time code signs in at the identity provider', async ({ browse
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 });
+
+for (const [size, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 360, height: 740 }]] as const) {
+	test(`the sign-in page at ${size} width: plain words, and the code field is ready to type in`, async ({ browser }) => {
+		const context = await browser.newContext({ viewport });
+		const page = await context.newPage();
+		await page.goto('/login');
+		await expect(page.getByText('Chat with your communities and friends.', { exact: true })).toBeVisible();
+		await expect(page.locator('main')).not.toContainText(/polyproto|home server|identity provider|harmony-chat/i);
+		await expect(page.getByRole('button', { name: 'Show a code to approve on my other device' })).toBeVisible();
+		// By the keyboard.
+		await page.getByRole('button', { name: 'Enter a code from my other device' }).press('Enter');
+		await expect(page.getByRole('heading', { name: 'Enter a code from my other device' })).toBeVisible();
+		const field = page.getByRole('textbox', { name: 'Code or link' });
+		await expect(field).toBeFocused();
+		const [input, open, form] = await Promise.all(
+			[field, page.getByRole('button', { name: 'Open', exact: true }), page.locator('form')].map(async (l) => (await l.boundingBox())!)
+		);
+		expect(open.width).toBeLessThan(100);
+		expect(input.width).toBeGreaterThan(form.width - open.width - 16);
+		await page.screenshot({ path: `test-results/login-${size}.png` });
+		await context.close();
+	});
+}

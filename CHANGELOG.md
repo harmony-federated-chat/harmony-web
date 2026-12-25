@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The two ways to sign in with another device are named "Show a code to approve on my other device" and "Enter a code from my other device". The second takes the code or link from "Add another device", or a one-time link from an administrator; its field takes the width and has the cursor when it opens.
+- While a confirmation window is open, the app says "Confirm in the window that just opened." with a button "Open it again".
+- "Approve" pressed before the new device has asked waits for it up to 10 seconds instead of showing an error.
+- Plain words: "your server" and "your server's sign-in page" instead of technical names.
 - A mark on the messages icon says that a message request waits, and the sender reads "<name> sees this as a request until they accept" until it is accepted.
 - An account without conversations and communities sees three buttons: "Join with an invite", "Create a community" (where the server allows it) and "Write to somebody".
 - "Write to somebody", also above the list of conversations and in Ctrl+K for an address: type `name@server` or pick somebody you know. Several people start a group conversation, with an optional name.

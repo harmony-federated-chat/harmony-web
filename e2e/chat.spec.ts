@@ -199,6 +199,7 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	const popupPromise = a1.page.waitForEvent('popup');
 	await notice.getByRole('button', { name: 'It matches, approve' }).click();
 	const popup = await popupPromise;
+	await expect(a1.page.getByText('Confirm in the window that just opened.')).toBeVisible();
 	await popup.waitForLoadState();
 	// The step-up asks for a fresh sign-in (prompt=login, max_age=0): Alice's passkey.
 	const popupKey = await authenticator(popup);
@@ -318,11 +319,11 @@ test('key backup and restore, sessions, a sign-in with a code, and the data expo
 	await a1.page.getByRole('button', { name: 'Yes, just sign it out' }).click();
 	await expect(revokes).toHaveCount(others - 1);
 
-	// Sign in with a code from another device: a new browser shows a code, Alice approves it.
+	// Show a code to approve on my other device: a new browser shows a code, Alice approves it.
 	const a4context = await browser.newContext();
 	const a4 = await a4context.newPage();
 	await a4.goto('/login');
-	await a4.getByRole('button', { name: 'Sign in with a code from another device' }).click();
+	await a4.getByRole('button', { name: 'Show a code to approve on my other device' }).click();
 	const userCode = (await a4.getByLabel('Sign-in code').innerText()).trim();
 	expect(userCode).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 	await a1.page.goto('/settings');

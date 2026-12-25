@@ -72,7 +72,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<div class="card">
 		<div class="logo" aria-hidden="true">H</div>
 		{#if dev.open}
-			<h1>Sign in with a code from another device</h1>
+			<h1>Show a code to approve on my other device</h1>
 			<p>On a device where you are already signed in, open Settings, then Approve a sign-in, and enter this code.</p>
 			{#if dev.error}
 				<p class="error" role="alert">{dev.error}</p>
@@ -87,24 +87,36 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="btn" onclick={() => device.cancel()}>Back</button>
 		{:else}
 		<h1>Welcome to {APP_NAME}</h1>
-		<p>Chat with your communities and friends, on any server that speaks polyproto.</p>
+		<p>Chat with your communities and friends.</p>
 		<button class="btn primary" onclick={login} disabled={busy}>
 			{busy ? 'Redirecting…' : 'Sign in'}
 		</button>
 		{#if failed}
 			<p class="error" role="alert">Sign-in failed. Please try again.</p>
 		{/if}
-		<small>You will be sent to your home server to sign in with your passkey.</small>
-		<button class="link" onclick={() => device.start()}>Sign in with a code from another device</button>
+		<small>You will be sent to your server's sign-in page to sign in with your passkey.</small>
+		<button class="link" onclick={() => device.start()}>Show a code to approve on my other device</button>
 		{#if pasting}
+			<h2>Enter a code from my other device</h2>
 			<form class="paste" onsubmit={openCode}>
-				<input class="input" placeholder="Paste a one-time link or code" aria-label="One-time link or code" bind:value={pasted} />
+				<input
+					class="input"
+					placeholder="Paste the code or link"
+					aria-label="Code or link"
+					autocomplete="off"
+					bind:value={pasted}
+					{@attach (el) => el.focus()}
+				/>
 				<button class="btn" type="submit" disabled={!pasted.trim()}>Open</button>
 			</form>
 			{#if pasteError}<p class="error" role="alert">{pasteError}</p>{/if}
+			<small>
+				Your other device shows it under Settings, Add another device. A one-time link from an administrator works here
+				too.
+			</small>
 			<small>It opens in a new tab. Come back here when it says you can sign in, and press Sign in.</small>
 		{:else}
-			<button class="link" onclick={() => (pasting = true)}>Sign in with a one-time code or link</button>
+			<button class="link" onclick={() => (pasting = true)}>Enter a code from my other device</button>
 		{/if}
 		{#if signup}
 			<p class="signup">
@@ -150,6 +162,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0;
 		font-size: 1.5rem;
 	}
+	h2 {
+		margin: 0;
+		font-size: 1rem;
+	}
 	p {
 		margin: 0;
 		color: var(--text-muted);
@@ -177,6 +193,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.paste .input {
 		flex: 1;
+		min-width: 0;
+	}
+	.paste .btn {
+		flex: none;
+		width: auto;
 	}
 	small {
 		color: var(--text-faint);

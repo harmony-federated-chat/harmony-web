@@ -299,7 +299,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 				<div class="card col">
 					<strong>Add another device</strong>
-					<span class="muted">1. On the new device, open Harmony and choose "Sign in with a code from another device".</span>
+					<span class="muted">1. On the new device, open Harmony and choose "Enter a code from my other device".</span>
 					<span class="muted">2. Paste the link that is shown here (this device then approves the new one by itself), or enter the code and compare the code both devices show. It works once and expires in 15 minutes.</span>
 					<span class="muted">The QR code opens the same link on a phone's browser, where you can sign in to your account and add a passkey.</span>
 					{#if acct.confirmingDevice}
@@ -356,7 +356,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							{/if}
 						</div>
 					{/each}
-					<span class="muted">Adding or renaming a passkey needs your browser: it opens your identity provider.</span>
+					<span class="muted">Adding or renaming a passkey needs your browser: it opens your server's sign-in page.</span>
 					<div class="row">
 						<button class="btn" onclick={() => account.managePasskeys()}>Add or rename passkeys</button>
 					</div>
@@ -417,8 +417,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if acct.notice}<p class="muted" role="status">{acct.notice}</p>{/if}
 			{/if}
 			<p class="muted">
-				Your identity lives on your home server. Your handle works on every polyproto server, and you
-				sign in with a passkey.
+				Your account lives on your server. Your handle works on other servers too, and you sign in with a
+				passkey.
 			</p>
 		{:else if section === 'backup'}
 			<KeyBackup />
@@ -521,7 +521,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</Dialog>
 		{:else if section === 'approve'}
 			<h1>Approve a sign-in</h1>
-			<p class="muted">Another device that is not signed in shows a code. Enter it here to sign that device in to your account.</p>
+			<p class="muted">On a device that is not signed in, choose "Show a code to approve on my other device". Enter the code it shows here to sign that device in to your account.</p>
 			<p class="warning">{APPROVE_WARNING}</p>
 			<form
 				class="row"

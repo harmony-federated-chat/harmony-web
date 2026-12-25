@@ -3,7 +3,7 @@
 
 /**
  * Signing in across devices (desktop `automation.rs`): "Approve a sign-in" in Settings on a
- * signed-in device, and "Sign in with a code from another device" on the login page of one that
+ * signed-in device, and "Show a code to approve on my other device" on the login page of one that
  * is not. Widgets: `routes/settings`, `routes/login`.
  */
 
@@ -88,7 +88,7 @@ export class ApproveFlow {
 }
 
 export interface DeviceSignInUi {
-	/** The "Sign in with a code from another device" panel is shown. */
+	/** The "Show a code to approve on my other device" panel is shown. */
 	open: boolean;
 	code: SignInCode | null;
 	qr: QrModules | null;

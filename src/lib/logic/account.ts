@@ -146,7 +146,7 @@ export class AccountFlow {
 
 	/** Nothing is waited for: the tab opens within the click, so the browser lets it. */
 	managePasskeys(): void {
-		this.ui.notice = 'Opening your identity provider in the browser.';
+		this.ui.notice = "Opening your server's sign-in page in the browser.";
 		this.hooks.open(this.backend.managePasskeysLink());
 	}
 
