@@ -269,10 +269,10 @@ export class AppState {
 	private openError: string | null = null;
 	/** What presence events said; the member lists that come later do not know better. */
 	private presenceSeen = new Map<Id, Presence>();
-	/** The status last chosen on this device (or instead of it on another), for new connections,
-	 * which the server registers as online. Not kept over a reload. */
+	/** The status last chosen on this device, for new connections, which the server registers as
+	 * online. Not kept over a reload. */
 	private chosenStatus: Presence | null = null;
-	/** Until then an `online` about this account is the echo of a new connection. */
+	/** Until then `online` and `offline` about this account are the echo of a new connection. */
 	private ownOnlineHeld = 0;
 	/** What a message that is not yet confirmed needs to be sent again, by nonce. */
 	private outbox = new Map<string, Outgoing>();
@@ -2629,14 +2629,17 @@ export class AppState {
 		void this.backend.setPresence(this.chosenStatus).catch((e) => (this.error = plainText(e)));
 	}
 
-	/** Whether what was said about this account's own status changes what is shown. */
+	/** Whether what was said about this account's own status changes what is shown. The server says
+	 * the most active status of all its devices, also when one merely comes or goes, so it is never
+	 * taken for a choice. Just after a new connection it is `offline` for the break and `online`
+	 * for the connection, until the server has read the choice that was sent again. */
 	private ownPresenceCounts(presence: Presence): boolean {
-		if (presence === 'online' && Date.now() < this.ownOnlineHeld) return false;
-		this.ownOnlineHeld = 0;
-		// `online` is also what is said when another device merely connects, which is no choice:
-		// it is shown, and the choice made here is kept.
-		if (this.chosenStatus && presence !== 'online') this.chosenStatus = presence;
-		return true;
+		if (Date.now() >= this.ownOnlineHeld) return true;
+		if (presence === this.chosenStatus) {
+			if (presence !== 'offline') this.ownOnlineHeld = 0;
+			return true;
+		}
+		return presence !== 'online' && presence !== 'offline';
 	}
 
 	async setPresence(p: Presence) {

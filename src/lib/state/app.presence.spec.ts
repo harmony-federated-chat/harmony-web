@@ -91,13 +91,33 @@ describe('a chosen status and a new connection', () => {
 		expect(sent).not.toHaveBeenCalled();
 	});
 
-	it('takes a choice made on another device instead', async () => {
+	// The server keeps a status for each device and says the most active one. What it says is
+	// therefore no choice: `offline` is also what it says when this device's own connection ends.
+	it('is not made invisible by the news of its own break', async () => {
+		const { app, backend } = await start();
+		for (const chosen of ['online', 'dnd'] as const) {
+			await app.setPresence(chosen);
+			const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
+			app.handleEvent({ type: 'connection', connected: false });
+			self(app, 'offline'); // Kept by the server and read after the break, before or
+			app.handleEvent({ type: 'connection', connected: true, resumed: true });
+			self(app, 'offline'); // after the connection is known.
+			self(app, 'online');
+			if (chosen === 'dnd') self(app, 'dnd');
+			expect(app.me?.presence).toBe(chosen);
+			reconnect(app);
+			expect(sent).not.toHaveBeenCalledWith('offline');
+			sent.mockRestore();
+		}
+	});
+
+	it('keeps its own choice when another device chooses', async () => {
 		const { app, backend } = await start();
 		await app.setPresence('dnd');
 		self(app, 'idle');
 		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
 		reconnect(app);
-		expect(sent).toHaveBeenCalledWith('idle');
+		expect(sent).toHaveBeenCalledWith('dnd');
 	});
 
 	// Another device that connects cannot be told from one that chose online, so the choice made
