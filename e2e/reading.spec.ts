@@ -145,6 +145,26 @@ test('the reader at the newest message stays there, and one further up is not mo
 	await composer(page).fill('one\ntwo\nthree');
 	await page.waitForTimeout(500);
 	expect(await moved()).toBeLessThanOrEqual(1);
+
+	// Older messages load above without moving what is read.
+	await composer(page).fill('');
+	for (let i = 1; i <= 34; i++) await slow(page, `more ${i}`);
+	await page.reload();
+	await expect(log.getByText('more 34')).toBeVisible();
+	await atEnd(page);
+	await expect(log.getByRole('button', { name: 'Load older messages' })).toBeAttached();
+	await log.hover();
+	// Near the top, where the next page is asked for.
+	await log.evaluate((el) => (el.scrollTop = 100));
+	const reading = await log.evaluate((el) => {
+		const view = el.getBoundingClientRect().top;
+		return [...el.querySelectorAll('.msg')].find((a) => a.getBoundingClientRect().top >= view)!.id;
+	});
+	const place = () => page.locator(`[id="${reading}"]`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+	const was = await place();
+	await expect(log.getByText('line 1', { exact: true })).toBeAttached();
+	await page.waitForTimeout(500);
+	expect(Math.abs((await place()) - was)).toBeLessThanOrEqual(1);
 	await context.close();
 });
 
