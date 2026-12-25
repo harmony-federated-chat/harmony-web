@@ -958,6 +958,7 @@ export class AppState {
 		this.notAsked = {};
 		this.statuses = {};
 		this.devices.reset();
+		this.approval.stopComparing();
 		this.approvalUi = initialApproval();
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		// Said on the sign-in page: nobody tries again once the keys here are gone.

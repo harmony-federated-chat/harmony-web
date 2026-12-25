@@ -40,6 +40,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							<b class="code" aria-label="Comparison code" data-code={code}>{spaced(code)}</b>
 						</span>
 					{/if}
+					{#if ui.waiting && ui.comparing === n.session}
+						<span class="small" role="status">Waiting for the new device...</span>
+					{/if}
 				</div>
 				<div class="actions">
 					{#if !n.approved}
@@ -48,7 +51,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 								It matches, approve
 							</button>
 						{:else}
-							<button class="btn primary" disabled={ui.busy} onclick={() => app.approval.compare(n.session)}>
+							<button class="btn primary" disabled={ui.busy || !!ui.comparing} onclick={() => app.approval.compare(n.session)}>
 								Approve
 							</button>
 						{/if}

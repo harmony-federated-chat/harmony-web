@@ -17,6 +17,13 @@ export const FRESH_WARNING =
 	'of your messages, and your contacts see that you started fresh. Old messages stay unreadable ' +
 	'unless your key backup or other people have them.';
 
+/** What core answers while the new device has only announced itself (`start_verification` in
+ * `harmony-client`); it has no code of its own. */
+const NOT_ASKED = 'that device has not asked for approval yet';
+export const NOT_READY = 'The new device is not ready yet. Try again in a moment.';
+const RETRY_EVERY_MS = 1_000;
+const RETRY_FOR_MS = 10_000;
+
 /** New sign-ins shown at once; older ones wait until these are dismissed. */
 export const SHOWN = 2;
 
@@ -33,6 +40,10 @@ export interface ApprovalUi {
 	freshArmed: boolean;
 	/** The comparison codes of waiting sign-ins, by session, once the new device answered. */
 	codes: Record<Id, string>;
+	/** The sign-in "Approve" was pressed for, until its code is there. */
+	comparing: Id | null;
+	/** That device has not asked for approval yet, and is asked again. */
+	waiting: boolean;
 	/** This waiting device's own comparison code, once an approving device asked. */
 	ownCode: string | null;
 	/** The key backup, for the waiting screen. */
@@ -47,6 +58,8 @@ export const initialApproval = (): ApprovalUi => ({
 	error: null,
 	freshArmed: false,
 	codes: {},
+	comparing: null,
+	waiting: false,
 	ownCode: null,
 	backup: null
 });
@@ -107,6 +120,9 @@ export function heldLine({ userId, mine, reason }: Held): string {
 /** The approval state of the app and what the user does with it. `ui` may be a reactive proxy:
  * every change goes through it. */
 export class ApprovalFlow {
+	/** Counts the comparisons, so that a stopped one drops what it still hears. */
+	private comparison = 0;
+
 	constructor(
 		private backend: Backend,
 		public ui: ApprovalUi,
@@ -169,21 +185,47 @@ export class ApprovalFlow {
 	}
 
 	private markApproved(session: Id) {
+		this.stopComparing(session);
 		for (const n of this.ui.notices) if (n.session === session) n.approved = true;
 		delete this.ui.codes[session];
 	}
 
-	/** "Approve": first the code to compare (harmony-chat §4.2.7). */
+	/** "Approve": first the code to compare (harmony-chat §4.2.7). The notice can come a moment
+	 * before the new device has asked, so that answer, and no other, is tried again. */
 	async compare(session: Id): Promise<void> {
-		if (this.ui.busy) return;
-		this.ui.busy = true;
-		try {
-			this.ui.codes[session] = await this.backend.startVerification(session);
-		} catch (e) {
-			this.toast(message(e));
-		} finally {
-			this.ui.busy = false;
+		if (this.ui.busy || this.ui.comparing) return;
+		const run = ++this.comparison;
+		this.ui.comparing = session;
+		let until: number | undefined;
+		while (run === this.comparison) {
+			try {
+				const code = await this.backend.startVerification(session);
+				if (run === this.comparison) this.ui.codes[session] = code;
+				break;
+			} catch (e) {
+				if (run !== this.comparison) break;
+				if (!message(e).includes(NOT_ASKED)) {
+					this.toast(message(e));
+					break;
+				}
+				until ??= Date.now() + RETRY_FOR_MS;
+				if (Date.now() >= until) {
+					this.toast(NOT_READY);
+					break;
+				}
+				this.ui.waiting = true;
+				await new Promise((r) => setTimeout(r, RETRY_EVERY_MS));
+			}
 		}
+		if (run === this.comparison) this.stopComparing(session);
+	}
+
+	/** Ends the comparison with `session`, or whichever is going on. */
+	stopComparing(session = this.ui.comparing): void {
+		if (session === null || this.ui.comparing !== session) return;
+		this.comparison++;
+		this.ui.comparing = null;
+		this.ui.waiting = false;
 	}
 
 	/** "It matches, approve": only after the codes were compared. */
@@ -201,6 +243,7 @@ export class ApprovalFlow {
 	}
 
 	async notMe(session: Id): Promise<void> {
+		this.stopComparing(session);
 		this.ui.busy = true;
 		try {
 			await this.backend.rejectSignIn(session);
@@ -213,6 +256,7 @@ export class ApprovalFlow {
 	}
 
 	dismiss(session: Id): void {
+		this.stopComparing(session);
 		this.ui.notices = this.ui.notices.filter((n) => n.session !== session);
 		delete this.ui.codes[session];
 	}
