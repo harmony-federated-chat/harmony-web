@@ -3,6 +3,7 @@
 
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
+import { readOwnStatus } from '../logic/own-status';
 import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink } from './wasm-admin';
 import type { Lookup } from '../logic/write';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
@@ -252,6 +253,9 @@ function ownPid(marks: Record<Id, PersonaMark>, certs: Record<Id, unknown> | und
 	return mark && (mark.pid || (certs?.[me] as { statement?: { pid?: string } } | undefined)?.statement?.pid);
 }
 
+/** The status as the core takes it: what others see as offline is chosen as `invisible`. */
+const wireStatus = (presence: Presence) => (presence === 'offline' ? 'invisible' : presence);
+
 /**
  * The backend on the Harmony client library in the browser (`harmony-wasm`): the same
  * `ChatClient` the desktop app uses, so behaviour matches. Encryption stays inside it.
@@ -457,7 +461,7 @@ export class WasmBackend implements Backend {
 		this.chat = await this.mod.ChatClient.start(store, session, (event) => {
 			const id = conversationOf(event);
 			this.inOrder(id, () => (this.session === session ? handle(event) : undefined));
-		});
+		}, wireStatus(readOwnStatus(session.fid)));
 		// Taken from this tab while it started.
 		if (!this.owner.owns || this.stale) return void (await this.dropClient());
 		this.voiceEngine = new WasmVoiceEngine(this.chat);
@@ -1896,7 +1900,7 @@ export class WasmBackend implements Backend {
 
 	async setPresence(presence: Presence): Promise<void> {
 		// `offline` is how the app names Invisible; the server's word for it is `invisible`.
-		await this.client().setPresence(presence === 'offline' ? 'invisible' : presence);
+		await this.client().setPresence(wireStatus(presence));
 	}
 
 	async getReadStates(): Promise<ReadState[]> {

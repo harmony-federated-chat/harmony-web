@@ -3,9 +3,19 @@
 
 // One's own status (U15): member lists do not know it.
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Presence } from '../backend/types';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
+
+beforeEach(() => {
+	const kept = new Map<string, string>();
+	vi.stubGlobal('localStorage', {
+		getItem: (k: string) => kept.get(k) ?? null,
+		setItem: (k: string, v: string) => void kept.set(k, v),
+		removeItem: (k: string) => void kept.delete(k)
+	});
+});
 
 /** The real backend's member lists say `offline` for everyone, this account included. */
 async function start() {
@@ -19,6 +29,8 @@ async function start() {
 	await app.init();
 	return { app, backend, community: app.communities[0].id };
 }
+
+type App = Awaited<ReturnType<typeof start>>['app'];
 
 describe('the own status', () => {
 	it('stays when a member list is read again', async () => {
@@ -52,93 +64,64 @@ describe('the own status', () => {
 	});
 });
 
-/** A new connection is registered as online, and the account's own devices are told so. */
-describe('a chosen status and a new connection', () => {
-	type App = Awaited<ReturnType<typeof start>>['app'];
-	const self = (app: App, presence: 'online' | 'idle' | 'dnd' | 'offline') => app.handleEvent({ type: 'presence', userId: app.meId!, presence });
-	const reconnect = (app: App) => {
-		app.handleEvent({ type: 'connection', connected: false });
-		app.handleEvent({ type: 'connection', connected: true, resumed: true });
-	};
+const self = (app: App, presence: Presence) => app.handleEvent({ type: 'presence', userId: app.meId!, presence });
+const reconnect = (app: App) => {
+	app.handleEvent({ type: 'connection', connected: false });
+	app.handleEvent({ type: 'connection', connected: true, resumed: true });
+};
 
-	it('sends it again, and the online that the connection causes changes nothing', async () => {
-		const { app, backend } = await start();
-		await app.setPresence('dnd');
-		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
-		reconnect(app);
-		expect(sent).toHaveBeenCalledWith('dnd');
-		self(app, 'online');
-		expect(app.me?.presence).toBe('dnd');
-	});
-
-	it('sends it to another server that connects for the first time', async () => {
+/** The choice is remembered on this device; the client library sends it on every connection. */
+describe('a chosen status', () => {
+	it('is shown at once after a reload, and goes with signing out', async () => {
 		const { app, backend } = await start();
 		await app.setPresence('offline');
-		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
-		app.handleEvent({ type: 'connection', connected: true, resumed: false, host: 'b.example', home: false });
-		expect(sent).toHaveBeenCalledWith('offline');
-		self(app, 'online');
-		expect(app.me?.presence).toBe('offline');
+		const again = new AppState((await start()).backend);
+		await again.init();
+		expect(again.me?.presence).toBe('offline');
+		await again.logout();
+		const after = new AppState(new MockBackend({ latencyMs: 0, simulate: false }));
+		await after.init();
+		expect(after.me?.presence).toBe('online');
 	});
 
-	it('sends nothing when online was chosen', async () => {
+	it('is not replaced by what is said about this account', async () => {
 		const { app, backend } = await start();
+		await app.setPresence('offline');
+		self(app, 'online');
+		const again = new AppState((await start()).backend);
+		await again.init();
+		expect(again.me?.presence).toBe('offline');
+	});
+
+	it('is not sent again by the app, which the library does', async () => {
+		const { app, backend } = await start();
+		await app.setPresence('dnd');
 		const sent = vi.spyOn(backend, 'setPresence');
 		reconnect(app);
-		await app.setPresence('online');
-		sent.mockClear();
-		reconnect(app);
+		app.handleEvent({ type: 'connection', connected: true, resumed: false, host: 'b.example', home: false });
 		expect(sent).not.toHaveBeenCalled();
 	});
 
-	// The server keeps a status for each device and says the most active one. What it says is
-	// therefore no choice: `offline` is also what it says when this device's own connection ends.
+	// The server says `offline` also when this device's own connection ends.
 	it('is not made invisible by the news of its own break', async () => {
-		const { app, backend } = await start();
+		const { app } = await start();
 		for (const chosen of ['online', 'dnd'] as const) {
 			await app.setPresence(chosen);
-			const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
 			app.handleEvent({ type: 'connection', connected: false });
-			self(app, 'offline'); // Kept by the server and read after the break, before or
+			self(app, 'offline');
 			app.handleEvent({ type: 'connection', connected: true, resumed: true });
-			self(app, 'offline'); // after the connection is known.
-			self(app, 'online');
-			if (chosen === 'dnd') self(app, 'dnd');
+			self(app, 'offline');
 			expect(app.me?.presence).toBe(chosen);
-			reconnect(app);
-			expect(sent).not.toHaveBeenCalledWith('offline');
-			sent.mockRestore();
 		}
 	});
 
-	it('keeps its own choice when another device chooses', async () => {
-		const { app, backend } = await start();
-		await app.setPresence('dnd');
-		self(app, 'idle');
-		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
-		reconnect(app);
-		expect(sent).toHaveBeenCalledWith('dnd');
-	});
-
-	// Another device that connects cannot be told from one that chose online, so the choice made
-	// here is not given up for it.
-	it('shows that another device is online without giving up its own choice', async () => {
-		const { app, backend } = await start();
+	// Invisible here, but another device is not: that is what others see.
+	it('shows that another device is online', async () => {
+		const { app } = await start();
 		await app.setPresence('offline');
 		self(app, 'online');
 		expect(app.me?.presence).toBe('online');
-		const sent = vi.spyOn(backend, 'setPresence').mockResolvedValue();
-		reconnect(app);
-		expect(sent).toHaveBeenCalledWith('offline');
-	});
-
-	it('listens to online again once the server has said the choice back', async () => {
-		const { app, backend } = await start();
-		await app.setPresence('dnd');
-		vi.spyOn(backend, 'setPresence').mockResolvedValue();
-		reconnect(app);
-		self(app, 'dnd');
-		self(app, 'online');
-		expect(app.me?.presence).toBe('online');
+		self(app, 'offline');
+		expect(app.me?.presence).toBe('offline');
 	});
 });

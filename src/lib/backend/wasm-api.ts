@@ -950,7 +950,7 @@ export interface HarmonyWasm {
 		open(database?: string | null): Promise<WasmKeyStore>;
 	};
 	ChatClient: {
-		start(store: WasmKeyStore, session: WasmSession, onEvent: (event: ChatEvent) => void): Promise<WasmChat>;
+		start(store: WasmKeyStore, session: WasmSession, onEvent: (event: ChatEvent) => void, status?: string): Promise<WasmChat>;
 	};
 	webAuthnPrfProvider(options?: { rpId?: string; rpName?: string; userName?: string; userDisplayName?: string }): PrfProvider;
 }

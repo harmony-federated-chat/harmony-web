@@ -324,8 +324,9 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 			})
 		},
 		ChatClient: {
-			start: async (_store, s, cb) => {
+			start: async (_store, s, cb, status) => {
 				log.push(`ChatClient.start ${s.sessionId}`);
+				if (status !== 'online') log.push(`ChatClient.start status ${status}`);
 				if (opts.expired) throw named('SessionExpired');
 				// Revoked, or something in between that refuses.
 				if (server.says === 'over' || opts.refused) throw named('SessionRefused');
@@ -393,6 +394,14 @@ describe('WasmBackend: sign-in', () => {
 		expect(status.authenticated).toBe(true);
 		expect(status.user).toMatchObject({ id: ME, handle: ME, displayName: 'alice' });
 		expect(f.log).toContain('ChatClient.start sess-1');
+	});
+
+	it('starts the client with the status chosen on this device', async () => {
+		vi.stubGlobal('localStorage', { getItem: (k: string) => (k === `harmony.status.${ME}` ? 'offline' : null) });
+		const f = fake({ saved: true });
+		await new WasmBackend(f.mod, env().env).getAuthStatus();
+		expect(f.log).toContain('ChatClient.start status invisible');
+		vi.unstubAllGlobals();
 	});
 
 	it('sends the browser to the server with a sign-in kept for the way back', async () => {
