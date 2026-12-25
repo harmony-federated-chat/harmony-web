@@ -155,16 +155,20 @@ test('the reader at the newest message stays there, and one further up is not mo
 	await expect(log.getByRole('button', { name: 'Load older messages' })).toBeAttached();
 	await log.hover();
 	// Near the top, where the next page is asked for.
-	await log.evaluate((el) => (el.scrollTop = 100));
+	// The topmost loaded message loses its name line when older ones of the same person come above,
+	// so the next one is measured. All in one go: the page may load at once, and a message drawn
+	// anew in between has no place.
 	const reading = await log.evaluate((el) => {
+		el.scrollTop = 100;
 		const view = el.getBoundingClientRect().top;
-		return [...el.querySelectorAll('.msg')].find((a) => a.getBoundingClientRect().top >= view)!.id;
+		const first = [...el.querySelectorAll('.msg')].findIndex((a) => a.getBoundingClientRect().top >= view);
+		const read = el.querySelectorAll('.msg')[first + 1];
+		return { id: read.id, top: read.getBoundingClientRect().top };
 	});
-	const place = () => page.locator(`[id="${reading}"]`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
-	const was = await place();
 	await expect(log.getByText('line 1', { exact: true })).toBeAttached();
 	await page.waitForTimeout(500);
-	expect(Math.abs((await place()) - was)).toBeLessThanOrEqual(1);
+	const now = await page.evaluate((id) => document.getElementById(id)!.getBoundingClientRect().top, reading.id);
+	expect(Math.abs(now - reading.top)).toBeLessThanOrEqual(1);
 	await context.close();
 });
 

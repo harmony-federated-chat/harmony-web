@@ -83,6 +83,15 @@ describe('what the reader looks at', () => {
 		expect(anchorOf(items, 0)).toEqual({ id: 'c', offset: 60 });
 	});
 
+	it('is not the topmost one loaded, which older messages above may make lower', () => {
+		const loaded = [
+			{ id: 'a', top: 30, bottom: 80 },
+			{ id: 'b', top: 80, bottom: 110 }
+		];
+		expect(anchorOf(loaded, 0)).toEqual({ id: 'b', offset: 80 });
+		expect(anchorOf(loaded.slice(0, 1), 0)).toEqual({ id: 'a', offset: 30 });
+	});
+
 	it('is one that fills the view when none starts in it', () => {
 		expect(anchorOf([{ id: 'a', top: -500, bottom: 900 }], 0)).toEqual({ id: 'a', offset: -500 });
 		expect(anchorOf([], 0)).toBeNull();

@@ -45,12 +45,16 @@ export interface Anchor {
 }
 
 /** The message that is to stay where it is: the first that starts in view, else the one that
- * fills it. `items` are in order, measured like `viewTop`. */
+ * fills it. The topmost one loaded only if there is no other: it loses its name line when older
+ * messages of the same person come above, and what is below would move. `items` are in order,
+ * measured like `viewTop`. */
 export function anchorOf(items: Iterable<{ id: string; top: number; bottom: number }>, viewTop: number): Anchor | null {
 	let over: Anchor | null = null;
+	let topmost = true;
 	for (const { id, top, bottom } of items) {
-		if (top >= viewTop) return { id, offset: top - viewTop };
+		if (top >= viewTop && !topmost) return { id, offset: top - viewTop };
 		if (bottom > viewTop) over = { id, offset: top - viewTop };
+		topmost = false;
 	}
 	return over;
 }
