@@ -677,7 +677,7 @@ describe('VoiceUi calls in a conversation', () => {
 		const call = mine({ ringing: [], [list]: ['alice@x'] });
 		engine.live = [call];
 		engine.say({ type: 'changed', name: 'call.update', call });
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current).toBeNull();
 		expect(engine.calls.filter((c) => c === 'leave')).toHaveLength(1);
 		expect(ui.notice).toEqual({ channel: 'dm1', text });
@@ -718,7 +718,7 @@ describe('VoiceUi calls in a conversation', () => {
 		await ui.startCall('dm1');
 		engine.live = [mine({ id: 'new' })];
 		engine.say({ type: 'changed', name: 'call.update', call: mine({ id: 'old', ringing: [], declined: ['alice@x'] }) });
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current?.channel).toBe('dm1');
 		expect(ui.notice).toBeNull();
 	});
@@ -729,7 +729,7 @@ describe('VoiceUi calls in a conversation', () => {
 		comes(engine);
 		goes(engine, 'left');
 		goes(engine, 'left');
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current).toBeNull();
 		expect(engine.calls.filter((c) => c === 'leave')).toHaveLength(1);
 		expect(ui.notice).toEqual({ channel: 'dm1', text: 'alice left the call.' });
@@ -742,7 +742,7 @@ describe('VoiceUi calls in a conversation', () => {
 		await ui.startCall('dm1');
 		comes(engine);
 		goes(engine, reason);
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current?.channel).toBe('dm1');
 		expect(ui.notice).toBeNull();
 	});
@@ -752,17 +752,17 @@ describe('VoiceUi calls in a conversation', () => {
 		await ui.startCall('dm1');
 		// Told again after a break, about a call before this one.
 		goes(engine, 'left');
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current?.calling).toBe(true);
 		// Left, and here again before it is acted on.
 		comes(engine);
 		goes(engine, 'left');
 		comes(engine);
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current?.channel).toBe('dm1');
 		// Another device of this account goes.
 		engine.say({ type: 'left', channelId: 'dm1', connectionId: 'c-me@x', fid: 'me@x', reason: 'left' });
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current?.channel).toBe('dm1');
 	});
 
@@ -771,7 +771,7 @@ describe('VoiceUi calls in a conversation', () => {
 		await ui.startCall('g1');
 		comes(engine, 'g1');
 		goes(engine, 'left', 'g1');
-		await vi.runAllTimersAsync();
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(ui.current?.channel).toBe('g1');
 	});
 });
