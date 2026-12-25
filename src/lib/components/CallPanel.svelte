@@ -25,13 +25,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<!-- Read in the conversation itself when that is open in the middle. -->
-{#if app.voice.notice && !call && app.lanes.main?.channel !== app.voice.notice.channel}
-	<p class="notice" role="status">
-		{app.voice.notice.text}
-		<button class="icon-btn small" aria-label="Dismiss" title="Dismiss" onclick={() => app.voice.dismissNotice()}><Icon name="x" size={14} /></button>
-	</p>
-{/if}
 {#if app.voice.error && !call}
 	<p class="error" role="alert">{app.voice.error}</p>
 {/if}
@@ -83,12 +76,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {/if}
 
 <style>
-	.notice {
-		margin: 0;
-		padding: 0.5rem 0.75rem;
-		font-size: 0.85rem;
-		color: var(--text-muted);
-	}
 	.call {
 		padding: 0.5rem 0.6rem;
 		border-top: 1px solid var(--border);

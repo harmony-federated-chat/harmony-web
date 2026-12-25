@@ -14,6 +14,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import UserPanel from '../../lib/components/UserPanel.svelte';
 	import VoicePreview from '../../lib/components/VoicePreview.svelte';
 	import CallPanel from '../../lib/components/CallPanel.svelte';
+	import CallNotice from '../../lib/components/CallNotice.svelte';
 	import IncomingCall from '../../lib/components/IncomingCall.svelte';
 	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
 	import BackupReminder from '../../lib/components/BackupReminder.svelte';
@@ -125,6 +126,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 	<div class="content">
 		<IncomingCall />
+		<CallNotice />
 		<ApprovalBanner />
 		<BackupReminder />
 		<main>

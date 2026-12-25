@@ -227,12 +227,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<ForumView channelId={conversationId} />
 		{:else}
 			<Timeline bind:this={timeline} {conversationId} {title} />
-			{#if app.voice.notice?.channel === conversationId}
-				<p class="note" role="status">
-					{app.voice.notice.text}
-					<button class="icon-btn small" aria-label="Dismiss" title="Dismiss" onclick={() => app.voice.dismissNotice()}><Icon name="x" size={14} /></button>
-				</p>
-			{/if}
 			{@const asked = isChannel ? null : app.requestNoteOf(conversationId)}
 			{#if asked}<p class="note" role="status">{asked}</p>{/if}
 			{@const left = isChannel ? null : app.notAskedOf(conversationId)}

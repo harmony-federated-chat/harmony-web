@@ -10,6 +10,15 @@ import { OSCAR, PIA, composer, device, send, timeline } from './helpers';
 const call = (page: Page) => page.getByRole('region', { name: 'Voice call' });
 const ring = (page: Page) => page.getByRole('alertdialog', { name: 'Incoming call' });
 
+/** A link followed inside the page: a reload would end the call. */
+const follow = (page: Page, path: string) =>
+	page.evaluate((href) => {
+		const a = Object.assign(document.createElement('a'), { href });
+		document.body.append(a);
+		a.click();
+		a.remove();
+	}, path);
+
 test('a DM call rings, is declined, and a second call is accepted', async ({ browser }) => {
 	test.setTimeout(240_000);
 	const o = await device(browser, OSCAR);
@@ -78,6 +87,22 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	await expect(call(o.page)).toHaveCount(0);
 	await expect(timeline(o.page).getByText('Call, less than a minute')).toBeVisible();
 	await expect(composer(p.page)).toBeVisible();
+
+	// The line is there wherever one is when the call ends, once: on the call's own page, and in
+	// another chat.
+	const line = o.page.getByRole('status').filter({ hasText: 'pia Test declined the call.' });
+	const chat = new URL(o.page.url()).pathname;
+	for (const path of [`${chat}?call=1`, new URL(home).pathname]) {
+		await o.page.getByRole('button', { name: 'Start a call' }).click();
+		await expect(ring(p.page)).toContainText('oscar Test is calling');
+		await follow(o.page, path);
+		await expect(o.page).toHaveURL(new RegExp(`${path.replace('?', '\\?')}$`));
+		await ring(p.page).getByRole('button', { name: 'Decline' }).click();
+		await expect(line).toBeVisible();
+		await expect(line).toHaveCount(1);
+		await line.getByRole('button', { name: 'Dismiss' }).click();
+		await follow(o.page, chat);
+	}
 	await o.context.close();
 	await p.context.close();
 });
