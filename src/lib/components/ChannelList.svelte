@@ -3,6 +3,8 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { menuPoint, popMenu, type Point } from '../logic/pop-menu';
 	import Avatar from './Avatar.svelte';
 	import { counted } from '../logic/text';
 	import { goto } from '$app/navigation';
@@ -143,19 +145,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const catBefore = (cat: string) => !!at && 'category' in at && at.category === cat && at.half === 'upper';
 	const catAfter = (cat: string) => !!at && 'category' in at && at.category === cat && at.half === 'lower';
 
+	let menuAt = $state.raw<Point>({ x: 0, y: 0 });
+	const closeMenu = () => (manage.menu = null);
+
 	function menuOf(kind: 'channel' | 'category' | 'pinned', id: string, e: Event) {
 		// Notifications and pinning are the user's own; the rest needs manage channels.
 		if (kind === 'category' && !perms.manageChannels) return;
 		e.preventDefault();
 		e.stopPropagation();
-		manage.menu = manage.menu?.id === id ? null : { kind, id };
+		menuAt = menuPoint(e);
+		// A press on the button closes it again; a right click opens it anew at the pointer.
+		const same = manage.menu?.id === id && manage.menu.kind === kind;
+		manage.menu = null;
+		if (!same || e.type === 'contextmenu') void tick().then(() => (manage.menu = { kind, id }));
 	}
 </script>
 
 <svelte:window onclick={() => (manage.menu = null)} onkeydown={(e) => e.key === 'Escape' && (manage.menu = null)} />
 
 {#snippet channelMenu(ch: { id: string; name: string }, catId: string, pinned: boolean)}
-	<div class="menu" role="menu" aria-label="Channel {ch.name}">
+	<div class="menu over" role="menu" aria-label="Channel {ch.name}" use:popMenu={{ at: menuAt, close: closeMenu }}>
 		<button role="menuitem" onclick={() => app.prefs.openNotifications('channel', ch.id)}>Notifications...</button>
 		{#if pinned}
 			<button role="menuitem" onclick={() => app.prefs.movePinned(communityId, ch.id, 'up')}>Move up</button>
@@ -302,7 +311,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{/if}
 				</div>
 				{#if manage.menu?.kind === 'category' && manage.menu.id === cat.id}
-					<div class="menu" role="menu" aria-label="Category {cat.name}">
+					<div class="menu over" role="menu" aria-label="Category {cat.name}" use:popMenu={{ at: menuAt, close: closeMenu }}>
 						<button role="menuitem" onclick={() => manage.moveCategory(communityId, cat.id, 'up')}>Move up</button>
 						<button role="menuitem" onclick={() => manage.moveCategory(communityId, cat.id, 'down')}>Move down</button>
 						<button role="menuitem" onclick={() => manage.openRename(communityId, cat.id, cat.name, true)}>Rename...</button>
@@ -337,7 +346,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						{/if}
 					</div>
 					{#if manage.menu?.kind === 'channel' && manage.menu.id === vc.id}
-						<div class="menu" role="menu" aria-label="Voice channel {vc.name}">
+						<div class="menu over" role="menu" aria-label="Voice channel {vc.name}" use:popMenu={{ at: menuAt, close: closeMenu }}>
 							<button role="menuitem" onclick={() => manage.openRename(communityId, vc.id, vc.name, false)}>Rename...</button>
 							{#if perms.manageRoles}
 								<button role="menuitem" onclick={() => manage.openChanPerms(communityId, vc.id, vc.name, false)}>Permissions...</button>
@@ -585,6 +594,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border: 1px solid var(--border);
 		border-radius: var(--h-radius-md);
 		background: var(--bg-raised);
+	}
+	.menu.over {
+		position: fixed;
+		inset: auto;
+		min-width: 12rem;
+		max-height: calc(100vh - 16px);
+		margin: 0;
+		overflow-y: auto;
+		color: var(--text);
+		box-shadow: var(--shadow);
+	}
+	.menu.over:not(:popover-open) {
+		display: none;
 	}
 	.menu button {
 		padding: 0.35rem 0.6rem;

@@ -575,6 +575,18 @@ test('community management: categories, channels, roles, permissions and setting
 	expect(await under(a1.page)).toEqual(['alpha', 'beta']);
 
 	// Reordering: Move up from the channel's menu, then drag it back below with the mouse.
+	// The menu lies over the list, at the pointer, and moves nothing.
+	const betaLink = list(a1.page).getByRole('link', { name: 'beta' });
+	const before = (await betaLink.boundingBox())!;
+	const alphaBox = (await list(a1.page).getByRole('link', { name: 'alpha' }).boundingBox())!;
+	await a1.page.mouse.click(alphaBox.x + 30, alphaBox.y + 10, { button: 'right' });
+	const menu = a1.page.getByRole('menu', { name: 'Channel alpha' });
+	await expect(menu).toBeVisible();
+	expect(await betaLink.boundingBox()).toEqual(before);
+	const menuBox = (await menu.boundingBox())!;
+	expect(Math.abs(menuBox.x - (alphaBox.x + 30))).toBeLessThan(2);
+	await a1.page.keyboard.press('Escape');
+	await expect(menu).toHaveCount(0);
 	await a1.page.getByRole('button', { name: 'Menu of beta' }).click();
 	await a1.page.getByRole('menuitem', { name: 'Move up' }).click();
 	await expect.poll(() => under(a1.page)).toEqual(['beta', 'alpha']);
