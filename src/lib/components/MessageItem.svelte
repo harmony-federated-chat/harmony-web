@@ -625,6 +625,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		padding: 0;
 		list-style: none;
 	}
+	/* Never wider than the chat: a picture's frame shrinks with it. */
+	.attachments,
+	.attachments > li {
+		max-width: 100%;
+		min-width: 0;
+	}
 	.chip {
 		display: inline-flex;
 		align-items: center;

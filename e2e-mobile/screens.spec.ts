@@ -205,3 +205,20 @@ test('a DM header fits a phone screen: the title shrinks, the buttons stay insid
 	}
 	await noOverflow(page);
 });
+
+test('a wide picture and a long link stay inside the messages', async ({ page }) => {
+	await openChannel(page);
+	const picture = await page.evaluate(() => {
+		const c = document.createElement('canvas');
+		c.width = 1200;
+		c.height = 500;
+		c.getContext('2d')!.fillRect(0, 0, 1200, 500);
+		return c.toDataURL('image/png').split(',')[1];
+	});
+	await page.locator('input[type=file]').first().setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
+	await send(page, /^Message/, `https://example.org/${'long'.repeat(60)}`);
+	const log = page.getByRole('log');
+	await expect(log.getByRole('button', { name: 'View wide.png' })).toBeVisible();
+	const over = await page.locator('.scroller').first().evaluate((el) => el.scrollWidth - el.clientWidth);
+	expect(over).toBe(0);
+});
