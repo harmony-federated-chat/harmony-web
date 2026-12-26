@@ -105,6 +105,17 @@ async function helpersRole(a: Page, b: Page, bobName: string) {
 	await mod.getByLabel('New role name').fill('Helpers');
 	await mod.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(mod.getByText('Role made. Choose what it allows, then save.')).toBeVisible();
+	// Every role starts at the same left edge as the field below, and the field's focus ring (4 px) isn't cut off.
+	const field = mod.getByLabel('New role name');
+	const left = (await field.boundingBox())!.x;
+	for (const role of [/^@everyone/, /^Helpers/])
+		expect(Math.abs((await mod.getByRole('button', { name: role }).boundingBox())!.x - left)).toBeLessThan(2);
+	const edge = await field.evaluate((el) => {
+		let p = el.parentElement!;
+		while (getComputedStyle(p).overflowX === 'visible') p = p.parentElement!;
+		return p.getBoundingClientRect().left;
+	});
+	expect(left - edge).toBeGreaterThanOrEqual(4);
 	await mod.getByRole('checkbox', { name: /^Manage channels/ }).check();
 	await mod.getByLabel('Colour', { exact: true }).fill('#5a8dee');
 	await mod.getByRole('button', { name: 'Save', exact: true }).click();

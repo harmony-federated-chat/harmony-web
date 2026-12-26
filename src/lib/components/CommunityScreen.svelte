@@ -95,6 +95,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		min-width: 0;
 		max-height: 70vh;
 		overflow-y: auto;
+		/* Room for the focus ring of a field at the edge, which the scrolling would cut off. */
+		margin: -5px;
+		padding: 5px;
 	}
 	@media (max-width: 600px) {
 		.layout {

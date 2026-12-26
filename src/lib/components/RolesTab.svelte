@@ -22,14 +22,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<ul class="list" aria-label="Roles">
 		{#each tab.set.roles as r (r.id)}
 			<li class="item" class:selected={tab.selected === r.id}>
-				{#if isEveryone(tab.set, r)}
-					<span class="arrows"></span>
-				{:else}
-					<span class="arrows">
-						<button class="icon-btn small" aria-label="Move {r.name} up" disabled={tab.busy || !moved(tab.set, r.id, true)} onclick={() => tab.move(r.id, true)}>↑</button>
-						<button class="icon-btn small" aria-label="Move {r.name} down" disabled={tab.busy || !moved(tab.set, r.id, false)} onclick={() => tab.move(r.id, false)}>↓</button>
-					</span>
-				{/if}
 				<button class="role" onclick={() => tab.select(r.id)} aria-pressed={tab.selected === r.id}>
 					<span class="dot" style:background={css(r.color)}></span>
 					<span class="who">
@@ -37,6 +29,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<small class="muted">{isEveryone(tab.set, r) ? 'Everyone, always' : !canEdit(tab.set, r) ? 'Above your role: read only' : ''}</small>
 					</span>
 				</button>
+				{#if !isEveryone(tab.set, r)}
+					<span class="arrows">
+						<button class="icon-btn small" aria-label="Move {r.name} up" disabled={tab.busy || !moved(tab.set, r.id, true)} onclick={() => tab.move(r.id, true)}>↑</button>
+						<button class="icon-btn small" aria-label="Move {r.name} down" disabled={tab.busy || !moved(tab.set, r.id, false)} onclick={() => tab.move(r.id, false)}>↓</button>
+					</span>
+				{/if}
 			</li>
 		{/each}
 		<li class="new">
@@ -163,10 +161,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: flex;
 		align-items: center;
 		gap: 0.25rem;
+		border-radius: var(--h-radius-sm);
 	}
 	.arrows {
 		display: flex;
-		width: 3.2rem;
+		padding-right: 0.3rem;
 		flex: none;
 	}
 	.icon-btn.small {
@@ -178,6 +177,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.role {
 		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -188,11 +188,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--text);
 		text-align: left;
 	}
-	.item.selected .role,
-	.role:hover {
+	.item.selected,
+	.item:hover {
 		background: var(--bg-hover);
 	}
 	.who {
+		min-width: 0;
+		overflow-wrap: anywhere;
 		display: flex;
 		flex-direction: column;
 	}
