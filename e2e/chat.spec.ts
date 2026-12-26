@@ -998,6 +998,33 @@ test('message requests, who can message me, and personal invite links', async ({
 });
 
 /** The devices of a test are closed after it: they would go on working beside the next ones. */
+test('an invite link in a message shows the community, with Join and then Open', async ({ browser }) => {
+	const [alice, bob] = [person('ylva'), person('yngve')];
+	const { a1, b, channelUrl } = await community(browser, alice.id, bob.id);
+	await a1.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByLabel('Community name').fill('Garden');
+	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(a1.page.getByRole('button', { name: 'Invite people' })).toBeVisible();
+	await expect(a1.page).not.toHaveURL(channelUrl);
+	await a1.page.getByRole('button', { name: 'Invite people' }).click();
+	const invite = await a1.page.getByLabel('Invite link').inputValue();
+	await a1.page.keyboard.press('Escape');
+	await a1.page.goto(channelUrl);
+	await send(a1.page, `come along ${invite}`);
+
+	const card = timeline(b.page).getByRole('group', { name: 'Invite to Garden' });
+	await expect(card.getByText('1 member')).toBeVisible();
+	await card.getByRole('button', { name: 'Join Garden' }).click();
+	// The way of the invite page, not past it.
+	await b.page.getByRole('button', { name: 'Accept invite' }).click();
+	await expect(b.page.getByRole('button', { name: 'Join Garden' })).toBeHidden();
+	await expect(b.page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
+	await expect(b.page).not.toHaveURL(channelUrl);
+	await b.page.goto(channelUrl);
+	await expect(card.getByRole('button', { name: 'Open Garden' })).toBeVisible();
+	await close(browser);
+});
+
 async function close(browser: Browser) {
 	for (const context of browser.contexts()) await context.close();
 }
