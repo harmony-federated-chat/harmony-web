@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { LongPress } from '../logic/long-press';
 	import { roving } from '../roving';
 	import { useApp } from '../state/context';
@@ -43,6 +43,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect.pre(() => {
 		void conversationId;
 		revealed = [];
+		// A new view: invite previews that failed may be asked for again.
+		untrack(() => app.invites.newView());
 	});
 	const hidden = (m: Message) => app.isHidden(m) && !revealed.includes(m.id);
 	const show = (messages: Message[]) => (revealed = [...revealed, ...messages.map((m) => m.id)]);

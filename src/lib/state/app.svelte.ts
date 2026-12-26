@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import { InviteCache } from '../logic/invite-cache.svelte';
+import { inviteLinks, type InviteRef } from '../logic/invite-card';
 import type { TakeState, Unsent } from '../backend/owner';
 import type { Edges } from '../logic/place-near';
 import { notAskedNote } from '../logic/write';
@@ -568,6 +570,29 @@ export class AppState {
 		return host && host !== domainOf(this.meId ?? '') ? host : '';
 	}
 
+	/** The other servers that keep a community of the person's. */
+	get connectedHosts(): Set<string> {
+		return new Set(this.communities.map((c) => this.hostOfCommunity(c.id).toLowerCase()).filter(Boolean));
+	}
+
+	/** The community of an invite (`host`: its server, when not the own one), if the person is in it. */
+	memberOf(communityId: Id | undefined, host: string | null): Community | undefined {
+		return this.communities.find((c) => c.id === communityId && this.hostOfCommunity(c.id).toLowerCase() === (host ?? ''));
+	}
+
+	/** The previews of the invite links in messages. */
+	invites = new InviteCache((code, host) => this.backend.getInvite(code, host));
+
+	/** The invites a message links to. */
+	invitesIn(text: string): InviteRef[] {
+		return inviteLinks(this.markdown(text), [location.host, domainOf(this.meId ?? '')]);
+	}
+
+	/** Whether the conversation still waits for this person's answer to a message request. */
+	isRequest(conversationId: Id): boolean {
+		return !!this.dm(conversationId)?.request || this.dmRequests.some((r) => r.conversationId === conversationId);
+	}
+
 	/** The server of a community that does not answer now. */
 	unavailable(communityId: Id): string | undefined {
 		const host = this.hostOfCommunity(communityId);
@@ -975,6 +1000,7 @@ export class AppState {
 		this.meId = null;
 		this.sessionEnded = null;
 		this.blocked = [];
+		this.invites.clear();
 		this.blocksFailed = false;
 		this.stopRetrying();
 		this.outbox.clear();

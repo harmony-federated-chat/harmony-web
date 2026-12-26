@@ -20,6 +20,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
 	import ImageViewer from './ImageViewer.svelte';
+	import InviteCard from './InviteCard.svelte';
+	import { inviteKey } from '../logic/invite-card';
 	import MessageSheet from './MessageSheet.svelte';
 
 	let {
@@ -252,6 +254,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<Markdown blocks={app.markdown(message.content)} ctx={app.mdContext(message.conversationId)} />
 					{#if message.editedAt}<span class="edited" title={dateAndTime(message.editedAt)}>(edited)</span>{/if}
 				</div>
+				{#each app.invitesIn(message.content) as invite (inviteKey(invite))}
+					<InviteCard {invite} request={app.isRequest(message.conversationId)} blocked={app.isHidden(message)} />
+				{/each}
 			{/if}
 
 			{#if message.sticker}
