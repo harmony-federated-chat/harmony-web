@@ -220,3 +220,31 @@ test('a wide picture and a long link stay inside the messages', async ({ page })
 	const over = await page.locator('.scroller').first().evaluate((el) => el.scrollWidth - el.clientWidth);
 	expect(over).toBe(0);
 });
+
+test('a file dropped on the conversation is attached, and one dropped elsewhere leaves the page alone', async ({ page }) => {
+	await openChannel(page);
+	const drag = (selector: string, type: string) =>
+		page.evaluate(
+			([selector, type]) => {
+				const data = new DataTransfer();
+				data.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+				const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data });
+				document.querySelector(selector)!.dispatchEvent(e);
+				return e.defaultPrevented;
+			},
+			[selector, type]
+		);
+	const hint = page.getByText('Drop to attach');
+	await expect(hint).toHaveCount(0);
+	expect(await drag('.chat .main', 'dragover')).toBe(true);
+	await expect(hint).toBeVisible();
+	expect(await drag('.chat .main', 'dragleave')).toBe(false);
+	await expect(hint).toHaveCount(0);
+	await drag('.chat .main', 'dragover');
+	expect(await drag('.chat .main', 'drop')).toBe(true);
+	await expect(hint).toHaveCount(0);
+	await expect(page.getByRole('list', { name: 'Attachments to send' })).toContainText('notes.txt');
+	// The browser would open the file in place of the app.
+	expect(await drag('body', 'drop')).toBe(true);
+	await expect(page.getByRole('list', { name: 'Attachments to send' }).getByRole('listitem')).toHaveCount(1);
+});

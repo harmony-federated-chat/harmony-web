@@ -25,6 +25,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { commandQuery, completeCommand, suggestions } from '../logic/mentions';
 	import { mayAttach } from '../logic/files';
 	import { lastOwnToEdit, mayTakeFocus, pastedFiles } from '../logic/writing';
+	import { takeFiles } from '../logic/drop-files';
 	import { isField, overlayOpen, touchScreen } from '../field';
 	import EmojiPicker from './EmojiPicker.svelte';
 	import Icon from './Icon.svelte';
@@ -283,6 +284,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		input.value = '';
 	}
 
+	/** Files dropped anywhere on the conversation (its pane) are attached here. */
+	let dropping = $state(false);
+	function drops(node: HTMLElement) {
+		const pane = node.closest<HTMLElement>('[data-pane]') ?? node;
+		const end = takeFiles(pane, (on) => (dropping = on), ({ files, folder }) => {
+			if (files.length) attach(files);
+			if (folder) app.error = 'A folder cannot be sent. Drop the files in it instead.';
+		});
+		return { destroy: end };
+	}
+
 	function onpaste(e: ClipboardEvent) {
 		const pasted = pastedFiles(Array.from(e.clipboardData?.files ?? []), e.clipboardData?.getData('text/plain') ?? '');
 		if (!pasted.length) return;
@@ -291,7 +303,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<div class="composer">
+<div class="composer" use:drops>
 	{#if hold}
 		<p class="held" role="status">{heldLine(hold)}</p>
 	{/if}
@@ -330,7 +342,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/each}
 		</ul>
 	{/if}
-	<div class="row">
+	<div class="row" class:dropping>
+		{#if dropping}<div class="drop" role="status"><Icon name="clip" size={16} /> Drop to attach</div>{/if}
 		<input bind:this={fileInput} type="file" multiple hidden onchange={pick} />
 		<button class="icon-btn" aria-label="Attach a file" onclick={() => fileInput?.click()}>
 			<Icon name="clip" />
@@ -417,8 +430,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border-radius: var(--h-radius-lg);
 		background: var(--bg-raised);
 	}
-	.row:focus-within {
+	.row:focus-within,
+	.row.dropping {
 		border-color: var(--accent);
+	}
+	.row.dropping {
+		position: relative;
+	}
+	/* Over the field; the drag goes on to what is under it. */
+	.drop {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.4rem;
+		border-radius: inherit;
+		background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-raised);
+		color: var(--text);
+		pointer-events: none;
 	}
 	textarea {
 		flex: 1;

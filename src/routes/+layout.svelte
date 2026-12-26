@@ -30,6 +30,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ThreadDialogs from '../lib/components/ThreadDialogs.svelte';
 	import Toast from '../lib/components/Toast.svelte';
 	import { isField, overlayOpen, paneField } from '../lib/field';
+	import { keepPage } from '../lib/logic/drop-files';
 	import { watchPresses } from '../lib/logic/last-press';
 	import { placeOf } from '../lib/logic/recent';
 	import { startsTyping } from '../lib/logic/writing';
@@ -42,6 +43,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	provideApp(app);
 
 	onMount(() => watchPresses(window));
+	onMount(() => keepPage(window));
 	onMount(() => {
 		// The mock build lets the browser tests reach the state (opening a profile directly).
 		if (import.meta.env.VITE_BACKEND === 'mock') (window as unknown as { __app: AppState }).__app = app;
