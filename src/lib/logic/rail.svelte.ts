@@ -14,6 +14,36 @@ export const FOLDER_COLORS = ['#5b8def', '#3ba55d', '#e09f3e', '#e05d5d', '#9b6b
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
+/** What the pointer is over while something is dragged in the rail: above the first item,
+ * below the last, an icon (`at` is the height in it, 0 its top and 1 its bottom), or the head
+ * or the space below of the open folder's list. */
+export type Target =
+	| { top: true }
+	| { end: true }
+	| { item: RailItem; at: number }
+	| { folderTop: Id }
+	| { folderEnd: Id };
+
+/** Where a drop lands: before `before` (or last) in the rail or in `folder`, a new folder with
+ * a community, last into a folder, or nowhere because nothing would change. There is one way
+ * to say each place, so what is drawn for it is what the drop does. */
+export type Place = { nothing: true } | { folder: Id | null; before: RailItem | null } | { group: Id } | { into: Id };
+
+const NOTHING: Place = { nothing: true };
+
+export const sameItem = (a: RailItem, b: RailItem): boolean =>
+	'community' in a ? 'community' in b && a.community === b.community : 'folder' in b && a.folder === b.folder;
+
+const itemOf = (e: RailEntry): RailItem => ('community' in e ? { community: e.community } : { folder: e.folder.id });
+
+/** The side of a slot the line for `place` is drawn at, if any; `folder` is the list the slot
+ * is in and `last` whether it ends that list. */
+export function lineAt(place: Place, item: RailItem, folder: Id | null, last: boolean): 'above' | 'below' | null {
+	if (!('before' in place) || place.folder !== folder) return null;
+	if (place.before) return sameItem(place.before, item) ? 'above' : null;
+	return last ? 'below' : null;
+}
+
 /** A fresh folder id: a ULID (26 Crockford characters), as the server's space list wants. */
 export function newFolderId(): Id {
 	const bytes = crypto.getRandomValues(new Uint8Array(10));
@@ -224,60 +254,116 @@ export class Rail {
 		return true;
 	}
 
-	/** Moves a community out of its folder (if any) to a place of its own in the rail, before
-	 * the rail entry `before` (a community outside folders), or at the end. */
-	private placeInRail(c: Id, before: Id | null) {
-		this.detach(c);
-		const i = before === null ? -1 : this.position({ community: before });
-		this.insert(i < 0 ? this.entries.length : i, { community: c });
+	/** Where `dragged` would land if it were let go over `target`. */
+	place(dragged: RailItem, target: Target): Place {
+		const place = this.aim(dragged, target);
+		return this.arranged(dragged, place) ? place : NOTHING;
 	}
 
-	/** What dropping `dragged` on the empty space of the rail does: a community leaves its
-	 * folder and goes last; a folder goes last. False when nothing changes. */
-	dropAtEnd(dragged: RailItem): boolean {
-		const at = this.position(dragged);
-		if (at < 0) return false;
-		if ('community' in dragged) {
-			if (at + 1 === this.entries.length && !this.folderOf(dragged.community)) return false;
-			this.placeInRail(dragged.community, null);
-		} else {
-			if (at + 1 === this.entries.length) return false;
-			this.entries.push(this.entries.splice(at, 1)[0]);
-		}
+	/** Does what `place` answered; false when nothing changes. */
+	dropTo(dragged: RailItem, place: Place): boolean {
+		const entries = this.arranged(dragged, place);
+		if (!entries) return false;
+		this.entries = entries;
+		this.forgetClosed();
 		return true;
 	}
 
-	/** What dropping `dragged` onto `target` does:
-	 * - a community in a folder onto its own folder: nothing;
-	 * - a community in a folder onto a community outside folders: out of the folder, before it;
-	 * - a community onto a community in a folder: into that folder, before it;
-	 * - a community onto another community: a new folder of both;
-	 * - a community onto a folder: into the folder, at the end;
-	 * - a folder onto anything in the rail: the folder moves before it. */
-	dropOn(dragged: RailItem, target: RailItem): boolean {
-		if (JSON.stringify(dragged) === JSON.stringify(target)) return false;
-		if ('community' in dragged) {
-			const c = dragged.community;
-			if ('community' in target) {
-				const t = target.community;
-				const inT = this.folderOf(t);
-				if (this.folderOf(c) && !inT) {
-					this.placeInRail(c, t);
-					return true;
-				}
-				if (inT) return this.addToFolder(c, inT.id, t);
-				return this.group(t, c) !== null;
-			}
-			if (this.folder(target.folder)?.communities.includes(c)) return false;
-			return this.addToFolder(c, target.folder, null);
+	/** Moves an item first in the rail, or a community in a folder first in that folder. */
+	moveToTop(item: RailItem): boolean {
+		const folder = 'community' in item ? (this.folderOf(item.community)?.id ?? null) : null;
+		return this.dropTo(item, { folder, before: this.nth(folder, 0) });
+	}
+
+	/** The `n`th item of the rail, or of a folder. */
+	private nth(folder: Id | null, n: number): RailItem | null {
+		if (folder !== null) {
+			const c = this.folder(folder)?.communities[n];
+			return c === undefined ? null : { community: c };
 		}
-		if ('community' in target && this.folderOf(target.community)) return false;
+		const e = this.entries[n];
+		return e ? itemOf(e) : null;
+	}
+
+	/** The place the pointer means, whether or not a drop there would change anything. */
+	private aim(dragged: RailItem, target: Target): Place {
+		const loose = (n: number): Place => ({ folder: null, before: this.nth(null, n) });
+		const community = 'community' in dragged;
+		if ('top' in target) return loose(0);
+		if ('end' in target) return loose(this.entries.length);
+		if (!('item' in target)) {
+			const folder = 'folderTop' in target ? target.folderTop : target.folderEnd;
+			if (!community || !this.folder(folder)) return NOTHING;
+			return { folder, before: 'folderTop' in target ? this.nth(folder, 0) : null };
+		}
+		const { item, at } = target;
+		if (sameItem(item, dragged)) return NOTHING;
+		const upper = at <= 0.5;
+		const inside = 'community' in item ? this.folderOf(item.community) : undefined;
+		if (inside && 'community' in item) {
+			if (!community) return NOTHING;
+			const n = inside.communities.indexOf(item.community);
+			return { folder: inside.id, before: this.nth(inside.id, upper ? n : n + 1) };
+		}
+		const n = this.position(item);
+		if (n < 0) return NOTHING;
+		if (!community) return loose(upper ? n : n + 1);
+		if (at < 0.25) return loose(n);
+		if (at > 0.75) return loose(n + 1);
+		return 'community' in item ? { group: item.community } : { into: item.folder };
+	}
+
+	/** The arrangement after a drop, or null when it would be the same. */
+	private arranged(dragged: RailItem, place: Place): RailEntry[] | null {
 		const from = this.position(dragged);
-		let to = this.position(target);
-		if (from < 0 || to < 0) return false;
-		const [entry] = this.entries.splice(from, 1);
-		if (from < to) to -= 1;
-		this.entries.splice(to, 0, entry);
-		return true;
+		if (from < 0 || 'nothing' in place) return null;
+		const was = this.layout();
+		let out = this.layout();
+		const takeOut = (c: Id) => {
+			for (const e of out) if ('folder' in e) e.folder.communities = e.folder.communities.filter((x) => x !== c);
+			out = out.filter((e) => ('community' in e ? e.community !== c : e.folder.communities.length > 0));
+		};
+		const folderIn = (id: Id) => out.flatMap((e) => ('folder' in e && e.folder.id === id ? [e.folder] : []))[0];
+		if ('group' in place) {
+			if (!('community' in dragged) || dragged.community === place.group || this.folderCount() >= MAX_FOLDERS) return null;
+			takeOut(dragged.community);
+			const at = out.findIndex((e) => 'community' in e && e.community === place.group);
+			if (at < 0) return null;
+			out[at] = { folder: { id: newFolderId(), name: null, color: null, communities: [place.group, dragged.community] } };
+		} else if ('into' in place) {
+			if (!('community' in dragged) || !this.folder(place.into) || this.folder(place.into)!.communities.includes(dragged.community)) return null;
+			takeOut(dragged.community);
+			folderIn(place.into).communities.push(dragged.community);
+		} else if (place.folder !== null) {
+			const inside = this.folder(place.folder)?.communities;
+			const before = place.before;
+			if (!('community' in dragged) || !inside || (before && !('community' in before))) return null;
+			let at = before ? inside.indexOf(before.community) : inside.length;
+			if (at < 0) return null;
+			const c = dragged.community;
+			const had = inside.indexOf(c);
+			if (had >= 0) {
+				folderIn(place.folder).communities.splice(had, 1);
+				if (had < at) at -= 1;
+			} else {
+				takeOut(c);
+			}
+			folderIn(place.folder).communities.splice(at, 0, c);
+		} else {
+			const before = place.before;
+			let at = before ? this.entries.findIndex((e) => sameItem(itemOf(e), before)) : this.entries.length;
+			if (at < 0) return null;
+			if ('community' in dragged) {
+				const e = this.entries[from];
+				const gone = 'community' in e || e.folder.communities.length === 1;
+				takeOut(dragged.community);
+				if (gone && from < at) at -= 1;
+				out.splice(at, 0, { community: dragged.community });
+			} else {
+				if (from < at) at -= 1;
+				out.splice(at, 0, ...out.splice(from, 1));
+			}
+		}
+		return JSON.stringify(out) === JSON.stringify(was) ? null : out;
 	}
 }

@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { communityEntry, dmPath } from '../logic/routes';
 	import { hueFor, initials } from '../logic/members';
 	import Icon from './Icon.svelte';
-	import { FOLDER_COLORS, MAX_FOLDERS } from '../logic/rail.svelte';
+	import { FOLDER_COLORS, MAX_FOLDERS, lineAt, sameItem, type Place, type Target } from '../logic/rail.svelte';
 	import type { Community, Folder, RailItem } from '../backend/types';
 
 	let { onnavigate }: { onnavigate?: () => void } = $props();
@@ -29,11 +29,46 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		return { unread, mentions };
 	}
 
-	// Dragging (desktop `RailPress`/`RailRelease`): a community onto another makes a folder, onto a
-	// folder puts it in, a folder onto anything moves it; the empty space takes a community out.
+	// Dragging (desktop `RailPress`/`RailRelease`): where the item would land is shown while it
+	// is held, by the same answer the drop uses (`Rail.place`).
 	let dragged = $state.raw<RailItem | null>(null);
-	let over = $state.raw<string | null>(null);
+	let over = $state.raw<Target | null>(null);
+	/** The old place is dimmed only after the browser has taken its picture of the icon. */
+	let lifted = $state(false);
+	let divider = $state<HTMLElement>();
+	const place = $derived<Place>(dragged && over ? prefs.rail.place(dragged, over) : { nothing: true });
 	const keyOf = (i: RailItem) => ('community' in i ? 'c' + i.community : 'f' + i.folder);
+	const framed = (item: RailItem) => ('group' in place ? sameItem(item, { community: place.group }) : 'into' in place && sameItem(item, { folder: place.into }));
+
+	function stop() {
+		dragged = null;
+		over = null;
+		lifted = false;
+	}
+	/** Handlers for a stretch of the rail where the pointer means `target(e)`. */
+	function area(target: (e: DragEvent) => Target) {
+		const aim = (e: DragEvent) => {
+			if (!dragged) return false;
+			e.preventDefault();
+			e.stopPropagation();
+			over = target(e);
+			return true;
+		};
+		return {
+			ondragover: aim,
+			ondrop: (e: DragEvent) => {
+				const from = dragged;
+				if (!aim(e) || !from || !over) return;
+				const to = over;
+				stop();
+				void prefs.dropOnRail(from, to);
+			}
+		};
+	}
+	const box = (e: DragEvent) => (e.currentTarget as HTMLElement).getBoundingClientRect();
+	/** Outside the icons: above the first one, or below the last. */
+	const outside = area((e) => (e.clientY < (divider?.getBoundingClientRect().bottom ?? 0) + 4 ? { top: true } : { end: true }));
+	const members = (folder: string) => area((e) => (e.clientY < box(e).top + box(e).height / 2 ? { folderTop: folder } : { folderEnd: folder }));
 	function dnd(item: RailItem) {
 		return {
 			draggable: true,
@@ -42,39 +77,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				prefs.railMenu = null;
 				e.dataTransfer?.setData('text/plain', keyOf(item));
 				if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+				setTimeout(() => (lifted = dragged !== null));
 			},
-			ondragend: () => {
-				dragged = null;
-				over = null;
-			},
-			ondragover: (e: DragEvent) => {
-				if (!dragged || keyOf(dragged) === keyOf(item)) return;
-				e.preventDefault();
-				over = keyOf(item);
-			},
-			ondragleave: () => {
-				if (over === keyOf(item)) over = null;
-			},
-			ondrop: (e: DragEvent) => {
-				e.preventDefault();
-				e.stopPropagation();
-				const from = dragged;
-				dragged = null;
-				over = null;
-				if (from) void prefs.dropOnRail(from, item);
-			},
+			ondragend: stop,
+			// The slot has 4px around the 48px icon.
+			...area((e) => ({ item, at: (e.clientY - box(e).top - 4) / 48 })),
 			oncontextmenu: (e: MouseEvent) => {
 				e.preventDefault();
 				prefs.openRailMenu(item, e.clientY);
 			}
 		};
 	}
-	function dropEnd(e: DragEvent) {
-		e.preventDefault();
-		const from = dragged;
-		dragged = null;
-		over = null;
-		if (from) void prefs.dropAtRailEnd(from);
+	function leave(e: DragEvent) {
+		if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) over = null;
+	}
+	/** The list scrolls while something is held near its top or bottom. */
+	function scrollEdge(e: DragEvent) {
+		if (!dragged) return;
+		const nav = e.currentTarget as HTMLElement;
+		const r = nav.getBoundingClientRect();
+		if (e.clientY < r.top + 40) nav.scrollTop -= 10;
+		else if (e.clientY > r.bottom - 40) nav.scrollTop += 10;
 	}
 	function pick(item: RailItem) {
 		const id = prefs.clickRail(item);
@@ -96,7 +119,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<nav class="rail" aria-label="Communities">
+<nav class="rail" aria-label="Communities" {...outside} ondragleave={leave} ondragovercapture={scrollEdge}>
 	<a
 		class="item home"
 		class:active={inDm}
@@ -113,16 +136,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<span class="waiting" aria-hidden="true"></span>
 		{/if}
 	</a>
-	<hr />
-	{#each prefs.rail.entries as e ('folder' in e ? 'f' + e.folder.id : 'c' + e.community)}
+	<hr bind:this={divider} />
+	<div class="list">
+	{#each prefs.rail.entries as e, i ('folder' in e ? 'f' + e.folder.id : 'c' + e.community)}
 		{#if 'community' in e}
 			{@const c = community(e.community)}
-			{#if c}{@render tile(c)}{/if}
+			{#if c}{@render tile(c, null, i === prefs.rail.entries.length - 1)}{/if}
 		{:else}
 			{@const f = e.folder}
 			{@const u = folderUnread(f)}
 			{@const open = prefs.rail.openFolder()?.id === f.id}
-			<div class="slot" role="presentation" {...dnd({ folder: f.id })}>
+			{@const item = { folder: f.id }}
+			{@const line = lineAt(place, item, null, i === prefs.rail.entries.length - 1)}
+			<div
+				class="slot"
+				class:frame={framed(item)}
+				class:above={line === 'above'}
+				class:below={line === 'below'}
+				class:lifted={lifted && dragged && sameItem(dragged, item)}
+				role="presentation"
+				{...dnd(item)}
+			>
 				<button
 					class="item folder"
 					class:open
@@ -141,17 +175,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</button>
 			</div>
 			{#if open}
-				<div class="members" role="group" aria-label="In {folderTitle(f)}">
-					{#each f.communities as id (id)}
+				<div class="members" role="group" aria-label="In {folderTitle(f)}" {...members(f.id)}>
+					{#each f.communities as id, j (id)}
 						{@const c = community(id)}
-						{#if c}{@render tile(c)}{/if}
+						{#if c}{@render tile(c, f.id, j === f.communities.length - 1)}{/if}
 					{/each}
 				</div>
 			{/if}
 		{/if}
 	{/each}
-	<!-- Empty space below the items: dropping a community here takes it out of its folder. -->
-	<div class="end" role="presentation" ondragover={(e) => dragged && e.preventDefault()} ondrop={dropEnd}></div>
+	</div>
+	<div class="end"></div>
 	<button class="item add" aria-label="Create a community" title="Create a community" onclick={() => (app.railAsk = 'create')}>
 		<Icon name="plus" size={22} />
 	</button>
@@ -160,11 +194,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</button>
 </nav>
 
-{#snippet tile(c: Community)}
+{#snippet tile(c: Community, folder: string | null, last: boolean)}
+	{@const item = { community: c.id }}
+	{@const line = lineAt(place, item, folder, last)}
 	{@const u = app.communityUnread(c.id)}
 	{@const host = app.unavailable(c.id)}
 	{@const note = host ? `The server ${host} is not answering` : ''}
-	<div class="slot" class:over={over === 'c' + c.id} role="presentation" {...dnd({ community: c.id })}>
+	<div
+		class="slot"
+		class:frame={framed(item)}
+		class:above={line === 'above'}
+		class:below={line === 'below'}
+		class:lifted={lifted && dragged && sameItem(dragged, item)}
+		role="presentation"
+		{...dnd(item)}
+	>
 		<button
 			class="item"
 			class:active={activeCommunity === c.id}
@@ -221,6 +265,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</div>
 			<button role="menuitem" onclick={() => prefs.railAction({ color: f, value: null })}>No colour</button>
 		{/if}
+		<button role="menuitem" onclick={() => prefs.railAction({ toTop: menu.item })}>Move to top</button>
 		<button role="menuitem" onclick={() => prefs.railAction({ move: menu.item, delta: -1 })}>Move up</button>
 		<button role="menuitem" onclick={() => prefs.railAction({ move: menu.item, delta: 1 })}>Move down</button>
 		{#if 'folder' in menu.item}
@@ -246,15 +291,49 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border-radius: inherit;
 		object-fit: cover;
 	}
+	/* The slots of a list touch, so every height in it means a place. */
+	.list,
+	.members {
+		display: flex;
+		flex-direction: column;
+		flex: none;
+		align-items: center;
+	}
+	.list {
+		width: 100%;
+		margin: -4px 0;
+	}
 	.slot {
+		position: relative;
 		display: grid;
 		place-items: center;
 		flex: none;
+		align-self: stretch;
+		padding: 4px 0;
+	}
+	/* The line is in the space between the icons, so nothing moves for it. */
+	.slot.above::before,
+	.slot.below::after {
+		content: '';
+		position: absolute;
+		left: calc(50% - 24px);
+		width: 48px;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--mark, var(--h-rail-icon-selected-bg));
+	}
+	.slot.above::before {
+		top: 0;
+	}
+	.slot.below::after {
+		bottom: 0;
+	}
+	.slot.frame .item {
+		outline: 3px solid var(--mark, var(--h-rail-icon-selected-bg));
 		border-radius: var(--h-radius-xl);
 	}
-	.slot.over {
-		outline: 2px dashed var(--accent);
-		outline-offset: 2px;
+	.slot.lifted {
+		opacity: 0.35;
 	}
 	.end {
 		flex: 1;
@@ -275,11 +354,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--h-rail-icon-hover);
 	}
 	.members {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.4rem 0;
+		/* A sidebar surface, not the rail: the accent shows on it in both themes. */
+		--mark: var(--accent);
+		margin: 4px 0;
+		padding: 0.15rem 0;
 		width: 56px;
 		border-radius: 14px;
 		background: var(--bg-hover);

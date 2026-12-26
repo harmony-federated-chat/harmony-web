@@ -263,7 +263,7 @@ describe('P5: the rail after a break', () => {
 		link(app, true);
 		await vi.advanceTimersByTimeAsync(100);
 		expect(folder(app)).toEqual([far.id]);
-		await app.prefs.dropAtRailEnd({ community: home.id });
+		await app.prefs.dropOnRail({ community: home.id }, { end: true });
 		await app.prefs.railAction({ newFolder: home.id });
 		expect(save).not.toHaveBeenCalled();
 		load.mockImplementation(real);

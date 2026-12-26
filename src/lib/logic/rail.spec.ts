@@ -3,7 +3,8 @@
 
 // The cases of the desktop's `rail.rs` tests, for the web.
 import { describe, expect, it } from 'vitest';
-import { FOLDER_COLORS, MAX_FOLDERS, Rail, newFolderId } from './rail.svelte';
+import type { RailItem } from '../backend/types';
+import { FOLDER_COLORS, MAX_FOLDERS, Rail, newFolderId, type Place, type Target } from './rail.svelte';
 
 const rail = (ids: string[]): Rail => {
 	const r = new Rail();
@@ -15,7 +16,102 @@ const show = (r: Rail): string => r.entries.map((e) => ('folder' in e ? '[' + e.
 const c = (id: string) => ({ community: id });
 const f = (id: string) => ({ folder: id });
 
+const drop = (r: Rail, dragged: RailItem, target: Target): boolean => r.dropTo(dragged, r.place(dragged, target));
+/** The middle of an icon. */
+const on = (item: RailItem): Target => ({ item, at: 0.5 });
+/** The upper part of an icon. */
+const above = (item: RailItem): Target => ({ item, at: 0.1 });
+const end: Target = { end: true };
+/** An item in a case: `a` is a community, `F` the folder. */
+const named = (s: string): RailItem => (s === 'F' ? { folder: 'F' } : { community: s });
+
+function told(p: Place): string {
+	if ('nothing' in p) return 'nothing';
+	if ('group' in p) return `folder with ${p.group}`;
+	if ('into' in p) return `into ${p.into}`;
+	const at = p.before ? `before ${'community' in p.before ? p.before.community : p.before.folder}` : 'last';
+	return p.folder === null ? at : `in ${p.folder} ${at}`;
+}
+
 describe('the rail', () => {
+	// The desktop has the same table (`rail.rs`).
+	it('places of a drop', () => {
+		// The rail is `a b [c d] e`; the folder is F.
+		const start = () => {
+			const r = new Rail();
+			r.setLayout([{ community: 'a' }, { community: 'b' }, { folder: { id: 'F', name: null, color: null, communities: ['c', 'd'] } }, { community: 'e' }], ['a', 'b', 'c', 'd', 'e']);
+			return r;
+		};
+		const item = (s: string, at: number): Target => ({ item: named(s), at });
+		const top: Target = { top: true };
+		const folderTop: Target = { folderTop: 'F' };
+		const folderEnd: Target = { folderEnd: 'F' };
+		const cases: [string, Target, string, string][] = [
+			['e', top, 'before a', 'e a b [c d]'],
+			['a', top, 'nothing', ''],
+			['a', end, 'last', 'b [c d] e a'],
+			['e', end, 'nothing', ''],
+			['e', item('a', 0.1), 'before a', 'e a b [c d]'],
+			['e', item('a', -0.05), 'before a', 'e a b [c d]'],
+			['e', item('a', 0.9), 'before b', 'a e b [c d]'],
+			['a', item('b', 0.9), 'before F', 'b a [c d] e'],
+			['a', item('b', 0.1), 'nothing', ''],
+			['b', item('a', 0.9), 'nothing', ''],
+			['e', item('a', 0.25), 'folder with a', '[a e] b [c d]'],
+			['e', item('a', 0.75), 'folder with a', '[a e] b [c d]'],
+			['a', item('a', 0.5), 'nothing', ''],
+			['c', item('a', 0.5), 'folder with a', '[a c] b [d] e'],
+			['a', item('F', 0.5), 'into F', 'b [c d a] e'],
+			['c', item('F', 0.5), 'nothing', ''],
+			['a', item('F', 0.1), 'before F', 'b a [c d] e'],
+			['a', item('F', 0.9), 'before e', 'b [c d] a e'],
+			['c', item('F', 0.1), 'before F', 'a b c [d] e'],
+			['c', item('a', 0.1), 'before a', 'c a b [d] e'],
+			['d', top, 'before a', 'd a b [c] e'],
+			['c', item('d', 0.9), 'in F last', 'a b [d c] e'],
+			['d', item('c', 0.1), 'in F before c', 'a b [d c] e'],
+			['c', item('d', 0.1), 'nothing', ''],
+			['a', item('d', 0.3), 'in F before d', 'b [c a d] e'],
+			['a', folderTop, 'in F before c', 'b [a c d] e'],
+			['a', folderEnd, 'in F last', 'b [c d a] e'],
+			['d', folderEnd, 'nothing', ''],
+			['F', top, 'before a', '[c d] a b e'],
+			['F', end, 'last', 'a b e [c d]'],
+			['F', item('b', 0.4), 'before b', 'a [c d] b e'],
+			['F', item('b', 0.6), 'nothing', ''],
+			['F', item('e', 0.6), 'last', 'a b e [c d]'],
+			['F', item('c', 0.5), 'nothing', ''],
+			['F', folderEnd, 'nothing', ''],
+		];
+		for (const [dragged, target, place, after] of cases) {
+			const r = start();
+			const answer = r.place(named(dragged), target);
+			const label = `${dragged} on ${JSON.stringify(target)}`;
+			expect(told(answer), label).toBe(place);
+			const changed = r.dropTo(named(dragged), answer);
+			expect(changed, label).toBe(place !== 'nothing');
+			expect(show(r), label).toBe(changed ? after : 'a b [c d] e');
+		}
+	});
+
+	it('an emptied folder goes and the place stays', () => {
+		const r = rail(['a', 'b', 'c']);
+		r.toggleOpen(r.newFolder('a')!);
+		expect(drop(r, named('a'), { item: named('b'), at: 0.9 })).toBe(true);
+		expect(show(r)).toBe('b a c');
+		expect(r.openFolder()).toBeUndefined();
+	});
+
+	it('move to top', () => {
+		const r = rail(['a', 'b', 'c', 'd']);
+		r.group('c', 'd');
+		expect(r.moveToTop(named('d'))).toBe(true);
+		expect(show(r)).toBe('a b [d c]');
+		expect(r.moveToTop(named('a'))).toBe(false);
+		expect(r.moveToTop({ folder: r.folderOf('c')!.id })).toBe(true);
+		expect(show(r)).toBe('[d c] a b');
+	});
+
 	it('folder ids are ULIDs', () => {
 		const id = newFolderId();
 		expect(id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -41,29 +137,29 @@ describe('the rail', () => {
 
 	it('dragging a community onto another makes a folder', () => {
 		const r = rail(['a', 'b', 'c']);
-		expect(r.dropOn(c('c'), c('a'))).toBe(true);
+		expect(drop(r, c('c'), on(c('a')))).toBe(true);
 		expect(show(r)).toBe('[a c] b');
 		expect(r.folderOf('c')).toBeDefined();
 	});
 
 	it('grouping keeps the place of the target', () => {
 		const r = rail(['a', 'b', 'c', 'd']);
-		expect(r.dropOn(c('a'), c('c'))).toBe(true);
+		expect(drop(r, c('a'), on(c('c')))).toBe(true);
 		expect(show(r)).toBe('b [c a] d');
 	});
 
 	it('dropping on a folder or a member adds to it', () => {
 		let r = rail(['a', 'b', 'c', 'd']);
 		const id = r.group('a', 'b')!;
-		expect(r.dropOn(c('c'), f(id))).toBe(true);
+		expect(drop(r, c('c'), on(f(id)))).toBe(true);
 		expect(show(r)).toBe('[a b c] d');
-		expect(r.dropOn(c('d'), c('b'))).toBe(true);
+		expect(drop(r, c('d'), on(c('b')))).toBe(true);
 		expect(show(r)).toBe('[a d b c]');
 		// The last community leaving a folder removes it (a member dropped on the rail leaves).
 		r = rail(['a', 'b', 'c']);
 		const one = r.newFolder('a')!;
 		expect(show(r)).toBe('[a] b c');
-		expect(r.dropOn(c('a'), c('c'))).toBe(true);
+		expect(drop(r, c('a'), above(c('c')))).toBe(true);
 		expect(show(r)).toBe('b a c');
 		expect(r.folder(one)).toBeUndefined();
 	});
@@ -144,40 +240,40 @@ describe('the rail', () => {
 		const r = rail(['a', 'b', 'c', 'd']);
 		const id = r.group('a', 'b')!;
 		expect(show(r)).toBe('[a b] c d');
-		expect(r.dropOn(f(id), c('d'))).toBe(true);
+		expect(drop(r, f(id), on(c('d')))).toBe(true);
 		expect(show(r)).toBe('c [a b] d');
 		// A member of a folder is not a place in the rail.
 		r.group('c', 'd');
 		expect(show(r)).toBe('[c d] [a b]');
-		expect(r.dropOn(f(id), c('d'))).toBe(false);
+		expect(drop(r, f(id), on(c('d')))).toBe(false);
 	});
 
 	it('dragging a member onto the rail takes it out before the target', () => {
 		let r = rail(['a', 'b', 'c', 'd']);
 		r.group('b', 'c');
 		expect(show(r)).toBe('a [b c] d');
-		expect(r.dropOn(c('c'), c('a'))).toBe(true);
+		expect(drop(r, c('c'), above(c('a')))).toBe(true);
 		expect(show(r)).toBe('c a [b] d');
-		expect(r.dropOn(c('b'), c('d'))).toBe(true);
+		expect(drop(r, c('b'), above(c('d')))).toBe(true);
 		expect(show(r)).toBe('c a b d');
 		// Dropped on a folder in the rail: it moves into that folder.
 		r = rail(['a', 'b', 'c', 'd']);
 		const id = r.group('c', 'd')!;
 		r.group('a', 'b');
 		expect(show(r)).toBe('[a b] [c d]');
-		expect(r.dropOn(c('b'), f(id))).toBe(true);
+		expect(drop(r, c('b'), on(f(id)))).toBe(true);
 		expect(show(r)).toBe('[a] [c d b]');
 	});
 
 	it('dragging a member to empty rail space puts it last', () => {
 		const r = rail(['a', 'b', 'c']);
 		r.group('a', 'b');
-		expect(r.dropAtEnd(c('a'))).toBe(true);
+		expect(drop(r, c('a'), end)).toBe(true);
 		expect(show(r)).toBe('[b] c a');
-		expect(r.dropAtEnd(c('b'))).toBe(true);
+		expect(drop(r, c('b'), end)).toBe(true);
 		expect(show(r)).toBe('c a b');
-		expect(r.dropAtEnd(c('b'))).toBe(false);
-		expect(r.dropAtEnd(c('nope'))).toBe(false);
+		expect(drop(r, c('b'), end)).toBe(false);
+		expect(drop(r, c('nope'), end)).toBe(false);
 	});
 
 	it('dragging a member between folders', () => {
@@ -185,9 +281,9 @@ describe('the rail', () => {
 		const f1 = r.group('a', 'b')!;
 		const f2 = r.group('c', 'd')!;
 		expect(show(r)).toBe('[a b] [c d]');
-		expect(r.dropOn(c('a'), f(f2))).toBe(true);
+		expect(drop(r, c('a'), on(f(f2)))).toBe(true);
 		expect(show(r)).toBe('[b] [c d a]');
-		expect(r.dropOn(c('d'), c('b'))).toBe(true);
+		expect(drop(r, c('d'), on(c('b')))).toBe(true);
 		expect(show(r)).toBe('[d b] [c a]');
 		expect(r.folder(f1)).toBeDefined();
 	});
@@ -195,8 +291,8 @@ describe('the rail', () => {
 	it('dropping a member on its own folder or place changes nothing', () => {
 		const r = rail(['a', 'b', 'c']);
 		const id = r.group('a', 'b')!;
-		expect(r.dropOn(c('b'), f(id))).toBe(false);
-		expect(r.dropOn(c('b'), c('b'))).toBe(false);
+		expect(drop(r, c('b'), on(f(id)))).toBe(false);
+		expect(drop(r, c('b'), on(c('b')))).toBe(false);
 		expect(show(r)).toBe('[a b] c');
 	});
 

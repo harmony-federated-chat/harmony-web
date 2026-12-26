@@ -12,7 +12,7 @@ import type { Channel, DmInvite, DmPrivacy, Id, Message, RailItem } from '../bac
 import type { Step } from '../logic/chanlayout';
 import { Settings, updateFor, type Choice, type Scope } from '../logic/notif.svelte';
 import { existing, movePin, pin, unpin } from '../logic/pins';
-import { Rail } from '../logic/rail.svelte';
+import { Rail, type Target } from '../logic/rail.svelte';
 import { Receipts } from '../logic/receipts.svelte';
 import { mentionsUser } from '../logic/unread';
 import { permission, shouldNotify, type Permission } from '../logic/notify';
@@ -32,6 +32,7 @@ export type RailAction =
 	| { addTo: Id; folder: Id }
 	| { removeFromFolder: Id }
 	| { move: RailItem; delta: number }
+	| { toTop: RailItem }
 	| { color: Id; value: string | null }
 	| { dissolve: Id }
 	| { rename: Id };
@@ -302,6 +303,7 @@ export class PrefsState {
 		else if ('addTo' in action) changed = r.addToFolder(action.addTo, action.folder, null);
 		else if ('removeFromFolder' in action) changed = r.removeFromFolder(action.removeFromFolder);
 		else if ('move' in action) changed = r.moveItem(action.move, action.delta);
+		else if ('toTop' in action) changed = r.moveToTop(action.toTop);
 		else if ('color' in action) changed = r.recolor(action.color, action.value);
 		else if ('dissolve' in action) changed = r.dissolve(action.dissolve);
 		else if ('rename' in action) {
@@ -328,13 +330,9 @@ export class PrefsState {
 		return item.community;
 	}
 
-	/** Dropping a rail item on another one; saves if the arrangement changed. */
-	async dropOnRail(from: RailItem, to: RailItem) {
-		if (this.rail.dropOn(from, to)) await this.saveRail();
-	}
-
-	async dropAtRailEnd(from: RailItem) {
-		if (this.rail.dropAtEnd(from)) await this.saveRail();
+	/** Lets go of a rail item over `target`; saves if the arrangement changed. */
+	async dropOnRail(from: RailItem, target: Target) {
+		if (this.rail.dropTo(from, this.rail.place(from, target))) await this.saveRail();
 	}
 
 	/** The arrangement came from another device: shown once the changes stop coming (a change
