@@ -66,10 +66,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </Dialog>
 
 <style>
+	/* One size for every tab, so that the window stands still; a long tab scrolls. */
 	.layout {
 		display: flex;
 		gap: 1.5rem;
-		min-height: 24rem;
+		height: min(44rem, 75vh);
 	}
 	nav {
 		display: flex;
@@ -93,7 +94,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	section {
 		flex: 1;
 		min-width: 0;
-		max-height: 70vh;
+		min-height: 0;
+	}
+	nav,
+	section {
 		overflow-y: auto;
 		/* Room for the focus ring of a field at the edge, which the scrolling would cut off. */
 		margin: -5px;
@@ -109,6 +113,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			flex-wrap: wrap;
 			align-items: center;
 			width: auto;
+			overflow: visible;
 		}
 		nav small {
 			width: 100%;

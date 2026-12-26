@@ -626,6 +626,16 @@ test('community management: categories, channels, roles, permissions and setting
 	// Community settings: name, description, icon and banner.
 	await fromCommunityMenu(a1.page, 'Community settings');
 	const settings = a1.page.getByRole('dialog', { name: 'Community settings' });
+	// The window has the same size on every tab.
+	const sizes = new Set<string>();
+	for (const tab of await settings.getByRole('navigation').getByRole('button').all()) {
+		await tab.click();
+		await expect(tab).toHaveAttribute('aria-current', 'page');
+		const box = (await settings.boundingBox())!;
+		sizes.add(`${Math.round(box.width)}x${Math.round(box.height)}`);
+	}
+	expect([...sizes]).toHaveLength(1);
+	await settings.getByRole('navigation').getByRole('button').first().click();
 	await settings.getByLabel('Description').fill('Where the tests live');
 	await settings.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(settings.getByText('Saved.')).toBeVisible();
