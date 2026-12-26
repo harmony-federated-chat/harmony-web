@@ -1229,7 +1229,7 @@ export class WasmBackend implements Backend {
 	async getInvite(code: string, host?: string | null): Promise<InvitePreview | null> {
 		type Preview = {
 			kind?: string;
-			community?: { name?: string; member_count?: number };
+			community?: { id?: string; name?: string; description?: string | null; member_count?: number };
 			inviter?: { fid?: string; display_name?: string };
 			signup_available?: boolean;
 		};
@@ -1256,6 +1256,8 @@ export class WasmBackend implements Backend {
 			kind: p.kind === 'dm' ? 'dm' : 'community',
 			communityName: p.community?.name ?? '',
 			memberCount: p.community?.member_count ?? 0,
+			...(p.community?.id ? { communityId: p.community.id } : {}),
+			...(p.community?.description ? { description: p.community.description } : {}),
 			inviterName: p.inviter?.display_name || (p.inviter?.fid ? userOf(p.inviter.fid).displayName : 'Someone'),
 			...(foreign ? { host: foreign } : {}),
 			...(p.signup_available ? { signup: true } : {})

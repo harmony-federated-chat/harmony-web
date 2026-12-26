@@ -300,6 +300,9 @@ export interface InvitePreview {
 	/** A personal invite (`dm`) opens a chat with the inviter; the default is a community. */
 	kind?: 'community' | 'dm';
 	communityName: string;
+	/** To tell whether the person is a member already. */
+	communityId?: Id;
+	description?: string;
 	memberCount: number;
 	inviterName: string;
 	/** The server the invite is on, when it is not the person's own. */

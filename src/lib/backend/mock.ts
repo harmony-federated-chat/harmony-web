@@ -1060,6 +1060,7 @@ export class MockBackend implements Backend {
 		const c = this.community(id);
 		return this.delay({
 			code,
+			communityId: id,
 			communityName: c.community.name,
 			memberCount: c.members.length,
 			inviterName: this.users.get(c.community.ownerId)?.displayName ?? 'Someone'

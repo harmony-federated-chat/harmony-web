@@ -208,7 +208,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 		createInvite: async () => ({ code: 'abc' }),
 		previewInviteOn: async (domain, code) => {
 			log.push(`previewInviteOn ${domain} ${code}`);
-			return { kind: 'community', community: { id: 'fx', name: 'Elsewhere', member_count: 3 }, inviter: { fid: 'zed@a.example', display_name: 'Zed' } };
+			return { kind: 'community', community: { id: 'fx', name: 'Elsewhere', description: 'Far away', member_count: 3 }, inviter: { fid: 'zed@a.example', display_name: 'Zed' } };
 		},
 		acceptDmInvite: async (domain, code) => {
 			log.push(`acceptDmInvite ${domain} ${code}`);
@@ -598,7 +598,7 @@ describe('WasmBackend: chat', () => {
 	it('previews and joins an invite of another server on that server', async () => {
 		const { b, f } = await signedIn();
 		expect(await b.getInvite('k9', 'a.example:8443')).toEqual({
-			code: 'k9', kind: 'community', communityName: 'Elsewhere', memberCount: 3, inviterName: 'Zed', host: 'a.example:8443'
+			code: 'k9', kind: 'community', communityName: 'Elsewhere', memberCount: 3, inviterName: 'Zed', communityId: 'fx', description: 'Far away', host: 'a.example:8443'
 		});
 		// Looking at the link joins nothing and opens no connection to that server.
 		expect(f.log.filter((l) => /nvite|connectHost/.test(l))).toEqual(['previewInviteOn a.example:8443 k9']);
