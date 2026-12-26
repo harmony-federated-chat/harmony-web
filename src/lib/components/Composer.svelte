@@ -364,7 +364,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		</button>
 	</div>
 	<div class="typing" aria-live="polite">{typing}&nbsp;</div>
-	<p class="hint">Enter to send, Shift+Enter for a new line. Ctrl+B bold, Ctrl+I italic, Ctrl+E code. Attach files with the paperclip.</p>
 </div>
 
 <style>
@@ -404,17 +403,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		right: 0;
 		bottom: 2.6rem;
 		z-index: 20;
-	}
-	.hint {
-		margin: 0.25rem 0 0;
-		font-size: 0.7rem;
-		color: var(--text-muted);
-	}
-	/* Keyboard shortcuts mean nothing on a touch screen. */
-	@media (hover: none) and (pointer: coarse) {
-		.hint {
-			display: none;
-		}
 	}
 	.composer {
 		flex: none;

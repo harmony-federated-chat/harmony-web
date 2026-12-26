@@ -149,15 +149,13 @@ test('the pinned messages lane shows its header above the list', async ({ page }
 	await expect(page.locator('aside.pins')).not.toContainText('menu that appears when you point');
 });
 
-test('the composer fits the phone: send button inside, no keyboard hints', async ({ page }) => {
+test('the composer fits the phone: send button inside', async ({ page }) => {
 	await openChannel(page);
 	const row = page.locator('.composer .row');
 	const send = page.getByRole('button', { name: 'Send message' });
 	const r = (await row.boundingBox())!;
 	const b = (await send.boundingBox())!;
 	expect(b.x + b.width).toBeLessThanOrEqual(r.x + r.width);
-	// Enter, Shift+Enter and Ctrl shortcuts mean nothing on a touch keyboard.
-	await expect(page.getByText('Shift+Enter for a new line')).toBeHidden();
 });
 
 test('follow-up messages sit one line apart, without blank lines', async ({ page }) => {
