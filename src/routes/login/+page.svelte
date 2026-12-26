@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { APP_NAME } from '../../lib/app';
+	import DownloadLink from '../../lib/components/DownloadLink.svelte';
 	import Qr from '../../lib/components/Qr.svelte';
 	import { NOT_SECURE, safeNext } from '../../lib/logic/invite';
 	import { inviteSignupPath } from '../../lib/logic/routes';
@@ -126,6 +127,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				No account yet? <a href={signup} data-sveltekit-reload>Create one with this invite</a>
 			</p>
 		{/if}
+		<DownloadLink />
 		{/if}
 	</div>
 </main>

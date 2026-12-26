@@ -7,6 +7,7 @@
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
+import { isServerPage } from '../lib/logic/downloads';
 import { clickAction, notificationFor, OWNER_LOCK } from '../lib/logic/push';
 import { servedFromCache } from '../lib/logic/pwa';
 
@@ -48,6 +49,8 @@ sw.addEventListener('fetch', (event) => {
 	if (!active || !root) return;
 	const req = event.request;
 	if (req.method !== 'GET') return;
+	// Offline too: the shell has no page to show for these.
+	if (isServerPage(req.url, appRoot)) return;
 	if (req.mode === 'navigate') {
 		// The server answers every page path with the shell; offline, the cached shell does.
 		event.respondWith(fetch(req).catch(async () => (await caches.match(SHELL, { ignoreVary: true })) ?? Response.error()));

@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import DownloadLink from '../../lib/components/DownloadLink.svelte';
 	import { counted } from '../../lib/logic/text';
 	import { plainText } from '../../lib/logic/errors';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -227,6 +228,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				onclick={() => (section = id as SettingsSection)}>{label}</button
 			>
 		{/each}
+		<DownloadLink />
 		<button class="logout" disabled={checking} onclick={logout}>
 			<Icon name="logout" size={16} /> {checking ? 'Checking...' : 'Sign out'}
 		</button>

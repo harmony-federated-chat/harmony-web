@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- "Get the desktop app" in the settings and on the sign-in page, when the server offers it at `/download` (not on phones).
+
 ### Fixed
 
 - Dragging a community or folder in the rail shows where it will land (a line between icons, or a frame for a folder) and every place can be reached, the top too: the upper and lower quarter of an icon put it before or after. The same inside an open folder, and the menu has "Move to top".
