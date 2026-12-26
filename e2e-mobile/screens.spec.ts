@@ -170,11 +170,14 @@ test('follow-up messages sit one line apart, without blank lines', async ({ page
 	const log = page.getByRole('log');
 	const rows = ['one', 'two', 'three'].map((t) => log.locator('.msg').filter({ has: page.locator('.md', { hasText: new RegExp(`^\\s*${t}\\s*$`) }) }).last());
 	await expect(rows[2]).toBeVisible();
-	const two = (await rows[1].boundingBox())!;
-	const three = (await rows[2].boundingBox())!;
-	// A one-line follow-up is about one line of text tall (24px plus a little padding).
-	expect(three.y - two.y).toBeLessThan(34);
-	expect(three.height).toBeLessThan(34);
+	// Measured again until it holds: a sent message takes the place of the one being sent.
+	await expect(async () => {
+		const two = (await rows[1].boundingBox())!;
+		const three = (await rows[2].boundingBox())!;
+		// A one-line follow-up is about one line of text tall (24px plus a little padding).
+		expect(three.y - two.y).toBeLessThan(34);
+		expect(three.height).toBeLessThan(34);
+	}).toPass({ timeout: 10_000 });
 });
 
 test('a DM header fits a phone screen: the title shrinks, the buttons stay inside', async ({ page }) => {
