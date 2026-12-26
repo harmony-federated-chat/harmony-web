@@ -41,7 +41,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const emojiText = $derived(ui.form.emoji ? ('unicode' in ui.form.emoji ? ui.form.emoji.unicode : `:${ui.form.emoji.custom.name}:`) : '');
 </script>
 
-<Dialog bind:open={ui.open} title="Set status">
+<Dialog pop bind:open={ui.open} title="Set status">
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();

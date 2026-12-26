@@ -69,7 +69,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </Dialog>
 
-<Dialog bind:open={() => !!m.newChannel, (v) => { if (!v) m.newChannel = null; }} title="New channel">
+<Dialog pop bind:open={() => !!m.newChannel, (v) => { if (!v) m.newChannel = null; }} title="New channel">
 	{#if m.newChannel}
 		{@const f = m.newChannel}
 		{@const cats = app.structure[f.community]?.categories ?? []}
@@ -107,7 +107,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </Dialog>
 
-<Dialog bind:open={() => !!m.newCategory, (v) => { if (!v) m.newCategory = null; }} title="New category">
+<Dialog pop bind:open={() => !!m.newCategory, (v) => { if (!v) m.newCategory = null; }} title="New category">
 	{#if m.newCategory}
 		{@const f = m.newCategory}
 		<form onsubmit={createCategory}>
@@ -126,7 +126,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </Dialog>
 
-<Dialog bind:open={() => !!m.renaming, (v) => { if (!v) m.renaming = null; }} title="Rename">
+<Dialog pop bind:open={() => !!m.renaming, (v) => { if (!v) m.renaming = null; }} title="Rename">
 	{#if m.renaming}
 		{@const f = m.renaming}
 		<form onsubmit={rename}>

@@ -3,9 +3,10 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { placeNear, type Edges } from '../logic/place-near';
+	import { lastPress } from '../logic/last-press';
 
 	let {
 		open = $bindable(false),
@@ -13,8 +14,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		wide = false,
 		locked = false,
 		near = null,
+		pop = false,
 		children
-	}: { open: boolean; title: string; wide?: boolean; locked?: boolean; near?: Edges | null; children: Snippet } = $props();
+	}: { open: boolean; title: string; wide?: boolean; locked?: boolean; near?: Edges | null; pop?: boolean; children: Snippet } = $props();
 
 	let el: HTMLDialogElement | undefined = $state();
 
@@ -24,15 +26,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!open && el.open) el.close();
 	});
 
-	/** Beside `near`, what was pressed; `null` is the middle of the screen. */
+	/** What it stands beside: `near`, or with `pop` whatever was pressed to open it. */
+	let beside = $state.raw<Edges | null>(null);
+	/** Something was typed or chosen: a press outside must not throw it away. */
+	let touched = false;
+	$effect(() => {
+		touched = false;
+		beside = open ? (near ?? (pop ? untrack(() => lastPress()) : null)) : null;
+	});
+
+	/** Its corner then; `null` is the middle of the screen. */
 	let place = $state<{ left: number; top: number } | null>(null);
 	$effect(() => {
-		if (!el || !open || !near) {
+		if (!el || !open || !beside) {
 			place = null;
 			return;
 		}
 		const card = el;
-		const put = () => (place = placeNear(near, { width: card.offsetWidth, height: card.offsetHeight }, { width: innerWidth, height: innerHeight }));
+		const edges = beside;
+		const put = () => (place = placeNear(edges, { width: card.offsetWidth, height: card.offsetHeight }, { width: innerWidth, height: innerHeight }));
 		// Again when it grows: the content often comes after it opened.
 		const sizes = new ResizeObserver(put);
 		sizes.observe(card);
@@ -46,7 +58,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	/** A press outside a card that stands beside something closes it, as a menu. */
 	function pressed(e: PointerEvent) {
-		if (!near || locked || !el || e.target !== el) return;
+		if (!place || touched || locked || !el || e.target !== el) return;
 		const r = el.getBoundingClientRect();
 		if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) open = false;
 	}
@@ -61,6 +73,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	style:left={place ? `${place.left}px` : undefined}
 	style:top={place ? `${place.top}px` : undefined}
 	onpointerdown={pressed}
+	oninput={() => (touched = true)}
 	oncancel={(e) => locked && e.preventDefault()}
 	onclose={() => (locked && open ? el?.showModal() : (open = false))}
 	aria-label={title}

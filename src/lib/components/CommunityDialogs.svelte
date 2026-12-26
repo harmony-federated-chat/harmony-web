@@ -54,7 +54,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 <!-- The desktop's "Join with an invite": paste a link or a code. -->
-<Dialog bind:open={joining} title="Join with an invite">
+<Dialog pop bind:open={joining} title="Join with an invite">
 	<form onsubmit={join}>
 		<div class="field">
 			<label for="invite-input">Invite link or code</label>
@@ -65,7 +65,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</form>
 </Dialog>
 
-<Dialog bind:open={creating} title="Create a community">
+<Dialog pop bind:open={creating} title="Create a community">
 	{#if form}
 		{@const f = form}
 		<form

@@ -64,7 +64,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<Dialog bind:open={() => !!p.notifDialog, (v) => { if (!v) p.notifDialog = null; }} title="Notifications">
+<Dialog pop bind:open={() => !!p.notifDialog, (v) => { if (!v) p.notifDialog = null; }} title="Notifications">
 	{#if target && setting}
 		<p class="muted">{title}</p>
 		<div class="group" role="group" aria-label="Notify me for">
@@ -90,7 +90,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </Dialog>
 
-<Dialog bind:open={() => p.requestsOpen, (v) => (p.requestsOpen = v)} title="Message requests">
+<Dialog pop bind:open={() => p.requestsOpen, (v) => (p.requestsOpen = v)} title="Message requests">
 	<p class="muted">People who are not in your messages yet. They are not told whether you read this, and nothing from them is loaded until you accept.</p>
 	<div class="list">
 		{#each [...app.dmRequests].reverse() as r (r.id)}
@@ -125,7 +125,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<div class="actions"><button class="btn primary" onclick={() => (p.requestsOpen = false)}>Done</button></div>
 </Dialog>
 
-<Dialog bind:open={() => !!p.privacy, (v) => { if (!v) p.privacy = null; }} title="Who can message me">
+<Dialog pop bind:open={() => !!p.privacy, (v) => { if (!v) p.privacy = null; }} title="Who can message me">
 	{#if p.privacy}
 		<p class="muted">Everyone else sends a request first. You decide whether to accept it.</p>
 		{#if !p.privacy.value}
@@ -166,7 +166,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </Dialog>
 
-<Dialog bind:open={() => !!p.invites, (v) => { if (!v) p.invites = null; }} title="Invite to DM">
+<Dialog pop bind:open={() => !!p.invites, (v) => { if (!v) p.invites = null; }} title="Invite to DM">
 	{#if p.invites}
 		<p class="muted">Share a personal link. Whoever opens it can start a chat with you.</p>
 		{#if !p.invites.list}
@@ -192,7 +192,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </Dialog>
 
-<Dialog bind:open={() => !!p.folderName, (v) => { if (!v) p.folderName = null; }} title="Folder name">
+<Dialog pop bind:open={() => !!p.folderName, (v) => { if (!v) p.folderName = null; }} title="Folder name">
 	{#if p.folderName}
 		<form
 			onsubmit={(e) => {
@@ -214,7 +214,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 </Dialog>
 
-<Dialog bind:open={() => !!p.readers, (v) => { if (!v) p.readers = null; }} title="Read up to here">
+<Dialog pop bind:open={() => !!p.readers, (v) => { if (!v) p.readers = null; }} title="Read up to here">
 	{#if p.readers}
 		<p class="muted">The last message each of them has read.</p>
 		{#each readers as r (r.user)}

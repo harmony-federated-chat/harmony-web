@@ -23,7 +23,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const copy = (text: string) => void navigator.clipboard?.writeText(text).catch(() => {});
 </script>
 
-<Dialog bind:open={() => !!c, (v) => { if (!v) p.cancel(); }} {title}>
+<Dialog pop bind:open={() => !!c, (v) => { if (!v) p.cancel(); }} {title}>
 	{#if c}
 		<p class="muted">Which of your identities should it be? Others only see a persona where you choose it.</p>
 		<div class="group" role="radiogroup" aria-label="Identity">

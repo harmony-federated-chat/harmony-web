@@ -378,7 +378,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</div>
 </div>
 
-<Dialog bind:open={inviteOpen} title="Invite people">
+<Dialog pop bind:open={inviteOpen} title="Invite people">
 	<p class="muted">Share this link. Anyone who opens it can join {community?.name}.</p>
 	<div class="row-inline">
 		<input class="input" readonly value={inviteLink} aria-label="Invite link" onfocus={(e) => e.currentTarget.select()} />

@@ -118,7 +118,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<Dialog bind:open title="Write to somebody">
+<Dialog pop bind:open title="Write to somebody">
 	<form onsubmit={submit}>
 		{#if chosen.length}
 			<ul class="chosen" aria-label="To">

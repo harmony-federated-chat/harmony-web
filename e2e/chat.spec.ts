@@ -512,8 +512,17 @@ test('bio, avatar and status are seen by another user', async ({ browser }) => {
 	await expect(a1.page.getByText('Bio saved.')).toBeVisible();
 	await a1.page.locator('input[type=file]').first().setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
 	await expect(a1.page.getByText('Avatar changed.')).toBeVisible();
-	await a1.page.getByRole('button', { name: 'Set status' }).first().click();
+	const statusButton = a1.page.getByRole('button', { name: 'Set status' }).first();
+	await statusButton.click();
 	const statusDialog = a1.page.getByRole('dialog', { name: 'Set status' });
+	// It opens beside its button, and a press outside closes it while nothing was typed.
+	const from = (await statusButton.boundingBox())!;
+	const small = (await statusDialog.boundingBox())!;
+	expect(Math.abs(small.x - (from.x + from.width + 8))).toBeLessThan(3);
+	expect(small.y + small.height).toBeLessThanOrEqual(a1.page.viewportSize()!.height);
+	await a1.page.mouse.click(small.x + small.width + 60, 200);
+	await expect(statusDialog).toBeHidden();
+	await statusButton.click();
 	await statusDialog.getByLabel('Status text').fill('Writing e2e');
 	await statusDialog.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(statusDialog).toHaveCount(0);

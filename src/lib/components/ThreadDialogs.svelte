@@ -68,7 +68,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<Dialog bind:open={starting} title="Start a thread">
+<Dialog pop bind:open={starting} title="Start a thread">
 	{#if t.starting}
 		<form onsubmit={start}>
 			<p class="note">Replies go to the thread, not to the channel.</p>
