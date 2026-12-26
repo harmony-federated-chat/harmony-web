@@ -41,5 +41,29 @@ test('a community is dragged to the top of the rail and stays there', async ({ b
 	await t.page.waitForTimeout(1000);
 	await t.page.reload();
 	await expect.poll(order).toEqual(['Charlie', 'Alpha', 'Bravo']);
+
+	// An open folder: the space around its list is the list's, not the end of the rail.
+	const bravo = rail.getByRole('button', { name: 'Bravo', exact: true });
+	await bravo.dragTo(alpha, { targetPosition: { x: 24, y: 24 } });
+	await rail.getByRole('button', { name: 'Folder' }).click();
+	const list = rail.getByRole('group', { name: 'In Folder' });
+	await expect(list).toBeVisible();
+	const start = (await charlie.boundingBox())!;
+	const around = (await list.boundingBox())!;
+	const hold = async (x: number, y: number) => {
+		await t.page.mouse.move(x, y, { steps: 4 });
+		await t.page.mouse.move(x, y + 1);
+	};
+	await t.page.mouse.move(start.x + 24, start.y + 24);
+	await t.page.mouse.down();
+	await hold(around.x + 28, around.y - 3);
+	await expect(list.locator('.slot.above')).toHaveCount(1);
+	await hold(around.x - 4, around.y + 10);
+	await expect(list.locator('.slot.above')).toHaveCount(1);
+	// Below it: after the folder, which is last here, so the line is under the list.
+	await hold(around.x + 28, around.y + around.height + 1);
+	await expect(rail.locator('.folder-list.below')).toHaveCount(1);
+	await t.page.mouse.up();
+	await expect.poll(order).toEqual(['Alpha', 'Bravo', 'Charlie']);
 	await t.context.close();
 });

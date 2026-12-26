@@ -68,11 +68,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const box = (e: DragEvent) => (e.currentTarget as HTMLElement).getBoundingClientRect();
 	/** Outside the icons: above the first one, or below the last. */
 	const outside = area((e) => (e.clientY < (divider?.getBoundingClientRect().bottom ?? 0) + 4 ? { top: true } : { end: true }));
-	const members = (folder: string) => area((e) => (e.clientY < box(e).top + box(e).height / 2 ? { folderTop: folder } : { folderEnd: folder }));
+	/** Around the list of the open folder: above and beside it is the list, below it is the
+	 * lower part of the folder. */
+	const members = (folder: string) =>
+		area((e) => {
+			const list = (e.currentTarget as HTMLElement).firstElementChild!.getBoundingClientRect();
+			if (e.clientY >= list.bottom) return { item: { folder }, at: 1 };
+			return e.clientY < list.top + list.height / 2 ? { folderTop: folder } : { folderEnd: folder };
+		});
+	// The browser may send no `dragend` to an element that is gone: a held item that another
+	// device moves or removes ends the drag, so it cannot act on what is dragged later.
+	let heldIn: string | null | undefined;
+	$effect(() => {
+		if (dragged && prefs.rail.listOf(dragged) !== heldIn) stop();
+	});
 	function dnd(item: RailItem) {
 		return {
 			draggable: true,
 			ondragstart: (e: DragEvent) => {
+				heldIn = prefs.rail.listOf(item);
 				dragged = item;
 				prefs.railMenu = null;
 				e.dataTransfer?.setData('text/plain', keyOf(item));
@@ -152,7 +166,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				class="slot"
 				class:frame={framed(item)}
 				class:above={line === 'above'}
-				class:below={line === 'below'}
+				class:below={line === 'below' && !open}
 				class:lifted={lifted && dragged && sameItem(dragged, item)}
 				role="presentation"
 				{...dnd(item)}
@@ -175,11 +189,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</button>
 			</div>
 			{#if open}
-				<div class="members" role="group" aria-label="In {folderTitle(f)}" {...members(f.id)}>
-					{#each f.communities as id, j (id)}
-						{@const c = community(id)}
-						{#if c}{@render tile(c, f.id, j === f.communities.length - 1)}{/if}
-					{/each}
+				<div class="folder-list" class:below={line === 'below'} role="presentation" {...members(f.id)}>
+					<div class="members" role="group" aria-label="In {folderTitle(f)}">
+						{#each f.communities as id, j (id)}
+							{@const c = community(id)}
+							{#if c}{@render tile(c, f.id, j === f.communities.length - 1)}{/if}
+						{/each}
+					</div>
 				</div>
 			{/if}
 		{/if}
@@ -311,9 +327,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-self: stretch;
 		padding: 4px 0;
 	}
+	/* The open folder's list with the space around it. */
+	.folder-list {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: none;
+		align-items: center;
+		align-self: stretch;
+		padding: 4px 0;
+	}
 	/* The line is in the space between the icons, so nothing moves for it. */
 	.slot.above::before,
-	.slot.below::after {
+	.slot.below::after,
+	.folder-list.below::after {
 		content: '';
 		position: absolute;
 		left: calc(50% - 24px);
@@ -325,7 +352,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.slot.above::before {
 		top: 0;
 	}
-	.slot.below::after {
+	.slot.below::after,
+	.folder-list.below::after {
 		bottom: 0;
 	}
 	.slot.frame .item {
@@ -356,7 +384,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.members {
 		/* A sidebar surface, not the rail: the accent shows on it in both themes. */
 		--mark: var(--accent);
-		margin: 4px 0;
 		padding: 0.15rem 0;
 		width: 56px;
 		border-radius: 14px;

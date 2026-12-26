@@ -102,6 +102,16 @@ describe('the rail', () => {
 		expect(r.openFolder()).toBeUndefined();
 	});
 
+	// What a drag watches: it ends when the held item leaves where it was (another device).
+	it('the list an item is in', () => {
+		const r = rail(['a', 'b', 'c']);
+		expect(r.listOf(named('a'))).toBeNull();
+		expect(r.listOf(named('gone'))).toBeUndefined();
+		const folder = r.newFolder('a')!;
+		expect(r.listOf(named('a'))).toBe(folder);
+		expect(r.listOf({ folder })).toBeNull();
+	});
+
 	it('move to top', () => {
 		const r = rail(['a', 'b', 'c', 'd']);
 		r.group('c', 'd');

@@ -112,6 +112,12 @@ export class Rail {
 		if (!this.openFolder()) this.open = null;
 	}
 
+	/** The folder the item is in, null for the rail itself, undefined when it is in neither. */
+	listOf(item: RailItem): Id | null | undefined {
+		if (this.position(item) < 0) return undefined;
+		return 'community' in item ? (this.folderOf(item.community)?.id ?? null) : null;
+	}
+
 	// -- opening --
 
 	/** Opens the folder, or closes it if it is the open one. */
