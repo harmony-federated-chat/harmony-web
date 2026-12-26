@@ -62,7 +62,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		switch (item.kind) {
 			case 'profile':
 			case 'roles':
-				app.openProfile(mm.user, mm.community ?? undefined, mm.conversationId);
+				app.openProfile(mm.user, mm.community ?? undefined, mm.conversationId, { left: mm.x, top: mm.y, right: mm.x, bottom: mm.y });
 				break;
 			case 'message': {
 				try {

@@ -101,7 +101,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<Dialog bind:open title="Profile">
+<Dialog bind:open title="Profile" near={target?.near}>
 	{#if target}
 		<div class="card">
 			<div class="banner">

@@ -529,7 +529,15 @@ test('bio, avatar and status are seen by another user', async ({ browser }) => {
 	await expect(aliceCard.getByText('Hello from the e2e test')).toBeVisible();
 	await expect(aliceCard.getByText('Writing e2e')).toBeVisible();
 	await expect(aliceCard.locator('img')).toBeVisible();
-	await b.page.keyboard.press('Escape');
+	// The card stands beside the row that was pressed, whole on the screen, and a press outside closes it.
+	const row = (await bobMembers.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, `) }).boundingBox())!;
+	const card = (await aliceCard.boundingBox())!;
+	expect(Math.abs(card.x + card.width + 8 - row.x)).toBeLessThan(3);
+	expect(card.y).toBeGreaterThanOrEqual(0);
+	expect(card.y).toBeLessThanOrEqual(row.y + 1);
+	expect(card.y + card.height).toBeLessThanOrEqual(b.page.viewportSize()!.height);
+	await b.page.mouse.click(card.x - 40, card.y + 40);
+	await expect(aliceCard).toBeHidden();
 });
 
 test('community management: categories, channels, roles, permissions and settings', async ({ browser }) => {

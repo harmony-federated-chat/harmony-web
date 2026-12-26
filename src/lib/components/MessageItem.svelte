@@ -232,7 +232,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<strong class="author">{author.name}</strong>
 						<span class="hooked" title="Posted by a webhook. It is not encrypted.">Webhook</span>
 					{:else}
-						<button class="author" onclick={() => app.openProfile(message.authorId, community, message.conversationId)} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, community ?? null, e.clientX, e.clientY, message.conversationId))}>{author.name}</button>
+						<button class="author" onclick={(e) => app.openProfile(message.authorId, community, message.conversationId, e.currentTarget.getBoundingClientRect())} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, community ?? null, e.clientX, e.clientY, message.conversationId))}>{author.name}</button>
 					{/if}
 					<time datetime={new Date(message.createdAt).toISOString()} title={dateAndTime(message.createdAt)}>
 						{clockTime(message.createdAt)}

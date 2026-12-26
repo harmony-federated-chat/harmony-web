@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { TakeState, Unsent } from '../backend/owner';
+import type { Edges } from '../logic/place-near';
 import { notAskedNote } from '../logic/write';
 import { isBlockedDm, isBlockedMessage, listedDms } from '../logic/blocks';
 import { askLogoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
@@ -285,7 +286,7 @@ export class AppState {
 	/** What people wrote about themselves (custom status, activity), by user. */
 	statuses = $state<Record<Id, UserStatus>>({});
 	/** The profile page that is open (who, and which community's roles it shows). */
-	profileOpen = $state<{ userId: Id; communityId?: Id; place?: Id } | null>(null);
+	profileOpen = $state<{ userId: Id; communityId?: Id; place?: Id; near?: Edges } | null>(null);
 	/** "Mention" in the user menu: the composer adds `@name`; `n` makes each request new. */
 	mentionRequest = $state<{ name: string; n: number } | null>(null);
 	/** The "Set status" dialog is open. */
@@ -2580,10 +2581,10 @@ export class AppState {
 	}
 
 	/** `conversationId` is where it was opened from when that is not a community: the persona
-	 * presented there is what the page shows. */
-	openProfile(userId: Id, communityId?: Id, conversationId?: Id) {
+	 * presented there is what the page shows. `near` is what was pressed: the page opens beside it. */
+	openProfile(userId: Id, communityId?: Id, conversationId?: Id, near?: Edges) {
 		const place = !communityId && conversationId ? this.placeOf(conversationId) : undefined;
-		this.profileOpen = { userId, ...(communityId ? { communityId } : {}), ...(place ? { place } : {}) };
+		this.profileOpen = { userId, ...(communityId ? { communityId } : {}), ...(place ? { place } : {}), ...(near ? { near } : {}) };
 		void this.loadBlocks();
 	}
 
