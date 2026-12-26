@@ -24,6 +24,8 @@ async function createChannel(page: Page, name: string, kind?: 'Announcement' | '
 	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(page).toHaveURL(new RegExp('/channels/[^/]+/[^/]+$'));
 	await expect(links(page).getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible();
+	// The list knows the channel a moment before it opens; what is typed until then goes to the one before.
+	await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
 }
 
 test('threads, forums, lanes, quick search and history', async ({ browser }) => {
