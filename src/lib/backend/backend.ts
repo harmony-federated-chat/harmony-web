@@ -58,6 +58,8 @@ import type {
 	Message,
 	MessagePage,
 	PictureRef,
+	OwnProfile,
+	ProfileFields,
 	ProfileScope,
 	ProfileView,
 	QrModules,
@@ -476,10 +478,16 @@ export interface Backend {
 	/** The display name of an account's profile (its provider's server, also a remote one), or
 	 * `null` when it has none or cannot be asked. Asked once per person. */
 	displayNameOf(user: Id): Promise<string | null>;
-	myProfile(): Promise<{ bio?: string; hasBanner: boolean }>;
-	setBio(bio: string): Promise<void>;
-	setAvatar(file: File): Promise<void>;
-	setBanner(file: File): Promise<void>;
+	myProfile(): Promise<OwnProfile>;
+	/** Uploads a picture and returns it as it is served: show that before it is used. */
+	uploadProfilePicture(file: File): Promise<{ id: string; picture: Blob }>;
+	/** Changes and signs the own profile; `''` clears a field, one left out stays. Fails with
+	 * `status` 409 when another device signed a newer one. */
+	saveProfile(values: Partial<ProfileFields>): Promise<OwnProfile>;
+	/** The user says that these, `OwnProfile.toConfirm` as shown, are right. */
+	confirmProfile(values: Partial<ProfileFields>): Promise<OwnProfile>;
+	/** Which of the own values the user has on the screen. */
+	ownProfileShown(shown: Partial<ProfileFields>): Promise<OwnProfile>;
 	loadStatus(): Promise<UserStatus>;
 	setStatus(status: UserStatus): Promise<UserStatus>;
 

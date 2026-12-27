@@ -152,3 +152,15 @@ describe('MockBackend: signing out and losing devices', () => {
 		expect(await b.signedOutBy()).toMatchObject({ name: 'Phone' });
 	});
 });
+
+describe('mock signed profiles', () => {
+	it('has each state of another profile', async () => {
+		const b = new MockBackend({ latencyMs: 0, simulate: false });
+		expect((await b.profileOf('u-cy', {})).note).toBeUndefined();
+		b.mockProfile('u-cy', 'doubt');
+		expect((await b.profileOf('u-cy', {})).note).toContain('older version');
+		b.mockProfile('u-cy', 'invalid');
+		expect(await b.profileOf('u-cy', {})).toMatchObject({ hasAvatar: false, hasBanner: false, user: { displayName: 'cy' } });
+		expect(await b.loadPicture({ user: 'u-cy' })).toBeNull();
+	});
+});

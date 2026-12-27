@@ -43,7 +43,8 @@ import type { PersonaMark,
 	Session,
 	Sticker,
 	User,
-	Held
+	Held,
+	OwnProfile
 } from '../backend/types';
 import { addPick, editChannels, picksAfterEdit, filterCommands, mentionsIn, namingChannels, parseCommand, resolve, toDisplay, type ChannelPick, type ChannelRef, type Mentionable } from '../logic/mentions';
 import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending, messageName } from '../logic/optimistic';
@@ -57,6 +58,7 @@ import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
 import { DevicesState } from './devices.svelte';
+import { OwnProfileState } from './own-profile.svelte';
 import { clearOwnStatus, readOwnStatus, writeOwnStatus } from '../logic/own-status';
 import { logoutText } from '../logic/signout';
 import { isDenied, PIN_DENIED_TEXT, plainText, UNPIN_DENIED_TEXT } from '../logic/errors';
@@ -309,6 +311,8 @@ export class AppState {
 	/** What people wrote about themselves (custom status, activity), by user. */
 	statuses = $state<Record<Id, UserStatus>>({});
 	/** The profile page that is open (who, and which community's roles it shows). */
+	/** The own profile and the question about it (harmony-chat §2.11.7); made with `devices`. */
+	own!: OwnProfileState;
 	profileOpen = $state<{ userId: Id; communityId?: Id; place?: Id; near?: Edges } | null>(null);
 	/** "Mention" in the user menu: the composer adds `@name`; `n` makes each request new. */
 	mentionRequest = $state<{ name: string; n: number } | null>(null);
@@ -455,6 +459,7 @@ export class AppState {
 		this.backend.watchTake((state) => (this.take = state));
 		this.backend.onUnsent(() => this.unsentCounts());
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
+		this.own = new OwnProfileState(this.backend, (now, before) => this.ownChanged(now, before));
 		this.devices = new DevicesState(this.backend, {
 			me: () => this.meId,
 			ended: () => this.sessionEnded,
@@ -537,6 +542,8 @@ export class AppState {
 			if (this.meId === me) this.filling = false;
 		}
 		if (this.meId === me) void this.syncPush();
+		// The library says it too, but maybe before anybody listened.
+		if (this.meId === me) void this.own.load().catch(() => {});
 	}
 
 	/** An event, unless it is about a community that is still loading: then once that one is in. */
@@ -1084,6 +1091,7 @@ export class AppState {
 		this.unsubscribe?.();
 		if (this.meId) clearOwnStatus(this.meId);
 		this.meId = null;
+		this.own.reset();
 		this.sessionEnded = null;
 		this.blocked = [];
 		this.invites.clear();
@@ -2726,6 +2734,9 @@ export class AppState {
 				this.presenceSeen.set(e.userId, e.presence);
 				if (this.users[e.userId]) this.users[e.userId].presence = e.presence;
 				break;
+			case 'profile.updated':
+				this.own.apply(e.profile);
+				break;
 			case 'status':
 				this.statuses[e.userId] = e.status;
 				this.tick = Date.now();
@@ -3088,7 +3099,23 @@ export class AppState {
 		this.pictureEpoch++;
 	}
 
-	/** A new avatar or banner of the user: pictures of theirs are fetched again. */
+	/** The own profile is another: its name and pictures show everywhere. */
+	ownChanged(now: OwnProfile, before: OwnProfile | null) {
+		const me = this.meId;
+		if (!me) return;
+		this.profileNames[me] = now.displayName;
+		if (this.users[me]) this.users[me].displayName = now.displayName;
+		if (before?.fields.avatar !== now.fields.avatar || before?.fields.banner !== now.fields.banner) this.forgetPictures(me);
+	}
+
+	/** Asks for the name of somebody's profile again. */
+	forgetName(id: Id) {
+		this.nameAsked.delete(id);
+		delete this.profileNames[id];
+		this.wantName(id);
+	}
+
+	/** A new avatar or banner of somebody: pictures of theirs are fetched again. */
 	forgetPictures(userId: Id) {
 		for (const key of this.pictureCache.forget((k) => k.includes(`"user":${JSON.stringify(userId)}`))) {
 			delete this.pictureUrls[key];

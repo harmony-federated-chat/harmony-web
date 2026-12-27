@@ -42,3 +42,58 @@ describe('status and profile in the app', () => {
 		expect(() => app.pictureUrl(ref)).not.toThrow();
 	});
 });
+
+describe('signed profiles in the app', () => {
+	const tick = () => new Promise((r) => setTimeout(r, 0));
+
+	it('asks only when the profile says so, and confirms what was shown', async () => {
+		const { app, backend } = await start();
+		expect(app.own.profile?.toConfirm ?? null).toBeNull();
+		backend.mockToConfirm({ name: 'Thief', bio: '' });
+		expect(app.own.profile?.toConfirm).toEqual({ name: 'Thief', bio: '' });
+		expect(app.userName(app.meId!)).toBe('Thief');
+		await app.own.confirm();
+		expect(app.own.profile?.toConfirm).toBeNull();
+		expect(backend.confirmed).toEqual([{ name: 'Thief', bio: '' }]);
+	});
+
+	it('asks again when the answer still has something to confirm', async () => {
+		const { app, backend } = await start();
+		backend.mockToConfirm({ bio: 'Old' }, { bio: 'Newer' });
+		app.own.asking = true;
+		await app.own.confirm();
+		expect(app.own.asking).toBe(true);
+		expect(app.own.profile?.toConfirm).toEqual({ bio: 'Newer' });
+		await app.own.confirm();
+		expect(app.own.asking).toBe(false);
+	});
+
+	it('a change in between loads again and says so', async () => {
+		const { app, backend } = await start();
+		await app.own.load();
+		backend.mockStale('Changed elsewhere');
+		expect(await app.own.save({ bio: 'Mine' })).toBe(false);
+		expect(app.own.error).toBe('Your profile changed. Try again.');
+		expect(app.own.profile?.fields.bio).toBe('Changed elsewhere');
+		expect(await app.own.save({ bio: 'Mine' })).toBe(true);
+		expect(app.own.profile?.fields.bio).toBe('Mine');
+	});
+
+	it('tells what was on the screen once, until it changes', async () => {
+		const { app, backend } = await start();
+		app.own.shown({ bio: 'a' });
+		app.own.shown({ bio: 'a' });
+		app.own.shown({});
+		app.own.shown({ bio: 'b' });
+		await tick();
+		expect(backend.shownProfiles).toEqual([{ bio: 'a' }, { bio: 'b' }]);
+	});
+
+	it('an invalid profile of somebody is named by the address', async () => {
+		const { app, backend } = await start();
+		backend.mockProfile('u-cy', 'invalid');
+		app.forgetName('u-cy');
+		await tick();
+		expect(app.userName('u-cy')).toBe('cy');
+	});
+});

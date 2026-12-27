@@ -62,6 +62,11 @@ function thread(id: string, channel: string, extra: Partial<W.ChatThread> = {}):
 }
 
 /** A fake harmony-wasm module that records what the backend asks of it. */
+const signed = (fid: string, more: Partial<W.Profile> = {}): W.Profile => ({
+	fid, display_name: 'Ann', avatar: 'a.h', bot: false, bio: 'Hi', banner: 'b.h', created_at: null,
+	name_from_account: false, state: 'verified', problem: null, outdated: false, name_signed: true, to_confirm: null, ...more
+});
+
 function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; hangs?: boolean; refused?: boolean } = {}) {
 	const log: string[] = [];
 	const saved = new Map<string, W.WasmSession>(opts.saved ? [['default', session]] : []);
@@ -183,7 +188,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 			log.push(`markRead ${c} ${m}`);
 			return { channel_id: c, last_read_id: m, mention_count: 0 };
 		},
-		getProfile: async (fid) => ({ fid, display_name: null, avatar: fid === BOB ? 'img-bob' : null, bot: false, bio: null, banner: null, created_at: null }),
+		getProfile: async (fid) => ({ ...signed(fid), fid, display_name: null, avatar: fid === BOB ? 'img-bob' : null, bot: false, bio: null, banner: null, created_at: null }),
 		downloadActorImage: async (fid, id) => {
 			log.push(`downloadActorImage ${fid} ${id}`);
 			return new Uint8Array([9]);
@@ -1403,27 +1408,6 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		expect(f.log).toContain('denySignIn AAAA-BBBB');
 	});
 
-	it('sets the bio (empty clears it), the avatar and the banner (upload, then use)', async () => {
-		const { b, f } = await signedIn({
-			setBio: async (bio) => void f.log.push(`setBio ${bio}`),
-			uploadImage: async (data, mime) => (f.log.push(`uploadImage ${data.length} ${mime}`), 'img1'),
-			setAvatar: async (id) => void f.log.push(`setAvatar ${id}`),
-			setBanner: async (id) => void f.log.push(`setBanner ${id}`)
-		});
-		await b.setBio('  Hello  ');
-		await b.setBio('   ');
-		await b.setAvatar(new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' }));
-		await b.setBanner(new File([new Uint8Array([1])], 'b.png', { type: 'image/png' }));
-		expect(f.log.filter((l) => /^(setBio|uploadImage|setAvatar|setBanner)/.test(l))).toEqual([
-			'setBio Hello',
-			'setBio null',
-			'uploadImage 3 image/png',
-			'setAvatar img1',
-			'uploadImage 1 image/png',
-			'setBanner img1'
-		]);
-	});
-
 	it('loads and sets the status; presence events and ready carry the statuses of others', async () => {
 		const raw = { custom: { emoji: { unicode: '🙂' }, text: 'Out', expires_at: 5 }, activity: { kind: 'playing' as const, text: 'Chess' } };
 		const { b, f } = await signedIn({
@@ -1448,7 +1432,7 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 
 	it('a profile page: the root profile, roles and join date in the community, mutual communities', async () => {
 		const { b } = await signedIn({
-			getProfile: async (fid) => ({ fid, display_name: 'Bob B', avatar: 'av', bot: false, bio: 'Hi there', banner: 'bn', created_at: 99 }),
+			getProfile: async (fid) => ({ ...signed(fid), fid, display_name: 'Bob B', avatar: 'av', bot: false, bio: 'Hi there', banner: 'bn', created_at: 99 }),
 			getMember: async (c, fid) => {
 				if (c === 'g2') throw new Error('not a member');
 				return { fid, nick: 'Bobby', roles: ['r1'], joined_at: 7 };
@@ -1469,10 +1453,67 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 
 	it('a profile page names the person by their profile when they have no nick here', async () => {
 		const { b } = await signedIn({
-			getProfile: async (fid) => ({ fid, display_name: 'Bob B', avatar: null, bot: false, bio: null, banner: null, created_at: null }),
+			getProfile: async (fid) => ({ ...signed(fid), fid, display_name: 'Bob B', avatar: null, bot: false, bio: null, banner: null, created_at: null }),
 			getMember: async (_c, fid) => ({ fid, nick: null, roles: [], joined_at: 7 })
 		});
 		expect((await b.profileOf(BOB, { communityId: 'g1' })).user.displayName).toBe('Bob B');
+	});
+
+	it('a profile page of an invalid profile has nothing from it, and a doubtful one says so', async () => {
+		let state: W.ProfileState = 'invalid';
+		let outdated = false;
+		const { b } = await signedIn({
+			getProfile: async (fid) =>
+				signed(fid, state === 'invalid' ? { state, problem: 'bad_signature', display_name: null, avatar: null, bio: null, banner: null } : { state, outdated }),
+			getMember: async () => {
+				throw new Error('not a member');
+			}
+		});
+		const bad = await b.profileOf(BOB, {});
+		expect(bad).toMatchObject({ hasAvatar: false, hasBanner: false });
+		expect(bad.bio).toBeUndefined();
+		expect(bad.note).toBeUndefined();
+		// The address, not the name a member list had from the server.
+		expect(await b.displayNameOf(BOB)).toBe('bob');
+		state = 'verified';
+		expect((await b.profileOf(BOB, {})).note).toBeUndefined();
+		outdated = true;
+		expect((await b.profileOf(BOB, {})).note).toBe('Could not be checked just now. It may be an older version.');
+	});
+
+	it('the own profile page carries the values that are on it; a nick is not one of them', async () => {
+		const { b } = await signedIn({
+			getProfile: async (fid) => signed(fid, { name_from_account: true }),
+			getMember: async (_c, fid) => ({ fid, nick: 'Nicky', roles: [], joined_at: 7 })
+		});
+		expect((await b.profileOf(ME, {})).mine).toEqual({ name: '', bio: 'Hi', avatar: 'a.h', banner: 'b.h' });
+		expect((await b.profileOf(ME, { communityId: 'g1' })).mine).toEqual({ bio: 'Hi', avatar: 'a.h', banner: 'b.h' });
+		expect((await b.profileOf(BOB, {})).mine).toBeUndefined();
+	});
+
+	it('profile changes go the signed way: upload, edit, confirm, shown; events are passed on', async () => {
+		const { b, f } = await signedIn({
+			uploadPicture: async (data, mime) => (f.log.push(`uploadPicture ${data.length} ${mime}`), { id: 'img.h', data: new Uint8Array([7, 7]) }),
+			editProfile: async (edit) => (f.log.push(`editProfile ${JSON.stringify(edit)}`), signed(ME)),
+			confirmProfile: async (v) => (f.log.push(`confirmProfile ${JSON.stringify(v)}`), signed(ME)),
+			ownProfileShown: async (v) => (f.log.push(`ownProfileShown ${JSON.stringify(v)}`), { profile: signed(ME), not_shown: [] })
+		});
+		const seen: BackendEvent[] = [];
+		b.subscribe((e) => seen.push(e));
+		const up = await b.uploadProfilePicture(new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }));
+		expect(up).toMatchObject({ id: 'img.h', picture: { size: 2 } });
+		expect((await b.saveProfile({ name: 'Ann', bio: '', avatar: 'img.h', banner: '' })).displayName).toBe('Ann');
+		await b.confirmProfile({ name: '', bio: 'x' });
+		await b.ownProfileShown({ avatar: 'a.h', bio: '' });
+		expect(f.log.filter((l) => /^(uploadPicture|editProfile|confirmProfile|ownProfileShown)/.test(l))).toEqual([
+			'uploadPicture 1 image/png',
+			'editProfile {"display_name":"Ann","bio":null,"avatar":"img.h","banner":null}',
+			'confirmProfile {"display_name":"","bio":"x"}',
+			'ownProfileShown {"avatar":"a.h","bio":""}'
+		]);
+		f.emit({ type: 'profileUpdated', profile: signed(ME, { to_confirm: { bio: 'Old' } }) });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(seen).toContainEqual({ type: 'profile.updated', profile: expect.objectContaining({ toConfirm: { bio: 'Old' } }) });
 	});
 
 	it('display names come from the profile, asked once per person; a failure is silent and asked again later', async () => {
@@ -1482,7 +1523,7 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 			getProfile: async (fid) => {
 				asked++;
 				if (fid === 'eve@far.example' && fail) throw new Error('down');
-				return { fid, display_name: fid === BOB ? ' Bob B ' : null, avatar: null, bot: false, bio: null, banner: null, created_at: null };
+				return { ...signed(fid), fid, display_name: fid === BOB ? ' Bob B ' : null, avatar: null, bot: false, bio: null, banner: null, created_at: null };
 			}
 		});
 		const [a, c] = await Promise.all([b.displayNameOf(BOB), b.displayNameOf(BOB)]);
@@ -2021,7 +2062,7 @@ describe('WasmBackend: writing to somebody and invites that cannot be read', () 
 	const dm = (id: string, extra: Partial<W.Channel> = {}): W.Channel => ({ id, type: 'dm', recipients: [ME, BOB], created_at: 5, ...extra });
 
 	it('says "no account" only when the server does', async () => {
-		const empty = await signedIn({ getProfile: async (fid) => ({ fid, display_name: null, avatar: null, bot: false, bio: null, banner: null, created_at: null }) });
+		const empty = await signedIn({ getProfile: async (fid) => ({ ...signed(fid), fid, display_name: null, avatar: null, bot: false, bio: null, banner: null, created_at: null }) });
 		expect(await empty.lookupAccount(BOB)).toBe('found');
 		expect(await (await signedIn({ getProfile: answers(404) })).lookupAccount(BOB)).toBe('missing');
 		expect(await (await signedIn({ getProfile: answers(502) })).lookupAccount(BOB)).toBe('unreachable');

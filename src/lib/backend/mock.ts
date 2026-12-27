@@ -27,6 +27,8 @@ import type {
 	MdInline,
 	Sticker,
 	AccountInfo,
+	OwnProfile,
+	ProfileFields,
 	ProfileScope,
 	ProfileView,
 	QrModules,
@@ -94,6 +96,7 @@ import type {
 	UnavailableHost,
 	Held
 } from './types';
+import { DOUBT_NOTE } from '../logic/own-profile';
 
 export interface MockOptions {
 	/** Artificial delay for every call, in ms. */
@@ -106,6 +109,14 @@ const ME = 'u-me';
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+
+function mockPicture(kind?: 'avatar' | 'banner'): Blob {
+	const svg =
+		kind === 'banner'
+			? '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120"><defs><linearGradient id="g"><stop offset="0" stop-color="#e0649a"/><stop offset="1" stop-color="#f4c542"/></linearGradient></defs><rect width="400" height="120" fill="url(#g)"/></svg>'
+			: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#1f9d6b"/><circle cx="32" cy="26" r="12" fill="#fff"/></svg>';
+	return new Blob([svg], { type: 'image/svg+xml' });
+}
 
 function mulberry32(seed: number) {
 	return () => {
@@ -1466,12 +1477,11 @@ export class MockBackend implements Backend {
 			return new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#2b6f8f"/><path d="M8 48 26 22l12 16 8-10 10 20z" fill="#fff"/></svg>'], { type: 'image/svg+xml' });
 		}
 		// One person has a banner and an avatar, to see the profile page and the avatars with pictures.
-		if (!('user' in ref) || ref.user !== PICTURED) return null;
-		const svg =
-			ref.kind === 'banner'
-				? '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120"><defs><linearGradient id="g"><stop offset="0" stop-color="#e0649a"/><stop offset="1" stop-color="#f4c542"/></linearGradient></defs><rect width="400" height="120" fill="url(#g)"/></svg>'
-				: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#1f9d6b"/><circle cx="32" cy="26" r="12" fill="#fff"/></svg>';
-		return new Blob([svg], { type: 'image/svg+xml' });
+		if (!('user' in ref) || this.trust.get(ref.user) === 'invalid') return null;
+		const chosen = ref.image ?? (ref.user === ME ? this.own.fields[ref.kind ?? 'avatar'] : '');
+		if (ref.user === ME && chosen) return this.uploadedPictures.get(chosen) ?? mockPicture(ref.kind);
+		if (ref.user !== PICTURED) return null;
+		return mockPicture(ref.kind);
 	}
 
 	async listCommands(_communityId: Id): Promise<BotCommand[]> {
@@ -1991,7 +2001,21 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
-	private bio = '';
+	private own: OwnProfile = {
+		displayName: 'Mira Voss',
+		fields: { name: '', bio: '', avatar: '', banner: '' },
+		toConfirm: null,
+		invalid: false,
+		unsure: false
+	};
+	private trust = new Map<Id, 'invalid' | 'doubt'>();
+	private uploadedPictures = new Map<string, Blob>();
+	/** What the next answers ask about after a confirmation. */
+	private moreQuestions: Partial<ProfileFields>[] = [];
+	private staleBio: string | null = null;
+	/** What was confirmed and reported as seen, for the tests. */
+	confirmed: Partial<ProfileFields>[] = [];
+	shownProfiles: Partial<ProfileFields>[] = [];
 	private status: UserStatus = { custom: null, activity: null };
 
 	async profileOf(user: Id, scope: ProfileScope): Promise<ProfileView> {
@@ -2001,38 +2025,89 @@ export class MockBackend implements Backend {
 		const mutual = all.filter((c) => c.members.some((m) => m.userId === user)).map((c) => c.community);
 		const here = scope.communityId ? this.communities.get(scope.communityId) : undefined;
 		const member = here?.members.find((m) => m.userId === user);
+		const trust = this.trust.get(user);
 		return this.delay({
-			user: u,
+			user: trust === 'invalid' ? { ...u, displayName: u.handle.split('@')[0] } : u,
 			root: u.handle,
 			server: u.handle.split('@')[1] ?? '',
-			hasBanner: user === PICTURED,
-			hasAvatar: user === PICTURED,
-			...(user === ME && this.bio ? { bio: this.bio } : {}),
+			hasBanner: trust !== 'invalid' && (user === PICTURED || (user === ME && !!this.own.fields.banner)),
+			hasAvatar: trust !== 'invalid' && (user === PICTURED || (user === ME && !!this.own.fields.avatar)),
+			...(user === ME && this.own.fields.bio ? { bio: this.own.fields.bio } : {}),
+			...(user === ME ? { mine: this.own.fields } : {}),
+			...(trust === 'doubt' ? { note: DOUBT_NOTE } : {}),
 			mutual,
 			roles: here ? here.roles.filter((r) => member?.roleIds.includes(r.id)) : [],
 			...(member ? { joined: 1_700_000_000_000 } : {})
 		});
 	}
 
-	async displayNameOf(_user: Id): Promise<string | null> {
-		return null;
+	async displayNameOf(user: Id): Promise<string | null> {
+		return this.trust.get(user) === 'invalid' ? (this.users.get(user)?.handle.split('@')[0] ?? null) : null;
 	}
 
-	async myProfile(): Promise<{ bio?: string; hasBanner: boolean }> {
-		return this.delay({ ...(this.bio ? { bio: this.bio } : {}), hasBanner: false });
+	async myProfile(): Promise<OwnProfile> {
+		return this.delay(this.own);
 	}
 
-	async setBio(bio: string): Promise<void> {
-		this.bio = bio.trim();
-		await this.delay(null);
+	async uploadProfilePicture(file: File): Promise<{ id: string; picture: Blob }> {
+		const id = `pic-${this.uploadedPictures.size + 1}`;
+		this.uploadedPictures.set(id, file);
+		return { id, picture: file };
 	}
 
-	async setAvatar(_file: File): Promise<void> {
-		await this.delay(null);
+	private setOwn(values: Partial<ProfileFields>) {
+		const fields = { ...this.own.fields, ...values };
+		const displayName = fields.name || this.account.name;
+		this.own = { ...this.own, fields, displayName };
+		const me = this.users.get(ME);
+		if (me) me.displayName = displayName;
 	}
 
-	async setBanner(_file: File): Promise<void> {
-		await this.delay(null);
+	async saveProfile(values: Partial<ProfileFields>): Promise<OwnProfile> {
+		if (this.staleBio !== null) {
+			this.setOwn({ bio: this.staleBio });
+			this.staleBio = null;
+			throw Object.assign(new Error('A newer profile is stored.'), { status: 409 });
+		}
+		this.setOwn(values);
+		const open = Object.entries(this.own.toConfirm ?? {}).filter(([key]) => !(key in values));
+		this.own = { ...this.own, toConfirm: open.length ? Object.fromEntries(open) : null, invalid: false };
+		return this.delay(this.own);
+	}
+
+	async confirmProfile(values: Partial<ProfileFields>): Promise<OwnProfile> {
+		this.confirmed.push(structuredClone(values));
+		this.own = { ...this.own, toConfirm: null, invalid: false };
+		const next = this.moreQuestions.shift();
+		if (next) {
+			this.setOwn(next);
+			this.own = { ...this.own, toConfirm: next };
+		}
+		return this.delay(this.own);
+	}
+
+	async ownProfileShown(shown: Partial<ProfileFields>): Promise<OwnProfile> {
+		if (Object.keys(shown).length) this.shownProfiles.push(structuredClone(shown));
+		return this.delay(this.own);
+	}
+
+	/** The profile of somebody cannot be trusted (`invalid`), may be old (`doubt`), or is fine. */
+	mockProfile(user: Id, state: 'invalid' | 'doubt' | 'ok') {
+		if (state === 'ok') this.trust.delete(user);
+		else this.trust.set(user, state);
+	}
+
+	/** Asks whether the own profile is right, about `values`; `later` are asked after those. */
+	mockToConfirm(values: Partial<ProfileFields>, ...later: Partial<ProfileFields>[]) {
+		this.moreQuestions = later;
+		this.setOwn(values);
+		this.own = { ...this.own, toConfirm: values };
+		this.emit({ type: 'profile.updated', profile: structuredClone(this.own) });
+	}
+
+	/** Another device saves a bio before the next change from here. */
+	mockStale(bio: string) {
+		this.staleBio = bio;
 	}
 
 	async loadStatus(): Promise<UserStatus> {

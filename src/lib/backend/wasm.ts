@@ -64,6 +64,8 @@ import type {
 	Session,
 	AccessLink,
 	AccountInfo,
+	OwnProfile,
+	ProfileFields,
 	ProfileScope,
 	ProfileView,
 	QrModules,
@@ -102,6 +104,9 @@ import {
 	toDmRequest,
 	isText,
 	toEvents,
+	doubtful,
+	toOwnProfile,
+	toWireFields,
 	toBackupStatus,
 	toSignedOut,
 	toThread,
@@ -120,6 +125,7 @@ import {
 	toSticker,
 	userOf
 } from './wasm-map';
+import { DOUBT_NOTE } from '../logic/own-profile';
 import {
 	auditItem,
 	colorBits,
@@ -453,6 +459,7 @@ export class WasmBackend implements Backend {
 			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
 				void this.recheck();
 			}
+			if (event.type === 'profileUpdated') return this.emit({ type: 'profile.updated', profile: this.keepOwn(event.profile) });
 			if (event.type === 'dmCreated' || event.type === 'dmUpdated') return this.dmEvent(event, me);
 			for (const e of toEvents(event, me)) {
 				if (e.type === 'message.created') this.tagsOf(event);
@@ -1653,7 +1660,10 @@ export class WasmBackend implements Backend {
 	}
 
 	async displayNameOf(user: Id): Promise<string | null> {
-		return (await this.profile(user))?.display_name?.trim() || null;
+		const p = await this.profile(user);
+		// Of an invalid profile only the address shows, also where a list had a name from its server.
+		if (p?.state === 'invalid') return userOf(user).displayName;
+		return p?.display_name?.trim() || null;
 	}
 
 	async loadPicture(ref: PictureRef): Promise<Blob | null> {
@@ -2148,14 +2158,19 @@ export class WasmBackend implements Backend {
 			note = `${server} could not be asked for the full profile (${e instanceof Error ? e.message : e}); this is what is known.`;
 			return null;
 		});
+		if (root && doubtful(root)) note = DOUBT_NOTE;
 		let name: string | null | undefined = root?.display_name?.trim() || null;
 		let roles: Role[] = [];
 		let joined: number | undefined;
+		let nick = false;
 		if (scope.communityId) {
 			const m = await chat.getMember(scope.communityId, fid).catch(() => null);
 			if (m) {
 				joined = m.joined_at;
-				if (m.nick?.trim()) name = m.nick.trim();
+				if (m.nick?.trim()) {
+					name = m.nick.trim();
+					nick = true;
+				}
 				const view = this.views.get(scope.communityId) ?? (await this.view(scope.communityId).catch(() => null));
 				if (view) {
 					roles = toMembers([], view.roles ?? []).roles.filter((r) => m.roles.includes(r.id));
@@ -2169,7 +2184,13 @@ export class WasmBackend implements Backend {
 				? mine
 				: (await Promise.all(mine.map(async (c) => ((await chat.getMember(c.id, fid).then(() => true, () => false)) ? c : null)))).filter((c) => c !== null);
 		if (!root && mutual.length === 0 && joined === undefined) note ??= 'Nothing more is known about this person.';
+		let own: Partial<ProfileFields> | undefined;
+		if (root && fid === chat.fid) {
+			const { name: chosen, ...rest } = toOwnProfile(root).fields;
+			own = nick ? rest : { name: chosen, ...rest };
+		}
 		return {
+			...(own ? { mine: own } : {}),
 			user: userOf(fid, name),
 			root: fid,
 			server,
@@ -2184,30 +2205,39 @@ export class WasmBackend implements Backend {
 		};
 	}
 
-	async myProfile(): Promise<{ bio?: string; hasBanner: boolean }> {
+	async myProfile(): Promise<OwnProfile> {
 		const chat = this.client();
-		const p = await chat.getProfile(chat.fid);
-		return { ...(p.bio ? { bio: p.bio } : {}), hasBanner: !!p.banner };
+		return toOwnProfile(await chat.getProfile(chat.fid));
 	}
 
-	async setBio(bio: string): Promise<void> {
-		await this.client().setBio(bio.trim() || null);
+	async uploadProfilePicture(file: File): Promise<{ id: string; picture: Blob }> {
+		const made = await this.client()
+			.uploadPicture(new Uint8Array(await file.arrayBuffer()), file.type)
+			.catch((e) => Promise.reject(friendly(e)));
+		return { id: made.id, picture: new Blob([made.data as BlobPart]) };
+	}
+
+	async saveProfile(values: Partial<ProfileFields>): Promise<OwnProfile> {
+		return this.keepOwn(await this.client().editProfile(toWireFields(values, null)).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async confirmProfile(values: Partial<ProfileFields>): Promise<OwnProfile> {
+		return this.keepOwn(await this.client().confirmProfile(toWireFields(values, '')).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async ownProfileShown(shown: Partial<ProfileFields>): Promise<OwnProfile> {
+		return this.keepOwn((await this.client().ownProfileShown(toWireFields(shown, ''))).profile);
+	}
+
+	/** The own profile as it is now, for the names and pictures asked for from here on. */
+	private keepOwn(p: W.Profile): OwnProfile {
+		this.forgetPictures(p.fid);
+		this.profiles.set(p.fid, { at: Date.now(), asked: Promise.resolve(p) });
+		return toOwnProfile(p);
 	}
 
 	private async upload(file: File): Promise<string> {
 		return this.client().uploadImage(new Uint8Array(await file.arrayBuffer()), file.type);
-	}
-
-	async setAvatar(file: File): Promise<void> {
-		const chat = this.client();
-		await chat.setAvatar(await this.upload(file));
-		this.forgetPictures(chat.fid);
-	}
-
-	async setBanner(file: File): Promise<void> {
-		const chat = this.client();
-		await chat.setBanner(await this.upload(file));
-		this.forgetPictures(chat.fid);
 	}
 
 	private forgetPictures(user: Id) {

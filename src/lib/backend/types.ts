@@ -297,8 +297,32 @@ export interface ProfileView {
 	roles: Role[];
 	joined?: number;
 	created?: number;
-	/** Said when the person's own server could not be asked. */
+	/** Said when the person's own server could not be asked, or what it sent not be checked. */
 	note?: string;
+	/** The own page: its values, to say which of them were seen (no name: a nick stands there). */
+	mine?: Partial<ProfileFields>;
+}
+
+/** The values of the own profile; `''` is none (no name chosen: the account's shows). `avatar` and
+ * `banner` are image ids. */
+export interface ProfileFields {
+	name: string;
+	bio: string;
+	avatar: string;
+	banner: string;
+}
+
+/** The own profile (harmony-chat §2.11.7). */
+export interface OwnProfile {
+	/** The name others see. */
+	displayName: string;
+	fields: ProfileFields;
+	/** Values a device put there that is signed out or cannot be checked: to ask the user about. */
+	toConfirm: Partial<ProfileFields> | null;
+	/** What is not in `fields` cannot be seen, which does not mean that it is empty. */
+	invalid: boolean;
+	/** It could not be checked just now. */
+	unsure: boolean;
 }
 
 export interface InvitePreview {
@@ -598,6 +622,7 @@ export type BackendEvent =
 	/** The community's name, channels, roles or members changed: load it again. */
 	| { type: 'community.changed'; communityId: Id }
 	| { type: 'read.updated'; conversationId: Id; lastReadId: Id | null; mentions: number }
+	| { type: 'profile.updated'; profile: OwnProfile }
 	| { type: 'status'; userId: Id; status: UserStatus }
 	/** The rail arrangement or the pinned channels changed, on another device. */
 	| { type: 'rail.changed'; layout: RailEntry[]; pins: Record<Id, Id[]> }

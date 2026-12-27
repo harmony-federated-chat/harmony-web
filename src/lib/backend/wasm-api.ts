@@ -199,6 +199,14 @@ export interface AdminLoginLinkRecord {
 	session_record: string | null;
 }
 
+export type ProfileState = 'unchecked' | 'verified' | 'unsigned' | 'invalid';
+export type ProfileProblem = 'signed_before' | 'no_answer' | 'in_future' | 'malformed' | 'other_actor' | 'bad_signature' | 'untrusted' | 'unapproved';
+/** Values of the own profile as `Profile` has them; `""` is a field visibly without one. */
+export type ProfileField = 'display_name' | 'bio' | 'avatar' | 'banner';
+export type ShownProfile = Partial<Record<ProfileField, string>>;
+/** A change of the own profile: a field left out stays, `null` clears it. */
+export type ProfileEdit = Partial<Record<ProfileField, string | null>>;
+
 export interface Profile {
 	fid: string;
 	display_name: string | null;
@@ -207,6 +215,12 @@ export interface Profile {
 	bio: string | null;
 	banner: string | null;
 	created_at: number | null;
+	name_from_account: boolean;
+	state: ProfileState;
+	problem: ProfileProblem | null;
+	outdated: boolean;
+	name_signed: boolean;
+	to_confirm: ShownProfile | null;
 }
 
 export interface ChatMessageBody {
@@ -451,6 +465,7 @@ import type { VoiceWireEvent, WasmVoice } from '../voice/wire';
 
 export type ChatEvent =
 	| VoiceWireEvent
+	| { type: 'profileUpdated'; profile: Profile }
 	| { type: 'connected'; host: string; home: boolean; resumed: boolean }
 	| { type: 'hostUnavailable'; host: string; communityIds: string[] }
 	| { type: 'hostAvailable'; host: string }
@@ -805,9 +820,10 @@ export interface WasmChat extends WasmVoice {
 	status(): Promise<RawUserStatus>;
 	setStatus(status: RawUserStatus): Promise<RawUserStatus>;
 	uploadImage(data: Uint8Array, mime: string): Promise<string>;
-	setAvatar(image: string | null): Promise<void>;
-	setBanner(image: string | null): Promise<void>;
-	setBio(bio: string | null): Promise<void>;
+	uploadPicture(data: Uint8Array, mime: string): Promise<{ id: string; data: Uint8Array }>;
+	editProfile(edit: ProfileEdit): Promise<Profile>;
+	confirmProfile(values: ShownProfile): Promise<Profile>;
+	ownProfileShown(shown: ShownProfile): Promise<{ profile: Profile; not_shown: string[] }>;
 	getMember(community: string, fid: string): Promise<RawMember>;
 	markRead(channel: string, message: string): Promise<ReadState>;
 	getProfile(fid: string): Promise<Profile>;

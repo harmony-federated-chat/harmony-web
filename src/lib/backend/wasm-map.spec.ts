@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type * as W from './wasm-api';
 import {
+	doubtful,
+	toOwnProfile,
 	localPart,
 	toCommunity,
 	toDm,
@@ -447,5 +449,31 @@ describe('who has not accepted a DM yet', () => {
 		expect(events).toEqual([]);
 		const accepted = toEvents({ type: 'dmUpdated', channel: { ...channel, recipients: [ME, BOB], pending_recipients: [] } }, { fid: ME, sessionId: 's' });
 		expect(accepted).toEqual([{ type: 'conversation.pending', conversationId: 'd1', pending: [] }]);
+	});
+});
+
+describe('signed profiles', () => {
+	const p = (more: Partial<W.Profile> = {}): W.Profile => ({
+		fid: 'ann@x.example', display_name: 'Ann', avatar: 'a.h', bot: false, bio: 'Hi', banner: null, created_at: null,
+		name_from_account: false, state: 'verified', problem: null, outdated: false, name_signed: true, to_confirm: null, ...more
+	});
+
+	it('the own values: a name from the account is not a chosen one', () => {
+		expect(toOwnProfile(p({ name_from_account: true }))).toEqual({
+			displayName: 'Ann', fields: { name: '', bio: 'Hi', avatar: 'a.h', banner: '' }, toConfirm: null, invalid: false, unsure: false
+		});
+	});
+
+	it('what is to be confirmed is shown, also when the profile is invalid and when it is empty', () => {
+		const got = toOwnProfile(p({ state: 'invalid', display_name: null, bio: null, avatar: null, to_confirm: { display_name: 'Thief', bio: '' } }));
+		expect(got).toMatchObject({ displayName: 'Thief', invalid: true, fields: { name: 'Thief', bio: '', avatar: '', banner: '' }, toConfirm: { name: 'Thief', bio: '' } });
+	});
+
+	it('an older copy and no answer are doubtful when verified, nothing else is', () => {
+		expect(doubtful(p({ outdated: true }))).toBe(true);
+		expect(doubtful(p({ problem: 'no_answer' }))).toBe(true);
+		expect(doubtful(p())).toBe(false);
+		expect(doubtful(p({ state: 'unsigned', problem: 'signed_before' }))).toBe(false);
+		expect(doubtful(p({ state: 'unchecked', problem: 'no_answer' }))).toBe(false);
 	});
 });

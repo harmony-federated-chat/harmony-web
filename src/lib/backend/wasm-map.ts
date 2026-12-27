@@ -11,6 +11,8 @@ import { layout, pins } from './wasm-spaces';
 import type { StatusEmoji, UserStatus } from '../logic/status';
 import type {
 	BackupStatus,
+	OwnProfile,
+	ProfileFields,
 	SignedOutBy,
 	BackendEvent,
 	CustomEmoji,
@@ -474,3 +476,39 @@ export function fromStatus(s: UserStatus): W.RawUserStatus {
 export const toEmoji = (e: W.RawEmoji): CustomEmoji => ({ id: e.id, name: e.name, animated: e.animated });
 export const toEmojiGroup = (g: W.RawEmojiGroup): EmojiGroup => ({ communityId: g.community_id, name: g.community_name, own: g.own, sendable: g.sendable, emoji: g.emoji.map(toEmoji) });
 export const toSticker = (s: W.RawSticker): Sticker => ({ id: s.id, name: s.name, description: s.description ?? '', animated: s.animated });
+
+// --- signed profiles (harmony-chat §2.11.7) --------------------------------
+
+const PROFILE_KEYS = { name: 'display_name', bio: 'bio', avatar: 'avatar', banner: 'banner' } as const;
+
+/** The app's names of the fields to the library's; `empty` is what `''` becomes. */
+export function toWireFields<E extends string | null>(values: Partial<ProfileFields>, empty: E): Partial<Record<W.ProfileField, string | E>> {
+	return Object.fromEntries(Object.entries(values).map(([k, v]) => [PROFILE_KEYS[k as keyof ProfileFields], v === '' ? empty : v]));
+}
+
+/** Verified, but perhaps not what the account says now. */
+export const doubtful = (p: W.Profile) => p.state === 'verified' && (p.outdated || p.problem !== null);
+
+export function toOwnProfile(p: W.Profile): OwnProfile {
+	const fields: ProfileFields = {
+		name: p.name_from_account ? '' : (p.display_name ?? ''),
+		bio: p.bio ?? '',
+		avatar: p.avatar ?? '',
+		banner: p.banner ?? ''
+	};
+	let toConfirm: Partial<ProfileFields> | null = null;
+	if (p.to_confirm) {
+		toConfirm = {};
+		for (const [key, wire] of Object.entries(PROFILE_KEYS) as [keyof ProfileFields, W.ProfileField][]) {
+			const value = p.to_confirm[wire];
+			if (value !== undefined) toConfirm[key] = fields[key] = value;
+		}
+	}
+	return {
+		displayName: toConfirm?.name || p.display_name?.trim() || userOf(p.fid).displayName,
+		fields,
+		toConfirm,
+		invalid: p.state === 'invalid',
+		unsure: p.problem === 'no_answer'
+	};
+}
