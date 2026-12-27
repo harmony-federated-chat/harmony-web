@@ -202,10 +202,11 @@ export class PrefsState {
 		}
 	}
 
-	/** Shows a browser notification for a message that arrived, if the settings say so. */
-	notify(m: Message, title: string) {
-		if (this.app.isHidden(m)) return;
-		const community = this.app.communityOf(m.conversationId) ?? null;
+	/** Shows a browser notification for a message that arrived, if the settings say so; whether
+	 * it did. */
+	notify(m: Message, title: string): boolean {
+		if (this.app.isHidden(m)) return false;
+		const community = this.app.communityOf(m.conversationId) ?? (m.channelId ? this.app.communityOf(m.channelId) : undefined) ?? null;
 		const mine = community ? this.app.roster[community]?.members.find((x) => x.userId === this.app.me?.id) : undefined;
 		const watching = this.app.isWatched(m.conversationId) && typeof document !== 'undefined' && document.hasFocus();
 		const ok = shouldNotify({
@@ -216,13 +217,14 @@ export class PrefsState {
 			mention: mentionsUser(m.content, this.app.me?.id ?? '', mine?.roleIds ?? []),
 			watching
 		});
-		if (!ok) return;
+		if (!ok) return false;
 		const n = new Notification(title, { body: `${this.app.writerName(m)}: ${this.app.snippetOf(m)}`, tag: m.conversationId });
 		n.onclick = () => {
 			window.focus();
 			window.dispatchEvent(new CustomEvent('harmony:open', { detail: m.conversationId }));
 			n.close();
 		};
+		return true;
 	}
 
 	// --- pinned channels -------------------------------------------------

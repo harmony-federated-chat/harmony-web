@@ -3,22 +3,24 @@
 
 // The start: the app's frame shows once the person is known, and the lists fill in.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
 /** Holds every call of a backend method until `open`. */
-function hold(backend: MockBackend, name: 'listCommunities' | 'listMembers' | 'loadRail' | 'getReadStates' | 'approvalStatus' | 'loadPinnedChannels') {
+function hold(backend: MockBackend, name: 'waitingSignIns' | 'listCommunities' | 'listChannels' | 'listMembers' | 'loadRail' | 'getReadStates' | 'approvalStatus' | 'loadPinnedChannels') {
 	let open!: () => void;
-	const gate = new Promise<void>((r) => (open = r));
+	let fail!: () => void;
+	const gate = new Promise<void>((r, no) => ((open = r), (fail = () => no(new Error('offline')))));
+	gate.catch(() => {});
 	const real = (backend[name] as (...a: unknown[]) => Promise<unknown>).bind(backend);
 	const spy = vi.spyOn(backend, name).mockImplementation((async (...a: unknown[]) => {
 		await gate;
 		return real(...a);
 	}) as never);
-	return { open, spy };
+	return { open, fail, spy };
 }
 
 const fresh = () => {
@@ -117,6 +119,115 @@ describe('while a community is still loading', () => {
 	});
 });
 
+describe('notifications of a community that is not in yet', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	/** Starts with the channels or the members of the communities held back, and notifications on. */
+	async function begin(part: 'listChannels' | 'listMembers') {
+		const probe = new MockBackend({ latencyMs: 0, simulate: false });
+		const [c] = await probe.listCommunities();
+		const channel = (await probe.listChannels(c.id)).channels[1].id;
+		const { backend, app } = fresh();
+		// A role id as a server gives them: the mock's cannot be mentioned.
+		const role = 'r1';
+		const listed = backend.listMembers.bind(backend);
+		backend.listMembers = async (id) => {
+			const found = await listed(id);
+			return { ...found, members: found.members.map((x) => (x.userId === 'u-me' ? { ...x, roleIds: [...x.roleIds, role] } : x)) };
+		};
+		const gate = hold(backend, part);
+		const shown: { title: string; body: string }[] = [];
+		vi.stubGlobal(
+			'Notification',
+			Object.assign(
+				function (title: string, o: { body: string }) {
+					shown.push({ title, body: o.body });
+					return { close() {} };
+				},
+				{ permission: 'granted' }
+			)
+		);
+		const started = app.init();
+		await tick();
+		app.prefs.permission = 'granted';
+		const level = (l: 'all' | 'mentions') => app.prefs.notif.apply({ scope: 'channel', id: channel, setting: { level: l, mutedUntil: null } });
+		const say = (id: string, content: string) =>
+			backend['emit']({ type: 'message.created', message: { id, conversationId: channel, authorId: 'u-bo', content, createdAt: Date.now(), attachments: [] } as never });
+		const open = async () => {
+			gate.open();
+			await started;
+		};
+		return { backend, app, gate, c, channel, role, shown, level, say, open };
+	}
+
+	it('counts a role mention and notifies for it once the members are in', async () => {
+		const t = await begin('listMembers');
+		t.level('mentions');
+		const before = t.app.unreadFor(t.channel);
+		t.say('zzzz-1', `<@&${t.role}> look`);
+		t.say('zzzz-2', 'nothing');
+		expect(t.shown).toEqual([]);
+		await t.open();
+		expect(t.shown).toHaveLength(1);
+		expect(t.shown[0].body).toContain('look');
+		expect(t.app.unreadFor(t.channel).unread).toBe(before.unread + 2);
+		expect(t.app.unreadFor(t.channel).mentions).toBe(before.mentions + 1);
+	});
+
+	it('notifies once per channel, for the newest, after the channels are in', async () => {
+		const t = await begin('listChannels');
+		t.level('all');
+		for (let i = 1; i <= 5; i++) t.say(`zzzz-${i}`, `number ${i}`);
+		t.say('zzzz-5', 'number 5');
+		expect(t.shown).toEqual([]);
+		await t.open();
+		expect(t.shown).toHaveLength(1);
+		expect(t.shown[0].body).toContain('number 5');
+	});
+
+	it('follows the mute of the community', async () => {
+		const t = await begin('listChannels');
+		t.level('all');
+		t.app.prefs.notif.apply({ scope: 'community', id: t.c.id, setting: { level: null, mutedUntil: Date.now() + 60_000 } });
+		t.say('zzzz-1', 'hi');
+		await t.open();
+		expect(t.shown).toEqual([]);
+	});
+
+	it('leaves out what was read or deleted meanwhile', async () => {
+		const t = await begin('listChannels');
+		t.level('all');
+		t.say('zzzz-1', 'read elsewhere');
+		t.say('zzzz-2', 'taken back');
+		t.backend['emit']({ type: 'read.updated', conversationId: t.channel, lastReadId: 'zzzz-1', mentions: 0 });
+		t.backend['emit']({ type: 'message.deleted', conversationId: t.channel, messageId: 'zzzz-2' });
+		await t.open();
+		expect(t.shown).toEqual([]);
+	});
+
+	it('notifies once for a message that could be read only later, with what it says', async () => {
+		const t = await begin('listMembers');
+		t.level('all');
+		t.say('zzzz-1', '');
+		const message = { id: 'zzzz-1', conversationId: t.channel, authorId: 'u-bo', content: '<@u-me> secret', createdAt: Date.now(), attachments: [] } as never;
+		t.backend['emit']({ type: 'message.created', message, late: true });
+		expect(t.shown).toEqual([]);
+		await t.open();
+		expect(t.shown).toHaveLength(1);
+		expect(t.shown[0].body).toContain('secret');
+	});
+
+	it('says nothing when the community does not load', async () => {
+		const t = await begin('listMembers');
+		t.level('all');
+		t.say('zzzz-1', 'hi');
+		t.gate.fail();
+		await tick();
+		expect(t.app.arriving(t.c.id)).toBe(false);
+		expect(t.shown).toEqual([]);
+	});
+});
+
 describe('during the start', () => {
 	it('pins are not saved before they have loaded, nor when loading them failed', async () => {
 		for (const fails of [false, true]) {
@@ -144,6 +255,16 @@ describe('during the start', () => {
 		approval.open();
 		await started;
 		expect(app.ready).toBe(true);
+	});
+
+	it('the frame does not wait for the other sign-ins', async () => {
+		const { backend, app } = fresh();
+		const signIns = hold(backend, 'waitingSignIns');
+		const started = app.init();
+		await tick();
+		expect(app.ready).toBe(true);
+		signIns.open();
+		await started;
 	});
 
 	it('signing out stops the loading', async () => {

@@ -188,6 +188,10 @@ export class AppState {
 	filling = $state(false);
 	/** Communities still loading at the start, with what arrived about each meanwhile. */
 	private held = new SvelteMap<Id, BackendEvent[]>();
+	/** Messages whose community is not in yet, by their id: whether it is muted and which roles the
+	 * person has is not known, so what mentions and notifies waits. `counted`: the badge got the
+	 * mention when the message arrived. */
+	private unannounced = new Map<Id, { m: Message; counted: boolean }>();
 	meId = $state<Id | null>(null);
 	users = $state<Record<Id, User>>({});
 	communities = $state<Community[]>([]);
@@ -575,6 +579,7 @@ export class AppState {
 					this.held.delete(c.id);
 					if (gone()) return;
 					for (const e of waiting ?? []) this.handleEvent(e);
+					this.announce();
 					this.lanes.prune(c.id);
 				})
 			);
@@ -1086,6 +1091,7 @@ export class AppState {
 		this.conversations = {};
 		this.communities = [];
 		this.held.clear();
+		this.unannounced.clear();
 		this.filling = false;
 		this.prefs.stop();
 		this.prefs = new PrefsState(this);
@@ -2378,6 +2384,8 @@ export class AppState {
 		// A page on its way may still have it as it was.
 		if (conv?.loading && !conv.messages.some((x) => x.id === m.id)) this.lateForPage.set(m.id, m);
 		if (this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);
+		// Still to be told of: that is done with what it says now.
+		if (this.rewrite(m)) return;
 		// It was counted when it arrived, but a mention could not be seen then.
 		const state = this.readStates[m.conversationId];
 		if (m.authorId === this.meId || this.isHidden(m) || m.inThread || !state?.unread || m.id <= (state.lastReadId ?? '')) return;
@@ -2388,12 +2396,62 @@ export class AppState {
 		this.prefs.notify(m, this.conversationTitle(m.conversationId));
 	}
 
+	/** The community of a message; a thread that is not listed yet says its channel. */
+	private messageCommunity(m: Message): Id | undefined {
+		return this.communityOf(m.conversationId) ?? (m.channelId ? this.communityOf(m.channelId) : undefined);
+	}
+
+	/** Whether what is known of a message's community is still to come. */
+	private awaited(community: Id | undefined): boolean {
+		return this.held.size > 0 && (!community || (this.held.has(community) && !this.roster[community]));
+	}
+
+	/** A newer form of a message that still waits to be told of. */
+	private rewrite(m: Message): boolean {
+		const waiting = this.unannounced.get(m.id);
+		if (waiting) waiting.m = m;
+		return !!waiting;
+	}
+
+	/** What was read elsewhere is not told of any more. */
+	private forgetRead(conversationId: Id, lastRead: Id | null) {
+		for (const [id, { m }] of this.unannounced) {
+			if (m.conversationId === conversationId && lastRead && id <= lastRead) this.unannounced.delete(id);
+		}
+	}
+
+	/** Counts the mentions and notifies for the messages whose community is in now: once for each
+	 * conversation, for the newest that the settings let through. Those of a community that did not
+	 * load are dropped. */
+	private announce() {
+		const byConversation = new Map<Id, Message[]>();
+		for (const [id, { m, counted }] of this.unannounced) {
+			const community = this.messageCommunity(m);
+			if (this.awaited(community)) continue;
+			this.unannounced.delete(id);
+			const roster = community ? this.roster[community] : undefined;
+			const state = this.readStates[m.conversationId];
+			if (!roster || (state?.lastReadId && id <= state.lastReadId) || this.isHidden(m)) continue;
+			const roles = roster.members.find((x) => x.userId === this.meId)?.roleIds ?? [];
+			// A thread's messages are not counted here.
+			if (!counted && !m.inThread && m.authorId !== this.meId && state?.unread && mentionsUser(m.content, this.meId ?? '', roles)) {
+				this.readStates = { ...this.readStates, [m.conversationId]: { ...state, mentions: state.mentions + 1 } };
+			}
+			const list = byConversation.get(m.conversationId);
+			if (list) list.push(m);
+			else byConversation.set(m.conversationId, [m]);
+		}
+		for (const [id, list] of byConversation) list.reverse().some((m) => this.prefs.notify(m, this.conversationTitle(id)));
+	}
+
 	/** `by`: who signed the edit, if it came from the server. It changes no message of anybody else.
 	 * An edit can add a mark for its device. It takes none away: `message.checked` does that. */
 	private applyEdit(conversationId: Id, messageId: Id, content: string, by?: Id, device?: DeviceMark) {
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		const shown = conv?.messages.find((m) => m.id === messageId);
 		if (by && shown && shown.authorId !== by) return;
+		const waiting = this.unannounced.get(messageId);
+		if (waiting && (!by || waiting.m.authorId === by)) this.rewrite({ ...waiting.m, content });
 		this.touch(conversationId, messageId, 'changed');
 		if (!conv) return;
 		conv.messages = conv.messages.map((m) =>
@@ -2428,6 +2486,7 @@ export class AppState {
 
 	private applyDelete(conversationId: Id, messageId: Id) {
 		this.touch(conversationId, messageId, 'deleted');
+		this.unannounced.delete(messageId);
 		const conv = this.conversations[this.holder(conversationId, messageId)];
 		if (conv) conv.messages = conv.messages.filter((m) => m.id !== messageId);
 	}
@@ -2458,9 +2517,12 @@ export class AppState {
 				// Read already: what was held back at the start may be.
 				const readTo = this.readStates[m.conversationId]?.lastReadId;
 				const read = !!readTo && m.id <= readTo;
+				const community = this.messageCommunity(m);
+				const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.me?.id) : undefined;
+				// Of a community that is not in yet, it is not known whether it is muted, nor the roles.
+				const later = !read && !dm && this.awaited(community);
+				if (later) this.unannounced.set(m.id, { m, counted: mentionsUser(m.content, this.me?.id ?? '', mine?.roleIds ?? []) });
 				if (!read && m.authorId !== this.me?.id && !m.inThread && !this.isHidden(m)) {
-					const community = this.communityOf(m.conversationId);
-					const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.me?.id) : undefined;
 					this.readStates = applyIncoming(this.readStates, m, {
 						activeId: this.isWatched(m.conversationId) ? m.conversationId : this.activeId,
 						selfId: this.me?.id ?? '',
@@ -2468,14 +2530,15 @@ export class AppState {
 					});
 				}
 				if (this.isWatched(m.conversationId) && !m.inThread) this.markConversationRead(m.conversationId);
-				// Of a channel whose community is not in yet, it is not known whether it is muted.
-				const unplaced = this.held.size > 0 && !dm && !this.communityOf(m.conversationId);
-				if (!read && !unplaced) this.prefs.notify(m, this.conversationTitle(m.conversationId));
+				if (!read && !later) this.prefs.notify(m, this.conversationTitle(m.conversationId));
 				break;
 			}
+			case 'thread.read':
+				this.forgetRead(e.threadId, e.lastRead);
+				this.threads.onEvent(e);
+				break;
 			case 'thread.changed':
 			case 'thread.removed':
-			case 'thread.read':
 				this.threads.onEvent(e);
 				break;
 			case 'reaction.changed': {
@@ -2503,6 +2566,7 @@ export class AppState {
 				if (this.pins[e.conversationId] || this.activeId === e.conversationId) void this.loadPins(e.conversationId);
 				break;
 			case 'read.updated': {
+				this.forgetRead(e.conversationId, e.lastReadId);
 				const list = this.conversations[e.conversationId]?.messages;
 				const last = list?.findLast((m) => !m.id.startsWith('pending:'));
 				if (last && e.lastReadId && e.lastReadId >= last.id) {
@@ -2512,6 +2576,7 @@ export class AppState {
 			}
 			case 'message.updated':
 				this.touch(e.message.conversationId, e.message.id, 'changed');
+				this.rewrite(e.message);
 				this.applyUpdate(e.message);
 				break;
 			case 'message.deleted':
