@@ -10,9 +10,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 core=${1:-${HARMONY_CORE_DIR:-../harmony}}
-(cd "$core" && cargo build -p harmony-wasm --release --target wasm32-unknown-unknown)
-wasm-bindgen --target web --out-dir src/lib/wasm \
-    "$core/target/wasm32-unknown-unknown/release/harmony_wasm.wasm"
-(cd "$core" && cargo build -p harmony-highlight-wasm --release --target wasm32-unknown-unknown)
-wasm-bindgen --target web --out-dir src/lib/wasm-highlight \
-    "$core/target/wasm32-unknown-unknown/release/harmony_highlight_wasm.wasm"
+(cd "$core" && cargo build -p harmony-wasm --profile wasm --target wasm32-unknown-unknown)
+wasm-bindgen --target web --remove-name-section --remove-producers-section --out-dir src/lib/wasm \
+    "$core/target/wasm32-unknown-unknown/wasm/harmony_wasm.wasm"
+(cd "$core" && cargo build -p harmony-highlight-wasm --profile wasm --target wasm32-unknown-unknown)
+wasm-bindgen --target web --remove-name-section --remove-producers-section --out-dir src/lib/wasm-highlight \
+    "$core/target/wasm32-unknown-unknown/wasm/harmony_highlight_wasm.wasm"
