@@ -17,6 +17,7 @@ type App = {
 		mockProfile(u: string, s: string): void;
 		mockToConfirm(v: Record<string, string>): void;
 		confirmed: unknown[];
+		shownProfiles: { bio?: string }[];
 	};
 };
 
@@ -66,6 +67,8 @@ test('the question about the own profile: nothing without the press, then yes', 
 	await start(page);
 	const dialog = await ask(page);
 	await shoot(page, `${info.project.name}-dialog`);
+	// What is on the screen and not asked about is told too, or the answer could not be signed.
+	expect(await page.evaluate(() => (window as unknown as { __app: App }).__app.backend.shownProfiles.some((s) => s.bio !== undefined))).toBe(true);
 	const yes = dialog.getByRole('button', { name: 'Yes, keep it' });
 	const box = (await yes.boundingBox())!;
 	expect(box.height).toBeGreaterThanOrEqual(44);

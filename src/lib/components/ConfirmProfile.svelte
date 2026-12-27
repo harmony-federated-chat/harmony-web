@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// confirmed without the press.
 	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
+	import { wholeSeen } from '../logic/own-profile';
 	import Avatar from './Avatar.svelte';
 	import Dialog from './Dialog.svelte';
 
@@ -20,6 +21,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** A picture that is asked about and not on the screen: it cannot be said to be right. */
 	const unseen = $derived((!!own?.toConfirm?.avatar && !avatarUrl) || (!!own?.toConfirm?.banner && !bannerUrl));
 	const failed = $derived((!!avatar && app.pictureFailed(avatar)) || (!!banner && app.pictureFailed(banner)));
+
+	// All of the profile is on the screen, also what is not asked about: without knowing that, the
+	// client could not sign it after the answer, and would ask again.
+	$effect(() => {
+		if (app.own.asking && own && !own.invalid) app.own.shown(wholeSeen(own.fields, avatarUrl, bannerUrl));
+	});
 
 	async function change() {
 		app.own.asking = false;

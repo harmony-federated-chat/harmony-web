@@ -21,10 +21,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
 	import { adminLinkNote } from '../../lib/logic/admin';
 	import { atRiskLine, TRUST_POINTS } from '../../lib/logic/approval';
-	import type { AdminLinkInfo, ProfileFields } from '../../lib/backend/types';
+	import type { AdminLinkInfo } from '../../lib/backend/types';
 	import { AccountFlow, initialAccount } from '../../lib/logic/account';
 	import { checkImage } from '../../lib/logic/profile';
-	import { bioEdit, seenPicture } from '../../lib/logic/own-profile';
+	import { bioEdit, wholeSeen } from '../../lib/logic/own-profile';
 	import OwnProfileNotice from '../../lib/components/OwnProfileNotice.svelte';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
 	import { keyText, PENDING_TEXT } from '../../lib/logic/signout';
@@ -102,12 +102,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// The own values on this page are seen: they are told, for the profile to be signed.
 	$effect(() => {
 		if (section !== 'account' || !app.me || !own) return;
-		const seen: Partial<ProfileFields> = { bio: own.fields.bio };
-		if (nameDraft === null) seen.name = own.fields.name;
-		const avatar = seenPicture(own.fields.avatar, avatarUrl);
-		if (avatar !== undefined) seen.avatar = avatar;
-		const banner = seenPicture(own.fields.banner, bannerUrl);
-		if (banner !== undefined) seen.banner = banner;
+		const seen = wholeSeen(own.fields, avatarUrl, bannerUrl);
+		if (nameDraft !== null) delete seen.name;
 		app.own.shown(seen);
 	});
 

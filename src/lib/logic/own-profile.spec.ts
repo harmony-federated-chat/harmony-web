@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { bioEdit, seenPicture } from './own-profile';
+import { bioEdit, seenPicture, wholeSeen } from './own-profile';
 
 describe('the own profile', () => {
 	it('the bio field saves only a bio that was changed', () => {
@@ -16,5 +16,13 @@ describe('the own profile', () => {
 		expect(seenPicture('', undefined)).toBe('');
 		expect(seenPicture('a.h', 'blob:1')).toBe('a.h');
 		expect(seenPicture('a.h', '')).toBeUndefined();
+	});
+});
+
+describe('a screen with all of the profile', () => {
+	const fields = { name: 'Ann', bio: '', avatar: 'a.h', banner: '' };
+	it('tells of every field, and of a picture only once it is loaded', () => {
+		expect(wholeSeen(fields, undefined, undefined)).toEqual({ name: 'Ann', bio: '', banner: '' });
+		expect(wholeSeen(fields, 'blob:a', undefined)).toEqual({ name: 'Ann', bio: '', avatar: 'a.h', banner: '' });
 	});
 });

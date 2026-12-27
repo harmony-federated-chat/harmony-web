@@ -30,6 +30,15 @@ export function seenBio(el: { scrollHeight: number; clientHeight: number; queryS
 	return el.scrollHeight > el.clientHeight + 1 || el.querySelector('.spoiler.hidden') ? null : text;
 }
 
+/** What a screen with all of the profile on it shows: the pictures once they are loaded. */
+export function wholeSeen(fields: ProfileFields, avatar: string | undefined, banner: string | undefined): Partial<ProfileFields> {
+	const seen: Partial<ProfileFields> = { name: fields.name, bio: fields.bio };
+	const pictures = { avatar: seenPicture(fields.avatar, avatar), banner: seenPicture(fields.banner, banner) };
+	if (pictures.avatar !== undefined) seen.avatar = pictures.avatar;
+	if (pictures.banner !== undefined) seen.banner = pictures.banner;
+	return seen;
+}
+
 /** What the account panel shows of the own profile: `name` as drawn there (`whole`: not cut) and
  * the avatar, once loaded. */
 export function panelSeen(own: OwnProfile, name: string, whole: boolean, avatar: string | undefined): Partial<ProfileFields> {
