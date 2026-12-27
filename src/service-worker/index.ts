@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The offline shell: the app's static files (the HTML shell, JS, CSS, both wasm modules, icons)
-// are cached when this version installs and served cache-first. Nothing else is ever cached: no
+// are cached when this version installs and served cache-first, pages with the shell of the same
+// version: a start does not wait for the network, and a new version is offered once it is cached. Nothing else is ever cached: no
 // API responses, no decrypted content, no media, no key material (see `servedFromCache`).
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
-import { isServerPage } from '../lib/logic/downloads';
 import { clickAction, notificationFor, OWNER_LOCK } from '../lib/logic/push';
-import { servedFromCache } from '../lib/logic/pwa';
+import { answersWithShell, servedFromCache } from '../lib/logic/pwa';
 
 // The app's own root: where this script lives, whatever the scope it is registered under.
 const appRoot = new URL('./', sw.location.href).href;
@@ -28,7 +28,8 @@ sw.addEventListener('install', (event) => {
 	// No skipWaiting here: a new version waits until the page asks (a 'SKIP_WAITING' message), so
 	// the app never swaps its code under an open session.
 	if (!active || !root) return;
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...ASSETS])));
+	// Asked of the server, not of the browser's HTTP cache: the shell must be this version's.
+	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...ASSETS].map((url) => new Request(url, { cache: 'no-cache' })))));
 });
 
 sw.addEventListener('activate', (event) => {
@@ -49,11 +50,12 @@ sw.addEventListener('fetch', (event) => {
 	if (!active || !root) return;
 	const req = event.request;
 	if (req.method !== 'GET') return;
-	// Offline too: the shell has no page to show for these.
-	if (isServerPage(req.url, appRoot)) return;
-	if (req.mode === 'navigate') {
-		// The server answers every page path with the shell; offline, the cached shell does.
-		event.respondWith(fetch(req).catch(async () => (await caches.match(SHELL, { ignoreVary: true })) ?? Response.error()));
+	// Offline too: the shell has no page to show for what the server makes.
+	if (!answersWithShell(req.url, appRoot)) return;
+	if (req.mode === 'navigate' && !ASSETS.has(new URL(req.url).pathname)) {
+		// The server answers every page path with the shell, so the cached one does at once, with
+		// the headers (CSP) it came with. This version's cache: a waiting one has its own.
+		event.respondWith(caches.open(CACHE).then(async (cache) => (await cache.match(SHELL, { ignoreVary: true })) ?? fetch(req)));
 	} else if (servedFromCache(req, sw.location.origin, ASSETS)) {
 		// ignoreVary: a module script is a CORS request, the cached copy was not (`Vary: Origin`).
 		event.respondWith(caches.match(req, { ignoreVary: true }).then((hit) => hit ?? fetch(req)));

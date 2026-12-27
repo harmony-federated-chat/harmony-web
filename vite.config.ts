@@ -13,7 +13,10 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html' }),
+			// The service worker answers every path with the one shell, so its links must not be relative
+			// (the fallback page's are not; this makes `vite preview`'s the same).
+			paths: { relative: false }
 		})
 	],
 	test: {

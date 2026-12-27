@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The app starts faster: its frame shows once it knows who is signed in and the lists fill in, and the installed app opens from its own copy instead of waiting for the server (a new version is offered as before).
 - "Start fresh to be safe" is now "Trust only this device", below the list of sessions, and says what it does in short points; on a device that waits for approval it is "Continue without old messages".
 - A call without video shows everybody as a round profile picture with the name below, in the middle of the view; the tiles beside video show the picture too.
 - "Add another device" in the settings is one button, "Add a device", and then one step at a time: phone or computer, the QR code or the code, and it moves on by itself when the new device signs in. "Enter a code from my other device" on the sign-in page goes one step at a time too.

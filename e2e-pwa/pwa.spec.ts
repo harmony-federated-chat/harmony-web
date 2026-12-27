@@ -44,6 +44,23 @@ test('offline reload shows the shell and the reconnect banner; back online clear
 	await expect(page.getByRole('status').filter({ hasText: /offline/i })).toHaveCount(0);
 });
 
+test('a page is answered at once with the cached shell; what the server makes is not', async ({ page }) => {
+	await controlled(page);
+	// Mark the cached copy: only a page that comes from the cache has the mark.
+	await page.evaluate(async () => {
+		const name = (await caches.keys()).find((k) => k.startsWith('harmony-shell-'))!;
+		const cache = await caches.open(name);
+		const shell = (await cache.match('/', { ignoreVary: true }))!;
+		const html = (await shell.text()).replace('<head>', '<head><meta name="from-cache">');
+		await cache.put('/', new Response(html, { headers: shell.headers }));
+	});
+	const mark = page.locator('meta[name="from-cache"]');
+	await page.goto('/channels/@me');
+	await expect(mark).toHaveCount(1);
+	await page.goto('/.well-known/nothing');
+	await expect(mark).toHaveCount(0);
+});
+
 test('Cache Storage holds only static app assets', async ({ page }) => {
 	await controlled(page);
 	await page.goto('/channels/@me').catch(() => {});
@@ -130,7 +147,7 @@ test('Settings enables push, the worker shows a push, and signing out unsubscrib
 		)
 		.toEqual([{ title: 'You were mentioned', body: 'Open Harmony to read it.', tag: 'c1', url: '/channels/g1/c1' }]);
 
-	await page.getByRole('button', { name: 'Log out' }).click();
+	await page.getByRole('button', { name: 'Sign out', exact: true }).click();
 	await expect.poll(() => log).toContain('unsubscribe');
 });
 
@@ -151,7 +168,7 @@ test('push is registered at every server the account is on, one worker registrat
 	await expect.poll(scopes).toEqual(['/', '/push/b.mock.test/']);
 	await expect.poll(() => log.filter((l) => l.startsWith('subscribe')).length).toBe(2);
 
-	await page.getByRole('button', { name: 'Log out' }).click();
+	await page.getByRole('button', { name: 'Sign out', exact: true }).click();
 	await expect.poll(() => log.filter((l) => l === 'unsubscribe').length).toBe(2);
 	await expect.poll(scopes).toEqual(['/']);
 });
