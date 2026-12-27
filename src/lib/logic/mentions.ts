@@ -18,6 +18,9 @@ export interface Mentionable {
 
 /** A channel that `#name` can link to. */
 export interface ChannelRef {
+	voice?: boolean;
+	/** The category, for a text channel whose name another one has too. */
+	category?: string;
 	id: string;
 	name: string;
 }
@@ -257,6 +260,76 @@ export function channelPicks(text: string, channelNameOf: (id: string) => string
 		const name = t.kind === 'channel' ? channelNameOf(t.id) : undefined;
 		return t.kind === 'channel' && name ? [[name, t.id]] : [];
 	});
+}
+
+/** `text` with the links to `channels` as `#name`, for editing, and the picks that lead back to
+ * them. A link stays `<#id>` if `#name` would not become one again: another community's channel,
+ * or a link glued to what is around it. */
+export function editChannels(text: string, channels: ChannelRef[]): { text: string; picks: ChannelPick[] } {
+	const tokens = tokenizeMentions(text);
+	const source = (t: MentionToken | undefined) =>
+		!t ? '' : t.kind === 'text' ? t.text : t.kind === 'everyone' ? '@everyone' : t.kind === 'channel' ? `<#${t.id}>` : t.kind === 'role' ? `<@&${t.id}>` : `<@${t.id}>`;
+	const picks: ChannelPick[] = [];
+	const parts = tokens.map((t, i) => {
+		const before = [...source(tokens[i - 1])].at(-1);
+		const c = t.kind === 'channel' ? channels.find((x) => x.id === t.id) : undefined;
+		if (!c || !wordStart(before) || /^[\p{L}\p{N}]/u.test(source(tokens[i + 1]))) return source(t);
+		picks.push([c.name, c.id]);
+		return `#${c.name}`;
+	});
+	return { text: parts.join(''), picks };
+}
+
+/** Where `text` has a `#name` that becomes a link: UTF-16 offsets, and the name in lower case. */
+function linkSites(text: string, channels: ChannelRef[]): { start: number; end: number; name: string }[] {
+	const byLen = longestFirst(channels);
+	const code = codeRanges(text);
+	const chars = [...text];
+	const out: { start: number; end: number; name: string }[] = [];
+	let off = 0;
+	for (let i = 0; i < chars.length; ) {
+		const found = chars[i] === '#' && wordStart(chars[i - 1]) && !code.some(([a, b]) => off >= a && off < b) ? nameAt(chars, i + 1, byLen) : null;
+		const next = found ? found[1] : i + 1;
+		const length = chars.slice(i, next).join('').length;
+		if (found) out.push({ start: off, end: off + length, name: found[0].name.toLowerCase() });
+		off += length;
+		i = next;
+	}
+	return out;
+}
+
+/** The picks after one more, made after the text `before`: of its name, only as many earlier ones
+ * stay as there are links before it. */
+export function addPick(picks: ChannelPick[], before: string, channels: ChannelRef[], pick: ChannelPick): ChannelPick[] {
+	const name = pick[0].toLowerCase();
+	const stay = linkSites(before, channels).filter((s) => s.name === name).length;
+	let seen = 0;
+	return [...picks.filter(([n]) => n.toLowerCase() !== name || ++seen <= stay), pick];
+}
+
+/** Drops the picks of links that were taken out, going from `old` to `text`, while others of the
+ * same name remain, so that those keep leading where they did. (The last link of a name keeps its
+ * pick: it may be being retyped.) `cursor` is where the change ended in `text`, if known. */
+export function picksAfterEdit(picks: ChannelPick[], channels: ChannelRef[], old: string, text: string, cursor = text.length): ChannelPick[] {
+	let same = 0;
+	while (same < old.length && old[same] === text[same]) same++;
+	const changedAt = Math.min(cursor, same);
+	const before = linkSites(old, channels);
+	const after = linkSites(text, channels);
+	let out = picks;
+	for (const name of new Set(before.map((s) => s.name))) {
+		const was = before.filter((s) => s.name === name).length;
+		const left = after.filter((s) => s.name === name);
+		if (!left.length || left.length >= was) continue;
+		const first = left.filter((s) => s.end <= changedAt).length;
+		let nth = 0;
+		out = out.filter(([n]) => {
+			if (n.toLowerCase() !== name) return true;
+			const at = nth++;
+			return at < first || at >= first + was - left.length;
+		});
+	}
+	return out;
 }
 
 /** `plain(text)` with the channel links named, `#unknown` where the name is not known. The names go
