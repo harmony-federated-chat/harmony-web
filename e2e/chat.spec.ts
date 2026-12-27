@@ -1049,3 +1049,40 @@ test.afterEach(async ({ browser }, info) => {
 	}
 	await close(browser);
 });
+
+test('an emoji of a community the reader is not in, in a channel, a reaction and a DM', async ({ browser }) => {
+	const [{ id: ALICE }, { id: BOB, name: BOB_NAME }] = [person('emil'), person('frida')];
+	const { a1, b, channelUrl } = await community(browser, ALICE, BOB);
+
+	// A community of Alice's own, with an emoji; Bob never joins it.
+	await a1.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
+	await a1.page.getByLabel('Community name').fill('Club');
+	await a1.page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(a1.page).not.toHaveURL(channelUrl);
+	await expect(composer(a1.page)).toBeVisible();
+	await fromCommunityMenu(a1.page, 'Community settings');
+	const expr = a1.page.getByRole('dialog', { name: 'Community settings' });
+	await expr.getByRole('button', { name: 'Emoji & stickers', exact: true }).click();
+	await expr.locator('input[type=file]').setInputFiles({ name: 'far.png', mimeType: 'image/png', buffer: PNG });
+	await expr.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(expr.getByText('Added :far:')).toBeVisible();
+	await expr.getByRole('button', { name: 'Close' }).click();
+
+	await a1.page.goto(channelUrl);
+	await b.page.goto(channelUrl);
+	await expect(composer(a1.page)).toBeVisible();
+	await slow(a1.page, 'from afar :far:');
+	await expect(msg(b.page, 'from afar').locator('.md img[alt=":far:"]')).toBeVisible();
+
+	// A reaction with it, which Bob joins without having the emoji.
+	await tool(a1.page, 'thanks', 'Add reaction');
+	await a1.page.getByRole('dialog', { name: 'Reaction picker' }).getByRole('button', { name: ':far:', exact: true }).click();
+	const theirs = msg(b.page, 'thanks').getByRole('button', { name: /^:far: 1/ });
+	await expect(theirs.locator('img')).toBeVisible();
+	await theirs.click();
+	await expect(msg(a1.page, 'thanks').getByRole('button', { name: /^:far: 2/ })).toBeVisible();
+
+	await startDm(a1.page, b.page, BOB_NAME);
+	await slow(a1.page, 'and here :far:');
+	await expect(msg(b.page, 'and here').locator('.md img[alt=":far:"]')).toBeVisible();
+});
