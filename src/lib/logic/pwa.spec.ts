@@ -22,11 +22,11 @@ describe('servedFromCache', () => {
 describe('answersWithShell', () => {
 	const root = 'https://h.example/';
 	it('takes every page of the app, whatever its query', () => {
-		for (const p of ['', 'login', 'channels/@me', 'channels/c/d?thread=t', 'auth/callback?code=x', 'invite/abc', 'download-help'])
+		for (const p of ['', 'login', 'channels/@me', 'channels/c/d?thread=t', 'auth/callback?code=x', 'invite/abc', 'invite/abc?at=b.example', 'settings'])
 			expect(answersWithShell(root + p, root), p).toBe(true);
 	});
 	it('leaves what the server makes to the network', () => {
-		for (const p of ['download', 'download/x.exe', '.p2/core/v1/capabilities', '.well-known/x', 'healthz', 'readyz'])
+		for (const p of ['download', 'download/x.exe', '.p2/core/v1/capabilities', '.well-known/x', 'healthz', 'readyz', 'invite/abc/signup', 'device?user_code=x', 'invite-image/x', 'something-new', '%zz'])
 			expect(answersWithShell(root + p, root), p).toBe(false);
 	});
 });

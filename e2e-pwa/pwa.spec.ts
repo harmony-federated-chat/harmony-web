@@ -59,6 +59,11 @@ test('a page is answered at once with the cached shell; what the server makes is
 	await expect(mark).toHaveCount(1);
 	await page.goto('/.well-known/nothing');
 	await expect(mark).toHaveCount(0);
+	// Where the server makes an account for an invite: "I am new here" leads there.
+	await page.goto('/invite/abc');
+	await expect(mark).toHaveCount(1);
+	await page.goto('/invite/abc/signup');
+	await expect(mark).toHaveCount(0);
 });
 
 test('Cache Storage holds only static app assets', async ({ page }) => {

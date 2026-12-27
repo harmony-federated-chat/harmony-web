@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "I am new here" on an invite link leads to the page for a new account again, also when the app was opened before on that device. It showed the sign-in instead.
 - Emoji of other communities: another file of a reaction's picture is tried when one does not open; the same picture is kept once, and the picker fetches only what is scrolled to.
 - A message with a time such as 12:30:45 no longer waits before it is sent, and one with `:name:` waits a few seconds at most.
 - Text full of `<` no longer stalls sending.

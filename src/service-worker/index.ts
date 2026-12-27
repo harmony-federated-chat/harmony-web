@@ -50,9 +50,9 @@ sw.addEventListener('fetch', (event) => {
 	if (!active || !root) return;
 	const req = event.request;
 	if (req.method !== 'GET') return;
-	// Offline too: the shell has no page to show for what the server makes.
-	if (!answersWithShell(req.url, appRoot)) return;
 	if (req.mode === 'navigate' && !ASSETS.has(new URL(req.url).pathname)) {
+		// Offline too: the shell has no page to show for what the server makes.
+		if (!answersWithShell(req.url, appRoot)) return;
 		// The server answers every page path with the shell, so the cached one does at once, with
 		// the headers (CSP) it came with. This version's cache: a waiting one has its own.
 		event.respondWith(caches.open(CACHE).then(async (cache) => (await cache.match(SHELL, { ignoreVary: true })) ?? fetch(req)));

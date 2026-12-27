@@ -2,12 +2,20 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { isServerPage } from './downloads';
+import { parseRoute } from './routes';
 
-/** Whether a navigation to `url` is one of the app's pages, which the one shell is. The rest the
- * server makes: the download page (`isServerPage`), the protocol's routes and the health checks. */
+/** Whether a navigation to `url` is one of the app's pages, which the one shell is. Everything
+ * else goes to the server, which makes pages of its own (an account for an invite, the desktop
+ * app, a device's code): a page this does not know must not be hidden by the app. */
 export function answersWithShell(url: string, appRoot: string): boolean {
+	if (isServerPage(url, appRoot)) return false;
 	const path = new URL(url).pathname.slice(new URL(appRoot).pathname.length);
-	return !isServerPage(url, appRoot) && !/^(\.p2|\.well-known|healthz|readyz)(\/|$)/.test(path);
+	try {
+		return parseRoute(path).kind !== 'unknown';
+	} catch {
+		// Not a valid path.
+		return false;
+	}
 }
 
 /**
