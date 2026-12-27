@@ -42,6 +42,18 @@ describe('late answers', () => {
 		expect(s.profile?.fields.bio).toBe('New');
 	});
 
+	it('a load does not put back what was before news that came meanwhile', async () => {
+		const slow = later<OwnProfile>();
+		const { s } = state({ myProfile: () => slow.asked });
+		const loading = s.load();
+		s.apply(own('Hi', { toConfirm: { name: 'Ann B' } }));
+		s.asking = true;
+		slow.give(own('Hi'));
+		await loading;
+		expect(s.profile?.toConfirm).toEqual({ name: 'Ann B' });
+		expect(s.asking).toBe(true);
+	});
+
 	it('after a sign-out nothing of the account before arrives', async () => {
 		const loaded = later<OwnProfile>();
 		const saved = later<OwnProfile>();

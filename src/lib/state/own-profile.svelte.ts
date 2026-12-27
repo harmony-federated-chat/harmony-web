@@ -75,7 +75,10 @@ export class OwnProfileState {
 	}
 
 	async load() {
-		const late = this.overtaken();
+		const overtaken = this.overtaken();
+		// News that comes meanwhile is newer than this answer can be.
+		const before = this.profile;
+		const late = () => overtaken() || this.profile !== before;
 		try {
 			const now = await this.backend.myProfile();
 			if (!late()) this.apply(now);
