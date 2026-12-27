@@ -1860,9 +1860,12 @@ export class AppState {
 		if (groups && session === this.meId) this.usable[conversationId] = groups;
 	}
 
-	/** Loads them if a text to be sent names one that this device cannot turn into a token yet. */
+	/** Loads them if a text to be sent names one that this device cannot turn into a token yet,
+	 * or one that could not be sent here when last asked (a DM that was not accepted then). */
 	async loadForShortcodes(conversationId: Id, text: string) {
-		if (!SHORTCODE.test(text) || this.usable[conversationId]) return;
+		if (!SHORTCODE.test(text)) return;
+		const refused = () => this.offeredEmoji(conversationId).some((e) => !e.sendable && text.includes(`:${e.name}:`));
+		if (this.usable[conversationId] && !refused()) return;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		await Promise.race([this.loadUsableEmoji(conversationId), new Promise((done) => (timer = setTimeout(done, SHORTCODE_WAIT_MS)))]);
 		clearTimeout(timer);

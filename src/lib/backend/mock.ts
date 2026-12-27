@@ -1865,8 +1865,9 @@ export class MockBackend implements Backend {
 	// --- states for the tests and the preview (`window.__app.backend` in the mock build) ---
 
 	/** The host no longer lets this account send pictures in the conversation. */
-	mockNoPictures(conversationId: Id) {
-		this.noPictures.add(conversationId);
+	mockNoPictures(conversationId: Id, none = true) {
+		if (none) this.noPictures.add(conversationId);
+		else this.noPictures.delete(conversationId);
 	}
 
 	/** A message and a reaction with an emoji of a community this account is not in. */

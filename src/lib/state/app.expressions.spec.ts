@@ -201,6 +201,18 @@ describe('emoji of other communities', () => {
 		expect(app.conversation(dm).messages.at(-1)!.content).toBe(`<:${foreign.name}:${foreign.id}>`);
 	});
 
+	it('are asked about again before sending when they could not be used last time', async () => {
+		const { app, backend, dm, foreign } = await started();
+		(backend as MockBackend).mockNoPictures(dm);
+		await app.loadUsableEmoji(dm);
+		(backend as MockBackend).mockNoPictures(dm, false);
+		await app.send(dm, `:${foreign.name}:`);
+		expect(app.conversation(dm).messages.at(-1)!.content).toBe(`<:${foreign.name}:${foreign.id}>`);
+		const asked = vi.spyOn(backend, 'usableEmoji');
+		await app.send(dm, `:${foreign.name}: and :nothing:`);
+		expect(asked).not.toHaveBeenCalled();
+	});
+
 	it('that cannot be sent here are offered but not used, and a sent one tells once', async () => {
 		const { app, backend, dm, foreign } = await started();
 		(backend as MockBackend).mockNoPictures(dm);
