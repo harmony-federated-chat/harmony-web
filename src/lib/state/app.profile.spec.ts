@@ -70,15 +70,32 @@ describe('signed profiles in the app', () => {
 		expect(app.own.asking).toBe(false);
 	});
 
-	it('a change in between loads again and says so', async () => {
+	it('an edit names only what was changed, so what another device changed stays', async () => {
 		const { app, backend } = await start();
 		await app.own.load();
-		backend.mockStale('Changed elsewhere');
-		expect(await app.own.save({ bio: 'Mine' })).toBe(false);
-		expect(app.own.error).toBe('Your profile changed. Try again.');
-		expect(app.own.profile?.fields.bio).toBe('Changed elsewhere');
-		expect(await app.own.save({ bio: 'Mine' })).toBe(true);
-		expect(app.own.profile?.fields.bio).toBe('Mine');
+		backend.mockElsewhere({ bio: 'Changed elsewhere' });
+		expect(await app.own.save({ name: 'Mine' })).toBe(true);
+		expect(backend.saved).toEqual([{ name: 'Mine' }]);
+		expect(app.own.profile?.fields).toMatchObject({ name: 'Mine', bio: 'Changed elsewhere' });
+	});
+
+	it('an edit of one field does not answer an open question about the others', async () => {
+		const { app, backend } = await start();
+		backend.mockToConfirm({ name: 'Thief', bio: 'Planted' });
+		expect(await app.own.save({ avatar: 'pic-1' })).toBe(true);
+		expect(app.own.profile?.toConfirm).toEqual({ name: 'Thief', bio: 'Planted' });
+		expect(backend.confirmed).toEqual([]);
+	});
+
+	it('a save does not load the profile to sign it', async () => {
+		const { app, backend } = await start();
+		app.own.reset();
+		let loads = 0;
+		const load = backend.myProfile.bind(backend);
+		backend.myProfile = () => (loads++, load());
+		await app.own.save({ avatar: 'pic-1' });
+		expect(loads).toBe(0);
+		expect(backend.saved).toEqual([{ avatar: 'pic-1' }]);
 	});
 
 	it('tells what was on the screen once, until it changes', async () => {

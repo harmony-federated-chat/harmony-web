@@ -23,8 +23,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { atRiskLine, TRUST_POINTS } from '../../lib/logic/approval';
 	import type { AdminLinkInfo, ProfileFields } from '../../lib/backend/types';
 	import { AccountFlow, initialAccount } from '../../lib/logic/account';
-	import { bioText, checkImage } from '../../lib/logic/profile';
-	import { seenPicture } from '../../lib/logic/own-profile';
+	import { checkImage } from '../../lib/logic/profile';
+	import { bioEdit, seenPicture } from '../../lib/logic/own-profile';
 	import OwnProfileNotice from '../../lib/components/OwnProfileNotice.svelte';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
 	import { keyText, PENDING_TEXT } from '../../lib/logic/signout';
@@ -206,11 +206,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 
 	async function saveBio() {
-		const typed = bioText(bioDraft ?? own?.fields.bio ?? '');
-		if (await app.own.save({ bio: typed })) {
+		const bio = bioEdit(bioDraft, own?.fields.bio ?? '');
+		if (bio === null || (await app.own.save({ bio }))) {
 			bioDraft = null;
 			editingBio = false;
-			profileNote = 'Bio saved.';
+			profileNote = bio === null ? null : 'Bio saved.';
 		} else {
 			profileNote = app.own.error;
 		}

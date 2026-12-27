@@ -4,7 +4,6 @@
 import type { Backend } from '../backend/backend';
 import type { OwnProfile, ProfileFields } from '../backend/types';
 import { plainText } from '../logic/errors';
-import { CHANGED_NOTE, editValues } from '../logic/own-profile';
 
 /** How long after "could not be checked" the profile is asked for again. */
 const RETRY_MS = 10_000;
@@ -97,7 +96,7 @@ export class OwnProfileState {
 		);
 	}
 
-	/** Runs a change; when another device was first, loads again and says so. */
+	/** Runs a change. */
 	private async run(change: () => Promise<OwnProfile>): Promise<boolean> {
 		this.generation++;
 		const late = this.overtaken();
@@ -110,23 +109,17 @@ export class OwnProfileState {
 		} catch (e) {
 			if (late()) return false;
 			if (!this.profile) this.failed = true;
-			const stale = (e as { status?: number }).status === 409;
-			if (stale) await this.load().catch(() => {});
-			this.error = stale ? CHANGED_NOTE : plainText(e);
+			this.error = plainText(e);
 			return false;
 		} finally {
 			if (!late()) this.busy = false;
 		}
 	}
 
-	async save(change: Partial<ProfileFields>): Promise<boolean> {
-		if (!this.profile) await this.load().catch(() => {});
-		const own = this.profile;
-		if (!own) {
-			this.error = 'Your profile could not be loaded. Try again.';
-			return false;
-		}
-		return this.run(() => this.backend.saveProfile(editValues(own, change)));
+	/** Saves what the user changed, and names nothing else: an open question stays open, and what
+	 * another device changed stays. The core fills in the rest. */
+	save(change: Partial<ProfileFields>): Promise<boolean> {
+		return this.run(() => this.backend.saveProfile(change));
 	}
 
 	async confirm(): Promise<boolean> {

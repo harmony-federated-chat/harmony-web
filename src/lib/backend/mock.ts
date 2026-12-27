@@ -2012,8 +2012,8 @@ export class MockBackend implements Backend {
 	private uploadedPictures = new Map<string, Blob>();
 	/** What the next answers ask about after a confirmation. */
 	private moreQuestions: Partial<ProfileFields>[] = [];
-	private staleBio: string | null = null;
-	/** What was confirmed and reported as seen, for the tests. */
+	/** What was edited, confirmed and reported as seen, for the tests. */
+	saved: Partial<ProfileFields>[] = [];
 	confirmed: Partial<ProfileFields>[] = [];
 	shownProfiles: Partial<ProfileFields>[] = [];
 	private status: UserStatus = { custom: null, activity: null };
@@ -2064,11 +2064,7 @@ export class MockBackend implements Backend {
 	}
 
 	async saveProfile(values: Partial<ProfileFields>): Promise<OwnProfile> {
-		if (this.staleBio !== null) {
-			this.setOwn({ bio: this.staleBio });
-			this.staleBio = null;
-			throw Object.assign(new Error('A newer profile is stored.'), { status: 409 });
-		}
+		this.saved.push(structuredClone(values));
 		this.setOwn(values);
 		const open = Object.entries(this.own.toConfirm ?? {}).filter(([key]) => !(key in values));
 		this.own = { ...this.own, toConfirm: open.length ? Object.fromEntries(open) : null, invalid: false };
@@ -2105,9 +2101,9 @@ export class MockBackend implements Backend {
 		this.emit({ type: 'profile.updated', profile: structuredClone(this.own) });
 	}
 
-	/** Another device saves a bio before the next change from here. */
-	mockStale(bio: string) {
-		this.staleBio = bio;
+	/** Another device changes values, and no news of it arrives here. */
+	mockElsewhere(values: Partial<ProfileFields>) {
+		this.setOwn(values);
 	}
 
 	async loadStatus(): Promise<UserStatus> {
