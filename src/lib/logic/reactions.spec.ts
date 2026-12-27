@@ -65,3 +65,34 @@ describe('reactions from the real backend (count, tag, me)', () => {
 		expect(applyReactionEvent([], { tag: 'n', userId: 'bob', added: true, count: 1 }, 'u1')).toEqual([]);
 	});
 });
+
+describe('reactions by tag (custom emoji with pictures)', () => {
+	const pic = (digest: string) => ({ id: 'p-' + digest, size: 10, animated: false, digest });
+	const emoji = '<:party:e1>';
+	const two = [
+		{ emoji, userIds: [], count: 1, tag: 'a', me: false },
+		{ emoji, userIds: [], count: 2, tag: 'b', me: false }
+	];
+
+	it('two reactions of the same emoji are told apart by their tag', () => {
+		expect(toggleReaction(two, emoji, 'u1', 'b').map((r) => r.count)).toEqual([1, 3]);
+		const ev = applyReactionEvent(two, { tag: 'c', emoji, userId: 'bob', added: true, count: 1 }, 'u1');
+		expect(ev.map((r) => r.tag)).toEqual(['a', 'b', 'c']);
+	});
+
+	it('an event takes over the one shown before its tag was known', () => {
+		const shown = toggleReaction([], emoji, 'u1');
+		const ev = applyReactionEvent(shown, { tag: 'a', emoji, userId: 'u1', added: true, count: 1 }, 'u1');
+		expect(ev).toHaveLength(1);
+		expect(ev[0].tag).toBe('a');
+	});
+
+	it('pictures of an added reaction are added to those it has, each once', () => {
+		let list = applyReactionEvent([], { tag: 'a', emoji, userId: 'bob', added: true, count: 1, pictures: [pic('1')] }, 'u1');
+		expect(list[0].pictures).toEqual([pic('1')]);
+		list = applyReactionEvent(list, { tag: 'a', emoji, userId: 'cy', added: true, count: 2, pictures: [pic('1'), pic('2')] }, 'u1');
+		expect(list[0].pictures).toEqual([pic('1'), pic('2')]);
+		list = applyReactionEvent(list, { tag: 'a', userId: 'cy', added: false, count: 1 }, 'u1');
+		expect(list[0].pictures).toEqual([pic('1'), pic('2')]);
+	});
+});

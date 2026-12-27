@@ -7,7 +7,8 @@ import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import type { VoiceEngine } from '../voice/types';
 import { draftOf } from '../logic/dm-draft';
-import { toggleReaction } from '../logic/reactions';
+import { parseToken } from '../logic/expressions';
+import { reactionKey, toggleReaction } from '../logic/reactions';
 import type { UserStatus } from '../logic/status';
 import type { PushTarget } from '../logic/push';
 import type {
@@ -19,6 +20,8 @@ import type {
 	ApprovedDevice,
 	AccessLink,
 	CustomEmoji,
+	EmojiGroup,
+	EmojiPicture,
 	Expressions,
 	MdBlock,
 	MdInline,
@@ -168,6 +171,15 @@ const ALL_PERMS: ModPerms = {
 	owner: true, createInvite: true, manageWebhooks: true, createThreads: true, sendInThreads: true,
 	manageThreads: true, postAnnouncements: true
 };
+
+/** The emoji and sticker each seeded community starts with. */
+const SEEDED: Record<Id, [string, string]> = { 'co-cafe': ['latte', 'cheers'], 'co-rust': ['crab', 'ferris'] };
+
+/** A small picture for an emoji of the mock: a disc in a colour of its own. */
+function emojiPicture(id: Id): Blob {
+	const hue = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+	return new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="30" fill="hsl(${hue} 70% 50%)"/><circle cx="22" cy="26" r="5" fill="#fff"/><circle cx="42" cy="26" r="5" fill="#fff"/><path d="M18 40q14 14 28 0" stroke="#fff" stroke-width="5" fill="none"/></svg>`], { type: 'image/svg+xml' });
+}
 
 /** Voice for the mock: calls can be started (the button shows) but nothing connects. */
 const mockVoice = {
@@ -748,13 +760,51 @@ export class MockBackend implements Backend {
 	/** The emoji and stickers of each community; the first ask seeds a few. */
 	private expressions = new Map<Id, Expressions>();
 
+	/** Conversations where the emoji of other communities cannot be sent (`mockNoPictures`). */
+	private noPictures = new Set<Id>();
+
+	/** The community a channel or thread is in; none for a DM. */
+	private communityOfChannel(conversationId: Id): Id | undefined {
+		const channel = this.threadById(conversationId)?.channelId ?? conversationId;
+		return [...this.communities.values()].find((c) => c.channels.some((x) => x.id === channel))?.community.id;
+	}
+
+	async usableEmoji(conversationId: Id): Promise<EmojiGroup[]> {
+		const own = this.communityOfChannel(conversationId);
+		const groups = [...this.communities.values()].map((c) => ({
+			communityId: c.community.id,
+			name: c.community.name,
+			own: c.community.id === own,
+			sendable: c.community.id === own || !this.noPictures.has(conversationId),
+			emoji: [...this.exprOf(c.community.id).emoji]
+		}));
+		return this.delay(groups.filter((g) => g.emoji.length).sort((a, b) => Number(b.own) - Number(a.own)));
+	}
+
+	/** What goes with a text or reaction that has emoji from outside: their pictures, and the ids
+	 * of those that cannot be sent here. */
+	private picturesFor(conversationId: Id, text: string): { pictures: Record<Id, EmojiPicture>; dropped: Id[] } {
+		const own = this.communityOfChannel(conversationId);
+		const pictures: Record<Id, EmojiPicture> = {};
+		const dropped: Id[] = [];
+		for (const [, id] of text.matchAll(/<:[^:<>\s]+:([^:<>\s]+)>/g)) {
+			const from = [...this.communities.keys()].find((c) => this.exprOf(c).emoji.some((e) => e.id === id));
+			if (!from || from === own) continue;
+			if (this.noPictures.has(conversationId)) dropped.push(id);
+			else pictures[id] = { id: 'pic-' + id, size: 200, animated: false, digest: 'mock-' + id };
+		}
+		return { pictures, dropped };
+	}
+
 	private exprOf(communityId: Id): Expressions {
 		this.community(communityId);
 		let e = this.expressions.get(communityId);
 		if (!e) {
+			// Their names differ, so that the phone tests can tell the communities apart.
+			const [emoji, sticker] = SEEDED[communityId] ?? ['party', 'wave'];
 			e = {
-				emoji: [{ id: this.nextId('e'), name: 'party', animated: false }],
-				stickers: [{ id: this.nextId('s'), name: 'wave', description: 'A friendly wave', animated: false }]
+				emoji: [{ id: this.nextId('e'), name: emoji, animated: false }],
+				stickers: [{ id: this.nextId('s'), name: sticker, description: 'A friendly wave', animated: false }]
 			};
 			this.expressions.set(communityId, e);
 		}
@@ -978,10 +1028,15 @@ export class MockBackend implements Backend {
 	}
 
 	parseMarkdown(text: string): MdBlock[] {
-		// A stand-in for the core's parser: paragraphs and line breaks, no styles.
+		// A stand-in for the core's parser: paragraphs, line breaks and custom emoji, no styles.
+		const inline = (line: string): MdInline[] =>
+			line.split(/(<:[^:<>\s]+:[^:<>\s]+>)/).flatMap((v): MdInline[] => {
+				const t = parseToken(v);
+				return t ? [{ t: 'emoji', ...t }] : v ? [{ t: 'text', v }] : [];
+			});
 		return text.split(/\n{2,}/).map((para): MdBlock => ({
 			t: 'paragraph',
-			c: para.split('\n').flatMap((line, i): MdInline[] => (i ? [{ t: 'br' }, { t: 'text', v: line }] : [{ t: 'text', v: line }]))
+			c: para.split('\n').flatMap((line, i): MdInline[] => (i ? [{ t: 'br' }, ...inline(line)] : inline(line)))
 		}));
 	}
 
@@ -1302,22 +1357,26 @@ export class MockBackend implements Backend {
 
 	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
 		await this.delay(null);
+		const { pictures, dropped } = this.picturesFor(conversationId, message.content);
 		const m = this.append(conversationId, ME, message.content, {
 			replyTo: message.replyTo,
 			attachments: message.attachments ?? [],
 			nonce: message.nonce,
-			...(message.sticker ? { sticker: message.sticker } : {})
+			...(message.sticker ? { sticker: message.sticker } : {}),
+			...(Object.keys(pictures).length ? { emojiPictures: pictures } : {})
 		});
 		this.emit({ type: 'message.created', message: structuredClone(m) });
-		return structuredClone(m);
+		return structuredClone({ ...m, ...(dropped.length ? { droppedPictures: dropped } : {}) });
 	}
 
-	async editMessage(conversationId: Id, messageId: Id, content: string): Promise<void> {
+	async editMessage(conversationId: Id, messageId: Id, content: string): Promise<Id[]> {
 		const m = this.find(conversationId, messageId);
+		const { pictures, dropped } = this.picturesFor(conversationId, content);
 		m.content = content;
 		m.editedAt = Date.now();
+		m.emojiPictures = pictures;
 		this.emit({ type: 'message.updated', message: structuredClone(m) });
-		await this.delay(null);
+		return this.delay(dropped);
 	}
 
 	async deleteMessage(conversationId: Id, messageId: Id): Promise<void> {
@@ -1328,17 +1387,25 @@ export class MockBackend implements Backend {
 		await this.delay(null);
 	}
 
-	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void> {
+	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean, tag?: string): Promise<Id[]> {
 		const m = this.find(conversationId, messageId);
-		if (m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(ME)) !== on) {
-			m.reactions = toggleReaction(m.reactions, emoji, ME);
+		const there = m.reactions.find((r) => (tag ? reactionKey(r) === tag : r.emoji === emoji));
+		let dropped: Id[] = [];
+		if ((!!there && there.userIds.includes(ME)) !== on) {
+			m.reactions = toggleReaction(m.reactions, emoji, ME, there?.tag);
+			if (on && !there) {
+				const sent = this.picturesFor(conversationId, emoji);
+				const pictures = Object.values(sent.pictures);
+				dropped = sent.dropped;
+				m.reactions = m.reactions.map((r) => (r.emoji === emoji && !r.tag ? { ...r, tag: 't-' + emoji, ...(pictures.length ? { pictures } : {}) } : r));
+			}
 		}
 		this.emit({ type: 'message.updated', message: structuredClone(m) });
-		await this.delay(null);
+		return this.delay(dropped);
 	}
 
-	async reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]> {
-		const r = this.find(conversationId, messageId).reactions.find((x) => x.emoji === emoji);
+	async reactionUsers(conversationId: Id, messageId: Id, tag: string): Promise<Id[]> {
+		const r = this.find(conversationId, messageId).reactions.find((x) => reactionKey(x) === tag);
 		return this.delay(r ? [...r.userIds] : []);
 	}
 
@@ -1387,6 +1454,13 @@ export class MockBackend implements Backend {
 	}
 
 	async loadPicture(ref: PictureRef): Promise<Blob | null> {
+		// An emoji: its initial on a colour. Of a message, only what came with it or is from there.
+		if ('expression' in ref) return emojiPicture(ref.expression);
+		if ('emoji' in ref) {
+			const own = this.communityOfChannel(ref.conversation);
+			const known = !!own && this.exprOf(own).emoji.some((e) => e.id === ref.emoji);
+			return known || ref.pictures?.some((p) => p.digest.startsWith('mock-')) ? emojiPicture(ref.emoji) : null;
+		}
 		// The first community has a picture, the others their letters.
 		if ('community' in ref && 'kind' in ref && ref.kind === 'icon' && ref.community === (await this.listCommunities())[0]?.id) {
 			return new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#2b6f8f"/><path d="M8 48 26 22l12 16 8-10 10 20z" fill="#fff"/></svg>'], { type: 'image/svg+xml' });
@@ -1779,6 +1853,23 @@ export class MockBackend implements Backend {
 	}
 
 	// --- states for the tests and the preview (`window.__app.backend` in the mock build) ---
+
+	/** The host no longer lets this account send pictures in the conversation. */
+	mockNoPictures(conversationId: Id) {
+		this.noPictures.add(conversationId);
+	}
+
+	/** A message and a reaction with an emoji of a community this account is not in. */
+	mockForeignEmoji(conversationId: Id): Message {
+		const author = this.dms.find((d) => d.id === conversationId)?.memberIds.find((u) => u !== ME) ?? 'u-bo';
+		const picture = { id: 'pic-e-far', size: 200, animated: false, digest: 'mock-e-far' };
+		const m = this.append(conversationId, author, 'look <:bongo:e-far>', {
+			emojiPictures: { 'e-far': picture },
+			reactions: [{ emoji: '<:bongo:e-far>', tag: 't-bongo', userIds: [author], pictures: [picture] }]
+		});
+		this.emit({ type: 'message.created', message: structuredClone(m) });
+		return structuredClone(m);
+	}
 
 	/** Another device signs this one out; the sentence about who follows the end of the session.
 	 * Without `by`, the session just ends. */

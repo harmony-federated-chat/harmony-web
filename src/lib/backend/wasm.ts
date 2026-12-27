@@ -44,6 +44,7 @@ import type {
 	MessagePage,
 	BotCommand,
 	CustomEmoji,
+	EmojiGroup,
 	Expressions,
 	MdBlock,
 	Sticker,
@@ -115,6 +116,7 @@ import {
 	fromStatus,
 	toStructure,
 	toEmoji,
+	toEmojiGroup,
 	toSticker,
 	userOf
 } from './wasm-map';
@@ -276,8 +278,7 @@ export class WasmBackend implements Backend {
 	/** Messages that wait for keys, by channel: listed again when keys arrive (the desktop's
 	 * `recheck_pending`). */
 	private waiting = new Map<Id, Set<Id>>();
-	/** The tags of the reactions seen, by `message emoji`, to ask who reacted. */
-	private tags = new Map<string, string>();
+
 	/** The channel of each thread seen: the app treats a thread like a conversation (its id), the
 	 * client library wants the channel and the thread. */
 	private threadChan = new Map<Id, Id>();
@@ -449,7 +450,6 @@ export class WasmBackend implements Backend {
 			}
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') this.noteThreadOf(event.message);
 			if (event.type === 'threadChanged') this.threadChan.set(event.thread.id, event.thread.channel_id);
-			if (event.type === 'reactionAdded' && event.emoji) this.tags.set(`${event.message_id} ${event.emoji}`, event.tag);
 			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
 				void this.recheck();
 			}
@@ -575,7 +575,6 @@ export class WasmBackend implements Backend {
 
 	private tagsOf(event: W.ChatEvent) {
 		if (event.type !== 'messageCreated' && event.type !== 'messageDecrypted') return;
-		for (const r of event.message.reactions ?? []) if (r.emoji) this.tags.set(`${event.message.id} ${r.emoji}`, r.tag);
 	}
 
 	/** Keeps track of a message that cannot be read yet, and forgets one that can. */
@@ -1179,6 +1178,10 @@ export class WasmBackend implements Backend {
 		return { emoji: emoji.map(toEmoji), stickers: stickers.map(toSticker) };
 	}
 
+	async usableEmoji(conversationId: Id): Promise<EmojiGroup[]> {
+		return (await this.client().usableEmoji(this.chan(conversationId))).map(toEmojiGroup);
+	}
+
 	async createEmoji(communityId: Id, name: string, file: File): Promise<CustomEmoji> {
 		return toEmoji(await this.client().createEmoji(communityId, name, file.type, new Uint8Array(await file.arrayBuffer())));
 	}
@@ -1521,7 +1524,6 @@ export class WasmBackend implements Backend {
 
 	/** A message for the UI, remembering what the backend needs of it later. */
 	private shown(m: W.ChatMessage): Message {
-		for (const r of m.reactions ?? []) if (r.emoji) this.tags.set(`${m.id} ${r.emoji}`, r.tag);
 		this.noteThreadOf(m);
 		return toMessage(this.note(m), this.client().fid);
 	}
@@ -1540,9 +1542,10 @@ export class WasmBackend implements Backend {
 		return this.shown(await this.client().sendMessage(conversationId, draft).catch((e) => Promise.reject(friendly(e))));
 	}
 
-	editMessage(conversationId: Id, messageId: Id, content: string): Promise<void> {
+	editMessage(conversationId: Id, messageId: Id, content: string): Promise<Id[]> {
 		return this.client()
 			.editMessage(this.chan(conversationId), messageId, content)
+			.then((dropped) => dropped ?? [])
 			.catch((e) => Promise.reject(friendly(e)));
 	}
 
@@ -1550,17 +1553,20 @@ export class WasmBackend implements Backend {
 		return this.client().deleteMessage(this.chan(conversationId), messageId);
 	}
 
-	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void> {
+	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean, tag?: string): Promise<Id[]> {
 		const chat = this.client();
 		const channel = this.chan(conversationId);
-		await (on ? chat.addReaction(channel, messageId, emoji) : chat.removeReaction(channel, messageId, emoji)).catch((e) =>
-			Promise.reject(friendly(e))
-		);
+		const run = async (): Promise<Id[]> => {
+			if (tag) await (on ? chat.joinReaction(channel, messageId, tag) : chat.leaveReaction(channel, messageId, tag));
+			else if (on) return (await chat.addReaction(channel, messageId, emoji)) ?? [];
+			else await chat.removeReaction(channel, messageId, emoji);
+			return [];
+		};
+		return run().catch((e) => Promise.reject(friendly(e)));
 	}
 
-	async reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]> {
-		const tag = this.tags.get(`${messageId} ${emoji}`);
-		return tag ? this.client().listReactors(this.chan(conversationId), messageId, tag) : [];
+	async reactionUsers(conversationId: Id, messageId: Id, tag: string): Promise<Id[]> {
+		return this.client().listReactors(this.chan(conversationId), messageId, tag);
 	}
 
 	fileLimit(conversationId: Id): FileLimit {
@@ -1656,6 +1662,11 @@ export class WasmBackend implements Backend {
 			return res.ok ? res.blob() : null;
 		}
 		const chat = this.client();
+		// The library keeps what it opened; the channel is the one a thread is in.
+		if ('emoji' in ref) {
+			const image = await chat.emojiImage(this.chan(ref.conversation), ref.emoji, ref.pictures);
+			return image ? new Blob([image.bytes as BlobPart], { type: image.mime }) : null;
+		}
 		const key = JSON.stringify(ref);
 		let loading = this.pictures.get(key);
 		if (!loading) {

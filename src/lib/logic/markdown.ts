@@ -20,7 +20,7 @@ export interface MdContext {
 	channelName(id: string): string | undefined;
 	/** Opens the channel of a link that was pressed. */
 	openChannel(id: string, e: MouseEvent): void;
-	/** A custom emoji of the open community: its picture, once loaded. `undefined` for any other,
+	/** A custom emoji: its picture, once loaded. `undefined` if there is none to draw,
 	 * which stays `:name:`. */
 	emoji(id: string): { url?: string } | undefined;
 }

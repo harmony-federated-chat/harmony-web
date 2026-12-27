@@ -4,7 +4,7 @@
 // Custom emoji, stickers and the emoji picker's search (harmony-chat §2.16), ported from the
 // desktop's expressions.rs.
 
-import type { CustomEmoji, Sticker } from '../backend/types';
+import type { CustomEmoji, Id, Sticker } from '../backend/types';
 import { UNICODE_EMOJI } from './emoji-data';
 
 /** Longest and shortest name of an emoji or sticker (spec §2.16.1). */
@@ -20,7 +20,11 @@ export const MAX_ANIMATED_EMOJI = 50;
 export const MAX_STICKERS = 30;
 
 /** What the picker shows in its grid. */
-export type Pick = { custom: CustomEmoji } | { unicode: string; words: string };
+export type Pick = { custom: OfferedEmoji } | { unicode: string; words: string };
+
+/** A custom emoji as offered: with the community it is from, and `sendable: false` if it cannot
+ * be used where it is offered. */
+export type OfferedEmoji = CustomEmoji & { communityId?: Id; communityName?: string; own?: boolean; sendable?: boolean };
 
 /** What goes into the message or the reaction: `<:name:id>` for a custom emoji. */
 export function token(e: CustomEmoji): string {
@@ -33,7 +37,7 @@ const cleanQuery = (q: string) => q.trim().replace(/^:+|:+$/g, '').toLowerCase()
 
 /** The emoji matching `query` (a part of a name or a keyword; case, spaces and colons do not
  * matter): the community's custom emoji first, then the Unicode ones. */
-export function searchEmoji(query: string, custom: readonly CustomEmoji[]): Pick[] {
+export function searchEmoji(query: string, custom: readonly OfferedEmoji[]): Pick[] {
 	const q = cleanQuery(query);
 	return [
 		...custom.filter((e) => e.name.includes(q)).map((e): Pick => ({ custom: e })),
@@ -123,8 +127,8 @@ export function emojiLabel(emoji: string): string {
 export const EMOJI_SUGGESTIONS = 8;
 
 /** The suggestions for a typed `:query` (no colon): custom emoji first, then Unicode, at most
- * `EMOJI_SUGGESTIONS`. Pass no custom emoji in a DM. */
-export function emojiSuggestions(query: string, custom: readonly CustomEmoji[]): Pick[] {
+ * `EMOJI_SUGGESTIONS`. */
+export function emojiSuggestions(query: string, custom: readonly OfferedEmoji[]): Pick[] {
 	return searchEmoji(query, custom).slice(0, EMOJI_SUGGESTIONS);
 }
 

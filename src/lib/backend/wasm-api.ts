@@ -19,9 +19,29 @@ export interface AttachmentRef {
 	[key: string]: unknown;
 }
 
+export interface EmojiPicture {
+	id: string;
+	size: number;
+	animated: boolean;
+	digest: string;
+	[key: string]: unknown;
+}
+
+export interface RawEmojiGroup {
+	community_id: string;
+	community_name: string;
+	host: string;
+	community_icon: string | null;
+	own: boolean;
+	sendable: boolean;
+	emoji: RawEmoji[];
+}
+
 export interface ChatReaction {
 	tag: string;
 	emoji: string | null;
+	/** Of an emoji from outside the community. */
+	pictures?: EmojiPicture[];
 	count: number;
 	me: boolean;
 }
@@ -197,6 +217,8 @@ export interface ChatMessageBody {
 	/** `unapproved` and `approvalUnanswered` are shown; `approvalPending` is not known yet. */
 	verification: string;
 	attachments: AttachmentRef[];
+	/** The pictures of emoji from outside the community, by `id`. */
+	expressions?: { kind: 'emoji'; id: string; name: string; picture: EmojiPicture }[];
 	/** The id of the community sticker this message is. */
 	sticker: string | null;
 	/** Set when a webhook posted the message. It is not encrypted. */
@@ -216,6 +238,8 @@ export interface ChatMessage {
 	edited: boolean;
 	thread_id: string | null;
 	reactions?: ChatReaction[];
+	/** Only on what was just sent: the emoji ids whose picture was not sent along. */
+	dropped_pictures?: string[];
 	state: 'ready' | 'pending' | 'rejected';
 	body?: ChatMessageBody;
 	pending?: 'epoch' | 'key' | 'verify';
@@ -449,7 +473,7 @@ export type ChatEvent =
 	| { type: 'memberJoined'; member: Member }
 	| { type: 'memberRemoved'; community_id: string; fid: string }
 	| { type: 'communityChanged'; community_id: string }
-	| { type: 'reactionAdded'; channel_id: string; message_id: string; tag: string; emoji: string | null; fid: string; count: number }
+	| { type: 'reactionAdded'; channel_id: string; message_id: string; tag: string; emoji: string | null; pictures?: EmojiPicture[]; fid: string; count: number }
 	| { type: 'reactionRemoved'; channel_id: string; message_id: string; tag: string; fid: string; count: number }
 	| { type: 'typing'; channel_id: string; fid: string; until: number }
 	| { type: 'presence'; fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }
@@ -708,9 +732,11 @@ export interface WasmChat extends WasmVoice {
 	deleteThread(channel: string, thread: string): Promise<void>;
 	markThreadRead(channel: string, thread: string, message: string): Promise<void>;
 	threadReadPositions(channel: string, thread: string): Promise<ThreadReadPosition[]>;
-	editMessage(channel: string, message: string, text: string): Promise<void>;
+	editMessage(channel: string, message: string, text: string): Promise<string[]>;
 	deleteMessage(channel: string, message: string): Promise<void>;
-	addReaction(channel: string, message: string, emoji: string): Promise<void>;
+	addReaction(channel: string, message: string, emoji: string): Promise<string[]>;
+	joinReaction(channel: string, message: string, tag: string): Promise<void>;
+	leaveReaction(channel: string, message: string, tag: string): Promise<void>;
 	removeReaction(channel: string, message: string, emoji: string): Promise<void>;
 	listReactors(channel: string, message: string, tag: string): Promise<string[]>;
 	fileLimit(channel: string): { bytes: number; megabytes: number };
@@ -787,6 +813,8 @@ export interface WasmChat extends WasmVoice {
 	getProfile(fid: string): Promise<Profile>;
 	downloadActorImage(fid: string, id: string): Promise<Uint8Array>;
 	downloadImage(scope: string, id: string): Promise<Uint8Array>;
+	usableEmoji(channel: string): Promise<RawEmojiGroup[]>;
+	emojiImage(channel: string, id: string, pictures?: EmojiPicture[] | null): Promise<{ bytes: Uint8Array; mime: string } | null>;
 	listEmoji(community: string): Promise<RawEmoji[]>;
 	createEmoji(community: string, name: string, mime: string, data: Uint8Array): Promise<RawEmoji>;
 	renameEmoji(community: string, id: string, name: string): Promise<RawEmoji>;

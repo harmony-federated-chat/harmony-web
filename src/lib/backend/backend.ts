@@ -24,6 +24,7 @@ import type {
 	BackendEvent,
 	Category,
 	CustomEmoji,
+	EmojiGroup,
 	Expressions,
 	MdBlock,
 	AuditPage,
@@ -225,6 +226,8 @@ export interface Backend {
 	plainText(text: string, names: Record<Id, string>): string;
 	/** The custom emoji and stickers of a community. Their pictures: `loadPicture({community, expression})`. */
 	listExpressions(communityId: Id): Promise<Expressions>;
+	/** The emoji that can be chosen in a conversation, by community, its own first. */
+	usableEmoji(conversationId: Id): Promise<EmojiGroup[]>;
 	/** Adds an emoji (needs MANAGE_EXPRESSIONS); the picture is public. */
 	createEmoji(communityId: Id, name: string, file: File): Promise<CustomEmoji>;
 	renameEmoji(communityId: Id, id: Id, name: string): Promise<void>;
@@ -314,12 +317,14 @@ export interface Backend {
 	/** A page of history: older than `before`, or around `around` (the message in the middle). */
 	getMessages(conversationId: Id, opts: { before?: Id; around?: Id; limit: number }): Promise<MessagePage>;
 	sendMessage(conversationId: Id, message: NewMessage): Promise<Message>;
-	editMessage(conversationId: Id, messageId: Id, content: string): Promise<void>;
+	editMessage(conversationId: Id, messageId: Id, content: string): Promise<Id[]>;
 	deleteMessage(conversationId: Id, messageId: Id): Promise<void>;
-	/** Adds this account's reaction, or takes it back. */
-	setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void>;
-	/** Who reacted with `emoji` (desktop `reaction_users`). */
-	reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]>;
+	/** Adds this account's reaction, or takes it back. `tag` is that of a reaction there already,
+	 * whose emoji this account need not have. Returns the ids of the emoji that went without their
+	 * picture, as `editMessage` does. */
+	setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean, tag?: string): Promise<Id[]>;
+	/** Who reacted with the reaction `tag` (desktop `reaction_users`). */
+	reactionUsers(conversationId: Id, messageId: Id, tag: string): Promise<Id[]>;
 	/** The largest file for a message of the conversation, by the server that hosts it. Ask for
 	 * every file: a changed setting arrives when the server is reached again. */
 	fileLimit(conversationId: Id): FileLimit;

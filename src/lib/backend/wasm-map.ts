@@ -14,6 +14,7 @@ import type {
 	SignedOutBy,
 	BackendEvent,
 	CustomEmoji,
+	EmojiGroup,
 	Sticker,
 	Category,
 	Channel,
@@ -69,13 +70,15 @@ export function toMessage(m: W.ChatMessage, me?: string): Message {
 	if (m.client_ref && m.author === me) out.nonce = m.client_ref;
 	// A reaction whose emoji cannot be read is left out (desktop `map::reactions`).
 	for (const r of m.reactions ?? []) {
-		if (r.emoji) out.reactions.push({ emoji: r.emoji, userIds: r.me && me ? [me] : [], count: r.count, tag: r.tag, me: r.me });
+		if (r.emoji) out.reactions.push({ emoji: r.emoji, userIds: r.me && me ? [me] : [], count: r.count, tag: r.tag, me: r.me, ...(r.pictures?.length ? { pictures: r.pictures } : {}) });
 	}
+	if (m.dropped_pictures?.length) out.droppedPictures = m.dropped_pictures;
 	if (m.edited) out.editedAt = m.created_at;
 	if (m.state === 'ready' && m.body) {
 		out.content = m.body.text;
 		out.attachments = m.body.attachments.map((a) => ({ id: a.id, name: a.name, size: a.size, mime: a.mime, ...(a.width && a.height ? { width: a.width, height: a.height } : {}), ref: a }));
 		if (m.body.sticker) out.sticker = m.body.sticker;
+		if (m.body.expressions?.length) out.emojiPictures = Object.fromEntries(m.body.expressions.map((x) => [x.id, x.picture]));
 		if (m.body.webhook) out.webhook = m.body.webhook.name;
 		const device = toDeviceMark(m.body.verification);
 		if (device) out.device = device;
@@ -301,6 +304,7 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 				count: e.count
 			};
 			if (e.type === 'reactionAdded' && e.emoji) out.emoji = e.emoji;
+			if (e.type === 'reactionAdded' && e.pictures?.length) out.pictures = e.pictures;
 			return [out];
 		}
 		case 'typing':
@@ -468,4 +472,5 @@ export function fromStatus(s: UserStatus): W.RawUserStatus {
 }
 
 export const toEmoji = (e: W.RawEmoji): CustomEmoji => ({ id: e.id, name: e.name, animated: e.animated });
+export const toEmojiGroup = (g: W.RawEmojiGroup): EmojiGroup => ({ communityId: g.community_id, name: g.community_name, own: g.own, sendable: g.sendable, emoji: g.emoji.map(toEmoji) });
 export const toSticker = (s: W.RawSticker): Sticker => ({ id: s.id, name: s.name, description: s.description ?? '', animated: s.animated });

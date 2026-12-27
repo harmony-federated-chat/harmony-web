@@ -129,9 +129,9 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 				sticker: draft.sticker ?? null
 			}
 		}),
-		editMessage: async (c, m, t) => void log.push(`editMessage ${c} ${m} ${t}`),
+		editMessage: async (c, m, t) => (log.push(`editMessage ${c} ${m} ${t}`), []),
 		deleteMessage: async (c, m) => void log.push(`deleteMessage ${c} ${m}`),
-		addReaction: async (c, m, e) => void log.push(`addReaction ${c} ${m} ${e}`),
+		addReaction: async (c, m, e) => (log.push(`addReaction ${c} ${m} ${e}`), []),
 		removeReaction: async (c, m, e) => void log.push(`removeReaction ${c} ${m} ${e}`),
 		listReactors: async (c, m, tag) => {
 			log.push(`listReactors ${c} ${m} ${tag}`);
@@ -917,7 +917,7 @@ describe('WasmBackend: messaging', () => {
 		]);
 	});
 
-	it('who reacted: asks with the tag of the reaction it saw in the messages', async () => {
+	it('who reacted: asks with the tag of the reaction', async () => {
 		const { b, f } = await signedIn();
 		const chat = f.chatRef();
 		chat.listMessages = async () => ({
@@ -927,7 +927,7 @@ describe('WasmBackend: messaging', () => {
 		});
 		const page = await b.getMessages('c1', { limit: 40 });
 		expect(page.messages[0].reactions).toEqual([{ emoji: '👍', userIds: [ME], count: 2, tag: 'tg', me: true }]);
-		expect(await b.reactionUsers('c1', 'm1', '👍')).toEqual([ME, BOB]);
+		expect(await b.reactionUsers('c1', 'm1', 'tg')).toEqual([ME, BOB]);
 		expect(f.log).toContain('listReactors c1 m1 tg');
 	});
 });
@@ -2111,5 +2111,65 @@ describe('WasmBackend: writing to somebody and invites that cannot be read', () 
 		const b = new WasmBackend(f.mod, e.env);
 		await expect(b.completeLogin(`${ORIGIN}/auth/callback?error=access_denied`)).rejects.toThrow('cancelled');
 		expect(b.pendingReturn()).toBe('/invite/k');
+	});
+});
+
+describe('emoji of other communities', () => {
+	const pic = { id: 'att1', size: 5, animated: false, digest: 'd1', key: 'k' };
+	async function signedIn(extra: Partial<W.WasmChat> = {}) {
+		const f = fake({ saved: true });
+		Object.assign(f.chatRef(), extra);
+		const b = new WasmBackend(f.mod, env().env);
+		await b.getAuthStatus();
+		return { f, b };
+	}
+
+	it('lists what can be used in a conversation', async () => {
+		const { b } = await signedIn({
+			usableEmoji: async () => [
+				{ community_id: 'g2', community_name: 'Far', host: 'h', community_icon: null, own: false, sendable: false, emoji: [{ id: 'e1', community_id: 'g2', name: 'party', animated: true, mime: 'image/gif', size: 1, created_by: ME, created_at: 1 }] }
+			]
+		});
+		expect(await b.usableEmoji('c1')).toEqual([{ communityId: 'g2', name: 'Far', own: false, sendable: false, emoji: [{ id: 'e1', name: 'party', animated: true }] }]);
+	});
+
+	it('draws an emoji from its pictures, in the channel it is in', async () => {
+		const asked: unknown[] = [];
+		const { b } = await signedIn({ emojiImage: async (...a) => (asked.push(a), a[1] === 'e1' ? { bytes: new Uint8Array([1, 2]), mime: 'image/gif' } : null) });
+		const blob = await b.loadPicture({ conversation: 'c1', emoji: 'e1', pictures: [pic] });
+		expect(blob).toMatchObject({ size: 2, type: 'image/gif' });
+		expect(asked[0]).toEqual(['c1', 'e1', [pic]]);
+		expect(await b.loadPicture({ conversation: 'c1', emoji: 'e2' })).toBeNull();
+	});
+
+	it('joins and leaves a reaction by its tag, and passes on what was sent as text', async () => {
+		const log: string[] = [];
+		const { b } = await signedIn({
+			joinReaction: async (c, m, t) => void log.push(`join ${c} ${m} ${t}`),
+			leaveReaction: async (c, m, t) => void log.push(`leave ${c} ${m} ${t}`),
+			addReaction: async () => ['e1'],
+			editMessage: async () => ['e2']
+		});
+		await b.setReaction('c1', 'm1', '👍', true, 'tg');
+		await b.setReaction('c1', 'm1', '👍', false, 'tg');
+		expect(log).toEqual(['join c1 m1 tg', 'leave c1 m1 tg']);
+		expect(await b.setReaction('c1', 'm1', '<:p:e1>', true)).toEqual(['e1']);
+		expect(await b.editMessage('c1', 'm1', 'new')).toEqual(['e2']);
+	});
+
+	it('maps the pictures of a message and its reactions, and of an added reaction', async () => {
+		const { b, f } = await signedIn();
+		const chat = f.chatRef();
+		const m = textMessage('m1', 'c1', '<:p:e1>', { dropped_pictures: ['e9'], reactions: [{ tag: 'tg', emoji: '<:p:e1>', pictures: [pic], count: 1, me: false }] });
+		m.body!.expressions = [{ kind: 'emoji', id: 'e1', name: 'p', picture: pic }];
+		chat.listMessages = async () => ({ items: [m], has_more_before: false, has_more_after: false });
+		const [got] = (await b.getMessages('c1', { limit: 1 })).messages;
+		expect(got.emojiPictures).toEqual({ e1: pic });
+		expect(got.droppedPictures).toEqual(['e9']);
+		expect(got.reactions[0]).toMatchObject({ tag: 'tg', pictures: [pic] });
+		const seen: BackendEvent[] = [];
+		b.subscribe((e) => seen.push(e));
+		f.emit({ type: 'reactionAdded', channel_id: 'c1', message_id: 'm1', tag: 'tg', emoji: '<:p:e1>', pictures: [pic], fid: BOB, count: 2 });
+		expect(seen[0]).toMatchObject({ type: 'reaction.changed', pictures: [pic] });
 	});
 });

@@ -123,6 +123,8 @@ export interface Reaction {
 	tag?: string;
 	/** Whether this account reacted, when `userIds` does not say. */
 	me?: boolean;
+	/** Of an emoji from outside the community: uploads of its picture, for drawing it. */
+	pictures?: EmojiPicture[];
 }
 
 /**
@@ -158,6 +160,10 @@ export interface Message {
 	problem?: string;
 	/** The id of the sticker of the community this message is. */
 	sticker?: Id;
+	/** The pictures of the emoji from outside the community, by emoji id. */
+	emojiPictures?: Record<Id, EmojiPicture>;
+	/** Only on what was just sent: the emoji that went without their picture (readers see `:name:`). */
+	droppedPictures?: Id[];
 	/** Set when a webhook posted it: the name it posts under. Such a message is not encrypted. */
 	webhook?: string;
 	/** With `inThread`: the channel of the thread. */
@@ -396,6 +402,8 @@ export type PictureRef =
 	| { community: Id; kind: 'icon' | 'banner' }
 	/** The picture of a custom emoji or sticker of a community. */
 	| { community: Id; expression: Id }
+	/** An emoji of a message or reaction in `conversation`, drawn from what came with it. */
+	| { conversation: Id; emoji: Id; pictures?: EmojiPicture[] }
 	/** The picture of a community somebody is invited to, on the server `host` or the own one. */
 	| { inviteIcon: string; host?: string };
 
@@ -412,6 +420,26 @@ export interface Sticker {
 	name: string;
 	description: string;
 	animated: boolean;
+}
+
+/** The picture of an emoji that came with a message or reaction, opaque to the UI (it holds the
+ * key of the upload). The same picture always has the same `digest`. */
+export interface EmojiPicture {
+	id: Id;
+	size: number;
+	animated: boolean;
+	digest: string;
+	[key: string]: unknown;
+}
+
+/** The emoji of one community that can be chosen in a conversation. `own`: the conversation is in
+ * it. `sendable`: they can be used there now (those of others are sent as pictures). */
+export interface EmojiGroup {
+	communityId: Id;
+	name: string;
+	own: boolean;
+	sendable: boolean;
+	emoji: CustomEmoji[];
 }
 
 /** The emoji and stickers of a community. */
@@ -561,7 +589,7 @@ export type BackendEvent =
 	| { type: 'signin.refused'; userId: Id; mine: boolean; reason: HoldReason; inCall: boolean; conversations: Id[] }
 	/** Someone came to a group DM or left it. */
 	| { type: 'participants.changed'; conversationId: Id }
-	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; userId: Id; added: boolean; count: number }
+	| { type: 'reaction.changed'; conversationId: Id; messageId: Id; tag: string; emoji?: string; pictures?: EmojiPicture[]; userId: Id; added: boolean; count: number }
 	| { type: 'pins.changed'; conversationId: Id }
 	/** An emoji or sticker of the community was added, renamed or deleted. */
 	| { type: 'expressions.changed'; communityId: Id }
