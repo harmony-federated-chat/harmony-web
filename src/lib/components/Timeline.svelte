@@ -284,6 +284,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			title={readers.slice(0, 12).map((r) => `${app.nameAt(conversationId, r.user)} ${r.at ? 'read ' + formatAgo(app.prefs.now, r.at) : 'read'}`).join('\n')}
 			onclick={() => (app.prefs.readers = { conversationId, messageId: id })}
 		>
+			<!-- The two ticks say what the pictures are: who has read this far. -->
+			<Icon name="checks" size={14} />
 			{#each shown as r (r.user)}
 				{@const who = app.shownAt(conversationId, r.user)}
 				<Avatar id={who.seed} name={who.name} size={16} picture={who.picture} />
@@ -374,7 +376,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: flex;
 		align-items: center;
 		gap: 3px;
-		margin: 2px 1rem 0 auto;
+		/* Under the text of the message, as in the desktop app: past the picture and its gap. */
+		margin: 2px 1rem 0 calc(1rem + 40px + 0.75rem);
 		padding: 2px 0;
 		border: 0;
 		background: transparent;

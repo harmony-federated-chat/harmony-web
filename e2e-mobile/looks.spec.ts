@@ -240,3 +240,25 @@ test('own settings: addresses lead to their page, and back leads to the messages
 	await page.getByRole('link', { name: 'Back to chat' }).click();
 	await expect(page).toHaveURL(/\/channels\/@me/);
 });
+
+test('who has read a message stands under its text, at the left', async ({ page }) => {
+	await openChannel(page);
+	const readers = page.getByRole('button', { name: /^Read by/ });
+	const text = page.getByRole('log').locator('.msg .content').last();
+	// Again until it holds: the channel is still loading, and draws its messages anew.
+	await expect(async () => {
+		await page.evaluate(() => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const app = (window as any).__app;
+			const last = app.conversation(app.activeId).messages.at(-1);
+			const user = Object.keys(app.users).find((u) => u !== app.meId && u !== last.authorId);
+			const list = [{ user, upTo: last.id, at: null }];
+			app.backend.loadReadReceipts = async () => list;
+			app.prefs.receipts.set(app.activeId, list);
+		});
+		await expect(readers.locator('svg').first()).toBeVisible({ timeout: 1000 });
+		const [r, t] = [await readers.boundingBox({ timeout: 1000 }), await text.boundingBox({ timeout: 1000 })];
+		expect(Math.abs(r!.x - t!.x), 'px between the left edges').toBeLessThanOrEqual(2);
+	}).toPass({ timeout: 15_000 });
+	await page.screenshot({ path: `${SHOTS}/readers.png` });
+});
