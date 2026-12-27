@@ -154,7 +154,7 @@ export function resolve(text: string, members: Mentionable[], channels: ChannelR
 				continue;
 			}
 		}
-		if (chars[i] === '#' && wordStart(chars[i - 1]) && !inCode()) {
+		if (chars[i] === '#' && !inCode()) {
 			const found = nameAt(chars, i + 1, channelsByLen);
 			if (found) {
 				const [first, end] = found;
@@ -162,9 +162,13 @@ export function resolve(text: string, members: Mentionable[], channels: ChannelR
 				const picked = picks.filter(([n, id]) => n.toLowerCase() === name && channels.some((c) => c.id === id && c.name.toLowerCase() === name));
 				const nth = used.get(name) ?? 0;
 				used.set(name, nth + 1);
-				out.text += `<#${picked[Math.min(nth, picked.length - 1)]?.[1] ?? first.id}>`;
-				i = end;
-				continue;
+				// A `#name` glued to what is before it is no link, but has its place among the picks:
+				// it may be one only until the space in front of it is typed.
+				if (wordStart(chars[i - 1])) {
+					out.text += `<#${picked[Math.min(nth, picked.length - 1)]?.[1] ?? first.id}>`;
+					i = end;
+					continue;
+				}
 			}
 		}
 		out.text += chars[i];
@@ -280,7 +284,8 @@ export function editChannels(text: string, channels: ChannelRef[]): { text: stri
 	return { text: parts.join(''), picks };
 }
 
-/** Where `text` has a `#name` that becomes a link: UTF-16 offsets, and the name in lower case. */
+/** Where `text` has a `#name` of a channel outside code, glued to what is before it or not: UTF-16
+ * offsets, and the name in lower case. The picks of a name stand for these in turn. */
 function linkSites(text: string, channels: ChannelRef[]): { start: number; end: number; name: string }[] {
 	const byLen = longestFirst(channels);
 	const code = codeRanges(text);
@@ -288,7 +293,7 @@ function linkSites(text: string, channels: ChannelRef[]): { start: number; end: 
 	const out: { start: number; end: number; name: string }[] = [];
 	let off = 0;
 	for (let i = 0; i < chars.length; ) {
-		const found = chars[i] === '#' && wordStart(chars[i - 1]) && !code.some(([a, b]) => off >= a && off < b) ? nameAt(chars, i + 1, byLen) : null;
+		const found = chars[i] === '#' && !code.some(([a, b]) => off >= a && off < b) ? nameAt(chars, i + 1, byLen) : null;
 		const next = found ? found[1] : i + 1;
 		const length = chars.slice(i, next).join('').length;
 		if (found) out.push({ start: off, end: off + length, name: found[0].name.toLowerCase() });
@@ -298,36 +303,47 @@ function linkSites(text: string, channels: ChannelRef[]): { start: number; end: 
 	return out;
 }
 
-/** The picks after one more, made after the text `before`: of its name, only as many earlier ones
- * stay as there are links before it. */
-export function addPick(picks: ChannelPick[], before: string, channels: ChannelRef[], pick: ChannelPick): ChannelPick[] {
-	const name = pick[0].toLowerCase();
-	const stay = linkSites(before, channels).filter((s) => s.name === name).length;
-	let seen = 0;
-	return [...picks.filter(([n]) => n.toLowerCase() !== name || ++seen <= stay), pick];
+/** The picks of the other names, and one of `name` for each of `count` links of it: where each
+ * leads now (`resolve` uses the last pick for the rest, the first channel without any). */
+function takePicks(picks: ChannelPick[], name: string, count: number, channels: ChannelRef[]): [others: ChannelPick[], mine: ChannelPick[]] {
+	const others = picks.filter(([n]) => n.toLowerCase() !== name);
+	const mine = picks.filter(([n]) => n.toLowerCase() === name);
+	const first = channels.find((c) => c.name.toLowerCase() === name);
+	return [others, first ? Array.from({ length: count }, (_, i) => mine[i] ?? mine.at(-1) ?? [first.name, first.id]) : []];
 }
 
-/** Drops the picks of links that were taken out, going from `old` to `text`, while others of the
- * same name remain, so that those keep leading where they did. (The last link of a name keeps its
- * pick: it may be being retyped.) `cursor` is where the change ended in `text`, if known. */
+/** The picks with the one completed between `before` and `after`, at its place among the links of
+ * its name: the others keep leading where they did. */
+export function addPick(picks: ChannelPick[], before: string, after: string, channels: ChannelRef[], pick: ChannelPick): ChannelPick[] {
+	const name = pick[0].toLowerCase();
+	const count = (text: string) => linkSites(text, channels).filter((s) => s.name === name).length;
+	const [others, mine] = takePicks(picks, name, Math.max(count(`${before}#${pick[0]} ${after}`) - 1, 0), channels);
+	mine.splice(count(before), 0, pick);
+	return [...others, ...mine];
+}
+
+/** Keeps each link leading where it did, going from `old` to `text`: the picks of links taken out
+ * are dropped while others of the same name remain, and a link written in front of others gets the
+ * first channel of its name. (The last link of a name keeps its pick: it may be being retyped.)
+ * `cursor` is where the change ended in `text`, if known. */
 export function picksAfterEdit(picks: ChannelPick[], channels: ChannelRef[], old: string, text: string, cursor = text.length): ChannelPick[] {
 	let same = 0;
 	while (same < old.length && old[same] === text[same]) same++;
-	const changedAt = Math.min(cursor, same);
+	const changedAt = Math.min(same, cursor - Math.max(text.length - old.length, 0));
 	const before = linkSites(old, channels);
 	const after = linkSites(text, channels);
 	let out = picks;
 	for (const name of new Set(before.map((s) => s.name))) {
 		const was = before.filter((s) => s.name === name).length;
 		const left = after.filter((s) => s.name === name);
-		if (!left.length || left.length >= was) continue;
 		const first = left.filter((s) => s.end <= changedAt).length;
-		let nth = 0;
-		out = out.filter(([n]) => {
-			if (n.toLowerCase() !== name) return true;
-			const at = nth++;
-			return at < first || at >= first + was - left.length;
-		});
+		const gone = left.length < was && left.length > 0;
+		const inFront = left.length > was && first < was;
+		if (!(gone || inFront) || !out.some(([n]) => n.toLowerCase() === name)) continue;
+		const [others, mine] = takePicks(out, name, was, channels);
+		if (gone) mine.splice(first, was - left.length);
+		else mine.splice(first, 0, ...takePicks([], name, left.length - was, channels)[1]);
+		out = [...others, ...mine];
 	}
 	return out;
 }

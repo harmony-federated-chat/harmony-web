@@ -2144,10 +2144,12 @@ export class AppState {
 	 * text the field held when last seen. */
 	private channelPicked = new Map<Id, { text: string; picks: ChannelPick[] }>();
 
-	/** `before` is the text of the field up to the `#` being completed. */
-	pickChannel(conversationId: Id, name: string, id: Id, before = '') {
-		const held = this.channelPicked.get(conversationId) ?? { text: before, picks: [] };
-		held.picks = addPick(held.picks, before, this.channelRefs(conversationId), [name, id]);
+	/** `before` and `after` are the text of the field around what is being completed. */
+	pickChannel(conversationId: Id, name: string, id: Id, before = '', after = '') {
+		const held = this.channelPicked.get(conversationId) ?? { text: '', picks: [] };
+		held.picks = addPick(held.picks, before, after, this.channelRefs(conversationId), [name, id]);
+		// What the field holds once completed, so that the new link is not taken for a typed one.
+		held.text = `${before}#${name} ${after}`;
 		this.channelPicked.set(conversationId, held);
 	}
 

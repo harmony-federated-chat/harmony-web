@@ -209,7 +209,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const r = picked.emoji
 			? completeEmoji(text, area.selectionStart, pickText(picked.emoji))
 			: picked.command ? completeCommand(text, area.selectionStart, picked.name) : completeMention(text, area.selectionStart, picked.name, picked.channel ? '#' : '@');
-		if (picked.channel) app.pickChannel(conversationId, picked.name, picked.channel, r.value.slice(0, r.cursor - picked.name.length - 2));
+		if (picked.channel) app.pickChannel(conversationId, picked.name, picked.channel, r.value.slice(0, r.cursor - picked.name.length - 2), r.value.slice(r.cursor));
 		text = r.value;
 		void tick().then(() => {
 			area?.setSelectionRange(r.cursor, r.cursor);

@@ -91,6 +91,22 @@ describe('channel links', () => {
 		expect(last().content).toBe(`<#${first.id}>`);
 	});
 
+	it('leaves the later links where they led when one is added in front', async () => {
+		const { app, channel, first, second, last } = await start();
+		app.pickChannel(channel, 'twin', second.id, '#twin ');
+		app.pickChannel(channel, 'twin', first.id, '', ' #twin #twin ');
+		await app.send(channel, '#twin #twin #twin');
+		expect(last().content).toBe(`<#${first.id}> <#${first.id}> <#${second.id}>`);
+		app.startEdit('k', `<#${second.id}> <#${second.id}>`, channel);
+		let text = app.edits.k.draft;
+		for (let i = 0; i < '#twin '.length; i++) {
+			text = text.slice(0, i) + '#twin '[i] + text.slice(i);
+			app.typeEdit('k', channel, text, i + 1);
+		}
+		await app.edit(channel, last().id, text, app.edits.k.picks);
+		expect(last().content).toBe(`<#${first.id}> <#${second.id}> <#${second.id}>`);
+	});
+
 	it('keeps the second link where it led when the first is deleted', async () => {
 		const { app, channel, first, second, last } = await start();
 		const f = field(app, channel);
