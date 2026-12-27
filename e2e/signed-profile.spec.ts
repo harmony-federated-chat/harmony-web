@@ -63,7 +63,7 @@ test('what a signed-out device set is asked about on the other one', async ({ br
 	await p.goto('/settings');
 	await p.getByRole('button', { name: 'Edit bio' }).click();
 	await p.getByRole('textbox', { name: 'Your bio' }).fill('From the phone');
-	await p.locator('.own-profile').getByRole('button', { name: 'Save', exact: true }).click();
+	await p.locator('#bio').locator('xpath=ancestor::div[.//button][1]').getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(p.getByText('Bio saved.')).toBeVisible({ timeout: 30_000 });
 	await p.goto('/channels/@me');
 	await expect(question).toBeVisible({ timeout: 30_000 });
