@@ -12,11 +12,17 @@ import type { Backend } from '../backend/backend';
 export interface PasskeyGateUi {
 	/** The account has no passkey and the server requires one. */
 	missing: boolean;
-	/** The browser page was opened: it is asked again until there is one. */
+	/** The browser page was opened. */
 	waiting: boolean;
+	/** The browser did not open it. */
+	blocked: boolean;
+	/** A lookup answered or failed: the backup reminder waits for that. */
+	looked: boolean;
+	/** The server has said whether one is needed. */
+	told: boolean;
 }
 
-export const initialPasskeyGate = (): PasskeyGateUi => ({ missing: false, waiting: false });
+export const initialPasskeyGate = (): PasskeyGateUi => ({ missing: false, waiting: false, blocked: false, looked: false, told: false });
 
 export class PasskeyGate {
 	private checked = false;
@@ -25,37 +31,42 @@ export class PasskeyGate {
 	constructor(
 		private backend: Backend,
 		public ui: PasskeyGateUi,
-		/** Opens a page in a new tab. */
-		private open: (url: string) => void
+		/** Opens a page in a new tab; `false` when the browser would not. */
+		private open: (url: string) => boolean
 	) {}
 
-	/** Once per sign-in. A lookup that fails (also: a server without passkeys of its own) shows nothing. */
+	/** Once per sign-in. */
 	async check(): Promise<void> {
 		if (this.checked) return;
 		this.checked = true;
-		try {
-			this.ui.missing = await this.backend.needsPasskey();
-		} catch {
-			// Asked for again at the next start.
-		}
+		await this.look();
+	}
+
+	/** While the dialog shows (one may be added elsewhere), or until the server has answered once. */
+	async recheck(): Promise<void> {
+		if (this.checked && (this.ui.missing || !this.ui.told)) await this.look();
 	}
 
 	add(): void {
-		this.ui.waiting = true;
-		this.open(this.backend.managePasskeysLink());
+		// Everything that opens the address gets it here.
+		const opened = this.open(this.backend.managePasskeysLink());
+		this.ui.waiting = opened;
+		this.ui.blocked = !opened;
 	}
 
-	async recheck(): Promise<void> {
-		if (!this.ui.waiting || this.asking) return;
+	/** A lookup that fails (also: a server without passkeys of its own) shows and closes nothing. */
+	private async look(): Promise<void> {
+		if (this.asking) return;
 		this.asking = true;
 		try {
-			if (!(await this.backend.needsPasskey())) {
-				this.ui.missing = false;
-				this.ui.waiting = false;
-			}
+			const missing = await this.backend.needsPasskey();
+			this.ui.told = true;
+			this.ui.missing = missing;
+			if (!missing) this.ui.waiting = this.ui.blocked = false;
 		} catch {
 			// The next look may get through.
 		}
+		this.ui.looked = true;
 		this.asking = false;
 	}
 }

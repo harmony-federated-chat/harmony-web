@@ -12,7 +12,7 @@ test('an account without a passkey is asked for one until it has one', async ({ 
 	await context.route('https://id.example/**', (r) => r.fulfill({ body: 'passkeys' }));
 	await page.addInitScript(() => localStorage.setItem('mock-no-passkey', '1'));
 	await page.goto('/channels/@me');
-	const dialog = page.getByRole('dialog', { name: 'Add a passkey' });
+	const dialog = page.getByRole('dialog', { name: /^Add a passkey/ });
 	await expect(dialog.getByText("Without one you can't sign in again.")).toBeVisible();
 	await expect(dialog.getByRole('button', { name: 'Close' })).toHaveCount(0);
 	// Neither Escape (twice: the browser lets a second one through) nor a press outside.
@@ -23,7 +23,9 @@ test('an account without a passkey is asked for one until it has one', async ({ 
 	mkdirSync(SHOTS, { recursive: true });
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-passkey-gate.png` });
 
-	await expect(dialog.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+	// One button, and the account it is for.
+	await expect(dialog.getByRole('button')).toHaveText(['Add a passkey']);
+	await expect(dialog.getByRole('heading')).toHaveText(/^Add a passkey for @\S+$/);
 	await dialog.getByRole('button', { name: 'Add a passkey' }).click();
 	await expect(dialog.getByRole('status')).toHaveText('Waiting for your passkey...');
 	await page.evaluate(() => {
@@ -32,4 +34,14 @@ test('an account without a passkey is asked for one until it has one', async ({ 
 		dispatchEvent(new Event('focus'));
 	});
 	await expect(dialog).toBeHidden();
+});
+
+test('a session that ends takes the passkey dialog away', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('mock-no-passkey', '1'));
+	await page.goto('/channels/@me');
+	const dialog = page.getByRole('dialog', { name: /^Add a passkey/ });
+	await expect(dialog).toBeVisible();
+	await page.evaluate(() => ((window as unknown as { __app: { sessionEnded: string } }).__app.sessionEnded = 'Your session has ended.'));
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Sign in again' })).toBeVisible();
 });

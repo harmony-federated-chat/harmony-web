@@ -91,6 +91,11 @@ export class DevicesState {
 		this.backup = await this.backend.backupStatus().catch(() => null);
 	}
 
+	/** Again, after a lookup of the backup that failed. */
+	async retryBackup(): Promise<void> {
+		this.backup = await this.backend.backupStatus().catch(() => this.backup);
+	}
+
 	async checkRevocations(): Promise<void> {
 		this.revocations = await this.backend.takesRevocations().catch(() => this.revocations);
 	}
@@ -121,7 +126,7 @@ export class DevicesState {
 
 	/** There is no backup: the note in the settings. */
 	get noBackup(): boolean {
-		return noBackup(this.backup) && this.host.approved() && !this.passkeyUi.missing;
+		return noBackup(this.backup) && this.host.approved() && this.passkeyUi.looked && !this.passkeyUi.missing;
 	}
 
 	/** The same as a bar over the main view. */

@@ -3,63 +3,72 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	// An account without a passkey adds one before anything else. It steps aside for a call, which
-	// must stay answerable (and then usable).
+	// An account without a passkey adds one before anything else, and nothing else is offered. It
+	// steps aside for a call, which must stay answerable (and then usable), and for a session that
+	// ended, whose way to sign in again lies behind it.
 	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import { PasskeyGate } from '../logic/passkey-gate';
 	import Dialog from './Dialog.svelte';
-	import SignOutQuestion from './SignOutQuestion.svelte';
 
-	/** How often it is asked again while the browser page is open. */
+	/** How often it is asked again once the browser page was opened, and otherwise. */
 	const AGAIN_MS = 5_000;
+	const AGAIN_SLOWLY_MS = 30_000;
 
 	const app = useApp();
 	const ui = app.devices.passkeyUi;
-	const gate = new PasskeyGate(app.backend, ui, (url) => void window.open(url, '_blank', 'noopener'));
+	const gate = new PasskeyGate(app.backend, ui, (url) => {
+		// Opened empty first: with `noopener` a blocked tab cannot be told from an opened one.
+		const tab = window.open('', '_blank');
+		if (!tab) return false;
+		tab.opener = null;
+		tab.location.replace(url);
+		return true;
+	});
 	/** A device that waits for approval is not asked. */
 	const approved = $derived(app.ready && app.approvalUi.state === 'approved');
-	const open = $derived(ui.missing && approved && !app.voice.ringing && !app.voice.current);
+	const ended = $derived(!!app.sessionEnded || app.devices.signedOutScreen);
+	const open = $derived(ui.missing && approved && !ended && !app.voice.ringing && !app.voice.current);
+	const title = $derived(`Add a passkey for @${app.me?.handle.replace(/^@/, '').split('@')[0] ?? ''}`);
+	/** Something is still to be found out: about the passkey, or a backup status that did not come. */
+	const unsettled = $derived(approved && !ended && (ui.missing || !ui.told || !app.devices.backup));
 
 	$effect(() => {
 		if (approved) untrack(() => void gate.check());
 	});
 
 	$effect(() => {
-		if (!ui.waiting) return;
-		const again = () => void gate.recheck();
-		const timer = setInterval(again, AGAIN_MS);
+		if (!unsettled) return;
+		const again = () => {
+			void gate.recheck();
+			if (!app.devices.backup) void app.devices.retryBackup();
+		};
+		const timer = setInterval(again, ui.waiting ? AGAIN_MS : AGAIN_SLOWLY_MS);
 		addEventListener('focus', again);
 		return () => {
 			clearInterval(timer);
 			removeEventListener('focus', again);
 		};
 	});
-
-	let signOut: SignOutQuestion | undefined = $state();
 </script>
 
-<Dialog bind:open={() => open, () => {}} title="Add a passkey" locked>
+<Dialog bind:open={() => open, () => {}} {title} locked>
 	<div data-passkey-gate>
 		<p>Without one you can't sign in again.</p>
-		{#if ui.waiting}<p class="muted" role="status">Waiting for your passkey...</p>{/if}
-		<div class="choices">
-			<button class="btn primary" onclick={() => gate.add()}>Add a passkey</button>
-			<button class="btn" disabled={signOut?.busy()} onclick={() => signOut?.ask()}>Sign out</button>
-		</div>
+		{#if ui.blocked}
+			<p class="muted" role="status">Your browser did not open the page. Allow pop-ups for this site and try again.</p>
+		{:else if ui.waiting}
+			<p class="muted" role="status">Waiting for your passkey...</p>
+		{/if}
+		<button class="btn primary" onclick={() => gate.add()}>Add a passkey</button>
 	</div>
 </Dialog>
-{#if open}
-	<SignOutQuestion bind:this={signOut} />
-{/if}
 
 <style>
 	p {
 		margin: 0 0 0.75rem;
 	}
-	.choices {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
+	button {
+		width: 100%;
 	}
 </style>

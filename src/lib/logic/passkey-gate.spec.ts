@@ -17,8 +17,12 @@ function setup() {
 		},
 		managePasskeysLink: () => 'https://id.example/account'
 	} as unknown as Backend;
-	const gate = new PasskeyGate(backend, initialPasskeyGate(), (url) => void opened.push(url));
-	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n) };
+	let blocked = false;
+	const gate = new PasskeyGate(backend, initialPasskeyGate(), (url) => {
+		if (!blocked) opened.push(url);
+		return !blocked;
+	});
+	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n), block: () => (blocked = true) };
 }
 
 describe('nobody without a passkey', () => {
@@ -39,11 +43,25 @@ describe('nobody without a passkey', () => {
 		}
 	});
 
-	it('does not look again before the button is pressed', async () => {
+	it('closes once there is one, also when it was added elsewhere', async () => {
 		const t = setup();
 		await t.gate.check();
+		t.set(false);
 		await t.gate.recheck();
-		expect(t.asked()).toBe(1);
+		expect(t.ui.missing).toBe(false);
+		await t.gate.recheck();
+		expect(t.asked()).toBe(2);
+	});
+
+	it('looks again after a failed first lookup, until the server has answered', async () => {
+		const t = setup();
+		t.set(new Error('offline'));
+		await t.gate.check();
+		// The backup reminder need not wait any longer.
+		expect(t.ui).toMatchObject({ looked: true, told: false, missing: false });
+		t.set(true);
+		await t.gate.recheck();
+		expect(t.ui).toMatchObject({ told: true, missing: true });
 	});
 
 	it('opens the passkeys page and closes once there is one; a failure in between keeps it', async () => {
@@ -51,15 +69,20 @@ describe('nobody without a passkey', () => {
 		await t.gate.check();
 		t.gate.add();
 		expect(t.opened).toEqual(['https://id.example/account']);
-		expect(t.ui.waiting).toBe(true);
-		await t.gate.recheck();
+		expect(t.ui).toMatchObject({ waiting: true, blocked: false });
 		t.set(new Error('offline'));
 		await t.gate.recheck();
 		expect(t.ui.missing).toBe(true);
 		t.set(false);
 		await t.gate.recheck();
-		expect(t.ui).toEqual({ missing: false, waiting: false });
-		await t.gate.recheck();
-		expect(t.asked()).toBe(4);
+		expect(t.ui).toMatchObject({ missing: false, waiting: false });
+	});
+
+	it('says when the browser did not open the page', async () => {
+		const t = setup();
+		await t.gate.check();
+		t.block();
+		t.gate.add();
+		expect(t.ui).toMatchObject({ waiting: false, blocked: true });
 	});
 });

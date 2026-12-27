@@ -39,6 +39,9 @@ describe('signed-out devices and the backup in the app', () => {
 		});
 		const { app, backend } = await start();
 		await app.devices.load();
+		// Not before the passkey was looked up: its dialog would cover the bar.
+		expect(app.devices.remindNoBackup).toBe(false);
+		app.devices.passkeyUi.looked = true;
 		expect(app.devices.remindNoBackup).toBe(true);
 		// Not beside the passkey dialog, nor on a device that waits for approval.
 		app.devices.passkeyUi.missing = true;
@@ -69,8 +72,13 @@ describe('signed-out devices and the backup in the app', () => {
 		const { app, backend } = await start();
 		backend.backupStatus = async () => Promise.reject(new Error('offline'));
 		await app.devices.load();
+		app.devices.passkeyUi.looked = true;
 		expect(app.devices.noBackup).toBe(false);
 		expect(app.devices.remindNoBackup).toBe(false);
+		// Looked for again later.
+		delete (backend as { backupStatus?: unknown }).backupStatus;
+		await app.devices.retryBackup();
+		expect(app.devices.backup).not.toBeNull();
 	});
 
 	it('lists the devices whose keys still count, by the names seen before', async () => {

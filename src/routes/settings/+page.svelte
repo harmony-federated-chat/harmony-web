@@ -16,7 +16,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import AddDevice from '../../lib/components/AddDevice.svelte';
 	import BackupReminder from '../../lib/components/BackupReminder.svelte';
 	import SignOutDialog from '../../lib/components/SignOutDialog.svelte';
-	import SignOutQuestion from '../../lib/components/SignOutQuestion.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
 	import PersonasSection from '../../lib/components/PersonasSection.svelte';
 	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
@@ -29,6 +28,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import OwnProfileNotice from '../../lib/components/OwnProfileNotice.svelte';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
 	import { keyText, PENDING_TEXT } from '../../lib/logic/signout';
+	import { logoutWords, type LogoutRisk } from '../../lib/logic/wayout';
 	import { formatAgo } from '../../lib/logic/text';
 	import type { SecurityInfo } from '../../lib/backend/types';
 	import { useApp } from '../../lib/state/context';
@@ -212,13 +212,48 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 	}
 
-	let signOut: SignOutQuestion | undefined = $state();
+	/** Asked first while a signed-out device's key still counts: signing out ends the trying. */
+	let confirmOwn = $state(false);
+
+	async function logout() {
+		if (app.devices.pending.length > 0 && !confirmOwn) {
+			confirmOwn = true;
+			return;
+		}
+		confirmOwn = false;
+		if (checking) return;
+		checking = true;
+		let risk: LogoutRisk;
+		try {
+			risk = await app.logoutRisk();
+		} finally {
+			checking = false;
+		}
+		if (risk !== 'none') {
+			lossAsk = risk;
+			return;
+		}
+		await logoutNow();
+	}
+
+	async function logoutNow() {
+		lossAsk = null;
+		await app.logout();
+		await goto('/login');
+	}
+
+	/** The question before logging out would, or may, lose the messages. */
+	let lossAsk = $state<Exclude<LogoutRisk, 'none'> | null>(null);
+	let checking = $state(false);
+	const lossWords = $derived(lossAsk ? logoutWords(lossAsk) : null);
 
 	function openBackup() {
+		lossAsk = null;
 		section = 'backup';
 	}
 
 	function makeCodeFirst() {
+		lossAsk = null;
 		section = 'backup';
 		void app.devices.newWay.makeInSettings();
 	}
@@ -243,8 +278,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			>
 		{/each}
 		<DownloadLink />
-		<button class="logout" disabled={signOut?.busy()} onclick={() => signOut?.ask()}>
-			<Icon name="logout" size={16} /> {signOut?.busy() ? 'Checking...' : 'Sign out'}
+		<button class="logout" disabled={checking} onclick={logout}>
+			<Icon name="logout" size={16} /> {checking ? 'Checking...' : 'Sign out'}
 		</button>
 	</nav>
 
@@ -609,7 +644,28 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</fieldset>
 			{/if}
 		{/if}
-		<SignOutQuestion bind:this={signOut} onbackup={openBackup} oncode={makeCodeFirst} />
+		<Dialog bind:open={confirmOwn} title="Sign out now?">
+			<p>
+				A device you signed out still has a key that counts, and this device is still trying to take it away. If you
+				sign out now, that stops. You can wait a moment, or approve another device first: it looks for such keys too.
+			</p>
+			<div class="row end">
+				<button class="btn" onclick={() => (confirmOwn = false)}>Cancel</button>
+				<button class="btn danger" onclick={logout}>Sign out anyway</button>
+			</div>
+		</Dialog>
+		<Dialog bind:open={() => !!lossAsk, (v) => { if (!v) lossAsk = null; }} title={lossWords?.title ?? 'Sign out?'}>
+			<p>{lossWords?.body}</p>
+			<div class="row end">
+				<button class="btn" onclick={() => (lossAsk = null)}>Cancel</button>
+				<button class="btn danger" onclick={logoutNow}>Sign out anyway</button>
+				{#if lossAsk === 'unopened'}
+					<button class="btn primary" onclick={openBackup}>Open the backup</button>
+				{:else if lossAsk !== 'unsaved'}
+					<button class="btn primary" onclick={makeCodeFirst}>Make a recovery code</button>
+				{/if}
+			</div>
+		</Dialog>
 	</main>
 </div>
 
