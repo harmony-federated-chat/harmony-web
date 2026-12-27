@@ -43,7 +43,7 @@ import type { PersonaMark,
 	User,
 	Held
 } from '../backend/types';
-import { channelPicks, filterCommands, mentionsIn, namingChannels, parseCommand, resolve, toDisplay, type ChannelPick, type ChannelRef, type Mentionable } from '../logic/mentions';
+import { addPick, editChannels, picksAfterEdit, filterCommands, mentionsIn, namingChannels, parseCommand, resolve, toDisplay, type ChannelPick, type ChannelRef, type Mentionable } from '../logic/mentions';
 import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending, messageName } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
@@ -224,7 +224,7 @@ export class AppState {
 	commands = $state<Record<Id, BotCommand[]>>({});
 	dms = $state<DirectConversation[]>([]);
 	/** A message that was not sent (its channel is no longer private, or it was the first one and failed): for the input field. */
-	returned = $state<{ conversationId: Id; nonce: string; text: string; replyTo?: Id } | null>(null);
+	returned = $state<{ conversationId: Id; nonce: string; text: string; replyTo?: Id; picks: ChannelPick[] } | null>(null);
 	/** DMs with someone new that start with their first message (`logic/dm-draft.ts`). */
 	drafts = $state<Record<Id, DirectConversation>>({});
 	/** A draft that has started: the DM it became, for the page to move to. */
@@ -297,7 +297,7 @@ export class AppState {
 	collapsed = $state<Record<Id, boolean>>({});
 	replyTo = $state<Record<Id, Id | undefined>>({});
 	/** The half-finished edits, by `conversation/message`: what is typed, and what was there. */
-	edits = $state<Record<string, { draft: string; original: string }>>({});
+	edits = $state<Record<string, { draft: string; original: string; picks: ChannelPick[] }>>({});
 	/** Conversation the user is looking at, for unread bookkeeping. */
 	activeId = $state<Id | null>(null);
 	/** Conversations shown beside the main one (an open thread, extra lanes), counted by view. */
@@ -1473,7 +1473,7 @@ export class AppState {
 
 	/** A first message that did not go out: its text goes back into the input field. */
 	private giveBack(draftId: Id, text: string) {
-		this.returned = { conversationId: draftId, nonce: messageName(), text };
+		this.returned = { conversationId: draftId, nonce: messageName(), text, picks: [] };
 	}
 
 	async send(conversationId: Id, content: string, files: File[] = []): Promise<void> {
@@ -1488,7 +1488,7 @@ export class AppState {
 			}
 			return;
 		}
-		const resolved = resolve(content.trim(), this.mentionables(conversationId), this.channelRefs(conversationId), this.channelPicked.get(conversationId));
+		const resolved = resolve(content.trim(), this.mentionables(conversationId), this.channelRefs(conversationId), this.channelPicked.get(conversationId)?.picks);
 		this.channelPicked.delete(conversationId);
 		const text = expandShortcodes(resolved.text, this.pickerEmoji(conversationId));
 		const mentions = { users: resolved.users, roles: resolved.roles, everyone: resolved.everyone };
@@ -1584,8 +1584,10 @@ export class AppState {
 			if (channelOpened(e)) {
 				this.error = e.message;
 				// Its text goes back into the input field, if that is empty; files stay with the message.
-				if (!job.sticker && job.files.length === 0) this.channelPicked.set(conversationId, channelPicks(job.content, (id) => this.channelName(id)));
-				if (!job.sticker && job.files.length === 0) this.returned = { conversationId, nonce, text: this.mentionText(job.content, conversationId), replyTo: job.replyTo };
+				if (!job.sticker && job.files.length === 0) {
+					const { picks } = editChannels(job.content, this.channelRefs(conversationId));
+					this.returned = { conversationId, nonce, text: this.mentionText(job.content, conversationId), replyTo: job.replyTo, picks };
+				}
 			}
 			// A content rule of the community refused it: say which (the message stays to be changed).
 			if (e instanceof Error && e.name === 'BlockedByRule') this.error = e.message;
@@ -1658,6 +1660,7 @@ export class AppState {
 		// A reply chosen meanwhile stays.
 		this.replyTo[conversationId] ??= back.replyTo;
 		this.discardFailed(conversationId, back.nonce);
+		this.channelPicked.set(conversationId, { text: back.text, picks: back.picks });
 		return back.text;
 	}
 
@@ -1674,9 +1677,9 @@ export class AppState {
 	}
 
 	/** `false`: the channel is no longer private, and the edit was not sent. */
-	async edit(conversationId: Id, messageId: Id, typed: string): Promise<boolean> {
+	async edit(conversationId: Id, messageId: Id, typed: string, picks?: ChannelPick[]): Promise<boolean> {
 		const before = this.conversations[conversationId]?.messages.find((m) => m.id === messageId)?.content ?? '';
-		const linked = channelPicks(before, (id) => this.channelName(id));
+		const linked = picks ?? editChannels(before, this.channelRefs(conversationId)).picks;
 		const content = resolve(typed, this.mentionables(conversationId), this.channelRefs(conversationId), linked).text;
 		try {
 			await this.backend.editMessage(conversationId, messageId, content);
@@ -1975,13 +1978,47 @@ export class AppState {
 		const community = this.dms.some((d) => d.id === conversationId) ? undefined : this.communityOf(conversationId);
 		if (!community) return [];
 		const voice = this.voice.supported ? (this.structure[community].voice ?? []) : [];
-		return [...this.manage.groups(community).flatMap((g) => g.channels), ...voice].map((c) => ({ id: c.id, name: c.name }));
+		const groups = this.manage.groups(community);
+		const texts = groups.flatMap((g) => g.channels.map((c) => c.name.toLowerCase()));
+		const twin = (name: string) => texts.indexOf(name.toLowerCase()) !== texts.lastIndexOf(name.toLowerCase());
+		return [
+			...groups.flatMap((g) => g.channels.map((c) => ({ id: c.id, name: c.name, ...(twin(c.name) ? { category: g.name ?? '' } : {}) }))),
+			...voice.map((c) => ({ id: c.id, name: c.name, voice: true }))
+		];
 	}
 
-	/** Channels picked from the suggestions for what is being written, per conversation. */
-	private channelPicked = new Map<Id, ChannelPick[]>();
-	pickChannel(conversationId: Id, name: string, id: Id) {
-		this.channelPicked.set(conversationId, [...(this.channelPicked.get(conversationId) ?? []), [name, id]]);
+	/** Channels picked from the suggestions for what is being written, per conversation, and the
+	 * text the field held when last seen. */
+	private channelPicked = new Map<Id, { text: string; picks: ChannelPick[] }>();
+
+	/** `before` is the text of the field up to the `#` being completed. */
+	pickChannel(conversationId: Id, name: string, id: Id, before = '') {
+		const held = this.channelPicked.get(conversationId) ?? { text: before, picks: [] };
+		held.picks = addPick(held.picks, before, this.channelRefs(conversationId), [name, id]);
+		this.channelPicked.set(conversationId, held);
+	}
+
+	/** The field of the conversation now holds `text`: an emptied one forgets its picks. */
+	syncPicks(conversationId: Id, text: string, cursor?: number) {
+		const held = this.channelPicked.get(conversationId);
+		if (!held) return;
+		if (!text.trim()) return void this.channelPicked.delete(conversationId);
+		held.picks = picksAfterEdit(held.picks, this.channelRefs(conversationId), held.text, text, cursor);
+		held.text = text;
+	}
+
+	/** Opens the field that edits a message, with the picks of its links. */
+	startEdit(key: string, content: string, conversationId: Id) {
+		const text = this.mentionText(content, conversationId);
+		this.edits[key] = { draft: text, original: text, picks: editChannels(content, this.channelRefs(conversationId)).picks };
+	}
+
+	/** An emptied edit field forgets its picks, as the composer does. */
+	typeEdit(key: string, conversationId: Id, text: string, cursor?: number) {
+		const edit = this.edits[key];
+		if (!edit) return;
+		edit.picks = text.trim() ? picksAfterEdit(edit.picks, this.channelRefs(conversationId), edit.draft, text, cursor) : [];
+		edit.draft = text;
 	}
 
 	/** The name of a channel of any community, if the account sees it. */
@@ -1999,8 +2036,13 @@ export class AppState {
 		if (!community) return;
 		const voice = !!this.structure[community].voice?.some((c) => c.id === id);
 		if (voice && (!this.voice.supported || this.voice.unsupportedReason)) return;
-		if (!voice && e && this.lanes.sidebarClick(e, { community, channel: id })) return;
+		if (!voice && e && this.lanes.sidebarClick(e, { community, channel: id })) {
+			this.profileOpen = null;
+			return;
+		}
 		if (e?.button) return;
+		// A link in a profile: the channel must not open behind it.
+		this.profileOpen = null;
 		void goto(channelPath(community, id));
 		if (voice) void this.voice.join(id);
 	}
@@ -2033,7 +2075,8 @@ export class AppState {
 
 	/** Message text for editing: `<@fid>` shown as `@Name`. */
 	mentionText(content: string, conversationId: Id): string {
-		return toDisplay(content, (u) => (this.users[u] ? this.nameAt(conversationId, u) : undefined), (r) => this.roleName(r), (c) => this.channelName(c));
+		const linked = editChannels(content, this.channelRefs(conversationId)).text;
+		return toDisplay(linked, (u) => (this.users[u] ? this.nameAt(conversationId, u) : undefined), (r) => this.roleName(r));
 	}
 
 	/** Messages that came while the connection was down are not events: the read states say what is

@@ -69,9 +69,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const edit = $derived(app.edits[editKey]);
 	const editing = $derived(edit !== undefined);
 	const draft = $derived(edit?.draft ?? '');
-	const type = (text: string) => {
-		if (edit) edit.draft = text;
-	};
 	/** The picture shown full size (the viewer). */
 	let viewing = $state<Attachment | null>(null);
 	const pinned = $derived(app.isPinned(message.conversationId, message.id));
@@ -85,8 +82,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	);
 
 	function startEdit() {
-		const text = app.mentionText(message.content, message.conversationId);
-		app.edits[editKey] = { draft: text, original: text };
+		app.startEdit(editKey, message.content, message.conversationId);
 		picker = false;
 	}
 
@@ -113,7 +109,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			return;
 		}
 		saving = true;
-		const saved = await app.edit(message.conversationId, message.id, text);
+		const saved = await app.edit(message.conversationId, message.id, text, edit?.picks);
 		saving = false;
 		if (saved) stopEdit();
 	}
@@ -245,7 +241,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 
 			{#if editing}
-				<textarea class="input edit" bind:value={() => draft, type} onkeydown={onEditKey} readonly={saving} rows="2" aria-label="Edit message" use:focusAtEnd></textarea>
+				<textarea class="input edit" value={draft} oninput={(e) => app.typeEdit(editKey, message.conversationId, e.currentTarget.value, e.currentTarget.selectionStart)} onkeydown={onEditKey} readonly={saving} rows="2" aria-label="Edit message" use:focusAtEnd></textarea>
 				<small class="hint">Enter to save, Escape to cancel</small>
 			{:else if message.delivery === 'problem'}
 				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->
