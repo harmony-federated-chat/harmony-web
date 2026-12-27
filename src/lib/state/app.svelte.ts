@@ -120,8 +120,10 @@ interface Outgoing {
 }
 
 const AS_TEXT = 'An emoji was sent as text.';
-/** `:name:` as typed. */
-const SHORTCODE = /:[a-z0-9_]{2,32}:/;
+/** `:name:` as typed: as `expandShortcodes` takes it, so not the `:30:` of a time. */
+const SHORTCODE = /(?<![\p{L}\p{N}]):[a-z0-9_]{2,32}:/u;
+/** The longest a message waits to learn of the emoji it names; then it goes as typed. */
+const SHORTCODE_WAIT_MS = 3000;
 const FULL = 'This community has all the emoji or stickers it can have. Delete one first.';
 const USAGE_KEY = 'harmony.emoji-usage.';
 
@@ -424,6 +426,9 @@ export class AppState {
 	private filesTick = $state(0);
 	private pictureCache = new PictureCache();
 	private pictureUrls = $state<Record<string, string>>({});
+	/** The URL of each emoji picture that came with a message, by digest: every message has its own
+	 * upload of the same file, and one copy of it is enough. */
+	private emojiByDigest = new Map<string, Promise<string | null>>();
 	/** Bumped when pictures are forgotten, so a picture that had none asks again. */
 	private pictureEpoch = $state(0);
 
@@ -1102,6 +1107,7 @@ export class AppState {
 		this.unannounced.clear();
 		this.filling = false;
 		this.usable = {};
+		this.releasePictures();
 		this.prefs.stop();
 		this.prefs = new PrefsState(this);
 		this.personas.stopRenewal();
@@ -1847,7 +1853,10 @@ export class AppState {
 
 	/** Loads them if a text to be sent names one that this device cannot turn into a token yet. */
 	async loadForShortcodes(conversationId: Id, text: string) {
-		if (SHORTCODE.test(text) && !this.usable[conversationId]) await this.loadUsableEmoji(conversationId);
+		if (!SHORTCODE.test(text) || this.usable[conversationId]) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		await Promise.race([this.loadUsableEmoji(conversationId), new Promise((done) => (timer = setTimeout(done, SHORTCODE_WAIT_MS)))]);
+		clearTimeout(timer);
 	}
 
 	/** The custom emoji of all communities, as offered in a conversation: those of its own
@@ -2396,15 +2405,51 @@ export class AppState {
 		void this.pictureEpoch;
 		const key = JSON.stringify(ref);
 		if (this.pictureCache.request(key)) {
-			void this.backend
-				.loadPicture(ref)
-				.then((blob) => this.pictureCache.loaded(key, blob ? URL.createObjectURL(blob) : null))
-				.catch(() => this.pictureCache.loaded(key, null))
+			void this.fetchPicture(ref)
+				.then((url) => this.pictureCache.loaded(key, url))
 				.then(() => {
 					this.pictureUrls[key] = this.pictureCache.get(key) ?? '';
 				});
 		}
 		return this.pictureUrls[key];
+	}
+
+	/** A new URL of the picture, or `null`. An emoji's that is there already by its digest is
+	 * reused; a file that fails does not stand for another. */
+	private fetchPicture(ref: PictureRef): Promise<string | null> {
+		const load = () =>
+			this.backend
+				.loadPicture(ref)
+				.then((blob) => (blob ? URL.createObjectURL(blob) : null))
+				.catch(() => null);
+		const digest = this.sharedDigest(ref);
+		if (!digest) return load();
+		const first = this.emojiByDigest.get(digest);
+		const mine: Promise<string | null> = first ? first.then((url) => url ?? load()) : load();
+		if (!first) this.emojiByDigest.set(digest, mine);
+		void mine.then((url) => {
+			if (url) this.emojiByDigest.set(digest, mine);
+			else if (this.emojiByDigest.get(digest) === mine) this.emojiByDigest.delete(digest);
+		});
+		return mine;
+	}
+
+	/** The digest the picture of `ref` is known by, if it is drawn from what came with it (the
+	 * conversation's own emoji come from its community, whatever was sent). */
+	private sharedDigest(ref: PictureRef): string | undefined {
+		if (!('emoji' in ref) || !ref.pictures?.length) return undefined;
+		const own = this.communityOf(ref.conversation);
+		if (own && this.expressions[own]?.emoji.some((e) => e.id === ref.emoji)) return undefined;
+		const [first, ...rest] = ref.pictures;
+		return rest.every((p) => p.digest === first.digest) ? first.digest : undefined;
+	}
+
+	/** Lets go of every picture (signing out). */
+	private releasePictures() {
+		for (const url of new Set(Object.values(this.pictureUrls))) if (url) URL.revokeObjectURL(url);
+		this.pictureCache = new PictureCache();
+		this.pictureUrls = {};
+		this.emojiByDigest.clear();
 	}
 
 	/** Whether the picture was asked for and there is none. */

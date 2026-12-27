@@ -142,3 +142,10 @@ describe('unique labels', () => {
 		expect(unicodeLabel('😛', 'face tongue')).not.toBe(unicodeLabel('👅', 'tongue'));
 	});
 });
+
+it('hostile text of many `<` is expanded at once', () => {
+	const text = '<'.repeat(64_000) + ' <:a:1> :party:';
+	const start = performance.now();
+	expect(expandShortcodes(text, [{ id: '2', name: 'party', animated: false }])).toBe('<'.repeat(64_000) + ' <:a:1> <:party:2>');
+	expect(performance.now() - start).toBeLessThan(500);
+});

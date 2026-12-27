@@ -71,3 +71,19 @@ test('what cannot be sent here is dimmed with why, and a sent one is told of', a
 	await expect(page.getByText('An emoji was sent as text.')).toBeVisible();
 	await expect(last(page)).toContainText(':latte:');
 });
+
+test('the picker fetches the pictures that are scrolled to, not all of them', async ({ page }) => {
+	await openDm(page);
+	await page.evaluate(async () => {
+		const backend = (window as any).__app.backend;
+		for (let i = 0; i < 200; i++) await backend.createEmoji('co-rust', `many_${i}`, new File([], 'x.png'));
+		const load = backend.loadPicture.bind(backend);
+		(window as any).__asked = 0;
+		backend.loadPicture = (ref: any) => (('expression' in ref && (window as any).__asked++), load(ref));
+	});
+	await page.getByRole('button', { name: 'Emoji and stickers' }).tap();
+	await expect(picker(page).getByRole('button', { name: ':latte:' }).locator('img')).toBeVisible();
+	expect(await page.evaluate(() => (window as any).__asked)).toBeLessThan(150);
+	await picker(page).getByRole('button', { name: ':many_199:' }).scrollIntoViewIfNeeded();
+	await expect(picker(page).getByRole('button', { name: ':many_199:' }).locator('img')).toBeVisible();
+});

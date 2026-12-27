@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Emoji of other communities: another file of a reaction's picture is tried when one does not open; the same picture is kept once, and the picker fetches only what is scrolled to.
+- A message with a time such as 12:30:45 no longer waits before it is sent, and one with `:name:` waits a few seconds at most.
+- Text full of `<` no longer stalls sending.
+- Somebody else reacting with an emoji of the same name is no longer merged into your reaction.
 - Reacting with a custom emoji from the picker or the quick reactions never takes over somebody else's picture of the same name; only pressing their reaction joins it.
 - A new channel no longer shows twice for the one who made it, when the answer came before the event.
 - Dragging a community or folder in the rail shows where it will land (a line between icons, or a frame for a folder) and every place can be reached, the top too: the upper and lower quarter of an icon put it before or after. The same inside an open folder, and the menu has "Move to top".

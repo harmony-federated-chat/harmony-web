@@ -293,3 +293,55 @@ describe("a choice never joins somebody else's picture", () => {
 		expect(sent).toHaveBeenLastCalledWith(dm, m().id, '👍', true, 'up');
 	});
 });
+
+describe('waiting before a message with `:name:`', () => {
+	it('a time of day asks nobody', async () => {
+		const { app, backend } = await start();
+		const asked = vi.spyOn(backend, 'usableEmoji');
+		const dm = app.dms[0].id;
+		await app.open(dm);
+		await app.send(dm, 'at 12:30:45');
+		expect(asked).not.toHaveBeenCalled();
+	});
+
+	it('is a few seconds at most, then it goes as typed', async () => {
+		const { app, backend } = await start();
+		const dm = app.dms[0].id;
+		await app.open(dm);
+		vi.spyOn(backend, 'usableEmoji').mockReturnValue(new Promise(() => {}));
+		vi.useFakeTimers();
+		try {
+			const sent = app.send(dm, 'a :latte:');
+			await vi.advanceTimersByTimeAsync(5000);
+			await sent;
+		} finally {
+			vi.useRealTimers();
+		}
+		expect(app.conversation(dm).messages.at(-1)!.content).toBe('a :latte:');
+	});
+});
+
+describe('the pictures of emoji that came with messages', () => {
+	it('the same picture is fetched and kept once, and a failed file does not stand for another', async () => {
+		const { app, backend, dm } = await started();
+		const load = vi.spyOn(backend, 'loadPicture');
+		const made = vi.spyOn(URL, 'createObjectURL');
+		const pic = (id: string, digest = 'mock-x') => ({ id, size: 1, animated: false, digest });
+		const ref = (conversation: string, id: string, digest?: string) => app.emojiRef(conversation, 'e-x', pic(id, digest), false)!;
+		const wait = () => new Promise((r) => setTimeout(r, 0));
+		// A broken file of the picture: nothing.
+		load.mockResolvedValueOnce(null);
+		app.pictureUrl(ref(dm, 'bad'));
+		await wait();
+		expect(app.pictureFailed(ref(dm, 'bad'))).toBe(true);
+		app.pictureUrl(ref(dm, 'good'));
+		await wait();
+		const url = app.pictureUrl(ref(dm, 'good'));
+		expect(url).toBeTruthy();
+		app.pictureUrl(ref(dm, 'again'));
+		await wait();
+		expect(app.pictureUrl(ref(dm, 'again'))).toBe(url);
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(made).toHaveBeenCalledTimes(1);
+	});
+});

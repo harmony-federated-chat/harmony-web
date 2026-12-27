@@ -104,3 +104,16 @@ it('the one shown before its tag was known goes when my own event names a reacti
 	const ev = applyReactionEvent(shown, { tag: 'a', emoji: '<:p:1>', userId: 'u1', added: true, count: 2 }, 'u1');
 	expect(ev).toEqual([{ ...theirs, count: 2, me: true }]);
 });
+
+it("somebody else's event never takes over mine that has no tag yet", () => {
+	const shown = toggleReaction([], '<:p:1>', 'u1');
+	const theirs = applyReactionEvent(shown, { tag: 'b', emoji: '<:p:1>', userId: 'bob', added: true, count: 1 }, 'u1');
+	expect(theirs.map((r) => [r.tag, r.count ?? r.userIds.length])).toEqual([[undefined, 1], ['b', 1]]);
+});
+
+it('pictures of the same digest in another file are all kept, to be tried in turn', () => {
+	const pic = { id: 'p', size: 1, animated: false, digest: 'd', key: 'bad' };
+	const list = applyReactionEvent([], { tag: 'a', emoji: '<:p:1>', userId: 'bob', added: true, count: 1, pictures: [pic] }, 'u1');
+	const more = applyReactionEvent(list, { tag: 'a', emoji: '<:p:1>', userId: 'cy', added: true, count: 2, pictures: [{ ...pic, key: 'good' }, pic] }, 'u1');
+	expect(more[0].pictures).toEqual([pic, { ...pic, key: 'good' }]);
+});

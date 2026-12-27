@@ -52,7 +52,8 @@ export function toggleReaction(reactions: Reaction[], emoji: string, userId: Id,
 function withPictures(have: EmojiPicture[] | undefined, more: EmojiPicture[] | undefined): EmojiPicture[] | undefined {
 	if (!more?.length) return have;
 	const out = [...(have ?? [])];
-	for (const p of more) if (!out.some((x) => x.digest === p.digest && x.id === p.id)) out.push(p);
+	// Only the very same one is left out: another file of the picture may open where one does not.
+	for (const p of more) if (!out.some((x) => JSON.stringify(x) === JSON.stringify(p))) out.push(p);
 	return out;
 }
 
@@ -64,8 +65,8 @@ export function applyReactionEvent(
 	meId: Id
 ): Reaction[] {
 	const mine = e.userId === meId;
-	// Else the one shown before its tag was known.
-	const existing = reactions.find((r) => r.tag === e.tag) ?? reactions.find((r) => !r.tag && e.emoji !== undefined && r.emoji === e.emoji);
+	// Else, for this account's own, the one shown before its tag was known.
+	const existing = reactions.find((r) => r.tag === e.tag) ?? (mine ? reactions.find((r) => !r.tag && r.emoji === e.emoji) : undefined);
 	if (!existing) {
 		if (!e.added || !e.emoji) return reactions;
 		const pictures = withPictures(undefined, e.pictures);

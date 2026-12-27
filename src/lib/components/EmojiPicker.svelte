@@ -100,7 +100,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#each list as p ('custom' in p ? 'c' + p.custom.id : p.unicode)}
 			<button type="button" class="cell" title={tip(p)} aria-label={tip(p)} aria-disabled={!sendable || undefined} onclick={() => sendable && onpick(pickText(p))}>
 				{#if 'custom' in p}
-					<ExprPicture community={p.from ?? community} id={p.custom.id} label=":{p.custom.name}:" size={26} />
+					<ExprPicture community={p.from ?? community} id={p.custom.id} label=":{p.custom.name}:" size={26} lazy />
 				{:else}
 					<span class="uni" aria-hidden="true">{p.unicode}</span>
 				{/if}
@@ -154,7 +154,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<div class="stickers">
 					{#each g.found as s (s.id)}
 						<button type="button" class="sticker" title={s.description || s.name} aria-disabled={!g.sendable || undefined} onclick={() => g.sendable && onsticker?.(s.id)}>
-							<ExprPicture community={g.communityId} id={s.id} label={s.name} size={84} />
+							<ExprPicture community={g.communityId} id={s.id} label={s.name} size={84} lazy />
 							<small>{s.name}</small>
 						</button>
 					{/each}

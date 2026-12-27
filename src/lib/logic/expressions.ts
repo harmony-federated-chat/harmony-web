@@ -53,6 +53,9 @@ export function searchStickers(query: string, stickers: readonly Sticker[]): Sti
 
 const isNameChar = (c: string) => /^[a-z0-9_]$/.test(c);
 
+/** The longest `<...>` token that is looked for: hostile text is not scanned to its end each time. */
+const TOKEN_MAX = 256;
+
 /** Turns `:name:` of known emoji into `<:name:id>`. Text inside an existing `<...>` token and
  * things like `12:30:45` are left alone. */
 export function expandShortcodes(text: string, emoji: readonly CustomEmoji[]): string {
@@ -62,7 +65,7 @@ export function expandShortcodes(text: string, emoji: readonly CustomEmoji[]): s
 		if (chars[i] === '<') {
 			// An existing token: copy up to its `>`.
 			let end = i;
-			while (end < chars.length && chars[end] !== '>' && !/\s/.test(chars[end])) end++;
+			while (end < chars.length && end - i < TOKEN_MAX && chars[end] !== '>' && !/\s/.test(chars[end])) end++;
 			if (chars[end] === '>') {
 				out += chars.slice(i, end + 1).join('');
 				i = end + 1;
