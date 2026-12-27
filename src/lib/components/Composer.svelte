@@ -28,6 +28,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { takeFiles } from '../logic/drop-files';
 	import { isField, overlayOpen, touchScreen } from '../field';
 	import EmojiPicker from './EmojiPicker.svelte';
+	import { popPanel } from '../logic/pop-menu';
 	import Icon from './Icon.svelte';
 	import { emojiSuggestions, parseToken, pickLabel, pickText, type Pick as EmojiPick } from '../logic/expressions';
 	import ExprPicture from './ExprPicture.svelte';
@@ -374,7 +375,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<Icon name="smile" />
 			</button>
 			{#if emojiOpen}
-				<div class="emojipop">
+				<div class="emojipop" use:popPanel={{ off: matchMedia('(max-width: 760px)').matches }}>
 					<EmojiPicker communityId={community} onpick={insertEmoji} onsticker={sendSticker} onclose={() => (emojiOpen = false)} />
 				</div>
 			{/if}

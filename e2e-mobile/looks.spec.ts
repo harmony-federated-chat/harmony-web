@@ -262,3 +262,30 @@ test('who has read a message stands under its text, at the left', async ({ page 
 	}).toPass({ timeout: 15_000 });
 	await page.screenshot({ path: `${SHOTS}/readers.png` });
 });
+
+test('an emoji picker is not cut off by a narrow conversation', async ({ page }) => {
+	await openChannel(page);
+	await page.setViewportSize({ width: 800, height: 700 });
+	const picker = page.getByRole('dialog', { name: /picker$/ });
+	const whole = async () => {
+		await expect(picker).toBeVisible();
+		// All four corners are the picker's own: nothing lies over them or cuts them off.
+		const hits = await picker.evaluate((p) => {
+			const b = p.getBoundingClientRect();
+			const at = (x: number, y: number) => p.contains(document.elementFromPoint(x, y));
+			return [at(b.left + 12, b.top + 12), at(b.right - 12, b.top + 12), at(b.left + 12, b.bottom - 12), at(b.right - 12, b.bottom - 12)];
+		});
+		expect(hits).toEqual([true, true, true, true]);
+	};
+	await page.getByRole('button', { name: 'Emoji and stickers' }).first().click();
+	await whole();
+	await page.screenshot({ path: `${SHOTS}/picker-narrow.png` });
+	await page.keyboard.press('Escape');
+	const msg = page.getByRole('log').locator('.msg').last();
+	await msg.hover();
+	await msg.getByRole('button', { name: 'Add reaction' }).click();
+	await whole();
+	await page.screenshot({ path: `${SHOTS}/picker-reaction.png` });
+	await picker.getByRole('button', { name: 'grinning', exact: true }).first().click();
+	await expect(picker).toBeHidden();
+});

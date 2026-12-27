@@ -15,6 +15,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { emojiLabel, parseToken } from '../logic/expressions';
 	import Avatar from './Avatar.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
+	import { popPanel } from '../logic/pop-menu';
 	import ExprPicture from './ExprPicture.svelte';
 	import DeviceNote from './DeviceNote.svelte';
 	import Icon from './Icon.svelte';
@@ -388,7 +389,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<Icon name="smile" size={16} />
 				</button>
 				{#if picker}
-					<div class="picker">
+					<div class="picker" use:popPanel>
 						<EmojiPicker communityId={community} label="Reaction" onpick={react} onclose={() => (picker = false)} />
 					</div>
 				{/if}

@@ -39,3 +39,36 @@ export function popMenu(node: HTMLElement, { at, close }: { at: Point; close: ()
 		}
 	};
 }
+
+/** The corner of a panel that belongs to a button: above it if there is room, else below, and all
+ * of it on the screen. Its right edge is the button's while that fits. */
+export function panelCorner(anchor: { top: number; right: number; bottom: number }, panel: { width: number; height: number }, screen: { width: number; height: number }): Point {
+	const above = anchor.top - panel.height - 4;
+	return menuCorner({ x: anchor.right - panel.width, y: above >= 8 ? above : anchor.bottom + 4 }, panel, screen);
+}
+
+/** Lifts a panel over the page (Svelte action), at the element it stands in: a narrow lane or a
+ * list does not cut it off. It follows that element when the page scrolls or changes its size.
+ * With `off` it stays where its CSS puts it. */
+export function popPanel(node: HTMLElement, { off = false }: { off?: boolean } = {}) {
+	const anchor = node.parentElement;
+	if (off || !anchor) return;
+	node.popover = 'manual';
+	Object.assign(node.style, { position: 'fixed', inset: 'auto', margin: '0', padding: '0', border: '0', background: 'none', overflow: 'visible' });
+	node.showPopover();
+	const place = () => {
+		const c = panelCorner(anchor.getBoundingClientRect(), { width: node.offsetWidth, height: node.offsetHeight }, { width: innerWidth, height: innerHeight });
+		node.style.left = `${c.x}px`;
+		node.style.top = `${c.y}px`;
+	};
+	place();
+	const scrolled = (e: Event) => !node.contains(e.target as Node) && place();
+	addEventListener('scroll', scrolled, true);
+	addEventListener('resize', place);
+	return {
+		destroy() {
+			removeEventListener('scroll', scrolled, true);
+			removeEventListener('resize', place);
+		}
+	};
+}
