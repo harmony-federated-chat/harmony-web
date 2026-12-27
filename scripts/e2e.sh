@@ -108,8 +108,7 @@ pid_api() { curl -fsS --max-time 5 -H "X-API-KEY: $api_key" "http://localhost:$P
 
 compose down -v --remove-orphans >/dev/null 2>&1 || true
 # podman-compose cannot pass the web client as a build context, so the image is built here.
-$PODMAN build -q --format docker --build-context websrc="$web" \
-    -t $IMAGE -f "$core/Containerfile" "$core" >/dev/null
+PODMAN="$PODMAN" "$core/scripts/server-image.sh" $IMAGE "$web" -q >/dev/null
 compose up -d
 deadline=$((SECONDS + TIMEOUT))
 until [ "$(fetch "$base/readyz" 2>/dev/null || true)" = ready ]; do
