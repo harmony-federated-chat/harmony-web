@@ -59,6 +59,14 @@ test('what a signed-out device set is asked about on the other one', async ({ br
 	await p.goto('/channels/@me');
 	const question = p.getByRole('region', { name: 'Your profile' });
 	await expect(question).toBeVisible({ timeout: 90_000 });
+	// Another change from here is no answer to the question about the name.
+	await p.goto('/settings');
+	await p.getByRole('button', { name: 'Edit bio' }).click();
+	await p.getByRole('textbox', { name: 'Your bio' }).fill('From the phone');
+	await p.locator('.own-profile').getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(p.getByText('Bio saved.')).toBeVisible({ timeout: 30_000 });
+	await p.goto('/channels/@me');
+	await expect(question).toBeVisible({ timeout: 30_000 });
 	await question.getByRole('button', { name: 'Check' }).click();
 	const dialog = p.getByRole('dialog', { name: 'Is this still your profile?' });
 	await expect(dialog.getByText('Set On Laptop', { exact: true })).toBeVisible();
