@@ -15,6 +15,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const big = $derived(emojiOnly(blocks));
 	/** The spoilers that were clicked. */
 	let revealed = $state<number[]>([]);
+	/** Emoji pictures the browser could not show. */
+	let broken = $state<string[]>([]);
 
 	function reveal(n: MdInline) {
 		const i = spoilers.get(n);
@@ -59,9 +61,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{@const name = ctx.channelName(n.id)}
 			{#if hidden}#{name ?? 'unknown'}{:else if name === undefined}<span class="chip">#unknown</span>{:else}<button type="button" class="chip channel" onclick={(e) => ctx.openChannel(n.id, e)} onauxclick={(e) => e.button === 1 && ctx.openChannel(n.id, e)}>#{name}</button>{/if}
 		{:else if n.t === 'emoji'}
-			<!-- Only the emoji of this community have a picture; others stay `:name:`. -->
+			<!-- Without a picture it stays `:name:`. -->
 			{@const e = hidden ? undefined : ctx.emoji(n.id)}
-			{#if !e}:{n.name}:{:else if e.url}<img class="custom-emoji" src={e.url} alt=":{n.name}:" title=":{n.name}:" />{:else}<span class="emoji-blank"></span>{/if}
+			{#if !e || (e.url && broken.includes(e.url))}:{n.name}:{:else if e.url}<img class="custom-emoji" src={e.url} alt=":{n.name}:" title=":{n.name}:" onerror={() => broken.push(e.url!)} />{:else}<span class="emoji-blank"></span>{/if}
 		{/if}
 	{/each}
 {/snippet}

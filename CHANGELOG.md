@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 
 - The largest file is what the server of the conversation says (50 MB where raised), not 25 MB written into the app.
+- Emoji of all your communities can be used in every conversation, in messages and reactions, and readers who are not in their community see them. What cannot be sent somewhere is shown dimmed. Stickers stay in their community. Needs servers that are up to date.
 - "Get the desktop app" in the settings and on the sign-in page, when the server offers it at `/download` (not on phones).
 
 ### Fixed

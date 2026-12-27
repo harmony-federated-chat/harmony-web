@@ -3,8 +3,9 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <!-- The emoji picker (desktop `view_expressions::picker_layer`), shared by the composer, reactions
-	and the status: search, "Frequently used" (this device), the community's custom emoji, then the
-	Unicode emoji; a Stickers tab where stickers can be sent. -->
+	and the status: search, "Frequently used" (this device), the custom emoji of each community, the
+	conversation's own first, then the Unicode emoji; a Stickers tab where stickers can be sent.
+	What cannot be used here is dimmed. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { useApp } from '../state/context';
@@ -14,14 +15,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 
 	let {
+		conversationId,
 		communityId,
 		onpick,
 		onsticker,
 		onclose,
 		label = 'Emoji'
 	}: {
-		/** The channel the emoji are for: its community's custom emoji are offered. */
-		communityId: string | undefined;
+		/** The conversation the emoji are for: those of all communities are offered. */
+		conversationId?: string;
+		/** Without a conversation (the status): only this community's custom emoji. */
+		communityId?: string | undefined;
 		/** Picks an emoji: a Unicode emoji or a `<:name:id>` token. */
 		onpick: (emoji: string) => void;
 		/** Where stickers can be sent: the picker then has a Stickers tab. */
@@ -36,30 +40,45 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let card: HTMLDivElement | undefined = $state();
 	let search: HTMLInputElement | undefined = $state();
 
-	const custom = $derived((communityId && app.expressions[communityId]?.emoji) || []);
-	const stickers = $derived((communityId && app.expressions[communityId]?.stickers) || []);
-	const hasStickers = $derived(!!onsticker && !!communityId);
-	const communityName = $derived((communityId && app.community(communityId)?.name) || 'This community');
+	const groups = $derived.by(() => {
+		if (conversationId) return app.emojiGroups(conversationId);
+		const emoji = (communityId && app.expressions[communityId]?.emoji) || [];
+		return communityId && emoji.length ? [{ communityId, name: app.community(communityId)?.name ?? 'This community', own: true, sendable: true, emoji }] : [];
+	});
+	const stickerGroups = $derived(onsticker && conversationId ? app.stickerGroups(conversationId) : []);
 
-	const picks = $derived(searchEmoji(query, custom));
-	const customPicks = $derived(picks.filter((p) => 'custom' in p));
-	const unicodePicks = $derived(picks.filter((p) => 'unicode' in p));
+	const customGroups = $derived(
+		groups.flatMap((g) => {
+			const picks = searchEmoji(query, g.emoji).filter((p) => 'custom' in p);
+			return picks.length ? [{ ...g, picks }] : [];
+		})
+	);
+	const unicodePicks = $derived(searchEmoji(query, []));
 	/** With nothing typed, the user's own favourites come first (two rows). */
-	const frequent = $derived.by((): Pick[] => {
+	const frequent = $derived.by((): (Pick & { from?: string })[] => {
 		if (query.trim()) return [];
-		return app.frequentEmoji(communityId, COLUMNS * 2).flatMap((e): Pick[] => {
+		const usable = groups.filter((g) => g.sendable);
+		return app.frequentEmoji(usable.flatMap((g) => g.emoji), COLUMNS * 2).flatMap((e): (Pick & { from?: string })[] => {
 			const t = parseToken(e);
 			if (t) {
-				const c = custom.find((x) => x.id === t.id);
-				return c ? [{ custom: c }] : [];
+				const g = usable.find((x) => x.emoji.some((c) => c.id === t.id));
+				return g ? [{ custom: g.emoji.find((c) => c.id === t.id)!, from: g.communityId }] : [];
 			}
 			const u = UNICODE_EMOJI.find(([g]) => g === e);
 			return u ? [{ unicode: u[0], words: u[1] }] : [];
 		});
 	});
-	const found = $derived(searchStickers(query, stickers));
+	const foundStickers = $derived(
+		stickerGroups.flatMap((g) => {
+			const found = searchStickers(query, g.stickers);
+			return found.length ? [{ ...g, found }] : [];
+		})
+	);
 
 	const COLUMNS = 9;
+
+	// There are no live events for what may be attached where: asked each time the picker opens.
+	onMount(() => void (conversationId && app.loadUsableEmoji(conversationId)));
 
 	// Where a finger is what one points with, a focused field brings the keyboard up over the emoji:
 	// there one presses the field to search.
@@ -76,13 +95,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <svelte:window onpointerdown={outside} />
 
-{#snippet grid(list: Pick[])}
+{#snippet grid(list: (Pick & { from?: string })[], community?: string, sendable = true)}
 	<div class="grid">
 		{#each list as p ('custom' in p ? 'c' + p.custom.id : p.unicode)}
-			<button type="button" class="cell" title={tip(p)} aria-label={tip(p)} onclick={() => onpick(pickText(p))}>
-				{#if 'custom' in p && communityId}
-					<ExprPicture community={communityId} id={p.custom.id} label=":{p.custom.name}:" size={26} />
-				{:else if 'unicode' in p}
+			<button type="button" class="cell" title={tip(p)} aria-label={tip(p)} aria-disabled={!sendable || undefined} onclick={() => sendable && onpick(pickText(p))}>
+				{#if 'custom' in p}
+					<ExprPicture community={p.from ?? community} id={p.custom.id} label=":{p.custom.name}:" size={26} />
+				{:else}
 					<span class="uni" aria-hidden="true">{p.unicode}</span>
 				{/if}
 			</button>
@@ -93,7 +112,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="picker" bind:this={card} role="dialog" aria-label="{label} picker" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && onclose()}>
 	<div class="tabs">
 		<button type="button" class:on={tab === 'emoji'} aria-pressed={tab === 'emoji'} onclick={() => (tab = 'emoji')}>Emoji</button>
-		{#if hasStickers}
+		{#if stickerGroups.length}
 			<button type="button" class:on={tab === 'stickers'} aria-pressed={tab === 'stickers'} onclick={() => (tab = 'stickers')}>Stickers</button>
 		{/if}
 		<span class="grow"></span>
@@ -109,33 +128,38 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/>
 	<div class="body">
 		{#if tab === 'emoji'}
-			{#if picks.length === 0}
+			{#if customGroups.length === 0 && unicodePicks.length === 0}
 				<p class="muted">No emoji match that.</p>
 			{:else}
 				{#if frequent.length}
 					<h4>Frequently used</h4>
 					{@render grid(frequent)}
 				{/if}
-				{#if customPicks.length}
-					<h4>{communityName}</h4>
-					{@render grid(customPicks)}
-				{/if}
+				{#each customGroups as g (g.communityId)}
+					<h4>{g.name}</h4>
+					{#if !g.sendable}<small class="why">Can't send here</small>{/if}
+					{@render grid(g.picks, g.communityId, g.sendable)}
+				{/each}
 				{#if unicodePicks.length}
 					<h4>Emoji</h4>
 					{@render grid(unicodePicks)}
 				{/if}
 			{/if}
-		{:else if found.length === 0}
-			<p class="muted">{stickers.length === 0 ? 'This community has no stickers yet.' : 'No stickers match that.'}</p>
+		{:else if foundStickers.length === 0}
+			<p class="muted">No stickers match that.</p>
 		{:else}
-			<div class="stickers">
-				{#each found as s (s.id)}
-					<button type="button" class="sticker" title={s.description || s.name} onclick={() => onsticker?.(s.id)}>
-						{#if communityId}<ExprPicture community={communityId} id={s.id} label={s.name} size={84} />{/if}
-						<small>{s.name}</small>
-					</button>
-				{/each}
-			</div>
+			{#each foundStickers as g (g.communityId)}
+				<h4>{g.name}</h4>
+				{#if !g.sendable}<small class="why">Only usable there</small>{/if}
+				<div class="stickers">
+					{#each g.found as s (s.id)}
+						<button type="button" class="sticker" title={s.description || s.name} aria-disabled={!g.sendable || undefined} onclick={() => g.sendable && onsticker?.(s.id)}>
+							<ExprPicture community={g.communityId} id={s.id} label={s.name} size={84} />
+							<small>{s.name}</small>
+						</button>
+					{/each}
+				</div>
+			{/each}
 		{/if}
 	</div>
 </div>
@@ -204,6 +228,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.cell:hover,
 	.sticker:hover {
 		background: var(--bg-hover);
+	}
+	.cell[aria-disabled],
+	.sticker[aria-disabled] {
+		opacity: 0.4;
+		cursor: default;
+	}
+	.why {
+		display: block;
+		margin: 0 0.2rem 0.2rem;
+		font-size: 0.7rem;
+		color: var(--text-muted);
 	}
 	.uni {
 		font-size: 1.35rem;

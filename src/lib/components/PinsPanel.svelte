@@ -46,7 +46,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<time>{dateAndTime(p.message.createdAt)}</time>
 						<span class="jump">Jump</span>
 					</button>
-					{#if p.message.content}<div class="pinned-text"><Markdown blocks={app.markdown(p.message.content)} ctx={app.mdContext(p.message.conversationId)} /></div>{:else if p.message.sticker}<p>[sticker]</p>{:else}<p>Attachment</p>{/if}
+					{#if p.message.content}<div class="pinned-text"><Markdown blocks={app.markdown(p.message.content)} ctx={app.mdContext(p.message.conversationId, p.message)} /></div>{:else if p.message.sticker}<p>[sticker]</p>{:else}<p>Attachment</p>{/if}
 					<DeviceNote message={p.message} />
 					<div class="foot">
 						<small>Pinned by {app.nameAt(conversationId, p.pinnedBy)}</small>

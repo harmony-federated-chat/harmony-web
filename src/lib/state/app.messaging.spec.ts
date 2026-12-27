@@ -71,8 +71,9 @@ describe('edit and reactions', () => {
 		const id = app.conversation(channel).messages.at(-1)!.id;
 		await app.react(channel, id, '👍');
 		expect(app.conversation(channel).messages.at(-1)!.reactions).toHaveLength(1);
-		await app.loadReactors(channel, id, '👍');
-		expect(app.reactorNames(id, '👍', channel)).toHaveLength(1);
+		const tag = app.conversation(channel).messages.at(-1)!.reactions[0].tag!;
+		await app.loadReactors(channel, id, tag);
+		expect(app.reactorNames(id, tag, channel)).toHaveLength(1);
 		await app.react(channel, id, '👍');
 		expect(app.conversation(channel).messages.at(-1)!.reactions).toHaveLength(0);
 	});

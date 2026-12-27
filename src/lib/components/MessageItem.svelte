@@ -9,7 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { focusAtEnd, paneField } from '../field';
 	import { blockedLine, focusShown, showLabel } from '../logic/blocks';
-	import { hasReacted, reactionCount } from '../logic/reactions';
+	import { hasReacted, reactionCount, reactionKey } from '../logic/reactions';
 	import { MAX_PREVIEW_BYTES, isImage, previewFrame, uploaded } from '../logic/files';
 	import { formatBytes } from '../logic/text';
 	import { emojiLabel, parseToken } from '../logic/expressions';
@@ -136,9 +136,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		closeSheet();
 	}
 
-	function react(emoji: string) {
+	function react(emoji: string, tag?: string) {
 		picker = false;
-		void app.react(message.conversationId, message.id, emoji);
+		void app.react(message.conversationId, message.id, emoji, tag);
 	}
 
 	const pending = $derived(message.delivery === 'pending');
@@ -248,7 +248,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<p class="text problem" title={message.problem}>{message.content}</p>
 			{:else if message.content}
 				<div class="text">
-					<Markdown blocks={app.markdown(message.content)} ctx={app.mdContext(message.conversationId)} />
+					<Markdown blocks={app.markdown(message.content)} ctx={app.mdContext(message.conversationId, message)} />
 					{#if message.editedAt}<span class="edited" title={dateAndTime(message.editedAt)}>(edited)</span>{/if}
 				</div>
 				{#each app.invitesIn(message.content) as invite (inviteKey(invite))}
@@ -328,24 +328,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 			{#if message.reactions.length}
 				<ul class="reactions" aria-label="Reactions">
-					{#each message.reactions as r (r.emoji)}
+					{#each message.reactions as r (reactionKey(r))}
 						{@const mineR = app.me ? hasReacted(r, app.me.id) : false}
 						{@const t = parseToken(r.emoji)}
+						{@const names = r.tag ? app.reactorNames(message.id, r.tag, message.conversationId).join(', ') : ''}
 						<li>
 							<button
 								class="react"
 								class:mine={mineR}
 								aria-pressed={mineR}
 								aria-label="{emojiLabel(r.emoji)} {reactionCount(r)}, {mineR ? 'remove your reaction' : 'add your reaction'}"
-								title={app.reactorNames(message.id, r.emoji, message.conversationId).join(', ') || undefined}
-								onmouseenter={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
-								onfocus={() => app.loadReactors(message.conversationId, message.id, r.emoji)}
-								onclick={() => react(r.emoji)}
+								title={t ? [emojiLabel(r.emoji), names].filter(Boolean).join('\n') : names || undefined}
+								onmouseenter={() => r.tag && app.loadReactors(message.conversationId, message.id, r.tag)}
+								onfocus={() => r.tag && app.loadReactors(message.conversationId, message.id, r.tag)}
+								onclick={() => react(r.emoji, r.tag)}
 							>
 								<span aria-hidden="true" class="face">
-									{#if t && community && app.customEmoji(message.conversationId, t.id)}
-										<ExprPicture {community} id={t.id} label=":{t.name}:" size={18} />
-									{:else if t}:{t.name}:{:else}{r.emoji}{/if}
+									{#if t}
+										{@const source = app.emojiRef(message.conversationId, t.id, r.pictures, !r.tag)}
+										{#if source}<ExprPicture {source} label=":{t.name}:" size={18} />{:else}:{t.name}:{/if}
+									{:else}{r.emoji}{/if}
 								</span>
 								{reactionCount(r)}
 							</button>
@@ -378,7 +380,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#each quick as e}
 				{@const t = parseToken(e)}
 				<button class="icon-btn emoji" aria-label="React with {emojiLabel(e)}" title="React with {emojiLabel(e)}" onclick={() => react(e)}>
-					{#if t && community}<ExprPicture {community} id={t.id} label=":{t.name}:" size={18} />{:else}{e}{/if}
+					{#if t}<ExprPicture source={app.emojiRef(message.conversationId, t.id, undefined, true)} label=":{t.name}:" size={18} />{:else}{e}{/if}
 				</button>
 			{/each}
 			<div class="pickwrap">
@@ -387,7 +389,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</button>
 				{#if picker}
 					<div class="picker" use:popPanel>
-						<EmojiPicker communityId={community} label="Reaction" onpick={react} onclose={() => (picker = false)} />
+						<EmojiPicker conversationId={message.conversationId} label="Reaction" onpick={react} onclose={() => (picker = false)} />
 					</div>
 				{/if}
 			</div>
@@ -402,13 +404,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 {#snippet face(emoji: string)}
 	{@const t = parseToken(emoji)}
-	{#if t && community}<ExprPicture {community} id={t.id} label=":{t.name}:" size={24} />{:else}{emoji}{/if}
+	{#if t}<ExprPicture source={app.emojiRef(message.conversationId, t.id, undefined, true)} label=":{t.name}:" size={24} />{:else}{emoji}{/if}
 {/snippet}
 
 {#if sheet}
 	<MessageSheet bind:this={dialog} onclose={closeSheet}>
 		{#if sheetPicker}
-			<EmojiPicker communityId={community} label="Reaction" onpick={(e) => fromSheet(() => react(e))} onclose={() => (sheetPicker = false)} />
+			<EmojiPicker conversationId={message.conversationId} label="Reaction" onpick={(e) => fromSheet(() => react(e))} onclose={() => (sheetPicker = false)} />
 		{:else}
 			<div class="sheet-quick">
 				{#each quick as e}

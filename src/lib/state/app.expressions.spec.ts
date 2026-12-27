@@ -24,13 +24,11 @@ describe('the community expressions', () => {
 		const { app, community, channel } = await start();
 		const party = app.expressions[community].emoji.find((e) => e.name === 'party')!;
 		expect(party).toBeDefined();
-		expect(app.customEmoji(channel, party.id)).toEqual(party);
 		expect(app.pickerEmoji(channel)).toContain(party);
 		expect(app.pickerStickers(channel).length).toBeGreaterThan(0);
 		const dm = app.dms[0].id;
 		expect(app.pickerEmoji(dm)).toEqual([]);
 		expect(app.pickerStickers(dm)).toEqual([]);
-		expect(app.customEmoji(dm, party.id)).toBeUndefined();
 	});
 
 	it('become tokens when a message is sent', async () => {
@@ -158,5 +156,99 @@ describe('the preview line of a message', () => {
 		expect(app.snippetOf(m('**bold** and <@' + other.id + '> <@u-unknown>'))).toBe(`bold and @${app.userName(other.id)} @u-unknown`);
 		expect(app.snippetOf(m('', app.expressions[community].stickers[0].id))).toBe('[sticker]');
 		expect(app.snippetOf(m('word '.repeat(40))).endsWith('...')).toBe(true);
+	});
+});
+
+/** The app with the emoji usable in `conversation` asked for. */
+async function started() {
+	const s = await start();
+	const dm = s.app.dms[0].id;
+	await s.app.open(dm);
+	await s.app.loadUsableEmoji(dm);
+	await s.app.loadUsableEmoji(s.channel);
+	const other = s.app.communities[1].id;
+	const foreign = s.app.expressions[other].emoji[0];
+	return { ...s, dm, other, foreign };
+}
+
+describe('emoji of other communities', () => {
+	it('are offered in every conversation, those of its own community first', async () => {
+		const { app, community, other, channel, dm, foreign } = await started();
+		const groups = app.emojiGroups(channel);
+		expect(groups.length).toBeGreaterThan(1);
+		expect(groups[0]).toMatchObject({ communityId: community, own: true, sendable: true });
+		expect(app.emojiGroups(dm).map((g) => g.communityId)).toContain(other);
+		expect(app.pickerEmoji(dm).map((e) => e.name)).toContain(foreign.name);
+	});
+
+	it('become tokens when typed, and the message carries their pictures', async () => {
+		const { app, dm, foreign } = await started();
+		await app.send(dm, `hi :${foreign.name}:`);
+		const m = app.conversation(dm).messages.at(-1)!;
+		expect(m.content).toBe(`hi <:${foreign.name}:${foreign.id}>`);
+		expect(m.emojiPictures?.[foreign.id]).toBeDefined();
+		expect(app.error).toBeNull();
+		expect(app.emojiRef(dm, foreign.id, m.emojiPictures![foreign.id])).toMatchObject({ conversation: dm, emoji: foreign.id });
+	});
+
+	it('are loaded before sending when the conversation has not asked yet', async () => {
+		const { app } = await start();
+		const dm = app.dms[0].id;
+		await app.open(dm);
+		const foreign = app.expressions[app.communities[1].id].emoji[0];
+		await app.send(dm, `:${foreign.name}:`);
+		expect(app.conversation(dm).messages.at(-1)!.content).toBe(`<:${foreign.name}:${foreign.id}>`);
+	});
+
+	it('that cannot be sent here are offered but not used, and a sent one tells once', async () => {
+		const { app, backend, dm, foreign } = await started();
+		(backend as MockBackend).mockNoPictures(dm);
+		await app.loadUsableEmoji(dm);
+		expect(app.emojiGroups(dm).find((g) => g.emoji.some((e) => e.id === foreign.id))?.sendable).toBe(false);
+		expect(app.pickerEmoji(dm).map((e) => e.id)).not.toContain(foreign.id);
+		await app.send(dm, `x <:${foreign.name}:${foreign.id}>`);
+		expect(app.error).toBe('An emoji was sent as text.');
+		app.error = null;
+		const m = app.conversation(dm).messages.at(-1)!;
+		await app.react(dm, m.id, `<:${foreign.name}:${foreign.id}>`);
+		expect(app.error).toBe('An emoji was sent as text.');
+		app.error = null;
+		await app.edit(dm, m.id, `y <:${foreign.name}:${foreign.id}>`);
+		expect(app.error).toBe('An emoji was sent as text.');
+	});
+
+	it('a reaction is pressed by its tag', async () => {
+		const { app, backend, dm, foreign } = await started();
+		const sent = vi.spyOn(backend, 'setReaction');
+		await app.send(dm, 'x');
+		const m = () => app.conversation(dm).messages.at(-1)!;
+		const token = `<:${foreign.name}:${foreign.id}>`;
+		await app.react(dm, m().id, token);
+		expect(m().reactions).toHaveLength(1);
+		expect(m().reactions[0].pictures).toHaveLength(1);
+		const tag = m().reactions[0].tag!;
+		expect(tag).toBeTruthy();
+		await app.react(dm, m().id, token, tag);
+		expect(sent).toHaveBeenLastCalledWith(dm, m().id, token, false, tag);
+		expect(m().reactions).toHaveLength(0);
+	});
+
+	it('show from the pictures that came along, else as text', async () => {
+		const { app, backend, channel, dm } = await started();
+		const got = (backend as MockBackend).mockForeignEmoji(dm);
+		await new Promise((r) => setTimeout(r, 0));
+		const ref = app.emojiRef(dm, 'e-far', got.emojiPictures!['e-far']);
+		expect(ref).toBeDefined();
+		expect(await backend.loadPicture(ref!)).not.toBeNull();
+		expect(app.emojiRef(channel, 'e-far')).toBeUndefined();
+		expect(app.mdContext(dm, got).emoji('e-far')).toBeDefined();
+		expect(app.mdContext(dm).emoji('e-far')).toBeUndefined();
+	});
+
+	it('stickers of other communities are listed but stay there', async () => {
+		const { app, community, dm, channel } = await started();
+		expect(app.stickerGroups(channel)[0]).toMatchObject({ communityId: community, sendable: true });
+		expect(app.stickerGroups(dm).length).toBeGreaterThan(0);
+		expect(app.stickerGroups(dm).every((g) => !g.sendable)).toBe(true);
 	});
 });

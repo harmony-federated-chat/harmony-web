@@ -171,6 +171,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let selected = $state(0);
 	let dismissed = $state(false);
 	type Pick = { name: string; hint?: string; command: boolean; emoji?: EmojiPick; channel?: string; voice?: boolean };
+	// What can be used is asked when a `:name` is begun.
+	const typingEmoji = $derived(!!emojiQuery(text.slice(0, cursor).split('\n').pop() ?? ''));
+	$effect(() => {
+		if (typingEmoji) void app.loadUsableEmoji(conversationId);
+	});
 	const popup = $derived.by((): Pick[] => {
 		if (dismissed) return [];
 		const before = text.slice(0, cursor);
@@ -182,7 +187,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const line = before.split('\n').pop() ?? '';
 		const eq = emojiQuery(line);
 		if (eq) {
-			const emoji = emojiSuggestions(eq.query, app.pickerEmoji(conversationId));
+			const emoji = emojiSuggestions(eq.query, app.offeredEmoji(conversationId));
 			if (emoji.length) return emoji.map((e) => ({ name: pickLabel(e), command: false, emoji: e }));
 		}
 		const q = mentionQuery(line);
@@ -195,9 +200,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		return q ? suggestions(q.query, app.mentionables(conversationId)).map((m) => ({ name: m.name, command: false })) : [];
 	});
 
+	/** An emoji that cannot be used here: listed, dimmed, not picked. */
+	const blocked = (p: Pick | undefined) => !!p?.emoji && 'custom' in p.emoji && p.emoji.custom.sendable === false;
+
 	function pickMention(i: number) {
 		const picked = popup[i];
-		if (!picked || !area) return;
+		if (!picked || !area || blocked(picked)) return;
 		const r = picked.emoji
 			? completeEmoji(text, area.selectionStart, pickText(picked.emoji))
 			: picked.command ? completeCommand(text, area.selectionStart, picked.name) : completeMention(text, area.selectionStart, picked.name, picked.channel ? '#' : '@');
@@ -223,7 +231,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function onkeydown(e: KeyboardEvent) {
 		if (e.isComposing) return;
 		if (popup.length) {
-			if (e.key === 'Enter' || e.key === 'Tab') {
+			// On one that cannot be used, Enter sends what is typed.
+			if ((e.key === 'Enter' || e.key === 'Tab') && !blocked(popup[selected])) {
 				e.preventDefault();
 				pickMention(selected);
 				return;
@@ -349,7 +358,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ul class="mentions" role="listbox" aria-label="Mention suggestions">
 			{#each popup as p, i}
 				<li role="option" aria-selected={i === selected}>
-					<button class:sel={i === selected} onmousedown={(e) => { e.preventDefault(); pickMention(i); }}>{#if p.emoji}{#if 'custom' in p.emoji && community}<ExprPicture {community} id={p.emoji.custom.id} label=":{p.name}:" size={20} />{:else if 'unicode' in p.emoji}<span aria-hidden="true">{p.emoji.unicode}</span>{/if} :{p.name}:{:else if p.voice}<Icon name="speaker" size={14} /> {p.name}{:else}{p.command ? '/' : p.channel ? '#' : '@'}{p.name}{/if}{#if p.hint}<small> {p.hint}</small>{/if}</button>
+					<button class:sel={i === selected} aria-disabled={blocked(p) || undefined} onmousedown={(e) => { e.preventDefault(); pickMention(i); }}>{#if p.emoji}{#if 'custom' in p.emoji}<ExprPicture community={p.emoji.custom.communityId} id={p.emoji.custom.id} label=":{p.name}:" size={20} />{:else}<span aria-hidden="true">{p.emoji.unicode}</span>{/if} :{p.name}:{#if 'custom' in p.emoji && !p.emoji.custom.own}<small> {p.emoji.custom.sendable ? p.emoji.custom.communityName : "Can't send here"}</small>{/if}{:else if p.voice}<Icon name="speaker" size={14} /> {p.name}{:else}{p.command ? '/' : p.channel ? '#' : '@'}{p.name}{/if}{#if p.hint}<small> {p.hint}</small>{/if}</button>
 				</li>
 			{/each}
 		</ul>
@@ -380,7 +389,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			</button>
 			{#if emojiOpen}
 				<div class="emojipop" use:popPanel={{ off: matchMedia('(max-width: 760px)').matches }}>
-					<EmojiPicker communityId={community} onpick={insertEmoji} onsticker={sendSticker} onclose={() => (emojiOpen = false)} />
+					<EmojiPicker {conversationId} onpick={insertEmoji} onsticker={sendSticker} onclose={() => (emojiOpen = false)} />
 				</div>
 			{/if}
 		</div>
@@ -419,6 +428,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.mentions button.sel {
 		background: var(--bg-hover);
+	}
+	.mentions button[aria-disabled] {
+		opacity: 0.45;
+		cursor: default;
 	}
 	.emojiwrap {
 		position: relative;
