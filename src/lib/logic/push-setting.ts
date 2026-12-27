@@ -42,6 +42,12 @@ export async function saveTold(tag: string, id: string): Promise<void> {
 	await withStore('readwrite', (s) => s.put(id, `told:${tag}`));
 }
 
+/** Forgets what was told (at the sign-out); the choice stays. */
+export async function clearTold(): Promise<void> {
+	if (typeof indexedDB === 'undefined') return;
+	await withStore('readwrite', (s) => s.delete(IDBKeyRange.bound('told:', 'told:\uffff')));
+}
+
 export async function savePushChoice(choice: PushChoice): Promise<void> {
 	await withStore('readwrite', (s) => s.put(choice, KEY));
 }

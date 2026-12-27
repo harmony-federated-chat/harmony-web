@@ -166,6 +166,8 @@ sw.addEventListener('push', (event) => {
 		const quiet = !!n.transient || !!n.again;
 		const options = { body: n.body, tag: n.tag, renotify: !quiet, requireInteraction: !!n.sticky, silent: quiet, icon: new URL('icons/icon-192.png', appRoot).href, data: { url, from: n.from, last: n.last } } as NotificationOptions;
 		await sw.registration.showNotification(n.title, options);
+		// Kept only for what was shown, and waited for shortly: the next push of the tag reads it.
+		if (n.tell) await Promise.race([n.tell(), later(1000)]);
 		// The end of a call replaces the ringing notification (a push must show something), then goes.
 		if (n.transient) {
 			await later(3000);

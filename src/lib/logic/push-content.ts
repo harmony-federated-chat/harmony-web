@@ -193,7 +193,7 @@ export interface ContentDeps {
 }
 
 /** `again`: its newest message was told before, so it makes no sound. */
-export type ContentPush = ShownPush & OnScreen & { again?: boolean };
+export type ContentPush = ShownPush & OnScreen & { again?: boolean; tell?: () => Promise<void> };
 
 /** The notification for a push payload, with its content if that could be read. Never fails. */
 export async function withContent(payload: unknown, d: ContentDeps): Promise<ContentPush> {
@@ -214,10 +214,13 @@ export async function withContent(payload: unknown, d: ContentDeps): Promise<Con
 		return d.use(async (reader) => {
 			const news = await reader.read(JSON.stringify(payload), before?.from);
 			const content = contentOf(news, choice, kind);
-			if (!content || !(await reader.signedIn())) return;
+			if (!content) return;
 			const last = news.lines[news.lines.length - 1].id;
 			const again = before?.last === last || (await d.told(present.tag).catch(() => undefined)) === last;
-			return { ...present, ...content, from: news.lines[0].id, last, ...(again && { again }) };
+			// Last, so that nothing is waited for between this and what is shown.
+			if (!(await reader.signedIn())) return;
+			const tell = () => d.tell(present.tag, last).catch(() => {});
+			return { ...present, ...content, from: news.lines[0].id, last, tell, ...(again && { again }) };
 		});
 	};
 	const none = (why: unknown) => {
@@ -227,8 +230,6 @@ export async function withContent(payload: unknown, d: ContentDeps): Promise<Con
 	const shown = await Promise.race([read().catch(none), d.wait().then(() => none('it took too long'))]);
 	over = true;
 	release?.();
-	// Not waited for: the notification must not depend on it.
-	if (shown?.last && thread !== true) void d.tell(present.tag, shown.last).catch(() => {});
 	return shown ?? (before?.from ? { ...present, from: before.from } : present);
 }
 

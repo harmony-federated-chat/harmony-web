@@ -7,10 +7,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
 
-const stored = vi.hoisted(() => ({ unreadable: false }));
+const stored = vi.hoisted(() => ({ unreadable: false, forgotten: 0 }));
 vi.mock('../logic/push-setting', async (original) => {
 	const real = await original<typeof import('../logic/push-setting')>();
-	return { ...real, readPushChoice: () => (stored.unreadable ? Promise.reject(new Error('broken')) : real.readPushChoice()) };
+	return { ...real, clearTold: async () => void stored.forgotten++, readPushChoice: () => (stored.unreadable ? Promise.reject(new Error('broken')) : real.readPushChoice()) };
 });
 
 async function start() {
@@ -135,5 +135,16 @@ describe('what notifications say', () => {
 		await app.prefs.refreshPush();
 		expect(app.prefs.pushChoice).toBe('nothing');
 		stored.unreadable = false;
+	});
+});
+
+describe('what notifications told of', () => {
+	it('is forgotten at the sign-out, also one from elsewhere', async () => {
+		const { app } = await start();
+		stored.forgotten = 0;
+		app.handleEvent({ type: 'session.ended', message: 'gone' });
+		expect(stored.forgotten).toBe(1);
+		await app.logout();
+		expect(stored.forgotten).toBeGreaterThan(1);
 	});
 });

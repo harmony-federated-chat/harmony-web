@@ -54,6 +54,7 @@ import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logi
 import { SvelteMap } from 'svelte/reactivity';
 import { disablePush, dmPushTrigger, pushStatus, syncHostPush } from '../logic/push';
 import { browserHostPush, browserPush, closeShown } from '../logic/push-browser';
+import { clearTold } from '../logic/push-setting';
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
@@ -1093,6 +1094,7 @@ export class AppState {
 		});
 		// One that was being read when the keys went.
 		await closeShown().catch(() => {});
+		await clearTold().catch(() => {});
 		this.unsubscribe?.();
 		if (this.meId) clearOwnStatus(this.meId);
 		this.meId = null;
@@ -2852,11 +2854,13 @@ export class AppState {
 			case 'session.ended':
 				this.sessionEnded = e.message;
 				void closeShown().catch(() => {});
+				void clearTold().catch(() => {});
 				break;
 			case 'signed.out':
 				// The statement ends this session too, should the end not have been told.
 				this.sessionEnded ??= 'Your session on this device has ended.';
 				void closeShown().catch(() => {});
+				void clearTold().catch(() => {});
 				this.devices.event(e);
 				break;
 			case 'signouts.pending':

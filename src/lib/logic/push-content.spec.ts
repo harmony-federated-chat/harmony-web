@@ -95,7 +95,7 @@ describe('withContent', () => {
 
 	it('shows who wrote and what, under the tag and path of the channel', async () => {
 		const { d, reader } = deps();
-		expect(await withContent(payload, d)).toEqual({ ...present, title: '#general - Garden', body: 'Anna: hi', from: 'm-Anna-hi', last: 'm-Anna-hi' });
+		expect(await withContent(payload, d)).toEqual({ ...present, title: '#general - Garden', body: 'Anna: hi', from: 'm-Anna-hi', last: 'm-Anna-hi', tell: expect.any(Function) });
 		expect(reader.read).toHaveBeenCalledWith(JSON.stringify(payload), undefined);
 	});
 	it('continues what is on screen, and is silent if nothing is new', async () => {
@@ -162,15 +162,28 @@ describe('withContent', () => {
 	it('is silent for what was told before, also when its notification was swiped away', async () => {
 		const tell = vi.fn(async () => {});
 		const { d } = deps({ tell });
-		expect(await withContent(payload, d)).not.toHaveProperty('again');
+		const first = await withContent(payload, d);
+		expect(first).not.toHaveProperty('again');
+		// Told only once it is shown, which the worker knows.
+		expect(tell).not.toHaveBeenCalled();
+		await first.tell!();
 		expect(tell).toHaveBeenCalledWith('c', 'm-Anna-hi');
 		const { d: later } = deps({ told: async () => 'm-Anna-hi' });
 		expect(await withContent(payload, later)).toMatchObject({ body: 'Anna: hi', again: true });
 	});
+	it('asks who is signed in last, and has nothing to tell without content', async () => {
+		const asked: string[] = [];
+		const { d, reader } = deps({ told: async () => void asked.push('told') });
+		reader.signedIn.mockImplementation(async () => (asked.push('signed in'), false));
+		expect(await withContent(payload, d)).toEqual(present);
+		expect(asked).toEqual(['told', 'signed in']);
+	});
 	it('shows the content also when what was told cannot be read or kept', async () => {
 		const fail = async () => Promise.reject(new Error('no'));
 		const { d } = deps({ told: fail, tell: fail });
-		expect(await withContent(payload, d)).toMatchObject({ body: 'Anna: hi' });
+		const shown = await withContent(payload, d);
+		expect(shown).toMatchObject({ body: 'Anna: hi' });
+		await expect(shown.tell!()).resolves.toBeUndefined();
 	});
 	it('reads nothing any more when its turn comes after the time', async () => {
 		let mine!: (release: () => void) => void;

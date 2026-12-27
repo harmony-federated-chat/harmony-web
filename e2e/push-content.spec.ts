@@ -151,6 +151,16 @@ test('a push shows who wrote and what, by the choice of the device, and nothing 
 	await expect(b.page.getByRole('button', { name: /sign in/i }).first()).toBeVisible();
 	await closeApp(b.page);
 	expect(await shown(b.page)).toEqual([]);
+	// What was told of is forgotten, and the choice stays.
+	const kept = () =>
+		b.page.evaluate(async () => {
+			const done = <T>(r: IDBRequest<T>) => new Promise<T>((ok) => (r.onsuccess = () => ok(r.result)));
+			const db = await done(indexedDB.open('harmony-push'));
+			const keys = await done(db.transaction('settings').objectStore('settings').getAllKeys());
+			db.close();
+			return keys;
+		});
+	await expect.poll(kept).toEqual(['show']);
 	await deliver(push);
 	await expect.poll(() => shown(b.page)).toEqual([{ ...PRESENT, tag: channel_id, url: new URL(url).pathname }]);
 });
