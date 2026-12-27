@@ -2020,6 +2020,10 @@ export class WasmBackend implements Backend {
 		return { backupExists: status.exists, recoveryCode: status.has_recovery_code, services };
 	}
 
+	async needsPasskey(): Promise<boolean> {
+		return this.client().needsPasskey().catch((e) => Promise.reject(friendly(e)));
+	}
+
 	async accountInfo(): Promise<AccountInfo> {
 		const me = await this.client().accountMe().catch((e) => Promise.reject(friendly(e)));
 		return {

@@ -1932,6 +1932,10 @@ export class MockBackend implements Backend {
 	private account: AccountInfo = { username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, passkeys: typeof window !== 'undefined' && window.localStorage?.getItem('mock-no-passkey') ? [] : [{ id: 'pk1', name: 'Laptop', created: '2026-01-01' }, { id: 'pk2', name: 'Phone', created: '2026-02-01' }] };
 	private codes = new Set<string>();
 
+	needsPasskey(): Promise<boolean> {
+		return this.delay(this.account.passkeys.length === 0);
+	}
+
 	async accountInfo(): Promise<AccountInfo> {
 		return this.delay(structuredClone(this.account));
 	}

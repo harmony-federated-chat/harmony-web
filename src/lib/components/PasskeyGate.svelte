@@ -11,7 +11,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Dialog from './Dialog.svelte';
 	import SignOutQuestion from './SignOutQuestion.svelte';
 
-	/** How often the list is asked for while the browser page is open. */
+	/** How often it is asked again while the browser page is open. */
 	const AGAIN_MS = 5_000;
 
 	const app = useApp();

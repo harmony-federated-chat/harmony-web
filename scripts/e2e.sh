@@ -68,6 +68,7 @@ HARMONY_PORT=$HARMONY_PORT
 POCKET_ID_PORT=$POCKET_ID_PORT
 HARMONY_VOICE_MEDIA_PORT=$VOICE_PORT
 POCKET_ID_APP_URL=http://localhost:$POCKET_ID_PORT
+HARMONY_REQUIRE_PASSKEY=false
 EOT
 # The server serves this build/ (the image's own web client is replaced).
 cat > "$work/override.yaml" <<EOT

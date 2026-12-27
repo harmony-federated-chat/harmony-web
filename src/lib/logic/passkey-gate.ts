@@ -3,15 +3,16 @@
 
 /**
  * Nobody is without a passkey (desktop `passkey_gate.rs`): an account that has none cannot sign in
- * again, so it is asked to add one before anything else. The dialog is `PasskeyGate.svelte`.
+ * again, so where its server requires one it is asked to add one before anything else. The dialog
+ * is `PasskeyGate.svelte`.
  */
 
 import type { Backend } from '../backend/backend';
 
 export interface PasskeyGateUi {
-	/** The account has no passkey. */
+	/** The account has no passkey and the server requires one. */
 	missing: boolean;
-	/** The browser page was opened: the list is asked for again until it has one. */
+	/** The browser page was opened: it is asked again until there is one. */
 	waiting: boolean;
 }
 
@@ -33,7 +34,7 @@ export class PasskeyGate {
 		if (this.checked) return;
 		this.checked = true;
 		try {
-			this.ui.missing = (await this.backend.accountInfo()).passkeys.length === 0;
+			this.ui.missing = await this.backend.needsPasskey();
 		} catch {
 			// Asked for again at the next start.
 		}
@@ -48,7 +49,7 @@ export class PasskeyGate {
 		if (!this.ui.waiting || this.asking) return;
 		this.asking = true;
 		try {
-			if ((await this.backend.accountInfo()).passkeys.length > 0) {
+			if (!(await this.backend.needsPasskey())) {
 				this.ui.missing = false;
 				this.ui.waiting = false;
 			}

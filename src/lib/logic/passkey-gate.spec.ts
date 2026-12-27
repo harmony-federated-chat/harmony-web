@@ -3,27 +3,26 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Backend } from '../backend/backend';
-import type { AccountInfo } from '../backend/types';
 import { initialPasskeyGate, PasskeyGate } from './passkey-gate';
 
 function setup() {
-	let count: number | Error = 0;
+	let needs: boolean | Error = true;
 	let asked = 0;
 	const opened: string[] = [];
 	const backend = {
-		accountInfo: async () => {
+		needsPasskey: async () => {
 			asked++;
-			if (count instanceof Error) throw count;
-			return { passkeys: Array.from({ length: count }, (_, i) => ({ id: `pk${i}`, name: 'k', created: '' })) } as unknown as AccountInfo;
+			if (needs instanceof Error) throw needs;
+			return needs;
 		},
 		managePasskeysLink: () => 'https://id.example/account'
 	} as unknown as Backend;
 	const gate = new PasskeyGate(backend, initialPasskeyGate(), (url) => void opened.push(url));
-	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: number | Error) => (count = n) };
+	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n) };
 }
 
 describe('nobody without a passkey', () => {
-	it('an empty list asks for one, once', async () => {
+	it('a server that needs one asks for it, once', async () => {
 		const t = setup();
 		await t.gate.check();
 		await t.gate.check();
@@ -31,8 +30,8 @@ describe('nobody without a passkey', () => {
 		expect(t.asked()).toBe(1);
 	});
 
-	it('shows nothing with a passkey, or when the lookup fails', async () => {
-		for (const n of [1, new Error('no accounts on this server')]) {
+	it('shows nothing when none is needed, or when the lookup fails', async () => {
+		for (const n of [false, new Error('no accounts on this server')]) {
 			const t = setup();
 			t.set(n);
 			await t.gate.check();
@@ -57,7 +56,7 @@ describe('nobody without a passkey', () => {
 		t.set(new Error('offline'));
 		await t.gate.recheck();
 		expect(t.ui.missing).toBe(true);
-		t.set(1);
+		t.set(false);
 		await t.gate.recheck();
 		expect(t.ui).toEqual({ missing: false, waiting: false });
 		await t.gate.recheck();

@@ -387,6 +387,8 @@ export interface Backend {
 	oldBackupWrappers(): Promise<BackupWrapper[]>;
 	securityInfo(): Promise<SecurityInfo>;
 	accountInfo(): Promise<AccountInfo>;
+	/** Whether the server requires a passkey and the account has none; `false` with an older server. */
+	needsPasskey(): Promise<boolean>;
 	/** Changes the display name and email at the identity provider. */
 	updateAccount(name: string, email: string): Promise<void>;
 	/** A one-time code and link for a new device (valid 15 minutes). */
