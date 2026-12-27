@@ -24,6 +24,8 @@ const use = {
 
 /** Voice and camera: sensitive to load, so they run one at a time, after the rest. */
 const media = ['**/voice.spec.ts', '**/calls.spec.ts'];
+/** Needs a server that requires passkeys, which the other tests' scripted sign-ins do not have. */
+const passkey = ['**/passkey.spec.ts'];
 
 export default defineConfig({
 	testDir: 'e2e',
@@ -36,10 +38,11 @@ export default defineConfig({
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure'
 	},
-	// scripts/e2e.sh runs the two one after the other; each has its own directory, so that the
-	// second keeps what the first left.
+	// scripts/e2e.sh runs them one after the other; each has its own directory, so that a later
+	// one keeps what the earlier ones left.
 	projects: [
-		{ name: 'chromium', testIgnore: media, outputDir: 'test-results/chromium', use },
-		{ name: 'media', testMatch: media, workers: 1, outputDir: 'test-results/media', use }
+		{ name: 'chromium', testIgnore: [...media, ...passkey], outputDir: 'test-results/chromium', use },
+		{ name: 'media', testMatch: media, workers: 1, outputDir: 'test-results/media', use },
+		{ name: 'passkey', testMatch: passkey, outputDir: 'test-results/passkey', use }
 	]
 });

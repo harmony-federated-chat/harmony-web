@@ -112,14 +112,18 @@ json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
 pid_post() { curl -fsS --max-time 10 -X "$1" -H "Content-Type: application/json" -H "X-API-KEY: $api_key" -d "$3" "http://localhost:$POCKET_ID_PORT/api/$2"; }
 pid_api() { curl -fsS --max-time 5 -H "X-API-KEY: $api_key" "http://localhost:$POCKET_ID_PORT/api/$1"; }
 
+ready() {
+    until [ "$(fetch "$base/readyz" 2>/dev/null || true)" = ready ]; do
+        [ "$SECONDS" -ge "$deadline" ] && { echo "harmony did not become ready" >&2; exit 1; }; sleep 2
+    done
+}
+
 compose down -v --remove-orphans >/dev/null 2>&1 || true
 # podman-compose cannot pass the web client as a build context, so the image is built here.
 PODMAN="$PODMAN" "$core/scripts/server-image.sh" $IMAGE "$web" -q >/dev/null
 compose up -d
 deadline=$((SECONDS + TIMEOUT))
-until [ "$(fetch "$base/readyz" 2>/dev/null || true)" = ready ]; do
-    [ "$SECONDS" -ge "$deadline" ] && { echo "harmony did not become ready" >&2; exit 1; }; sleep 2
-done
+ready
 until compose logs harmony 2>&1 | grep -q "identity provider setup done"; do
     [ "$SECONDS" -ge "$deadline" ] && { echo "harmony did not set Pocket ID up" >&2; exit 1; }; sleep 2
 done
@@ -133,7 +137,7 @@ user() { # name [admin] -> Pocket ID user id; with a second argument a Pocket ID
 }
 # Each becomes NAME_ID for the tests (e2e/helpers.ts).
 names="alice bob carol dave erin frank grace heidi ivan judy niaj kate leo mia noah oscar pia quinn ruby sam tina uma victor wendy xena yara zoe vera walt
-    amy ben cleo dan eva finn gina hugo iris jack kira lars maya nils olga paul sven pavel tess hana nora omar rosa ulla rolf dora emil frida wilma xaver abel birk cora edda falk gwen hal ines joan kim lou mona nick tove ylva yngve zed tuva truls sigrid runa stig odin"
+    amy ben cleo dan eva finn gina hugo iris jack kira lars maya nils olga paul sven pavel tess hana nora omar rosa ulla rolf dora emil frida wilma xaver abel birk cora edda falk gwen hal ines joan kim lou mona nick tove ylva yngve zed tuva truls sigrid runa stig odin pelle pernille"
 ids=() vars=()
 for name in $names; do
     id=$(user "$name")
@@ -165,5 +169,11 @@ failed=0
 for project in chromium media; do
     playwright --project=$project --pass-with-no-tests "$@" || failed=1
 done
+# The other tests' sign-ins have no passkeys, so only the server of the passkey test requires one.
+sed -i 's/^HARMONY_REQUIRE_PASSKEY=false$/HARMONY_REQUIRE_PASSKEY=true/' "$envfile"
+compose up -d --force-recreate --no-deps harmony
+deadline=$((SECONDS + TIMEOUT))
+ready
+playwright --project=passkey --pass-with-no-tests "$@" || failed=1
 [ "$failed" -eq 0 ]
 echo "e2e test passed"
