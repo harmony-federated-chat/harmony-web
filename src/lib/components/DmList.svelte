@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import Waiting from './Waiting.svelte';
 	import { counted } from '../logic/text';
 	import { page } from '$app/state';
 	import { useApp } from '../state/context';
@@ -57,7 +58,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/if}
 			</a>
 		{:else}
-			<p class="empty">No conversations yet.</p>
+			{#if app.filling}<Waiting />{:else}<p class="empty">No conversations yet.</p>{/if}
 		{/each}
 	</div>
 </div>

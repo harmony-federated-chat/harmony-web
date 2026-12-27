@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import VoiceStage from '../../../../lib/components/VoiceStage.svelte';
 	import ChatView from '../../../../lib/components/ChatView.svelte';
+	import Waiting from '../../../../lib/components/Waiting.svelte';
 	import { useApp } from '../../../../lib/state/context';
 
 	const app = useApp();
@@ -13,7 +14,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const voiceChannel = $derived(app.structure[page.params.community ?? '']?.voice?.find((c) => c.id === page.params.channel));
 </script>
 
-{#if voiceChannel}
+{#if app.arriving(page.params.community ?? '')}
+	<Waiting />
+{:else if voiceChannel}
 	<VoiceStage channel={voiceChannel.id} title={voiceChannel.name} lockedIn={voiceChannel.private ? voiceChannel.communityId : undefined} />
 {:else if channel}
 	{#key channel.id}

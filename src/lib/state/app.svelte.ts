@@ -182,6 +182,8 @@ interface Touched {
 
 export class AppState {
 	ready = $state(false);
+	/** The lists of the start are still on their way: what is not there yet is not missing. */
+	filling = $state(false);
 	meId = $state<Id | null>(null);
 	users = $state<Record<Id, User>>({});
 	communities = $state<Community[]>([]);
@@ -308,7 +310,11 @@ export class AppState {
 	keepNav = false;
 	/** A new account: nothing to list and no community to open (not known after a failed load). */
 	get empty(): boolean {
-		return !this.communities.length && !this.listedDms.length && !this.error;
+		return !this.filling && !this.communities.length && !this.listedDms.length && !this.error;
+	}
+	/** Whether a community may still be on its way, so that nothing of it is called missing. */
+	arriving(communityId: Id): boolean {
+		return this.filling && !(this.structure[communityId] && this.roster[communityId]);
 	}
 	/** A message request waits for an answer (the quiet mark on the messages icon). */
 	get requestWaiting(): boolean {
@@ -481,6 +487,10 @@ export class AppState {
 		this.voice.readRings();
 		this.emojiUsage = EmojiUsage.parse(readPref(USAGE_KEY + user.id));
 		this.usageTick++;
+		if (this.meId) this.nav.load(this.meId);
+		// The frame shows now; the lists fill in.
+		this.filling = true;
+		this.ready = true;
 		await this.loadAll();
 	}
 
@@ -496,34 +506,42 @@ export class AppState {
 			const early = queue;
 			queue = null;
 			for (const e of early) this.handleEvent(e);
+			this.filling = false;
 		}
 		void this.devices.load();
 		void this.syncPush();
 	}
 
 	private async loadLists() {
-		const [communities, dms, reads, requests] = await Promise.all([
-			this.tried(this.backend.listCommunities()),
-			this.tried(this.backend.listDirectConversations()),
-			this.tried(this.backend.getReadStates()),
-			this.backend.listDmRequests().catch(() => [] as DmRequest[]),
-			this.tried(this.approval.load()),
-			// Before what arrived meanwhile is applied.
-			this.loadBlocks()
-		]);
-		if (communities) await this.takeCommunities(communities);
-		await this.loadPrefs(!!communities);
-		if (dms) this.takeDms(dms);
-		this.dmRequests = requests;
-		if (reads) this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
+		// Asked for all at once. Blocks and read states are there before anything is listed, and so
+		// before what arrived meanwhile is applied.
+		const marks = Promise.all([this.tried(this.backend.getReadStates()), this.loadBlocks()]);
+		const listed = this.tried(this.backend.listCommunities());
+		const dms = this.tried(this.backend.listDirectConversations());
+		const requests = this.backend.listDmRequests().catch(() => [] as DmRequest[]);
+		const approval = this.tried(this.approval.load());
+		const communities = (async () => {
+			const [list, [reads]] = await Promise.all([listed, marks]);
+			if (reads) this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
+			if (list) await this.takeCommunities(list);
+			return list;
+		})();
+		// After the communities, which say what servers are down; not after what is loaded of them.
+		const direct = (async () => {
+			await communities;
+			const [list, asked] = await Promise.all([dms, requests]);
+			if (list) this.takeDms(list);
+			this.dmRequests = asked;
+		})();
+		const rest = (async () => {
+			const list = await communities;
+			// Channel lists are needed for the unread badges on the community rail.
+			await Promise.all([this.loadPrefs(!!list), ...this.communities.filter((c) => !this.unavailable(c.id)).map((c) => this.tryCommunity(c.id))]);
+		})();
+		await Promise.all([direct, rest, approval]);
 		void this.loadOwnStatus();
 		this.personas.startRenewal();
-		// Channel lists are needed for the unread badges on the community rail.
-		await Promise.all(this.communities.filter((c) => !this.unavailable(c.id)).map((c) => this.tryCommunity(c.id)));
-		if (this.meId) {
-			this.lanes.load(this.meId);
-			this.nav.load(this.meId);
-		}
+		if (this.meId) this.lanes.load(this.meId);
 	}
 
 	/** A part of the loading that may fail without stopping the rest; it is tried again later. */
@@ -977,7 +995,10 @@ export class AppState {
 	}
 
 	/** A DM on a server not yet covered needs its push registration: re-sync when the DM set changes. */
-	private dmTrigger = dmPushTrigger(() => void this.syncPush());
+	private dmTrigger = dmPushTrigger(() => {
+		// The end of the start's loading syncs by itself, with the settings in.
+		if (!this.filling) void this.syncPush();
+	});
 	private dmsChanged() {
 		this.dmTrigger.dmsChanged(this.dms.filter((d) => !d.draft).map((d) => d.id));
 	}

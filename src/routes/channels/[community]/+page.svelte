@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import Waiting from '../../../lib/components/Waiting.svelte';
 	import { channelPath } from '../../../lib/logic/routes';
 	import { useApp } from '../../../lib/state/context';
 
@@ -19,7 +20,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<p class="missing">{app.unreachableNote(page.params.community ?? '') ?? 'This community has no channels yet.'}</p>
+{#if app.arriving(page.params.community ?? '')}
+	<Waiting />
+{:else}
+	<p class="missing">{app.unreachableNote(page.params.community ?? '') ?? 'This community has no channels yet.'}</p>
+{/if}
 
 <style>
 	.missing {
