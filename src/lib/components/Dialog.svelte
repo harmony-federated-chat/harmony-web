@@ -15,8 +15,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		locked = false,
 		near = null,
 		pop = false,
+		bare = false,
 		children
-	}: { open: boolean; title: string; wide?: boolean; locked?: boolean; near?: Edges | null; pop?: boolean; children: Snippet } = $props();
+	}: { open: boolean; title: string; wide?: boolean; locked?: boolean; near?: Edges | null; pop?: boolean; bare?: boolean; children: Snippet } = $props();
 
 	let el: HTMLDialogElement | undefined = $state();
 
@@ -33,6 +34,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect(() => {
 		touched = false;
 		beside = open ? (near ?? (pop ? untrack(() => lastPress()) : null)) : null;
+		// On a phone a bare card comes from the bottom edge, wherever the press was.
+		if (bare && untrack(() => matchMedia('(max-width: 760px)').matches)) beside = null;
 	});
 
 	/** Its corner then; `null` is the middle of the screen. */
@@ -56,9 +59,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		};
 	});
 
-	/** A press outside a card that stands beside something closes it, as a menu. */
+	/** A press outside a card that stands beside something closes it, as a menu; so does one
+	 * outside a bare card, which has no button for it. */
 	function pressed(e: PointerEvent) {
-		if (!place || touched || locked || !el || e.target !== el) return;
+		if ((!place && !bare) || touched || locked || !el || e.target !== el) return;
 		const r = el.getBoundingClientRect();
 		if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) open = false;
 	}
@@ -70,6 +74,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	bind:this={el}
 	class:wide
 	class:beside={place !== null}
+	class:bare
 	style:left={place ? `${place.left}px` : undefined}
 	style:top={place ? `${place.top}px` : undefined}
 	onpointerdown={pressed}
@@ -78,7 +83,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	onclose={() => (locked && open ? el?.showModal() : (open = false))}
 	aria-label={title}
 >
-	{#if open}
+	{#if open && bare}
+		{@render children()}
+	{:else if open}
 		<header>
 			<h2>{title}</h2>
 			{#if !locked}
@@ -125,5 +132,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.body {
 		padding: 1rem 1.25rem 1.25rem;
+	}
+	dialog.bare {
+		width: min(20rem, calc(100vw - 1rem));
+		overflow-x: hidden;
+		overflow-y: auto;
+	}
+	@media (max-width: 760px) {
+		dialog.bare {
+			width: 100vw;
+			max-width: 100vw;
+			max-height: 85dvh;
+			margin: auto 0 0;
+			border-width: 1px 0 0;
+			border-radius: 14px 14px 0 0;
+		}
 	}
 </style>
