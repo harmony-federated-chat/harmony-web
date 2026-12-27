@@ -1091,6 +1091,8 @@ export class AppState {
 			await syncHostPush(browserHostPush(this.backend), []).catch(() => {});
 			await disablePush(browserPush(this.backend)).catch(() => {});
 		});
+		// One that was being read when the keys went.
+		await closeShown().catch(() => {});
 		this.unsubscribe?.();
 		if (this.meId) clearOwnStatus(this.meId);
 		this.meId = null;
@@ -1132,8 +1134,6 @@ export class AppState {
 		this.approval.stopComparing();
 		this.approvalUi = initialApproval();
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
-		// One that was being read when the keys went.
-		await closeShown().catch(() => {});
 		// Said on the sign-in page: nobody tries again once the keys here are gone.
 		this.error = logoutText(key) || this.error;
 		this.backend.leavePage?.(this.error ?? '');

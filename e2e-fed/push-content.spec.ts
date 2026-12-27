@@ -8,7 +8,8 @@ import { test } from '../e2e/csp';
 import { pushScope } from '../src/lib/logic/push';
 import { device, origin } from './helpers';
 
-test.use({ channel: 'chromium' });
+// The test CA: `ignoreHTTPSErrors` does not count for the script of a service worker.
+test.use({ channel: 'chromium', launchOptions: { args: ['--ignore-certificate-errors'] } });
 
 test('a push of another server shows its message, and only the kind while a tab is open', async ({ browser }) => {
 	test.setTimeout(180_000);
@@ -66,16 +67,18 @@ test('a push of another server shows its message, and only the kind while a tab 
 			return (await reg.getNotifications()).map((n) => [n.title, n.body]);
 		}, scope);
 
-	await berit.page.goto(`${origin('b')}/settings`);
-	await expect(berit.page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
-	await say(ada.page, 'are you there');
-	await deliver();
-	await expect.poll(shown).toEqual([['New direct message', 'Open Harmony to read it.']]);
-
 	await berit.page.goto(`${origin('b')}/icons/icon-192.png`);
+	await say(ada.page, 'are you there');
 	await deliver();
 	await expect.poll(async () => (await shown())[0]?.[1], { timeout: 15_000 }).toContain('are you there');
 	expect((await shown())[0][0]).toMatch(/^ada/);
+
+	// A tab runs the client: its sign-in there is left alone.
+	await berit.page.goto(`${origin('b')}/settings`);
+	await expect(berit.page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+	await berit.page.waitForTimeout(5000);
+	await deliver();
+	await expect.poll(shown).toEqual([['New direct message', 'Open Harmony to read it.']]);
 
 	// The app signs in there itself afterwards, and goes on.
 	await berit.page.goto(`${origin('b')}/channels/@me/${channel_id}`);
