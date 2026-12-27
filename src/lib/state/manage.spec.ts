@@ -104,6 +104,19 @@ describe('channel and category dialogs', () => {
 		expect(app.error).toBe('Could not move it: no');
 	});
 
+	it('does not bring back a community that is gone when a voice order is refused', async () => {
+		const { app, backend, c, struct } = await start();
+		for (const name of ['one', 'two']) await app.createChannel(c, name, null, { kind: 'voice' });
+		const [one, two] = struct().voice!;
+		vi.spyOn(backend, 'setVoiceOrder').mockImplementation(async () => {
+			delete app.structure[c];
+			throw new Error('no');
+		});
+		vi.spyOn(app, 'loadCommunity').mockResolvedValue();
+		await app.manage.dropVoice(c, two.id, { channel: one.id, half: 'upper' });
+		expect(app.structure[c]).toBeUndefined();
+	});
+
 	it('deletes a community only once its name is typed exactly', async () => {
 		const { app, c } = await start();
 		const name = app.communities[0].name;

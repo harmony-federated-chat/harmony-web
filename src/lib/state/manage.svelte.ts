@@ -364,7 +364,8 @@ export class ManageState {
 			await this.backend.setVoiceOrder(community, next.map((c) => c.id));
 		} catch (e) {
 			// Back at once: the reload below may not get through either.
-			this.app.structure[community] = { ...this.app.structure[community], voice: s.voice };
+			const now = this.app.structure[community];
+			if (now) this.app.structure[community] = { ...now, voice: s.voice };
 			this.app.error = `Could not move it: ${message(e)}`;
 		}
 		await this.app.loadCommunity(community);

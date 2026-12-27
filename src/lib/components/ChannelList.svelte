@@ -24,6 +24,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		onnavigate?.();
 		void app.voice.join(id);
 	}
+	/** A voice row is no <button> (Firefox may not start a drag from one): its keys are ours. */
+	function voiceKey(e: KeyboardEvent, id: string) {
+		if (e.key !== 'Enter' && e.key !== ' ') return;
+		e.preventDefault();
+		if (!e.repeat && !app.voice.unsupportedReason) openVoice(id);
+	}
 	const manage = app.manage;
 
 	const community = $derived(app.community(communityId));
@@ -365,11 +371,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							ondragend={endDrag}
 							oncontextmenu={(e) => perms.manageChannels && menuOf('channel', vc.id, e)}
 						>
-							<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}{vc.private ? ', private channel' : ''}" disabled={!!app.voice.unsupportedReason} onclick={() => openVoice(vc.id)}>
+							<div
+								class="chan voice"
+								class:active={app.voice.current?.channel === vc.id}
+								role="button"
+								tabindex={app.voice.unsupportedReason ? -1 : 0}
+								aria-label="Join voice channel {vc.name}{vc.private ? ', private channel' : ''}"
+								aria-disabled={!!app.voice.unsupportedReason}
+								onclick={() => !app.voice.unsupportedReason && openVoice(vc.id)}
+								onkeydown={(e) => voiceKey(e, vc.id)}
+							>
 								<Icon name="speaker" size={16} />
 								<span class="name">{vc.name}</span>
 								{#if vc.private}{@render privateMark()}{/if}
-							</button>
+							</div>
 							{#if perms.manageChannels}
 								<button class="icon-btn small more" aria-label="Menu of {vc.name}" aria-haspopup="menu" onclick={(e) => menuOf('channel', vc.id, e)}>…</button>
 							{/if}
@@ -679,12 +694,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 	}
-	button.chan.voice {
-		width: 100%;
-		border: 0;
+	/* As specific as the button it was: no background of .chan's own states. */
+	div.chan.voice {
 		background: none;
-		text-align: left;
 		cursor: pointer;
+		user-select: none;
+	}
+	div.chan.voice[aria-disabled='true'] {
+		cursor: default;
 	}
 	.note {
 		margin: 0.2rem 0.3rem;

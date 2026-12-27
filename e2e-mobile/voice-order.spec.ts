@@ -41,4 +41,17 @@ test('voice channels are dragged into order among themselves', async ({ page }, 
 	// A press without a drag still opens the voice channel.
 	await row('one').click();
 	await expect(page).toHaveURL(/\/channels\/[^/]+\/ch-[^/]*one/);
+	// Not a <button>: Firefox may not start the row's drag from one. It still works as one.
+	expect(await row('one').evaluate((el) => el.tagName)).not.toBe('BUTTON');
+	for (const [name, key] of [['two', 'Enter'], ['one', 'Space']]) {
+		await row(name).press(key);
+		await expect(page).toHaveURL(new RegExp(`/channels/[^/]+/ch-[^/]*${name}`));
+	}
+	const menu = page.getByRole('menu', { name: 'Voice channel two' });
+	await row('two').click({ button: 'right' });
+	await expect(menu).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await channels(page).getByRole('button', { name: 'Menu of two' }).click();
+	await expect(menu).toBeVisible();
 });
