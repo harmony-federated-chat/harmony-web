@@ -18,6 +18,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import IncomingCall from '../../lib/components/IncomingCall.svelte';
 	import ApprovalBanner from '../../lib/components/ApprovalBanner.svelte';
 	import BackupReminder from '../../lib/components/BackupReminder.svelte';
+	import OwnProfileNotice from '../../lib/components/OwnProfileNotice.svelte';
 	import PhoneSearch from '../../lib/components/PhoneSearch.svelte';
 	import PhoneThreads from '../../lib/components/PhoneThreads.svelte';
 	import TabBar from '../../lib/components/TabBar.svelte';
@@ -131,6 +132,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<CallNotice />
 		<ApprovalBanner />
 		<BackupReminder />
+		<OwnProfileNotice />
 		<main>
 			{@render children()}
 			{#if app.phoneView}

@@ -3,11 +3,12 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { plainText } from '../logic/errors';
 	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
-	import type { ProfileView } from '../backend/types';
+	import type { ProfileFields, ProfileView } from '../backend/types';
+	import { seenPicture } from '../logic/own-profile';
 	import { dateText } from '../logic/profile';
 	import { cardActions, cardFacts, roleChips, ROLE_LIMIT } from '../logic/profile-card';
 	import { communityPath } from '../logic/routes';
@@ -36,6 +37,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let allBio = $state(false);
 	let allRoles = $state(false);
 	let bioCut = $state(false);
+	/** Whether the bio was measured: until then it may be cut. */
+	let measured = $state(false);
 
 	/** A fresh list of what can be changed, from the roles the profile shows. */
 	async function loadRoles(v: ProfileView) {
@@ -78,7 +81,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		view = null;
 		roles = null;
 		error = null;
-		menu = adding = allBio = allRoles = false;
+		menu = adding = allBio = allRoles = measured = false;
 		app.backend.profileOf(t.userId, { communityId: t.communityId }).then(
 			(v) => {
 				if (t !== app.profileOpen) return;
@@ -91,6 +94,36 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect(() => {
 		if (!open && app.profileOpen) app.profileOpen = null;
 	});
+
+	/** The own card follows the own profile. */
+	$effect(() => {
+		void app.own.profile;
+		const t = untrack(() => target);
+		if (!t || t.userId !== app.me?.id || !untrack(() => view)) return;
+		app.backend.profileOf(t.userId, { communityId: t.communityId }).then(
+			(v) => t === app.profileOpen && (view = v),
+			() => {}
+		);
+	});
+
+	/** The own values on this card are seen: they are told, for the profile to be signed. */
+	$effect(() => {
+		const own = view?.mine;
+		if (!own || !mine || !target) return;
+		const seen: Partial<ProfileFields> = {};
+		if (own.name !== undefined) seen.name = own.name;
+		if (own.bio === '' || (own.bio !== undefined && measured && (!bioCut || allBio))) seen.bio = own.bio;
+		for (const key of ['avatar', 'banner'] as const) {
+			const id = own[key];
+			if (id === undefined) continue;
+			const value = seenPicture(id, id ? app.pictureUrl({ user: target.userId, image: id }) : undefined);
+			if (value !== undefined) seen[key] = value;
+		}
+		app.own.shown(seen);
+	});
+
+	/** The own pictures by their ids, so that what is drawn is what is told. */
+	const ownPicture = (id: string | undefined) => (id && target ? { user: target.userId, image: id } : undefined);
 
 	const user = $derived(view?.user ?? (target ? app.users[target.userId] : undefined));
 	const mine = $derived(!!target && target.userId === app.me?.id);
@@ -111,12 +144,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// The dot, not for somebody the place says nothing about.
 	const presence = $derived(target && !there?.hidden ? app.users[target.userId]?.presence : undefined);
 	const banner = $derived(
-		target && facts?.hasBanner ? app.pictureUrl(masked ? { user: target.userId, image: persona?.banner } : { user: target.userId, kind: 'banner' }) : undefined
+		target && facts?.hasBanner
+			? app.pictureUrl(masked ? { user: target.userId, image: persona?.banner } : (ownPicture(view?.mine?.banner) ?? { user: target.userId, kind: 'banner' }))
+			: undefined
 	);
 
 	/** Whether the bio is longer than what shows of it. */
 	function measure(el: HTMLElement) {
-		const check = () => (bioCut = el.scrollHeight > el.clientHeight + 1);
+		const check = () => {
+			bioCut = el.scrollHeight > el.clientHeight + 1;
+			measured = true;
+		};
 		const sizes = new ResizeObserver(check);
 		sizes.observe(el);
 		if (el.firstElementChild) sizes.observe(el.firstElementChild);
@@ -193,7 +231,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 			<div class="content">
 				<div class="head">
-					<span class="face"><Avatar id={shown?.seed ?? target.userId} name={name} size={80} {presence} self={mine} picture={shown ? shown.picture : { user: target.userId }} /></span>
+					<span class="face"><Avatar id={shown?.seed ?? target.userId} name={name} size={80} {presence} self={mine} picture={shown ? shown.picture : view?.mine ? ownPicture(view.mine.avatar) : view && !view.hasAvatar ? undefined : { user: target.userId }} /></span>
 					{#if line}
 						<p class="bubble" title={line}>{line}</p>
 					{:else if mine}

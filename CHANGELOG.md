@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Your name, bio, avatar and banner are now protected against being changed by a server: others see them only as you set them, and a profile that was tampered with shows only the address. If a device you no longer trust set something, you are asked whether it is still your profile. A new picture is shown before it is used, and pictures can be removed. Needs servers that are up to date.
 - The largest file is what the server of the conversation says (50 MB where raised), not 25 MB written into the app.
 - Emoji of all your communities can be used in every conversation, in messages and reactions, and readers who are not in their community see them. What cannot be sent somewhere is shown dimmed. Stickers stay in their community. Needs servers that are up to date.
 - "Get the desktop app" in the settings and on the sign-in page, when the server offers it at `/download` (not on phones).

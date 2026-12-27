@@ -510,6 +510,8 @@ test('bio, avatar and status are seen by another user', async ({ browser }) => {
 	await a1.page.locator('.card', { has: a1.page.getByLabel('Your bio') }).getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(a1.page.getByText('Bio saved.')).toBeVisible();
 	await a1.page.locator('input[type=file]').first().setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+	// The picture is shown as the server serves it before it is used.
+	await a1.page.getByRole('dialog', { name: 'New avatar' }).getByRole('button', { name: 'Use it' }).click();
 	await expect(a1.page.getByText('Avatar changed.')).toBeVisible();
 	const statusButton = a1.page.getByRole('button', { name: 'Set status' }).first();
 	await statusButton.click();

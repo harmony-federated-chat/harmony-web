@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { AppState } from '../lib/state/app.svelte';
 	import { provideApp } from '../lib/state/context';
 	import ProfileDialog from '../lib/components/ProfileDialog.svelte';
+	import ConfirmProfile from '../lib/components/ConfirmProfile.svelte';
 	import StatusDialog from '../lib/components/StatusDialog.svelte';
 	import ManageDialogs from '../lib/components/ManageDialogs.svelte';
 	import ChanPermsDialog from '../lib/components/ChanPermsDialog.svelte';
@@ -136,6 +137,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{@render children()}
 	{#if app.me}
 		<ProfileDialog />
+		<ConfirmProfile />
 		<StatusDialog />
 		<ManageDialogs />
 		<ChanPermsDialog />

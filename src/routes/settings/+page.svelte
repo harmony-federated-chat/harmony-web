@@ -21,9 +21,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
 	import { adminLinkNote } from '../../lib/logic/admin';
 	import { atRiskLine, TRUST_POINTS } from '../../lib/logic/approval';
-	import type { AdminLinkInfo } from '../../lib/backend/types';
+	import type { AdminLinkInfo, ProfileFields } from '../../lib/backend/types';
 	import { AccountFlow, initialAccount } from '../../lib/logic/account';
 	import { bioText, checkImage } from '../../lib/logic/profile';
+	import { seenPicture } from '../../lib/logic/own-profile';
+	import OwnProfileNotice from '../../lib/components/OwnProfileNotice.svelte';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
 	import { keyText, PENDING_TEXT } from '../../lib/logic/signout';
 	import { logoutWords, type LogoutRisk } from '../../lib/logic/wayout';
@@ -76,9 +78,52 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		setTimeout(() => URL.revokeObjectURL(url), 10_000);
 	}
 	let adminLinks = $state<AdminLinkInfo[] | null>(null);
-	let bio = $state('');
+	/** What was typed and not saved yet; `null` shows what the profile has. */
+	let bioDraft = $state<string | null>(null);
+	let nameDraft = $state<string | null>(null);
 	let editingBio = $state(false);
 	let profileNote = $state<string | null>(null);
+	/** An uploaded picture, shown as it is served before it is used. */
+	let chosen = $state<{ kind: 'avatar' | 'banner'; id: string; url: string } | null>(null);
+	let choosing = $state(false);
+	const own = $derived(app.own.profile);
+	const ownRef = (id: string | undefined) => (id && app.meId ? { user: app.meId, image: id } : undefined);
+	const avatarUrl = $derived(own?.fields.avatar ? app.pictureUrl(ownRef(own.fields.avatar)!) : undefined);
+	const bannerUrl = $derived(own?.fields.banner ? app.pictureUrl(ownRef(own.fields.banner)!) : undefined);
+	/** The chosen name, else the account's. */
+	const shownName = $derived(nameDraft ?? (own?.fields.name || acct.name));
+	$effect(() => {
+		if (!choosing && chosen) {
+			URL.revokeObjectURL(chosen.url);
+			chosen = null;
+		}
+	});
+
+	// The own values on this page are seen: they are told, for the profile to be signed.
+	$effect(() => {
+		if (section !== 'account' || !app.me || !own) return;
+		const seen: Partial<ProfileFields> = { bio: own.fields.bio };
+		if (nameDraft === null) seen.name = own.fields.name;
+		const avatar = seenPicture(own.fields.avatar, avatarUrl);
+		if (avatar !== undefined) seen.avatar = avatar;
+		const banner = seenPicture(own.fields.banner, bannerUrl);
+		if (banner !== undefined) seen.banner = banner;
+		app.own.shown(seen);
+	});
+
+	async function saveAccount() {
+		if (!own) await app.own.load().catch(() => {});
+		const typed = nameDraft?.trim();
+		const renamed = !!typed && typed !== (app.own.profile?.fields.name || acct.name);
+		if (typed) acct.name = typed;
+		await account.saveProfile();
+		if (acct.notice !== 'Saved.') return;
+		if (renamed && !(await app.own.save({ name: typed }))) {
+			acct.notice = app.own.error;
+			return;
+		}
+		nameDraft = null;
+	}
 
 	// --- security
 	let security = $state<SecurityInfo | null>(null);
@@ -116,7 +161,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void account.load();
 		void app.backend.adminLoginLinks().then((l) => (adminLinks = l), () => (adminLinks = []));
 		void app.backend.securityInfo().then((i) => (security = i), () => (security = null));
-		void app.backend.myProfile().then((p) => (bio = p.bio ?? ''), () => {});
+		void app.own.load().catch(() => {});
 	});
 
 	async function signOutOthers() {
@@ -143,24 +188,31 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			profileNote = why;
 			return;
 		}
-		profileNote = kind === 'avatar' ? 'Saving the avatar…' : 'Saving the banner…';
+		profileNote = 'Loading the picture…';
 		try {
-			await (kind === 'avatar' ? app.backend.setAvatar(file) : app.backend.setBanner(file));
-			if (app.meId) app.forgetPictures(app.meId);
-			profileNote = kind === 'avatar' ? 'Avatar changed.' : 'Banner changed.';
+			const made = await app.backend.uploadProfilePicture(file);
+			chosen = { kind, id: made.id, url: URL.createObjectURL(made.picture) };
+			choosing = true;
+			profileNote = null;
 		} catch (e) {
 			profileNote = `Could not save the picture: ${plainText(e)}`;
 		}
 	}
 
+	async function setPicture(kind: 'avatar' | 'banner', id: string) {
+		choosing = false;
+		const what = kind === 'avatar' ? 'Avatar' : 'Banner';
+		profileNote = (await app.own.save({ [kind]: id })) ? `${what} ${id ? 'changed' : 'removed'}.` : app.own.error;
+	}
+
 	async function saveBio() {
-		try {
-			await app.backend.setBio(bioText(bio));
-			bio = bioText(bio);
+		const typed = bioText(bioDraft ?? own?.fields.bio ?? '');
+		if (await app.own.save({ bio: typed })) {
+			bioDraft = null;
 			editingBio = false;
 			profileNote = 'Bio saved.';
-		} catch (e) {
-			profileNote = `Could not save the bio: ${plainText(e)}`;
+		} else {
+			profileNote = app.own.error;
 		}
 	}
 
@@ -238,8 +290,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<BackupReminder stays />
 		{#if section === 'account' && app.me}
 			<h1>My account</h1>
+			<OwnProfileNotice stays />
 			<div class="card account">
-				<Avatar id={app.me.id} name={app.me.displayName} size={72} picture={{ user: app.me.id }} />
+				<Avatar id={app.me.id} name={app.me.displayName} size={72} picture={own ? ownRef(own.fields.avatar) : { user: app.me.id }} />
 				<div class="grow col">
 					<div class="muted">{app.me.handle}</div>
 					{#if app.statusLineOf(app.me.id)}<div class="muted">{app.statusLineOf(app.me.id)}</div>{/if}
@@ -248,10 +301,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							class="col"
 							onsubmit={(e) => {
 								e.preventDefault();
-								void account.saveProfile();
+								void saveAccount();
 							}}
 						>
-							<label class="field"><span>Display name</span><input class="input" bind:value={acct.name} /></label>
+							<label class="field"><span>Display name</span><input class="input" value={shownName} oninput={(e) => (nameDraft = e.currentTarget.value)} /></label>
 							<label class="field"><span>Email</span><input class="input" type="email" bind:value={acct.email} /></label>
 							<span class="muted">Username: {acct.info.username} (it does not change)</span>
 							<div class="row"><button class="btn primary" type="submit" disabled={acct.busy}>{acct.busy ? 'Saving…' : 'Save'}</button></div>
@@ -261,9 +314,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{/if}
 				</div>
 			</div>
+			{#if own}
+				<div class="card col own-profile" data-testid="own-profile">
+					{#if bannerUrl}
+						<img class="banner" src={bannerUrl} alt="Your banner" />
+					{:else}
+						<div class="banner none muted">{own.fields.banner ? '' : 'No banner'}</div>
+					{/if}
+					<p class="bio-now" class:muted={!own.fields.bio}>{own.fields.bio || 'No bio'}</p>
+				</div>
+			{/if}
 			<div class="row">
 				<label class="btn file">Change avatar<input type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick('avatar', e.currentTarget)} /></label>
 				<label class="btn file">Change banner<input type="file" accept="image/png,image/jpeg,image/webp" onchange={(e) => pick('banner', e.currentTarget)} /></label>
+				{#if own?.fields.avatar}<button class="btn" onclick={() => setPicture('avatar', '')}>Remove avatar</button>{/if}
+				{#if own?.fields.banner}<button class="btn" onclick={() => setPicture('banner', '')}>Remove banner</button>{/if}
 				<button class="btn" onclick={() => (editingBio = !editingBio)}>Edit bio</button>
 				<button class="btn" onclick={() => (app.statusOpen = true)}>Set status</button>
 				<button class="btn" onclick={() => app.openProfile(app.me!.id)}>My profile</button>
@@ -272,14 +337,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<div class="card col">
 					<label for="bio"><strong>Your bio</strong></label>
 					<span class="muted">Shown on your profile. Enter starts a new line.</span>
-					<textarea id="bio" class="input" rows="4" placeholder="Tell people about yourself" bind:value={bio}></textarea>
+					<textarea id="bio" class="input" rows="4" placeholder="Tell people about yourself" value={bioDraft ?? own?.fields.bio ?? ''} oninput={(e) => (bioDraft = e.currentTarget.value)}></textarea>
 					<div class="row">
 						<button class="btn primary" onclick={saveBio}>Save</button>
-						<button class="btn" onclick={() => (editingBio = false)}>Cancel</button>
+						<button class="btn" onclick={() => { editingBio = false; bioDraft = null; }}>Cancel</button>
 					</div>
 				</div>
 			{/if}
 			{#if profileNote}<p class="muted" role="status">{profileNote}</p>{/if}
+			<Dialog bind:open={choosing} title={chosen?.kind === 'banner' ? 'New banner' : 'New avatar'}>
+				{#if chosen}
+					<div class="col">
+						<img class="chosen" class:round={chosen.kind === 'avatar'} src={chosen.url} alt="New" />
+						<div class="row">
+							<button class="btn primary" onclick={() => chosen && setPicture(chosen.kind, chosen.id)}>Use it</button>
+							<button class="btn" onclick={() => (choosing = false)}>Cancel</button>
+						</div>
+					</div>
+				{/if}
+			</Dialog>
 
 			<h2>Direct messages</h2>
 			<div class="row">
@@ -675,6 +751,40 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border: 1px solid var(--border);
 		border-radius: var(--h-radius-lg);
 		background: var(--bg-raised);
+	}
+	.own-profile {
+		padding: 0;
+		overflow: hidden;
+	}
+	.own-profile .banner {
+		width: 100%;
+		height: 104px;
+		object-fit: cover;
+	}
+	.own-profile .banner.none {
+		display: grid;
+		place-items: center;
+		height: 48px;
+		background: var(--bg-input);
+		font-size: 0.85rem;
+	}
+	.bio-now {
+		margin: 0;
+		padding: 0 1rem 0.8rem;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.chosen {
+		width: 100%;
+		max-height: 12rem;
+		object-fit: cover;
+		border-radius: var(--h-radius-md);
+	}
+	.chosen.round {
+		width: 8rem;
+		height: 8rem;
+		justify-self: center;
+		border-radius: 50%;
 	}
 	.account {
 		justify-content: flex-start;
