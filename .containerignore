@@ -13,6 +13,7 @@ build
 src/lib/wasm
 src/lib/wasm-highlight
 src/lib/wasm-sframe
+src/lib/wasm-push
 test-results*
 playwright-report
 playwright*.config.ts

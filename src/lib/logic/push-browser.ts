@@ -45,6 +45,12 @@ export function browserPush(backend: PushBackend): PushDeps {
 	};
 }
 
+/** Closes what the worker shows: the notifications of one conversation, or all of them. */
+export async function closeShown(tag?: string): Promise<void> {
+	if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+	for (const reg of await navigator.serviceWorker.getRegistrations()) for (const n of await reg.getNotifications(tag ? { tag } : undefined)) n.close();
+}
+
 const PREFIX = 'push/';
 // The app's root scope: that of the registration that controls the page, which is not one of ours.
 async function appRoot(): Promise<string> {

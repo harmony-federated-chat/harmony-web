@@ -53,7 +53,7 @@ import { applyReactionEvent, chosenReaction, hasReacted, reactionKey, toggleReac
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
 import { SvelteMap } from 'svelte/reactivity';
 import { disablePush, dmPushTrigger, pushStatus, syncHostPush } from '../logic/push';
-import { browserHostPush, browserPush } from '../logic/push-browser';
+import { browserHostPush, browserPush, closeShown } from '../logic/push-browser';
 import { PictureCache } from '../logic/pictures';
 import { TypingThrottle, TypingTracker, typingLabel } from '../logic/typing';
 import { ApprovalFlow, initialApproval } from '../logic/approval';
@@ -1087,6 +1087,7 @@ export class AppState {
 	async logout() {
 		const key = await this.backend.logout(async () => {
 			// While the session still works: delete this device's push registration.
+			await closeShown().catch(() => {});
 			await syncHostPush(browserHostPush(this.backend), []).catch(() => {});
 			await disablePush(browserPush(this.backend)).catch(() => {});
 		});

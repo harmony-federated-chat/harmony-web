@@ -19,6 +19,9 @@ export default defineConfig({
 			paths: { relative: false }
 		})
 	],
+	// The worker is also registered as a classic script (`push-browser.ts`), where `import.meta`, which
+	// the glue of wasm-bindgen has, is a syntax error.
+	environments: { serviceWorker: { define: { 'import.meta.url': 'self.location.href' } } },
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

@@ -9,7 +9,18 @@ import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
 import { clickAction, notificationFor, OWNER_LOCK } from '../lib/logic/push';
+import { hostOfScope, perTag, withContent, type OnScreen, type Reader } from '../lib/logic/push-content';
+import { readPushChoice } from '../lib/logic/push-setting';
 import { answersWithShell, servedFromCache } from '../lib/logic/pwa';
+
+// Reads the message of a push (crate harmony-push-wasm). Globs, so that a build without the package
+// works: pushes then show no content. A worker cannot `import()`, so the glue is part of this script.
+interface PushModule {
+	default(input: { module_or_path: Response | Promise<Response> }): Promise<unknown>;
+	PushReader: { open(database: string, name: string): Promise<Reader | undefined> };
+}
+const [push] = Object.values(import.meta.glob<PushModule>('../lib/wasm-push/harmony_push_wasm.js', { eager: true }));
+const [pushWasm] = Object.values(import.meta.glob<string>('../lib/wasm-push/harmony_push_wasm_bg.wasm', { eager: true, query: '?url', import: 'default' }));
 
 // The app's own root: where this script lives, whatever the scope it is registered under.
 const appRoot = new URL('./', sw.location.href).href;
@@ -18,6 +29,7 @@ const CACHE = `harmony-shell-${version}`;
 const SHELL = new URL('./', appRoot).pathname;
 // The manifest paths are relative to the base path; the worker's scope is that base.
 const ASSETS = new Set<string>([...immutable, ...assets].map((a) => new URL(a.path, appRoot).pathname));
+if (pushWasm) ASSETS.add(new URL(pushWasm, appRoot).pathname);
 // In `vite dev` there is no build output: the worker then stays out of the way.
 const active = immutable.length > 0;
 // Besides the root registration (the offline app), the same script is registered under
@@ -62,8 +74,44 @@ sw.addEventListener('fetch', (event) => {
 	}
 });
 
-// Web Push (harmony-chat §2.21): the push carries only its kind and the ids, so the notification
-// names the kind and nothing else. The server already applied mute and "mentions only".
+// The app's database and session (backend/wasm.ts).
+const DATABASE = 'harmony';
+const SESSION = 'default';
+// A push must show something soon, or the browser shows a text of its own.
+const READ_MS = 5000;
+const CONNECT_MS = 2000;
+
+const later = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+const onlyOneOf = perTag();
+let ready: Promise<unknown> | undefined;
+
+async function openReader(): Promise<Reader | undefined> {
+	if (!push || !pushWasm) return;
+	const url = new URL(pushWasm, appRoot).href;
+	ready ??= push.default({ module_or_path: caches.match(url, { ignoreVary: true }).then((hit) => hit ?? fetch(url)) });
+	try {
+		await ready;
+	} catch (e) {
+		ready = undefined;
+		throw e;
+	}
+	return push.PushReader.open(DATABASE, SESSION);
+}
+
+/** Runs `run` while holding the lock of the tab that runs the client, if none does; shortly, as a
+ * tab that starts meanwhile waits for it. */
+async function alone(run: () => Promise<void>): Promise<boolean> {
+	return sw.navigator.locks.request(OWNER_LOCK, { ifAvailable: true }, async (lock) => !!lock && Promise.race([run().then(() => true), later(CONNECT_MS).then(() => false)]));
+}
+
+async function onScreen(tag: string): Promise<OnScreen | undefined> {
+	const [shown] = await sw.registration.getNotifications({ tag });
+	return shown?.data as OnScreen | undefined;
+}
+
+// Web Push (harmony-chat §2.21): the push carries only its kind and the ids. Who wrote and what is
+// read here (`withContent`), and what cannot be read in time names the kind and nothing else. The
+// server already applied mute and "mentions only".
 sw.addEventListener('push', (event) => {
 	let payload: unknown;
 	try {
@@ -71,19 +119,26 @@ sw.addEventListener('push', (event) => {
 	} catch {
 		// Not JSON: shown as the generic notification.
 	}
-	const n = notificationFor(payload);
-	const url = new URL(n.url.replace(/^\//, ''), appRoot).pathname;
-	const options = { body: n.body, tag: n.tag, renotify: !n.transient, requireInteraction: !!n.sticky, silent: !!n.transient, icon: new URL('icons/icon-192.png', appRoot).href, data: { url } } as NotificationOptions;
-	event.waitUntil(
-		(async () => {
-			await sw.registration.showNotification(n.title, options);
-			// The end of a call replaces the ringing notification (a push must show something), then goes.
-			if (n.transient) {
-				await new Promise((done) => setTimeout(done, 3000));
-				for (const shown of await sw.registration.getNotifications({ tag: n.tag })) shown.close();
-			}
-		})()
-	);
+	const show = async () => {
+		const n = await withContent(payload, {
+			host: root ? undefined : (hostOfScope(sw.registration.scope.slice(appRoot.length)) ?? 'unknown'),
+			choice: readPushChoice,
+			open: openReader,
+			alone,
+			onScreen,
+			wait: () => later(READ_MS)
+		});
+		const url = new URL(n.url.replace(/^\//, ''), appRoot).pathname;
+		const quiet = !!n.transient || !!n.again;
+		const options = { body: n.body, tag: n.tag, renotify: !quiet, requireInteraction: !!n.sticky, silent: quiet, icon: new URL('icons/icon-192.png', appRoot).href, data: { url, from: n.from, last: n.last } } as NotificationOptions;
+		await sw.registration.showNotification(n.title, options);
+		// The end of a call replaces the ringing notification (a push must show something), then goes.
+		if (n.transient) {
+			await later(3000);
+			for (const shown of await sw.registration.getNotifications({ tag: n.tag })) shown.close();
+		}
+	};
+	event.waitUntil(onlyOneOf(notificationFor(payload).tag, show));
 });
 
 sw.addEventListener('notificationclick', (event) => {

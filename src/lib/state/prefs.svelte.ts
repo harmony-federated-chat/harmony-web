@@ -17,7 +17,9 @@ import { Receipts } from '../logic/receipts.svelte';
 import { mentionsUser } from '../logic/unread';
 import { permission, shouldNotify, type Permission } from '../logic/notify';
 import { disablePush, enablePush, pushStatus, syncHostPush, type PushStatus } from '../logic/push';
-import { browserHostPush, browserPush } from '../logic/push-browser';
+import { browserHostPush, browserPush, closeShown } from '../logic/push-browser';
+import type { PushChoice } from '../logic/push-content';
+import { readPushChoice, savePushChoice } from '../logic/push-setting';
 import type { AppState } from './app.svelte';
 
 const message = plainText;
@@ -50,6 +52,8 @@ export class PrefsState {
 	/** Whether this device gets pushes while the app is closed (Web Push, §2.21). */
 	push = $state<PushStatus>('off');
 	pushBusy = $state(false);
+	/** What the notifications of this device say of a message while the app is closed. */
+	pushChoice = $state<PushChoice>('message');
 
 	/** The notification settings dialog of a community or channel. */
 	notifDialog = $state<{ scope: Scope; id: Id } | null>(null);
@@ -167,12 +171,24 @@ export class PrefsState {
 		}
 	}
 
-	/** Reads whether this device is subscribed. */
+	/** Reads whether this device is subscribed, and what its notifications say. */
 	async refreshPush() {
+		this.pushChoice = await readPushChoice().catch(() => 'message' as const);
 		try {
 			this.push = await pushStatus(browserPush(this.app.backend));
 		} catch {
 			this.push = 'off';
+		}
+	}
+
+	async choosePush(choice: PushChoice) {
+		const before = this.pushChoice;
+		this.pushChoice = choice;
+		try {
+			await savePushChoice(choice);
+		} catch (e) {
+			this.pushChoice = before;
+			this.app.error = `Could not save the notification setting: ${message(e)}`;
 		}
 	}
 
@@ -218,6 +234,8 @@ export class PrefsState {
 			watching
 		});
 		if (!ok) return false;
+		// The worker's of the same conversation: a browser does not let this one replace it.
+		void closeShown(m.conversationId).catch(() => {});
 		const n = new Notification(title, { body: `${this.app.writerName(m)}: ${this.app.snippetOf(m)}`, tag: m.conversationId });
 		n.onclick = () => {
 			window.focus();

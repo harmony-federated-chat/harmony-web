@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import type { PushChoice } from '../../lib/logic/push-content';
 	import DownloadLink from '../../lib/components/DownloadLink.svelte';
 	import { counted } from '../../lib/logic/text';
 	import { plainText } from '../../lib/logic/errors';
@@ -37,6 +38,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { dateAndTime } from '../../lib/logic/time';
 
 	const app = useApp();
+	const pushChoices: { id: PushChoice; label: string }[] = [
+		{ id: 'message', label: 'Name and message' },
+		{ id: 'name', label: 'Name only' },
+		{ id: 'nothing', label: 'Nothing about it' }
+	];
 	const themes: { id: Theme; label: string }[] = [
 		{ id: 'dark', label: 'Dark' },
 		{ id: 'light', label: 'Light' },
@@ -381,6 +387,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<p class="muted" role="status">The browser blocks notifications for this site. Allow them in the site settings of the browser.</p>
 			{:else if app.prefs.push === 'on'}
 				<p class="muted" role="status">Notifications are on for this device, also when Harmony is closed. A community's or channel's own setting (its menu, "Notifications...") decides which messages notify you.</p>
+				<fieldset>
+					<legend>What they show</legend>
+					{#each pushChoices as c}
+						<label class="radio">
+							<input type="radio" name="push-content" value={c.id} checked={app.prefs.pushChoice === c.id} onchange={() => app.prefs.choosePush(c.id)} />
+							{c.label}
+						</label>
+					{/each}
+				</fieldset>
 				<div class="row"><button class="btn" disabled={app.prefs.pushBusy} onclick={() => app.prefs.disablePush()}>Turn off notifications on this device</button></div>
 			{:else}
 				<p class="muted" role="status">Notifications are off for this device. Turn them on to be notified of messages while Harmony is closed, following your notification settings.</p>

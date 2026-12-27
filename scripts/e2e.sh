@@ -51,10 +51,14 @@ if [ -z "${E2E_SKIP_WASM:-}" ]; then
     # The SFrame module of the voice media transform worker.
     rm -rf src/lib/wasm-sframe && mkdir -p src/lib/wasm-sframe
     cp -r "$core/crates/harmony-sframe-wasm/pkg/." src/lib/wasm-sframe/
+    # The reader of the service worker, for the content of push notifications.
+    rm -rf src/lib/wasm-push && mkdir -p src/lib/wasm-push
+    cp -r "$core/crates/harmony-push-wasm/pkg/." src/lib/wasm-push/
 fi
 [ -f src/lib/wasm/harmony_wasm.js ] || { echo "no harmony-wasm package in src/lib/wasm" >&2; exit 1; }
 [ -f src/lib/wasm-sframe/harmony_sframe_wasm.js ] || { echo "no harmony-sframe-wasm package in src/lib/wasm-sframe" >&2; exit 1; }
 [ -f src/lib/wasm-highlight/harmony_highlight_wasm.js ] || { echo "no harmony-highlight-wasm package in src/lib/wasm-highlight" >&2; exit 1; }
+[ -f src/lib/wasm-push/harmony_push_wasm.js ] || { echo "no harmony-push-wasm package in src/lib/wasm-push" >&2; exit 1; }
 node_run "$NODE_IMAGE" sh -ec 'npm ci --no-audit --no-fund --silent; npm run build >/dev/null'
 echo "ok: the app is built with harmony-wasm"
 
