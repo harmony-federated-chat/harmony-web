@@ -13,22 +13,22 @@ test.use({ channel: 'chromium', launchOptions: { args: ['--ignore-certificate-er
 
 test('a push of another server shows its message, and only the kind while a tab is open', async ({ browser }) => {
 	test.setTimeout(180_000);
-	const ada = await device(browser, 'ada');
-	await ada.page.goto(`${origin('a')}/settings`);
-	await ada.page.getByRole('button', { name: 'Invite to DM' }).click();
-	const links = ada.page.getByRole('dialog', { name: 'Invite to DM' });
-	await links.getByRole('button', { name: 'New link' }).click();
-	const personal = (await links.locator('code.link').first().innerText()).trim();
-	await ada.page.keyboard.press('Escape');
-
+	// Ada starts the chat, so it is at her server.
 	const berit = await device(browser, 'berit');
 	await berit.context.grantPermissions(['notifications'], { origin: origin('b') });
-	await berit.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Join with an invite' }).click();
-	await berit.page.getByLabel('Invite link or code').fill(personal);
-	await berit.page.getByRole('button', { name: 'Continue' }).click();
-	await berit.page.getByRole('button', { name: 'Start the chat' }).click();
-	await expect(berit.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
-	const channel_id = new URL(berit.page.url()).pathname.split('/').pop()!;
+	await berit.page.goto(`${origin('b')}/settings`);
+	await berit.page.getByRole('button', { name: 'Invite to DM' }).click();
+	const links = berit.page.getByRole('dialog', { name: 'Invite to DM' });
+	await links.getByRole('button', { name: 'New link' }).click();
+	const personal = (await links.locator('code.link').first().innerText()).trim();
+
+	const ada = await device(browser, 'ada');
+	await ada.page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Join with an invite' }).click();
+	await ada.page.getByLabel('Invite link or code').fill(personal);
+	await ada.page.getByRole('button', { name: 'Continue' }).click();
+	await ada.page.getByRole('button', { name: 'Start the chat' }).click();
+	await expect(ada.page).toHaveURL(/\/channels\/@me\/(?!draft)[^/]+$/);
+	const channel_id = new URL(ada.page.url()).pathname.split('/').pop()!;
 	const say = async (page: Page, text: string) => {
 		const box = page.getByRole('textbox', { name: /^Message/ });
 		await box.fill(text);
@@ -36,12 +36,11 @@ test('a push of another server shows its message, and only the kind while a tab 
 		await expect(page.getByRole('log').getByText(text)).toBeVisible();
 		await expect(page.getByRole('log').locator('.msg.pending')).toHaveCount(0);
 	};
-	await say(berit.page, 'hello from b');
-	await ada.page.goto(`${origin('a')}/channels/@me`);
-	await ada.page.getByRole('link', { name: /^berit/ }).click();
-	await expect(ada.page.getByRole('log').getByText('hello from b')).toBeVisible({ timeout: 30_000 });
-	await say(ada.page, 'hello back');
-	await expect(berit.page.getByRole('log').getByText('hello back')).toBeVisible({ timeout: 30_000 });
+	await say(ada.page, 'hello from a');
+	await berit.page.goto(`${origin('b')}/channels/@me/${channel_id}`);
+	await expect(berit.page.getByRole('log').getByText('hello from a')).toBeVisible({ timeout: 30_000 });
+	await say(berit.page, 'hello back');
+	await expect(ada.page.getByRole('log').getByText('hello back')).toBeVisible({ timeout: 30_000 });
 	await berit.page.waitForTimeout(2000);
 
 	// The worker of the other server, as the app registers it (push-browser.ts).
