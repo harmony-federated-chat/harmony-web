@@ -3,11 +3,19 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	// The backup needs a new way in: above the main view until it is put off (for this session),
-	// and in the settings (`stays`) until it is done.
+	// The backup needs a new way in, or there is none: above the main view until it is put off (for
+	// this session, or for a week), and in the settings (`stays`) until it is done.
+	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
 
-	let { stays = false }: { stays?: boolean } = $props();
+	let {
+		stays = false,
+		onsetup = () => void goto('/settings#security')
+	}: {
+		stays?: boolean;
+		/** Opens the key backup settings. */
+		onsetup?: () => void;
+	} = $props();
 	const app = useApp();
 </script>
 
@@ -18,6 +26,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="btn primary" onclick={() => app.devices.newWay.open()}>Set it up</button>
 			{#if !stays}
 				<button class="btn" onclick={() => app.devices.dismissReminder()}>Later</button>
+			{/if}
+		</div>
+	</div>
+{:else if stays ? app.devices.noBackup : app.devices.remindNoBackup}
+	<div class="reminder" class:stays role="region" aria-label="Key backup reminder">
+		<span>No key backup. If you lose your devices, you lose your old messages.</span>
+		<div>
+			<button class="btn primary" onclick={onsetup}>Set up</button>
+			{#if !stays}
+				<button class="btn" onclick={() => app.devices.putOffNoBackup()}>Later</button>
 			{/if}
 		</div>
 	</div>

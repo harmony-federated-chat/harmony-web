@@ -30,6 +30,49 @@ describe('signed-out devices and the backup in the app', () => {
 		expect(app.devices.backup?.needsNewWay).toBe(true);
 	});
 
+	it('reminds that there is no backup until there is one, or "Later" for 7 days on this device', async () => {
+		const stored = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (k: string) => stored.get(k) ?? null,
+			setItem: (k: string, v: string) => void stored.set(k, v),
+			removeItem: (k: string) => void stored.delete(k)
+		});
+		const { app, backend } = await start();
+		await app.devices.load();
+		expect(app.devices.remindNoBackup).toBe(true);
+		// Not beside the passkey dialog, nor on a device that waits for approval.
+		app.devices.passkeyUi.missing = true;
+		expect(app.devices.remindNoBackup).toBe(false);
+		app.devices.passkeyUi.missing = false;
+		app.approvalUi.state = 'waiting';
+		expect(app.devices.remindNoBackup).toBe(false);
+		app.approvalUi.state = 'approved';
+
+		app.devices.putOffNoBackup();
+		expect(app.devices.remindNoBackup).toBe(false);
+		// The note in the settings stays.
+		expect(app.devices.noBackup).toBe(true);
+		await app.devices.load();
+		expect(app.devices.remindNoBackup).toBe(false);
+		const later = Date.now();
+		vi.spyOn(Date, 'now').mockReturnValue(later + 7 * 24 * 3600_000 + 1000);
+		await app.devices.load();
+		expect(app.devices.remindNoBackup).toBe(true);
+		vi.restoreAllMocks();
+
+		await backend.createRecoveryCode();
+		expect(app.devices.remindNoBackup).toBe(false);
+		expect(app.devices.noBackup).toBe(false);
+	});
+
+	it('says nothing about the backup when it could not be looked up', async () => {
+		const { app, backend } = await start();
+		backend.backupStatus = async () => Promise.reject(new Error('offline'));
+		await app.devices.load();
+		expect(app.devices.noBackup).toBe(false);
+		expect(app.devices.remindNoBackup).toBe(false);
+	});
+
 	it('lists the devices whose keys still count, by the names seen before', async () => {
 		const { app, backend } = await start();
 		await app.loadSessions();

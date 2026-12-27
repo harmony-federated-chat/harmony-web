@@ -249,7 +249,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	</nav>
 
 	<main>
-		<BackupReminder stays />
+		<BackupReminder stays onsetup={openBackup} />
 		{#if section === 'account' && app.me}
 			<h1>My account</h1>
 			<OwnProfileNotice stays />

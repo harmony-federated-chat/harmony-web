@@ -230,7 +230,9 @@ export class MockBackend implements Backend {
 	private rand = mulberry32(42);
 	private loggedIn = true;
 	/** The key backup: its wrappers, and the recovery codes by wrapper. */
-	private backup: BackupWrapper[] = [];
+	// In the browser the account has a backup, unless `mock-no-backup` is in its storage.
+	private backup: BackupWrapper[] =
+		typeof window !== 'undefined' && !window.localStorage?.getItem('mock-no-backup') ? [{ id: 'wrap0', kind: 'recoveryCode', createdAt: Date.parse('2026-01-01') }] : [];
 	private recoveryCodes = new Map<Id, string>();
 	/** The replaced backups and what opened them. */
 	private oldBackups: OldBackup[] = [];

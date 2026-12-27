@@ -5,12 +5,16 @@
 
 import type { Backend } from '../backend/backend';
 import type { BackendEvent, BackupStatus, Id, Session, SignedOutBy } from '../backend/types';
+import { LATER_MS, noBackup } from '../logic/backup-reminder';
 import { initialNewWay, NewWayFlow } from '../logic/newway';
+import { initialPasskeyGate } from '../logic/passkey-gate';
 import { initialSignOut, SignOutFlow, UNKNOWN_DEVICE } from '../logic/signout';
 
 /** The reminder is put off for this tab's session. */
 const PUT_OFF = 'harmony.backupReminder';
 const AT_RISK = 'harmony.backupAtRisk';
+/** Until when "there is no backup" is put off: per account, on this device. */
+const NO_BACKUP_LATER = 'harmony.noBackupLater';
 
 function read(store: () => Storage, key: string): boolean {
 	try {
@@ -33,6 +37,8 @@ function write(store: () => Storage, key: string, on: boolean) {
 export interface DevicesHost {
 	me(): Id | null;
 	ended(): string | null;
+	/** This device is approved. */
+	approved(): boolean;
 	reloadSessions(): Promise<void>;
 	sessions(): Session[];
 }
@@ -49,6 +55,9 @@ export class DevicesState {
 	/** The server can take keys away; until it has said so, no new backup key is offered. */
 	revocations = $state(false);
 	private putOff = $state(false);
+	private noBackupLater = $state(false);
+	/** The passkey dialog (`PasskeyGate.svelte`); nothing is reminded of beside it. */
+	passkeyUi = $state(initialPasskeyGate());
 	/** Names of devices seen in the list, for those that left it. */
 	private names = new Map<Id, string>();
 
@@ -77,6 +86,7 @@ export class DevicesState {
 	async load(): Promise<void> {
 		this.putOff = read(() => sessionStorage, PUT_OFF);
 		this.atRisk = read(() => localStorage, `${AT_RISK}.${this.host.me()}`);
+		this.noBackupLater = this.storedLater() > Date.now();
 		void this.checkRevocations();
 		this.backup = await this.backend.backupStatus().catch(() => null);
 	}
@@ -107,6 +117,33 @@ export class DevicesState {
 
 	dismissReminder(): void {
 		this.setPutOff(true);
+	}
+
+	/** There is no backup: the note in the settings. */
+	get noBackup(): boolean {
+		return noBackup(this.backup) && this.host.approved() && !this.passkeyUi.missing;
+	}
+
+	/** The same as a bar over the main view. */
+	get remindNoBackup(): boolean {
+		return this.noBackup && !this.noBackupLater;
+	}
+
+	putOffNoBackup(): void {
+		this.noBackupLater = true;
+		try {
+			localStorage.setItem(`${NO_BACKUP_LATER}.${this.host.me()}`, String(Date.now() + LATER_MS));
+		} catch {
+			// Without storage it lasts as long as the page.
+		}
+	}
+
+	private storedLater(): number {
+		try {
+			return Number(localStorage.getItem(`${NO_BACKUP_LATER}.${this.host.me()}`));
+		} catch {
+			return 0;
+		}
 	}
 
 	private setPutOff(on: boolean) {
@@ -172,6 +209,8 @@ export class DevicesState {
 		this.atRisk = false;
 		this.revocations = false;
 		this.setPutOff(false);
+		this.noBackupLater = false;
+		Object.assign(this.passkeyUi, initialPasskeyGate());
 		this.newWay.saved();
 		Object.assign(this.signOutUi, initialSignOut());
 	}

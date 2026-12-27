@@ -464,6 +464,7 @@ export class AppState {
 			me: () => this.meId,
 			ended: () => this.sessionEnded,
 			sessions: () => this.sessions,
+			approved: () => this.approvalUi.state === 'approved',
 			reloadSessions: () => this.loadSessions()
 		});
 	}

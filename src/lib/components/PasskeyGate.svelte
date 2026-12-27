@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// must stay answerable (and then usable).
 	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
-	import { initialPasskeyGate, PasskeyGate } from '../logic/passkey-gate';
+	import { PasskeyGate } from '../logic/passkey-gate';
 	import Dialog from './Dialog.svelte';
 	import SignOutQuestion from './SignOutQuestion.svelte';
 
@@ -15,7 +15,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const AGAIN_MS = 5_000;
 
 	const app = useApp();
-	const ui = $state(initialPasskeyGate());
+	const ui = app.devices.passkeyUi;
 	const gate = new PasskeyGate(app.backend, ui, (url) => void window.open(url, '_blank', 'noopener'));
 	/** A device that waits for approval is not asked. */
 	const approved = $derived(app.ready && app.approvalUi.state === 'approved');
