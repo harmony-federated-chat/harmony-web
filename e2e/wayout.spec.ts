@@ -10,6 +10,13 @@ import { device, person, send, timeline } from './helpers';
 const home = (page: Page) => page.getByRole('heading', { name: 'Direct messages', level: 2 });
 const rail = (page: Page) => page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: /^Out($|,)/ });
 
+/** Block is behind "…" on the profile. */
+const more = (page: Page) => page.getByTestId('profile-card').getByRole('button', { name: 'More', exact: true });
+async function block(page: Page) {
+	await more(page).click();
+	await page.getByRole('menuitem', { name: 'Block', exact: true }).click();
+}
+
 async function join(page: Page, invite: string, channel: string) {
 	await page.goto(invite);
 	await page.getByRole('button', { name: 'Accept invite' }).click();
@@ -53,7 +60,7 @@ test('block, unblock, leave, kicked and sign out', async ({ browser }) => {
 
 	// Blocked while it is open: the start page, and the conversation is off the list.
 	await timeline(b).getByRole('button', { name: ulla.name }).first().click();
-	await b.getByRole('button', { name: 'Block', exact: true }).click();
+	await block(b);
 	await b.getByRole('dialog', { name: `Block ${ulla.name}?` }).getByRole('button', { name: 'Block', exact: true }).click();
 	await expect(b).toHaveURL(/\/channels\/@me$/);
 	await expect(dms.getByRole('link', { name: new RegExp(`^${ulla.name}`) })).toHaveCount(0);
@@ -68,14 +75,14 @@ test('block, unblock, leave, kicked and sign out', async ({ browser }) => {
 	// Block from the profile, by keyboard at the question; unblock in the same place.
 	const members = b.getByRole('complementary', { name: 'Members' });
 	await members.getByRole('button', { name: new RegExp(`^${ulla.name}, .*open profile`) }).click();
-	await b.getByRole('button', { name: 'Block', exact: true }).click();
+	await block(b);
 	const ask = b.getByRole('dialog', { name: `Block ${ulla.name}?` });
 	await ask.getByRole('button', { name: 'Block', exact: true }).press('Enter');
 	await expect(ask).toBeHidden();
 	await expect(b.getByRole('button', { name: 'Unblock', exact: true })).toBeVisible();
 	await b.getByRole('button', { name: 'Unblock', exact: true }).click();
-	await expect(b.getByRole('button', { name: 'Block', exact: true })).toBeVisible();
-	await b.getByRole('button', { name: 'Block', exact: true }).click();
+	await expect(more(b)).toBeVisible();
+	await block(b);
 	await ask.getByRole('button', { name: 'Block', exact: true }).click();
 	await expect(b.getByRole('button', { name: 'Unblock', exact: true })).toBeVisible();
 	await b.keyboard.press('Escape');
