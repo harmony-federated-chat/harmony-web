@@ -21,7 +21,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<h1 id="signed-out-title">You are signed out</h1>
 		{#if by}
 			<p role="alert">{signedOutText(by)}</p>
-			<p class="muted">To start fresh, sign in again and choose Start fresh.</p>
 		{:else}
 			<p role="alert">{app.sessionEnded}</p>
 		{/if}

@@ -188,7 +188,7 @@ describe('what the sign-out tells', () => {
 	it('says when the own key still counts after signing out', () => {
 		expect(logoutText('pending')).toBe("Signed out, but this device's key still counts.");
 		expect(logoutText('not_approved')).toBe("Signed out, but this device's key still counts.");
-		expect(logoutText('unsupported')).toBe("Signed out. Your server cannot take away this device's key yet.");
+		expect(logoutText('unsupported')).toBe(`Signed out. Your server cannot take away this device's key yet.`);
 		expect(logoutText('revoked')).toBe('');
 		expect(logoutText(undefined)).toBe('');
 	});
@@ -203,11 +203,11 @@ describe('what the sign-out tells', () => {
 		expect(keyText('revoked', false)).toBe('');
 		expect(keyText('no_key', true)).toBe('');
 		expect(keyText('unsupported', true)).toBe(
-			"Your server cannot take away this device's key yet. Start fresh to be safe."
+			`Your server cannot take away this device's key yet. Use "Trust only this device" to be safe.`
 		);
 		expect(keyText('pending', false)).toBe(PENDING_TEXT);
 		expect(keyText('not_approved', false)).toContain('approved');
-		expect(keyText('unsupported', false)).not.toContain('Start fresh');
+		expect(keyText('unsupported', false)).not.toContain('Trust only');
 	});
 
 	it('offers a new backup key only where it helps', () => {

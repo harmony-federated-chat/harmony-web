@@ -108,7 +108,7 @@ describe('texts', () => {
 	it('says who signed the device out', () => {
 		const at = new Date(2026, 11, 22, 12).getTime();
 		expect(signedOutText({ name: 'Phone', at, reason: 'lost' }, 'en-GB')).toBe(
-			"This device was signed out by Phone on 22 December. If that wasn't you, start fresh."
+			`This device was signed out by Phone on 22 December. If that wasn't you, sign in again and choose "Continue without old messages".`
 		);
 		expect(signedOutText({ name: null, at, reason: 'signed_out' }, 'en-GB')).toContain('by another of your devices on');
 	});

@@ -20,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import PersonasSection from '../../lib/components/PersonasSection.svelte';
 	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
 	import { adminLinkNote } from '../../lib/logic/admin';
-	import { FRESH_WARNING } from '../../lib/logic/approval';
+	import { atRiskLine, TRUST_POINTS } from '../../lib/logic/approval';
 	import type { AdminLinkInfo } from '../../lib/backend/types';
 	import { AccountFlow, initialAccount } from '../../lib/logic/account';
 	import { bioText, checkImage } from '../../lib/logic/profile';
@@ -90,6 +90,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// --- sessions
 	let confirmOthers = $state(false);
 	let confirmFresh = $state(false);
+	let trusted = $state(false);
 
 	function askFresh() {
 		app.approvalUi.error = null;
@@ -99,7 +100,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	async function startFresh() {
 		if (!(await app.approval.confirmFresh())) return;
 		confirmFresh = false;
-		note = 'You started fresh.';
+		trusted = true;
 		app.devices.freshStarted();
 		await app.loadSessions().catch(() => {});
 	}
@@ -427,9 +428,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<p class="muted">Devices that are signed in to your account. Sign out any you do not recognise.</p>
 			<div class="row">
 				<button class="btn danger" onclick={() => (confirmOthers = true)}>Sign out all other devices</button>
-				{#if app.approvalUi.state === 'approved'}
-					<button class="btn" onclick={askFresh}>Start fresh to be safe</button>
-				{/if}
 			</div>
 			{#if note}<p class="muted" role="status">{note}</p>{/if}
 			<ul class="list">
@@ -457,20 +455,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					</li>
 				{/each}
 			</ul>
+			{#if app.approvalUi.state === 'approved'}
+				<p class="muted">Use this if you think somebody else got into your account.</p>
+				<div class="row"><button class="btn" onclick={askFresh}>Trust only this device</button></div>
+				{#if trusted}<p class="muted" role="status">This device is now the only one you trust.</p>{/if}
+			{/if}
 			<SignOutDialog note={(text) => (note = text)} />
-			<Dialog bind:open={confirmFresh} title="Start fresh?">
-				<p>{FRESH_WARNING}</p>
-				{#if app.devices.atRisk}
-					<p>
-						The lost device may still be able to open your key backup.{#if app.devices.revocations} Afterwards you can make a new backup.{/if}
-					</p>
-				{/if}
-				<p>Your browser may open and ask you to sign in again, to make sure it is you.</p>
+			<Dialog bind:open={confirmFresh} title="Trust only this device?">
+				<ul class="points">
+					{#each TRUST_POINTS as point (point)}
+						<li>{point}</li>
+					{/each}
+				</ul>
+				{#if app.devices.atRisk}<p>{atRiskLine(app.devices.revocations)}</p>{/if}
+				<p>Your browser may ask you to sign in again.</p>
 				{#if app.approvalUi.error}<p class="error" role="alert">{app.approvalUi.error}</p>{/if}
 				<div class="row end">
 					<button class="btn" onclick={() => (confirmFresh = false)}>Cancel</button>
 					<button class="btn danger" disabled={app.approvalUi.busy} onclick={startFresh}>
-						{app.approvalUi.busy ? 'Working…' : 'Start fresh'}
+						{app.approvalUi.busy ? 'Working…' : 'Trust only this device'}
 					</button>
 				</div>
 			</Dialog>
@@ -735,6 +738,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.error {
 		color: var(--danger);
+	}
+	.points {
+		padding-left: 1.2rem;
 	}
 	.warning {
 		margin: 0;

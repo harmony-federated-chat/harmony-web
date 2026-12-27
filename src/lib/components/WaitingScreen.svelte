@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	// The screen of a device nobody approved yet (harmony-chat §4.2.7); the desktop's
 	// `view_approval::waiting`, plus the passkey of the key backup.
-	import { FRESH_WARNING, spaced } from '../logic/approval';
+	import { CONTINUE_POINTS, atRiskLine, spaced } from '../logic/approval';
 	import { useApp } from '../state/context';
 
 	const app = useApp();
@@ -64,16 +64,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 		<p class="muted">No device and no recovery code?</p>
 		{#if ui.freshArmed}
-			<p class="warn">{FRESH_WARNING}</p>
+			<ul class="warn">
+				{#each CONTINUE_POINTS as point (point)}
+					<li>{point}</li>
+				{/each}
+			</ul>
 			{#if app.devices.atRisk}
-				<p class="warn">
-					The lost device may still be able to open your key backup.{#if app.devices.revocations} Afterwards you can make a new backup.{/if}
-				</p>
+				<p class="warn">{atRiskLine(app.devices.revocations)}</p>
 			{/if}
 		{/if}
 		<div>
 			<button class="btn danger" disabled={ui.busy} onclick={startFresh}>
-				{ui.freshArmed ? 'Yes, start fresh' : 'Start fresh'}
+				{ui.freshArmed ? 'Yes, continue without them' : 'Continue without old messages'}
 			</button>
 		</div>
 	</section>
@@ -125,6 +127,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.error {
 		color: var(--danger);
 		font-size: 0.85rem;
+	}
+	ul {
+		margin: 0;
+		padding-left: 1.2rem;
 	}
 	.warn {
 		color: var(--warn);

@@ -86,7 +86,7 @@ test('a device reported lost is signed out, and the backup gets a new recovery c
 
 	// The lost one says so, and who did it once that has arrived.
 	await expect(a2.page.getByRole('heading', { name: 'You are signed out' })).toBeVisible({ timeout: 60_000 });
-	await expect(a2.page.getByText(/This device was signed out by .+ on .+\. If that wasn't you, start fresh\./)).toBeVisible({
+	await expect(a2.page.getByText(/This device was signed out by .+ on .+\. If that wasn't you, sign in again and choose "Continue without old messages"\./)).toBeVisible({
 		timeout: 60_000
 	});
 

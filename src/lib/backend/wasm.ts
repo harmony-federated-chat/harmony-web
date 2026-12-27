@@ -190,9 +190,9 @@ const FRIENDLY: Record<string, string> = {
 	NoVault: 'Your account has no key backup.',
 	VaultLocked: 'This device does not have the key backup yet.',
 	NoPasskey: 'The key backup has no passkey of this site.',
-	RootAlready: 'This device is already the one your account trusts first. Sign out and in again, then start fresh.',
+	RootAlready: 'This device is already the one your account trusts first. Sign out and in again, then try again.',
 	BackupReplaced:
-		'That recovery code or passkey is from before a device was lost, so it cannot approve devices any more. Approve this device from another one, or start fresh. Afterwards it still opens your older messages.',
+		'That recovery code or passkey is from before a device was lost, so it cannot approve devices any more. Approve this device from another one, or choose "Continue without old messages"; the code still opens your older messages afterwards.',
 	BackupKeyMissing:
 		'The new key for your backup has not reached this device yet. Open Harmony on another of your devices, then try again.',
 	BackupForeign:

@@ -53,7 +53,7 @@ export function keyText(key: KeyRemoval, lost: boolean): string {
 			return PENDING_TEXT;
 		case 'unsupported':
 			return lost
-				? "Your server cannot take away this device's key yet. Start fresh to be safe."
+				? `Your server cannot take away this device's key yet. Use "Trust only this device" to be safe.`
 				: "Your server cannot take away this device's key yet.";
 		case 'not_approved':
 			return "This device isn't approved yet, so the other device's key still counts. It is taken away once this device is approved.";

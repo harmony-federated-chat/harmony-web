@@ -115,7 +115,7 @@ const day = (ts: number, locale?: string, year = true) =>
 
 export function signedOutText(by: SignedOutBy, locale?: string): string {
 	const who = by.name ?? 'another of your devices';
-	return `This device was signed out by ${who} on ${day(by.at, locale, false)}. If that wasn't you, start fresh.`;
+	return `This device was signed out by ${who} on ${day(by.at, locale, false)}. If that wasn't you, sign in again and choose "Continue without old messages".`;
 }
 
 /** The lines about one replaced backup. */

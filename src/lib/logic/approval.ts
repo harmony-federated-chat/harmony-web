@@ -12,11 +12,24 @@ import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 import type { Approval, BackendEvent, BackupStatus, Id, SignInNotice, Held } from '../backend/types';
 
-/** What the user is told before starting fresh. */
-export const FRESH_WARNING =
-	'Starting fresh makes this device the only one you trust. Your other devices are signed out ' +
-	'of your messages, and your contacts see that you started fresh. Old messages stay unreadable ' +
-	'unless your key backup or other people have them.';
+/** What "Trust only this device" does, told before it is done on an approved device. */
+export const TRUST_POINTS = [
+	"Your other devices can't read your messages until you approve them again.",
+	'Your contacts can see that you did this.',
+	'This device can still read what it can read now.'
+];
+
+/** The same for "Continue without old messages", on a device nobody approved. */
+export const CONTINUE_POINTS = [
+	'This device becomes the only one you trust.',
+	"Your other devices can't read your messages until you approve them again.",
+	'Your contacts can see that you did this.',
+	'Old messages may stay unreadable here.'
+];
+
+/** One line, while a lost device may still know the key of the backup. */
+export const atRiskLine = (revocations: boolean) =>
+	`The lost device may still open your key backup.${revocations ? ' Afterwards you can make a new one.' : ''}`;
 
 /** What core answers while the new device has only announced itself (`start_verification` in
  * `harmony-client`); it has no code of its own. */

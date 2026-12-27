@@ -75,7 +75,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="btn primary" onclick={() => flow.next()}>Next</button>
 		{:else if ui.step === 'approve'}
 			{#if compare}
-				<p>The new device shows the same code.</p>
+				<p>Check that the new device shows the same code.</p>
 				<b class="code" aria-label="Comparison code" data-code={compare}>{spaced(compare)}</b>
 				<button class="btn primary" disabled={app.approvalUi.busy} onclick={() => app.approval.approve(ui.session!)}>It matches, approve</button>
 			{:else}
