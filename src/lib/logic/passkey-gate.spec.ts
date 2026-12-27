@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Backend } from '../backend/backend';
 import { initialPasskeyGate, PasskeyGate } from './passkey-gate';
 
@@ -9,7 +9,7 @@ function setup() {
 	let needs: boolean | Error = true;
 	let asked = 0;
 	const opened: string[] = [];
-	let link: string | Error = 'https://id.example/lc/once';
+	let link: string | Error | Promise<string> = 'https://id.example/lc/once';
 	const backend = {
 		passkeyLink: async () => {
 			if (link instanceof Error) throw link;
@@ -24,12 +24,20 @@ function setup() {
 	} as unknown as Backend;
 	let blocked = false;
 	let tabs = 0;
+	let closed = 0;
+	let gone = false;
 	const gate = new PasskeyGate(backend, initialPasskeyGate(), () => {
 		if (blocked) return null;
 		tabs++;
-		return (url) => void opened.push(url);
+		return {
+			go: (url) => {
+				if (!gone) opened.push(url);
+				return !gone;
+			},
+			close: () => void closed++
+		};
 	});
-	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n), block: () => (blocked = true), tabs: () => tabs, refuse: () => (link = new Error('refused')), answer: (url: string) => (link = url) };
+	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n), block: () => (blocked = true), tabs: () => tabs, refuse: () => (link = new Error('refused')), answer: (url: string | Promise<string>) => (link = url), fail: (name: string) => (link = Object.assign(new Error('x'), { name })), closed: () => closed, leave: () => (gone = true) };
 }
 
 describe('nobody without a passkey', () => {
@@ -104,6 +112,49 @@ describe('nobody without a passkey', () => {
 		t.answer('javascript:alert(1)');
 		await t.gate.add();
 		expect(t.opened).toEqual(['https://id.example/account']);
+	});
+
+	it('says what to do when the server refuses a link for good or for now, and opens no page', async () => {
+		for (const [name, text] of [
+			['PasskeyLinkForAdmin', "Administrators can't add their first passkey here. Ask another administrator for a sign-in link, or get one on the server (see the README)."],
+			['PasskeyLinkLimited', 'Wait a minute and try again.']
+		]) {
+			const t = setup();
+			await t.gate.check();
+			t.fail(name);
+			await t.gate.add();
+			expect(t.opened).toEqual([]);
+			expect(t.closed()).toBe(1);
+			expect(t.ui).toMatchObject({ waiting: false, refused: text });
+			t.answer('https://id.example/lc/once');
+			await t.gate.add();
+			expect(t.ui).toMatchObject({ waiting: true, refused: '' });
+		}
+	});
+
+	it('stops waiting when the tab was closed or taken elsewhere before the answer', async () => {
+		const t = setup();
+		await t.gate.check();
+		t.leave();
+		await t.gate.add();
+		expect(t.ui).toMatchObject({ waiting: false, blocked: false });
+	});
+
+	it('opens the passkeys page when the link takes too long', async () => {
+		vi.useFakeTimers();
+		try {
+			const t = setup();
+			await t.gate.check();
+			t.answer(new Promise(() => {}));
+			const added = t.gate.add();
+			await vi.advanceTimersByTimeAsync(9_000);
+			expect(t.opened).toEqual([]);
+			await vi.advanceTimersByTimeAsync(1_000);
+			await added;
+			expect(t.opened).toEqual(['https://id.example/account']);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('says when the browser did not open the page', async () => {

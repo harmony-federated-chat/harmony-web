@@ -22,13 +22,29 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const tab = window.open('', '_blank');
 		if (!tab) return null;
 		tab.opener = null;
-		return (url) => {
-			// Followed from within the tab, so that no referrer goes with it.
-			const link = tab.document.createElement('a');
-			link.href = url;
-			link.rel = 'noreferrer';
-			tab.document.body.append(link);
-			link.click();
+		tab.document.body.textContent = 'Opening...';
+		// Still ours to use: asking a tab that went to another site throws.
+		const empty = () => {
+			try {
+				return !tab.closed && tab.location.href === 'about:blank';
+			} catch {
+				return false;
+			}
+		};
+		return {
+			go: (url) => {
+				if (!empty()) return false;
+				// Followed from within the tab, so that no referrer goes with it.
+				const link = tab.document.createElement('a');
+				link.href = url;
+				link.rel = 'noreferrer';
+				tab.document.body.append(link);
+				link.click();
+				return true;
+			},
+			close: () => {
+				if (empty()) tab.close();
+			}
 		};
 	});
 	/** A device that waits for approval is not asked. */
@@ -61,7 +77,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <Dialog bind:open={() => open, () => {}} {title} locked>
 	<div data-passkey-gate>
 		<p>Without one you can't sign in again.</p>
-		{#if ui.blocked}
+		{#if ui.refused}
+			<p class="muted" role="status">{ui.refused}</p>
+		{:else if ui.blocked}
 			<p class="muted" role="status">Your browser did not open the page. Allow pop-ups for this site and try again.</p>
 		{:else if ui.waiting}
 			<p class="muted" role="status">Waiting for your passkey...</p>

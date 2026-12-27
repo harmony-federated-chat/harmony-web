@@ -16,13 +16,32 @@ export interface PasskeyGateUi {
 	waiting: boolean;
 	/** The browser did not open it. */
 	blocked: boolean;
+	/** What to do instead, when the server refused a link and the passkeys page would not help. */
+	refused: string;
 	/** A lookup answered or failed: the backup reminder waits for that. */
 	looked: boolean;
 	/** The server has said whether one is needed. */
 	told: boolean;
 }
 
-export const initialPasskeyGate = (): PasskeyGateUi => ({ missing: false, waiting: false, blocked: false, looked: false, told: false });
+export const initialPasskeyGate = (): PasskeyGateUi => ({ missing: false, waiting: false, blocked: false, refused: '', looked: false, told: false });
+
+/** A tab opened empty, to be sent to a page later. */
+export interface PasskeyTab {
+	/** `false` when it was closed or taken elsewhere meanwhile. */
+	go(url: string): boolean;
+	close(): void;
+}
+
+/** The server's refusals (names from `harmony-wasm`) after which no page is opened. */
+const REFUSED: Record<string, string> = {
+	PasskeyLinkForAdmin:
+		"Administrators can't add their first passkey here. Ask another administrator for a sign-in link, or get one on the server (see the README).",
+	PasskeyLinkLimited: 'Wait a minute and try again.'
+};
+
+/** How long the empty tab waits for the link. */
+const LINK_MS = 10_000;
 
 export class PasskeyGate {
 	private checked = false;
@@ -31,8 +50,8 @@ export class PasskeyGate {
 	constructor(
 		private backend: Backend,
 		public ui: PasskeyGateUi,
-		/** Opens an empty tab and gives what sends it to a page; `null` when the browser would not. */
-		private open: () => ((url: string) => void) | null
+		/** Opens an empty tab; `null` when the browser would not. */
+		private open: () => PasskeyTab | null
 	) {}
 
 	/** Once per sign-in. */
@@ -49,14 +68,30 @@ export class PasskeyGate {
 
 	async add(): Promise<void> {
 		// Opened within the press, before the server is asked, or the browser blocks it.
-		const send = this.open();
-		this.ui.waiting = !!send;
-		this.ui.blocked = !send;
+		const tab = this.open();
+		this.ui.waiting = !!tab;
+		this.ui.blocked = !tab;
+		this.ui.refused = '';
+		if (!tab) return;
 		// A one-time link signs in even when the identity provider's own session has run out;
 		// without one, its ordinary page.
-		if (!send) return;
-		const once = await this.backend.passkeyLink().catch(() => '');
-		send(/^https?:\/\//i.test(once) ? once : this.backend.managePasskeysLink());
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const late = new Promise<string>((resolve) => (timer = setTimeout(() => resolve(''), LINK_MS)));
+		let once = '';
+		try {
+			once = await Promise.race([this.backend.passkeyLink(), late]);
+		} catch (e) {
+			const refused = e instanceof Error ? REFUSED[e.name] : undefined;
+			if (refused) {
+				tab.close();
+				this.ui.waiting = false;
+				this.ui.refused = refused;
+				return;
+			}
+		} finally {
+			clearTimeout(timer);
+		}
+		if (!tab.go(/^https?:\/\//i.test(once) ? once : this.backend.managePasskeysLink())) this.ui.waiting = false;
 	}
 
 	/** A lookup that fails (also: a server without passkeys of its own) shows and closes nothing. */
@@ -67,7 +102,10 @@ export class PasskeyGate {
 			const missing = await this.backend.needsPasskey();
 			this.ui.told = true;
 			this.ui.missing = missing;
-			if (!missing) this.ui.waiting = this.ui.blocked = false;
+			if (!missing) {
+				this.ui.waiting = this.ui.blocked = false;
+				this.ui.refused = '';
+			}
 		} catch {
 			// The next look may get through.
 		}
