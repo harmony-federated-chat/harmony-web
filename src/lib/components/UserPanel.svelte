@@ -7,17 +7,36 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import type { Presence } from '../backend/types';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import { panelSeen } from '../logic/own-profile';
 	import { presenceWord } from '../logic/status';
 
 	const app = useApp();
 	const options: Presence[] = ['online', 'idle', 'dnd', 'offline'];
+	const own = $derived(app.own.profile);
+	/** The own avatar by its id, so that what is drawn is what is told. */
+	const picture = $derived(own ? (own.fields.avatar && app.meId ? { user: app.meId, image: own.fields.avatar } : undefined) : app.meId ? { user: app.meId } : undefined);
+	/** The name that was last measured as shown in full; `null` if it was cut. */
+	let whole = $state<string | null>(null);
+
+	const measure = (name: string) => (el: HTMLElement) => {
+		const sizes = new ResizeObserver(() => (whole = el.clientWidth > 0 && el.scrollWidth <= el.clientWidth ? name : null));
+		sizes.observe(el);
+		return () => sizes.disconnect();
+	};
+
+	// Name and picture here are seen: they are told, for the profile to be signed.
+	$effect(() => {
+		if (!own || !app.me) return;
+		const name = app.me.displayName;
+		app.own.shown(panelSeen(own, name, whole === name, picture && app.pictureUrl(picture)));
+	});
 </script>
 
 {#if app.me}
 	<div class="panel">
-		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} self picture={{ user: app.me.id }} />
+		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} self {picture} />
 		<div class="who">
-			<button class="name" onclick={(e) => app.openProfile(app.me!.id, undefined, undefined, e.currentTarget.getBoundingClientRect())}>{app.me.displayName}</button>
+			<button class="name" {@attach measure(app.me.displayName)} onclick={(e) => app.openProfile(app.me!.id, undefined, undefined, e.currentTarget.getBoundingClientRect())}>{app.me.displayName}</button>
 			{#if app.statusLineOf(app.me.id)}<small class="line">{app.statusLineOf(app.me.id)}</small>{/if}
 			<select
 				aria-label="Your status"

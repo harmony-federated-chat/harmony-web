@@ -459,7 +459,7 @@ export class AppState {
 		this.backend.watchTake((state) => (this.take = state));
 		this.backend.onUnsent(() => this.unsentCounts());
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
-		this.own = new OwnProfileState(this.backend, (now, before) => this.ownChanged(now, before));
+		this.own = new OwnProfileState(this.backend, (now, before) => this.ownChanged(now, before), () => this.meId);
 		this.devices = new DevicesState(this.backend, {
 			me: () => this.meId,
 			ended: () => this.sessionEnded,
@@ -504,6 +504,7 @@ export class AppState {
 		this.sessionEnded = null;
 		this.devices.signedOut = null;
 		this.adopt(user);
+		if (this.meId !== user.id) this.own.reset();
 		this.meId = user.id;
 		// The choice made on this device, which the client was started with.
 		const status = readOwnStatus(user.id);

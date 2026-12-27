@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type * as W from './wasm-api';
 import {
-	doubtful,
+	profileNote,
 	toOwnProfile,
 	localPart,
 	toCommunity,
@@ -469,11 +469,15 @@ describe('signed profiles', () => {
 		expect(got).toMatchObject({ displayName: 'Thief', invalid: true, fields: { name: 'Thief', bio: '', avatar: '', banner: '' }, toConfirm: { name: 'Thief', bio: '' } });
 	});
 
-	it('an older copy and no answer are doubtful when verified, nothing else is', () => {
-		expect(doubtful(p({ outdated: true }))).toBe(true);
-		expect(doubtful(p({ problem: 'no_answer' }))).toBe(true);
-		expect(doubtful(p())).toBe(false);
-		expect(doubtful(p({ state: 'unsigned', problem: 'signed_before' }))).toBe(false);
-		expect(doubtful(p({ state: 'unchecked', problem: 'no_answer' }))).toBe(false);
+	it('the card says in one line what is not right, and nothing of a profile that was never signed', () => {
+		const old = 'Could not be checked just now. It may be an older version.';
+		expect(profileNote(p({ outdated: true }))).toBe(old);
+		expect(profileNote(p({ problem: 'no_answer' }))).toBe(old);
+		expect(profileNote(p({ state: 'unchecked', problem: 'no_answer' }))).toBe('Could not be checked just now.');
+		expect(profileNote(p({ state: 'unchecked', problem: 'in_future' }))).toBe('Could not be checked just now.');
+		expect(profileNote(p({ state: 'unsigned', problem: 'signed_before' }))).toBe('This profile was signed before, but is not now.');
+		expect(profileNote(p({ state: 'invalid', problem: 'bad_signature' }))).toBe('This profile is not right, so only the address is shown.');
+		expect(profileNote(p({ state: 'unsigned', problem: null }))).toBeUndefined();
+		expect(profileNote(p())).toBeUndefined();
 	});
 });

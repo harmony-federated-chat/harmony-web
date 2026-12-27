@@ -6,6 +6,7 @@
  * `real/map.rs` and the event mapping of `real/live.rs`.
  */
 
+import { DOUBT_NOTE, INVALID_NOTE, UNCHECKED_NOTE, UNSIGNED_NOTE } from '../logic/own-profile';
 import type * as W from './wasm-api';
 import { layout, pins } from './wasm-spaces';
 import type { StatusEmoji, UserStatus } from '../logic/status';
@@ -486,8 +487,13 @@ export function toWireFields<E extends string | null>(values: Partial<ProfileFie
 	return Object.fromEntries(Object.entries(values).map(([k, v]) => [PROFILE_KEYS[k as keyof ProfileFields], v === '' ? empty : v]));
 }
 
-/** Verified, but perhaps not what the account says now. */
-export const doubtful = (p: W.Profile) => p.state === 'verified' && (p.outdated || p.problem !== null);
+/** What the card says about a profile that is not as it should be. */
+export function profileNote(p: W.Profile): string | undefined {
+	if (p.state === 'invalid') return INVALID_NOTE;
+	if (p.state === 'unsigned' && p.problem === 'signed_before') return UNSIGNED_NOTE;
+	if (p.state === 'verified') return p.outdated || p.problem !== null ? DOUBT_NOTE : undefined;
+	return p.state === 'unchecked' || p.problem === 'no_answer' ? UNCHECKED_NOTE : undefined;
+}
 
 export function toOwnProfile(p: W.Profile): OwnProfile {
 	const fields: ProfileFields = {

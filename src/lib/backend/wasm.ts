@@ -104,7 +104,7 @@ import {
 	toDmRequest,
 	isText,
 	toEvents,
-	doubtful,
+	profileNote,
 	toOwnProfile,
 	toWireFields,
 	toBackupStatus,
@@ -125,7 +125,6 @@ import {
 	toSticker,
 	userOf
 } from './wasm-map';
-import { DOUBT_NOTE } from '../logic/own-profile';
 import {
 	auditItem,
 	colorBits,
@@ -2158,7 +2157,7 @@ export class WasmBackend implements Backend {
 			note = `${server} could not be asked for the full profile (${e instanceof Error ? e.message : e}); this is what is known.`;
 			return null;
 		});
-		if (root && doubtful(root)) note = DOUBT_NOTE;
+		if (root) note = profileNote(root);
 		let name: string | null | undefined = root?.display_name?.trim() || null;
 		let roles: Role[] = [];
 		let joined: number | undefined;

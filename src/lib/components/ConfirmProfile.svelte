@@ -39,7 +39,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<div class="who">
 				<Avatar id={app.me.id} name={own.displayName} size={64} picture={avatar} />
 				<div>
-					<strong>{own.displayName}</strong>
+					<strong>{own.toConfirm?.name === '' ? 'No name chosen' : own.displayName}</strong>
 					<div class="muted">{app.me.handle}</div>
 					{#if !avatar}<div class="muted">No picture</div>{/if}
 				</div>
@@ -49,7 +49,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if failed}<p class="error" role="alert">A picture could not be loaded.</p>{/if}
 		{#if app.own.error}<p class="error" role="alert">{app.own.error}</p>{/if}
 		<div class="buttons">
-			<button class="btn primary" disabled={app.own.busy || unseen} onclick={() => app.own.confirm()}>Yes, keep it</button>
+			<button class="btn primary" disabled={app.own.busy || app.own.settling || unseen} onclick={() => app.own.confirm()}>Yes, keep it</button>
 			<button class="btn" onclick={change}>Change it</button>
 		</div>
 	{/if}
@@ -87,8 +87,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font-size: 0.85rem;
 	}
 	.bio {
-		max-height: 9rem;
-		overflow-y: auto;
 		margin: 0;
 		padding: 0.7rem 0.8rem;
 		white-space: pre-wrap;

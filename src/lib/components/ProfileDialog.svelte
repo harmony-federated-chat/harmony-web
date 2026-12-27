@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
 	import type { ProfileFields, ProfileView } from '../backend/types';
-	import { seenPicture } from '../logic/own-profile';
+	import { seenBio, seenPicture } from '../logic/own-profile';
 	import { dateText } from '../logic/profile';
 	import { cardActions, cardFacts, roleChips, ROLE_LIMIT } from '../logic/profile-card';
 	import { communityPath } from '../logic/routes';
@@ -37,8 +37,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let allBio = $state(false);
 	let allRoles = $state(false);
 	let bioCut = $state(false);
-	/** Whether the bio was measured: until then it may be cut. */
-	let measured = $state(false);
+	/** The bio that was last measured as wholly readable here; `null` if it was not. */
+	let readable = $state<string | null>(null);
 
 	/** A fresh list of what can be changed, from the roles the profile shows. */
 	async function loadRoles(v: ProfileView) {
@@ -81,7 +81,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		view = null;
 		roles = null;
 		error = null;
-		menu = adding = allBio = allRoles = measured = false;
+		menu = adding = allBio = allRoles = false;
+		readable = null;
 		app.backend.profileOf(t.userId, { communityId: t.communityId }).then(
 			(v) => {
 				if (t !== app.profileOpen) return;
@@ -112,7 +113,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!own || !mine || !target) return;
 		const seen: Partial<ProfileFields> = {};
 		if (own.name !== undefined) seen.name = own.name;
-		if (own.bio === '' || (own.bio !== undefined && measured && (!bioCut || allBio))) seen.bio = own.bio;
+		if (own.bio === '' || (own.bio !== undefined && own.bio === readable)) seen.bio = own.bio;
 		for (const key of ['avatar', 'banner'] as const) {
 			const id = own[key];
 			if (id === undefined) continue;
@@ -149,17 +150,23 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			: undefined
 	);
 
-	/** Whether the bio is longer than what shows of it. */
-	function measure(el: HTMLElement) {
+	/** Whether the bio is longer than what shows of it, and whether all of it can be read; measured
+	 * again for another text, and when a spoiler is uncovered. */
+	const measure = (text: string) => (el: HTMLElement) => {
 		const check = () => {
 			bioCut = el.scrollHeight > el.clientHeight + 1;
-			measured = true;
+			readable = seenBio(el, text);
 		};
 		const sizes = new ResizeObserver(check);
 		sizes.observe(el);
 		if (el.firstElementChild) sizes.observe(el.firstElementChild);
-		return () => sizes.disconnect();
-	}
+		const changes = new MutationObserver(check);
+		changes.observe(el, { childList: true, subtree: true });
+		return () => {
+			sizes.disconnect();
+			changes.disconnect();
+		};
+	};
 
 	async function message() {
 		if (!target) return;
@@ -247,11 +254,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if facts && view}
 					{#if facts.bio}
 						<div>
-							<div class="bio" class:all={allBio} {@attach measure}><div><Markdown blocks={app.markdown(facts.bio)} ctx={app.mdContext()} /></div></div>
+							<div class="bio" class:all={allBio} {@attach measure(facts.bio)}><div><Markdown blocks={app.markdown(facts.bio)} ctx={app.mdContext()} /></div></div>
 							{#if bioCut || allBio}<button class="link quiet" onclick={() => (allBio = !allBio)}>{allBio ? 'Show less' : 'Show all'}</button>{/if}
 						</div>
 					{/if}
-					{#if view.note}<p class="quiet">{view.note}</p>{/if}
+					{#if view.note && !masked}<p class="quiet">{view.note}</p>{/if}
 					{#if chips.held.length || chips.addable.length}
 						<ul class="roles" aria-label="Roles">
 							{#each held as r (r.id)}

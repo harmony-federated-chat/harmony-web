@@ -1472,7 +1472,7 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		const bad = await b.profileOf(BOB, {});
 		expect(bad).toMatchObject({ hasAvatar: false, hasBanner: false });
 		expect(bad.bio).toBeUndefined();
-		expect(bad.note).toBeUndefined();
+		expect(bad.note).toBe('This profile is not right, so only the address is shown.');
 		// The address, not the name a member list had from the server.
 		expect(await b.displayNameOf(BOB)).toBe('bob');
 		state = 'verified';

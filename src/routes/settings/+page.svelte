@@ -337,11 +337,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<div class="card col">
 					<label for="bio"><strong>Your bio</strong></label>
 					<span class="muted">Shown on your profile. Enter starts a new line.</span>
-					<textarea id="bio" class="input" rows="4" placeholder="Tell people about yourself" value={bioDraft ?? own?.fields.bio ?? ''} oninput={(e) => (bioDraft = e.currentTarget.value)}></textarea>
-					<div class="row">
-						<button class="btn primary" onclick={saveBio}>Save</button>
-						<button class="btn" onclick={() => { editingBio = false; bioDraft = null; }}>Cancel</button>
-					</div>
+					{#if own}
+						<textarea id="bio" class="input" rows="4" placeholder="Tell people about yourself" value={bioDraft ?? own?.fields.bio ?? ''} oninput={(e) => (bioDraft = e.currentTarget.value)}></textarea>
+						<div class="row">
+							<button class="btn primary" onclick={saveBio}>Save</button>
+							<button class="btn" onclick={() => { editingBio = false; bioDraft = null; }}>Cancel</button>
+						</div>
+					{:else if app.own.failed}
+						<p class="error" role="alert">Your profile could not be loaded.</p>
+						<div class="row"><button class="btn" onclick={() => void app.own.load().catch(() => {})}>Try again</button></div>
+					{:else}
+						<span class="muted">Loading…</span>
+					{/if}
 				</div>
 			{/if}
 			{#if profileNote}<p class="muted" role="status">{profileNote}</p>{/if}

@@ -8,6 +8,8 @@ import { CHANGED_NOTE, editValues } from '../logic/own-profile';
 
 /** How long after "could not be checked" the profile is asked for again. */
 const RETRY_MS = 10_000;
+/** How long the question cannot be answered after its values changed under it. */
+const SETTLE_MS = 1500;
 
 /** The own profile, and the question about it. */
 export class OwnProfileState {
@@ -16,6 +18,13 @@ export class OwnProfileState {
 	asking = $state(false);
 	busy = $state(false);
 	error = $state<string | null>(null);
+	/** The profile could not be loaded. */
+	failed = $state(false);
+	/** The values asked about have just changed: not read yet. */
+	settling = $state(false);
+	private settle: ReturnType<typeof setTimeout> | undefined;
+	/** Raised by each save and by a sign-out: what was asked for before is out of date. */
+	private generation = 0;
 	/** What was reported as seen, so that it is told once. */
 	private told = '';
 	private retried = false;
@@ -23,58 +32,90 @@ export class OwnProfileState {
 
 	constructor(
 		private backend: Backend,
-		private changed: (now: OwnProfile, before: OwnProfile | null) => void
+		private changed: (now: OwnProfile, before: OwnProfile | null) => void,
+		private account: () => string | null
 	) {}
+
+	/** Whether an answer asked for now has been overtaken: by a save, a sign-out or another account. */
+	private overtaken(): () => boolean {
+		const generation = this.generation;
+		const account = this.account();
+		return () => generation !== this.generation || account !== this.account();
+	}
 
 	apply(now: OwnProfile) {
 		const before = this.profile;
 		if (JSON.stringify(before) === JSON.stringify(now)) return;
 		this.profile = now;
+		this.failed = false;
+		const asked = (p: OwnProfile) => JSON.stringify([p.displayName, p.fields, p.toConfirm]);
+		if (this.asking && before && asked(before) !== asked(now)) {
+			this.settling = true;
+			clearTimeout(this.settle);
+			this.settle = setTimeout(() => (this.settling = false), SETTLE_MS);
+		}
 		if (!now.toConfirm) this.asking = false;
 		this.told = '';
 		this.changed(now, before);
 		// Right after a sign-out the question can come later than the first answer.
 		if (now.unsure && !this.retried) {
 			this.retried = true;
-			this.retry = setTimeout(() => void this.backend.ownProfileShown({}).then((p) => this.apply(p), () => {}), RETRY_MS);
+			const late = this.overtaken();
+			this.retry = setTimeout(() => void this.backend.ownProfileShown({}).then((p) => late() || this.apply(p), () => {}), RETRY_MS);
 		}
 	}
 
 	reset() {
 		clearTimeout(this.retry);
+		clearTimeout(this.settle);
+		this.generation++;
 		this.profile = null;
-		this.asking = this.retried = false;
+		this.error = null;
+		this.asking = this.retried = this.busy = this.failed = this.settling = false;
 		this.told = '';
 	}
 
 	async load() {
-		this.apply(await this.backend.myProfile());
+		const late = this.overtaken();
+		try {
+			const now = await this.backend.myProfile();
+			if (!late()) this.apply(now);
+		} catch (e) {
+			if (!late()) this.failed = true;
+			throw e;
+		}
 	}
 
 	shown(values: Partial<ProfileFields>) {
 		const key = JSON.stringify(values);
 		if (key === '{}' || key === this.told) return;
 		this.told = key;
+		const late = this.overtaken();
 		void this.backend.ownProfileShown(values).then(
-			(p) => this.apply(p),
-			() => (this.told = '')
+			(p) => late() || this.apply(p),
+			() => late() || (this.told = '')
 		);
 	}
 
 	/** Runs a change; when another device was first, loads again and says so. */
 	private async run(change: () => Promise<OwnProfile>): Promise<boolean> {
+		this.generation++;
+		const late = this.overtaken();
 		this.busy = true;
 		this.error = null;
 		try {
-			this.apply(await change());
+			const now = await change();
+			if (!late()) this.apply(now);
 			return true;
 		} catch (e) {
+			if (late()) return false;
+			if (!this.profile) this.failed = true;
 			const stale = (e as { status?: number }).status === 409;
 			if (stale) await this.load().catch(() => {});
 			this.error = stale ? CHANGED_NOTE : plainText(e);
 			return false;
 		} finally {
-			this.busy = false;
+			if (!late()) this.busy = false;
 		}
 	}
 
@@ -89,7 +130,7 @@ export class OwnProfileState {
 	}
 
 	async confirm(): Promise<boolean> {
-		const values = this.profile?.toConfirm;
+		const values = this.settling ? null : this.profile?.toConfirm;
 		return values ? this.run(() => this.backend.confirmProfile(values)) : false;
 	}
 }

@@ -64,6 +64,8 @@ describe('signed profiles in the app', () => {
 		await app.own.confirm();
 		expect(app.own.asking).toBe(true);
 		expect(app.own.profile?.toConfirm).toEqual({ bio: 'Newer' });
+		// New values under the question: they are read first.
+		await new Promise((r) => setTimeout(r, 1600));
 		await app.own.confirm();
 		expect(app.own.asking).toBe(false);
 	});
