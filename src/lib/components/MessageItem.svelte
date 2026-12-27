@@ -698,6 +698,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.hint {
 		color: var(--text-faint);
 	}
+	/* What is pressed is no part of the text: copying messages leaves it out. */
+	.toolbar,
+	.reactions,
+	.attachments .btn {
+		-webkit-user-select: none;
+		user-select: none;
+	}
 	.toolbar {
 		position: absolute;
 		bottom: 100%;

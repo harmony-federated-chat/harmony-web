@@ -60,7 +60,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="invite" role="group" aria-label={name ? `Invite to ${preview?.kind === 'dm' ? 'chat with ' : ''}${name}` : `Invite on ${server}`} {@attach visible}>
 	{#if preview}
 		<div class="head">
-			<Avatar id={invite.code} {name} size={44} square={preview.kind !== 'dm'} />
+			<Avatar
+				id={invite.code}
+				{name}
+				size={44}
+				square={preview.kind !== 'dm'}
+				picture={preview.icon ? { inviteIcon: preview.icon, host: invite.host ?? undefined } : undefined}
+			/>
 			<div class="names">
 				<strong>{name}</strong>
 				<span>
