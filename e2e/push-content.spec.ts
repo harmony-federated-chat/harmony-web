@@ -64,6 +64,8 @@ const closeApp = (page: Page) => page.goto('/icons/icon-192.png');
 async function choose(page: Page, label: string) {
 	await page.goto('/settings');
 	await page.getByRole('radio', { name: label }).check();
+	// A reload right away would cut the writing short.
+	await page.waitForTimeout(500);
 	await page.reload();
 	await expect(page.getByRole('radio', { name: label })).toBeChecked();
 	await closeApp(page);

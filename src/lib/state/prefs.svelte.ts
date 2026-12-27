@@ -56,7 +56,7 @@ export class PrefsState {
 	/** What the notifications of this device say of a message, also while the app is closed. */
 	pushChoice = $state<PushChoice>('message');
 	/** Until it is read, notifications say nothing about the message. */
-	private choiceRead = false;
+	choiceRead = $state(false);
 
 	/** The notification settings dialog of a community or channel. */
 	notifDialog = $state<{ scope: Scope; id: Id } | null>(null);

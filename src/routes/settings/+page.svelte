@@ -397,7 +397,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<legend>What notifications show on this device</legend>
 					{#each pushChoices as c}
 						<label class="radio">
-							<input type="radio" name="push-content" value={c.id} checked={app.prefs.pushChoice === c.id} onchange={() => app.prefs.choosePush(c.id)} />
+							<input type="radio" name="push-content" value={c.id} disabled={!app.prefs.choiceRead} checked={app.prefs.pushChoice === c.id} onchange={() => app.prefs.choosePush(c.id)} />
 							{c.label}
 						</label>
 					{/each}
