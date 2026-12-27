@@ -81,6 +81,8 @@ export class PrefsState {
 
 	/** The arrangement on screen is the server's as of now: only then may it be saved over it. */
 	private railFresh = false;
+	/** The pins have been read from the server: before that a save would replace them. */
+	private pinsKnown = false;
 	/** A part of the last load failed. */
 	loadFailed = false;
 
@@ -107,7 +109,10 @@ export class PrefsState {
 		}
 		this.railFresh = !!layout && communitiesKnown;
 		if (layout && communitiesKnown) this.rail.setLayout(layout, ids);
-		if (pins) this.pinned = pins;
+		if (pins) {
+			this.pinned = pins;
+			this.pinsKnown = true;
+		}
 		this.loadFailed = !notif || !layout || !pins;
 		if (receipts) this.receipts.setSettings(receipts);
 		this.timer ??= setInterval(() => (this.now = Date.now()), 30_000);
@@ -240,6 +245,10 @@ export class PrefsState {
 	}
 
 	private async editPins(community: Id, edit: (pins: Id[]) => boolean) {
+		if (!this.pinsKnown) {
+			this.app.error = 'Your pinned channels are not loaded yet, so this change was not saved. Try again in a moment.';
+			return;
+		}
 		const pins = this.live(community);
 		if (!edit(pins)) return;
 		clearTimeout(this.railTimer);
@@ -342,6 +351,7 @@ export class PrefsState {
 		clearTimeout(this.railTimer);
 		this.railTimer = setTimeout(() => {
 			this.pinned = pins;
+			this.pinsKnown = true;
 			this.rail.setLayout(layout, this.app.communities.map((c) => c.id));
 			this.railFresh = true;
 		}, 250);
