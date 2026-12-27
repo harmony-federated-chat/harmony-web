@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The installable app on a production build: manifest, service worker, offline shell, Cache Storage.
+import { createServer } from 'node:http';
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
 
@@ -35,6 +36,11 @@ test('the manifest is linked and meets the installability requirements', async (
 test('offline reload shows the shell and the reconnect banner; back online clears it', async ({ page, context }) => {
 	await controlled(page);
 	await expect(page.getByRole('status').filter({ hasText: /offline/i })).toHaveCount(0);
+	// A short loss is not told.
+	await context.setOffline(true);
+	await page.waitForTimeout(2000);
+	await expect(page.getByRole('status').filter({ hasText: /offline/i })).toHaveCount(0);
+	await context.setOffline(false);
 	await context.setOffline(true);
 	await page.reload();
 	// The app itself ran from the cached shell (an error page would not set this title).
@@ -189,4 +195,57 @@ test('push is registered at every server the account is on, one worker registrat
 	await page.getByRole('button', { name: 'Sign out', exact: true }).click();
 	await expect.poll(() => log.filter((l) => l === 'unsubscribe').length).toBe(2);
 	await expect.poll(scopes).toEqual(['/']);
+});
+
+// A new version: the same worker with another text, as the browser compares them.
+test('Reload works in both tabs, and a new version is taken at the next start', async ({ context, page }) => {
+	// A server in front that changes the worker: Playwright does not route what the browser fetches
+	// to look for an update.
+	let version = 0;
+	const front = createServer(async (req, res) => {
+		const from = await fetch(`http://localhost:${process.env.PWA_PORT ?? 4174}${req.url}`);
+		const type = { 'content-type': from.headers.get('content-type') ?? '', 'cache-control': 'no-cache' };
+		res.writeHead(from.status, type);
+		res.write(Buffer.from(await from.arrayBuffer()));
+		res.end(req.url === '/service-worker.js' ? `\n// version ${version}` : '');
+	});
+	await new Promise<void>((done) => front.listen(0, 'localhost', done));
+	const origin = `http://localhost:${(front.address() as { port: number }).port}`;
+	const open = async (p: Page) => {
+		await p.goto(`${origin}/login`);
+		await p.waitForFunction(() => !!navigator.serviceWorker.controller);
+	};
+	const update = async (p: Page) => {
+		version++;
+		await p.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update()));
+	};
+	const loads = (p: Page) => p.evaluate(() => performance.timeOrigin);
+	const waits = (p: Page) => p.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())!.waiting);
+	const reload = (p: Page) => p.getByRole('button', { name: 'Reload' });
+
+	await open(page);
+	const other = await context.newPage();
+	await open(other);
+	await update(page);
+	await expect(reload(page)).toBeVisible();
+	await expect(reload(other)).toBeVisible();
+	for (const p of [page, other]) {
+		const before = await loads(p);
+		await reload(p).click();
+		await expect.poll(() => loads(p).catch(() => before)).not.toBe(before);
+		await expect(p).toHaveTitle(/Harmony/);
+		await expect(reload(p)).toHaveCount(0);
+	}
+	await other.close();
+
+	// Pressing nothing: closed and opened again.
+	await expect(page.getByText('Weekend build crew').first()).toBeVisible();
+	await page.waitForTimeout(1000);
+	await update(page);
+	await expect(reload(page)).toBeVisible();
+	await page.goto(`${origin}/login`);
+	await expect.poll(() => waits(page).catch(() => true)).toBe(false);
+	await expect(reload(page)).toHaveCount(0);
+	front.closeAllConnections();
+	front.close();
 });

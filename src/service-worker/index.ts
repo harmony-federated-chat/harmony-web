@@ -39,7 +39,7 @@ const active = immutable.length > 0;
 const root = sw.registration.scope === appRoot;
 
 sw.addEventListener('install', (event) => {
-	// No skipWaiting here: a new version waits until the page asks (a 'SKIP_WAITING' message), so
+	// No skipWaiting here: a new version waits until the page asks (a message), so
 	// the app never swaps its code under an open session.
 	if (!active || !root) return;
 	// Asked of the server, not of the browser's HTTP cache: the shell must be this version's.
@@ -65,6 +65,14 @@ sw.addEventListener('activate', (event) => {
 
 sw.addEventListener('message', (event) => {
 	if (root && event.data?.type === 'SKIP_WAITING') void sw.skipWaiting();
+	// An app that just started: other tabs would lose the files of their version.
+	if (root && event.data?.type === 'SKIP_WAITING_IF_ALONE') {
+		event.waitUntil(
+			sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
+				if (open.length <= 1) void sw.skipWaiting();
+			})
+		);
+	}
 	// Notifications were turned on.
 	if (root && event.data?.type === 'PUSH_ON') event.waitUntil(cachedPushWasm().catch(() => {}));
 });
@@ -90,6 +98,8 @@ const DATABASE = 'harmony';
 const SESSION = 'default';
 // A push must show something soon, or the browser shows a text of its own.
 const READ_MS = 5000;
+// The longest a push may keep this worker busy, with the first load of the reader.
+const PUSH_MS = 30_000;
 // The core gives up a little before. A tab that waits for the lock for a second says that the app is
 // open somewhere else.
 const CONNECT_MS = 950;
@@ -177,7 +187,8 @@ sw.addEventListener('push', (event) => {
 		}
 	};
 	// A first push may show before the reader is there: the next one finds it.
-	event.waitUntil(answerPush(onlyOneOf, notificationFor(payload).tag, show, () => ready));
+	// Not for ever: a new version takes over only when nothing is under way here.
+	event.waitUntil(Promise.race([answerPush(onlyOneOf, notificationFor(payload).tag, show, () => ready), later(PUSH_MS)]));
 });
 
 sw.addEventListener('notificationclick', (event) => {

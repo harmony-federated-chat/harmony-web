@@ -7,15 +7,30 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const offline = $derived(!app.pwa.online || app.connected === false);
+	// A phone that wakes the app has lost the connection for a second or two: said only when it
+	// takes longer while somebody looks.
+	const PATIENCE_MS = 4000;
+	let visible = $state(document.visibilityState === 'visible');
+	let told = $state(false);
+	$effect(() => {
+		if (!offline || !visible) {
+			told = false;
+			return;
+		}
+		const timer = setTimeout(() => (told = true), PATIENCE_MS);
+		return () => clearTimeout(timer);
+	});
 </script>
 
-{#if offline}
+<svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
+
+{#if told}
 	<div class="banner" role="status">You are offline. Harmony reconnects when the network is back.</div>
 {/if}
 {#if app.pwa.updateReady}
 	<div class="banner update" role="status">
 		<span>New version available.</span>
-		<button onclick={() => app.pwa.applyUpdate(() => location.reload())}>Reload</button>
+		<button disabled={app.pwa.updating} onclick={() => app.pwa.applyUpdate(() => location.reload())}>{app.pwa.updating ? 'Reloading…' : 'Reload'}</button>
 	</div>
 {/if}
 

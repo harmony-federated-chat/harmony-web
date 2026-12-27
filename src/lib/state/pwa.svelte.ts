@@ -8,12 +8,31 @@ export interface InstallEvent {
 	userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+/** A version of the service worker, as far as it is used here. */
+interface Version {
+	postMessage(m: unknown): void;
+	state?: string;
+}
+interface Registration {
+	waiting: Version | null;
+	update(): Promise<unknown>;
+}
+
+/** How long the page waits for the new version to take control before it reloads anyway. */
+const TAKE_OVER_MS = 3000;
+/** How often an app that comes back to the screen looks for a new version at most. */
+const LOOK_AGAIN_MS = 60 * 1000;
+
 /** The installable-app state: the network, the install prompt and a waiting new version. */
 export class Pwa {
 	online = $state(true);
 	updateReady = $state(false);
 	private installEvent = $state<InstallEvent | null>(null);
-	private worker: { postMessage(m: unknown): void } | null = null;
+	/** Reload was pressed; the page goes in a moment. */
+	updating = $state(false);
+	private worker: Version | null = null;
+	private registration: Registration | null = null;
+	private looked = 0;
 
 	get canInstall() {
 		return this.installEvent !== null;
@@ -37,25 +56,56 @@ export class Pwa {
 	}
 
 	/** A new version is installed and waiting for the page to let it take over. */
-	waiting(worker: { postMessage(m: unknown): void }) {
+	waiting(worker: Version) {
 		this.worker = worker;
 		this.updateReady = true;
 	}
 
-	/** Activates the waiting version, then `reload` (once it has taken control). */
+	/** Lets the waiting version take over, then `reload`: when it is in control, at once if it is
+	 * already (another tab let it), and in any case soon. */
 	applyUpdate(reload: () => void) {
-		if (!this.worker) return;
-		navigator.serviceWorker?.addEventListener('controllerchange', reload, { once: true });
-		this.worker.postMessage({ type: 'SKIP_WAITING' });
+		if (!this.worker || this.updating) return;
+		this.updating = true;
+		let gone = false;
+		const go = () => {
+			if (gone) return;
+			gone = true;
+			this.updating = false;
+			reload();
+		};
+		// A newer one may have replaced the one that was announced.
+		const next = this.registration?.waiting ?? ((this.worker.state ?? 'installed') === 'installed' ? this.worker : null);
+		if (!next) return go();
+		navigator.serviceWorker?.addEventListener('controllerchange', go, { once: true });
+		setTimeout(go, TAKE_OVER_MS);
+		next.postMessage({ type: 'SKIP_WAITING' });
+	}
+
+	/** The app just started and a version waits: it takes over now, before anything is begun here,
+	 * unless Harmony is open in another tab too. The offer stays if that takes long. */
+	private takeOverAtStart(next: Version, reload: () => void) {
+		const until = Date.now() + TAKE_OVER_MS;
+		navigator.serviceWorker.addEventListener('controllerchange', () => !this.updating && Date.now() < until && reload(), { once: true });
+		next.postMessage({ type: 'SKIP_WAITING_IF_ALONE' });
+	}
+
+	/** Looks for a new version, not more often than each minute. */
+	private look() {
+		if (Date.now() - this.looked < LOOK_AGAIN_MS) return;
+		this.looked = Date.now();
+		void this.registration?.update().catch(() => {});
 	}
 
 	/** Wires the browser events; returns the cleanup. Call once, from the root layout. */
-	start(): () => void {
+	start(reload: () => void = () => location.reload()): () => void {
 		this.online = navigator.onLine;
 		const on = () => this.setOnline(true);
 		const off = () => this.setOnline(false);
 		const install = (e: Event) => this.captureInstall(e as unknown as InstallEvent);
 		const installed = () => (this.installEvent = null);
+		// A phone puts the app to sleep instead of closing it, and timers sleep with it.
+		const shown = () => document.visibilityState === 'visible' && this.look();
+		document.addEventListener('visibilitychange', shown);
 		window.addEventListener('online', on);
 		window.addEventListener('offline', off);
 		window.addEventListener('beforeinstallprompt', install);
@@ -64,7 +114,12 @@ export class Pwa {
 		if (sw) {
 			void sw.getRegistration().then((reg) => {
 				if (!reg) return;
-				if (reg.waiting && sw.controller) this.waiting(reg.waiting);
+				this.registration = reg;
+				this.looked = Date.now();
+				if (reg.waiting && sw.controller) {
+					this.waiting(reg.waiting);
+					this.takeOverAtStart(reg.waiting, reload);
+				}
 				const watch = (next: ServiceWorker | null) =>
 					next?.addEventListener('statechange', () => {
 						if (next.state === 'installed' && sw.controller) this.waiting(next);
@@ -73,11 +128,12 @@ export class Pwa {
 				watch(reg.installing);
 				reg.addEventListener('updatefound', () => watch(reg.installing));
 				// An open tab checks for a new version now and then.
-				const timer = setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000);
+				const timer = setInterval(() => this.look(), 60 * 60 * 1000);
 				this.stopTimer = () => clearInterval(timer);
 			});
 		}
 		return () => {
+			document.removeEventListener('visibilitychange', shown);
 			window.removeEventListener('online', on);
 			window.removeEventListener('offline', off);
 			window.removeEventListener('beforeinstallprompt', install);
