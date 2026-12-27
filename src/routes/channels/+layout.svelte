@@ -81,8 +81,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		};
 	});
 
-	afterNavigate(() => {
-		app.navOpen = false;
+	afterNavigate((nav) => {
+		if (!app.keepNav) app.navOpen = false;
+		// A community without a known channel goes on to its first one by itself.
+		if (nav.to?.params?.channel || isDm) app.keepNav = false;
 		app.phoneView = null;
 	});
 

@@ -304,6 +304,8 @@ export class AppState {
 	private watching = $state<Record<Id, number>>({});
 	theme = $state<Theme>('dark');
 	navOpen = $state(false);
+	/** A community was picked in the drawer: it stays open over the page, to pick a channel in. */
+	keepNav = false;
 	/** A new account: nothing to list and no community to open (not known after a failed load). */
 	get empty(): boolean {
 		return !this.communities.length && !this.listedDms.length && !this.error;

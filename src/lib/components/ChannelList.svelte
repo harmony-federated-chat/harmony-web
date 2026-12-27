@@ -147,6 +147,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	let menuAt = $state.raw<Point>({ x: 0, y: 0 });
 	const closeMenu = () => (manage.menu = null);
+	/** Escape from outside the menu too: the focus leaves it when the window changes its width. */
+	function escapeMenu(e: KeyboardEvent) {
+		if (e.key !== 'Escape') return;
+		const community = menuOpen;
+		manage.menu = null;
+		if (community) nameButton?.focus();
+	}
 
 	function menuOf(kind: 'channel' | 'category' | 'pinned', id: string, e: Event) {
 		// Notifications and pinning are the user's own; the rest needs manage channels.
@@ -161,7 +168,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<svelte:window onclick={() => (manage.menu = null)} onkeydown={(e) => e.key === 'Escape' && (manage.menu = null)} />
+<svelte:window onclick={() => (manage.menu = null)} onkeydown={escapeMenu} />
 
 {#snippet channelMenu(ch: { id: string; name: string }, catId: string, pinned: boolean)}
 	<div class="menu over" role="menu" aria-label="Channel {ch.name}" use:popMenu={{ at: menuAt, close: closeMenu }}>

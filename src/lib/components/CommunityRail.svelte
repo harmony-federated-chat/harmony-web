@@ -128,8 +128,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const activeCommunity = $derived(inDm ? undefined : page.params.community);
 
 	function go(communityId: string) {
+		app.keepNav = app.navOpen;
 		void goto(communityEntry(communityId, app.structure[communityId]));
-		onnavigate?.();
 	}
 </script>
 

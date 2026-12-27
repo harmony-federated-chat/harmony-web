@@ -84,6 +84,13 @@ test('the name of the community has the room', async ({ page }) => {
 	await page.keyboard.press('Escape');
 	await expect(menu).toBeHidden();
 	await expect(header.locator('.community-name')).toBeFocused();
+	// Also when the focus had left the menu, as a change of width can do.
+	await header.locator('.community-name').click();
+	await expect(menu.getByRole('menuitem').first()).toBeFocused();
+	await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await expect(header.locator('.community-name')).toBeFocused();
 });
 
 test('community settings, the windows and the lists look right', async ({ page }) => {

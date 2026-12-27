@@ -122,6 +122,22 @@ test('the navigation drawer opens and closes by tap and by swipe', async ({ page
 	await expect(drawer).toBeHidden();
 });
 
+test('picking a community in the drawer keeps its channels in view', async ({ page }) => {
+	const drawer = page.locator('.nav');
+	await tab(page, 'Communities').click();
+	// The first community is listed before any is picked: another one.
+	const other = rail(page).locator('.slot button.item').nth(1);
+	const name = (await other.getAttribute('title'))!;
+	await expect(drawer.locator('.community-name')).not.toHaveText(name);
+	await other.click();
+	await expect(drawer.locator('.community-name')).toHaveText(name);
+	await expect(page).toHaveURL(/\/channels\/(?!@me)[^/]+\/[^/]+/);
+	await expect(drawer).toBeVisible();
+	// The channel is what one goes to: then it closes.
+	await drawer.locator('a[href*="/channels/"]:not([href*="@me"])').first().click();
+	await expect(drawer).toBeHidden();
+});
+
 test('the member list is a drawer, by tap and by swipe', async ({ page }, info) => {
 	await openChannel(page);
 	const w = page.viewportSize()!.width;
