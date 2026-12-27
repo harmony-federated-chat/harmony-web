@@ -221,6 +221,46 @@ describe('device approval', () => {
 		expect(ui.notices.map((n) => n.session)).toEqual(['new', 'old']);
 		expect(ui.backup).toEqual({ exists: true, hasPasskey: true, hasRecoveryCode: false });
 	});
+
+	it('says that it knows the status before the sign-ins and the backup are in', async () => {
+		const never = () => new Promise<never>(() => {});
+		const { flow, ui } = setup({ approvalStatus: async () => 'waiting', waitingSignIns: never, backupStatus: never });
+		const known = vi.fn();
+		void flow.load(known);
+		await vi.waitFor(() => expect(known).toHaveBeenCalled());
+		expect(ui.state).toBe('waiting');
+	});
+
+	it('gives up on a status that does not come after 5 s, and takes it when it does', async () => {
+		vi.useFakeTimers();
+		let answer!: (s: string) => void;
+		const { flow, ui, toasts } = setup({
+			approvalStatus: () => new Promise((r) => (answer = r)),
+			waitingSignIns: async () => [],
+			backupStatus: async () => null
+		});
+		const known = vi.fn();
+		const loading = flow.load(known);
+		await vi.advanceTimersByTimeAsync(4_900);
+		expect(known).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(200);
+		expect(known).toHaveBeenCalled();
+		expect(toasts).toEqual(['Could not check this device: the server does not answer']);
+		answer('waiting');
+		await loading;
+		expect(ui.state).toBe('waiting');
+		vi.useRealTimers();
+	});
+
+	it('does not let a late status replace what an event said since', async () => {
+		let answer!: (s: string) => void;
+		const { flow, ui } = setup({ approvalStatus: () => new Promise((r) => (answer = r)), waitingSignIns: async () => [] });
+		const loading = flow.load();
+		flow.event({ type: 'approval.changed', approval: 'approved' });
+		answer('waiting');
+		await loading;
+		expect(ui.state).toBe('approved');
+	});
 });
 
 describe('"Approve" pressed before the new device has asked', () => {

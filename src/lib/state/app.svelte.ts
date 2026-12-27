@@ -540,7 +540,8 @@ export class AppState {
 		const list = this.tried(this.backend.listCommunities());
 		const dms = this.tried(this.backend.listDirectConversations());
 		const requests = this.backend.listDmRequests().catch(() => [] as DmRequest[]);
-		const approval = this.tried(this.approval.load()).then(() => {
+		// Only the status is waited for: the sign-ins and the backup fill in.
+		const approval = new Promise<void>((known) => void this.tried(this.approval.load(known)).then(() => known())).then(() => {
 			// A device that waits for approval must not see the app's frame first.
 			if (!gone()) this.ready = true;
 		});

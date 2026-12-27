@@ -99,6 +99,9 @@ export function methodLabel(method: string): string {
 
 const message = plainText;
 
+/** How long the start waits for this device's status before it goes on as after a failure. */
+const STATUS_WAIT_MS = 5_000;
+
 /** Why nothing is sent in an encrypted chat, or in the call there. */
 export function refusedText(e: Extract<BackendEvent, { type: 'signin.refused' }>): string {
 	const silent = e.inCall ? ' Your call sends no sound or picture until then.' : '';
@@ -136,6 +139,8 @@ export function heldLine({ userId, mine, reason }: Held): string {
 export class ApprovalFlow {
 	/** Counts the comparisons, so that a stopped one drops what it still hears. */
 	private comparison = 0;
+	/** Counts what events said of this device, which is newer than an answer still on its way. */
+	private changes = 0;
 
 	constructor(
 		private backend: Backend,
@@ -146,17 +151,27 @@ export class ApprovalFlow {
 	) {}
 
 	/** What a signed-in app asks at start: its own approval, the sign-ins that wait, and on a
-	 * waiting device the key backup. */
-	async load(): Promise<void> {
-		const [state, waiting] = await Promise.all([
-			this.backend.approvalStatus().catch((e) => {
-				this.toast(`Could not check this device: ${message(e)}`);
-				return null;
-			}),
-			this.backend.waitingSignIns().catch(() => [] as SignInNotice[])
-		]);
-		if (state) this.ui.state = state;
-		for (const n of [...waiting].reverse()) this.addNotice(n);
+	 * waiting device the key backup. `known` is called as soon as the approval is in, has failed or
+	 * takes too long; an answer that comes later is still taken. */
+	async load(known: () => void = () => {}): Promise<void> {
+		const signIns = this.backend.waitingSignIns().catch(() => [] as SignInNotice[]);
+		const before = this.changes;
+		let late = false;
+		const fail = (why: string) => this.toast(`Could not check this device: ${why}`);
+		const timer = setTimeout(() => {
+			late = true;
+			fail('the server does not answer');
+			known();
+		}, STATUS_WAIT_MS);
+		const state = await this.backend.approvalStatus().catch((e) => {
+			if (!late) fail(message(e));
+			return null;
+		});
+		clearTimeout(timer);
+		if (state && this.changes === before) this.ui.state = state;
+		known();
+		// A sign-in announced meanwhile is newer than those listed: it stays on top.
+		for (const n of await signIns) this.addNotice(n, true);
 		if (this.ui.state !== 'approved') {
 			this.ui.backup = await this.backend.backupStatus().catch(() => null);
 		}
@@ -179,6 +194,7 @@ export class ApprovalFlow {
 				this.ui.ownCode = e.code;
 				break;
 			case 'approval.changed':
+				this.changes++;
 				this.ui.state = e.approval;
 				if (e.approval === 'approved') this.approved();
 				break;
@@ -192,9 +208,10 @@ export class ApprovalFlow {
 		this.ui.freshArmed = false;
 	}
 
-	private addNotice(n: SignInNotice) {
+	private addNotice(n: SignInNotice, older = false) {
 		const old = this.ui.notices.find((x) => x.session === n.session);
 		if (old) old.approved ||= n.approved;
+		else if (older) this.ui.notices.push(n);
 		else this.ui.notices.unshift(n);
 	}
 
