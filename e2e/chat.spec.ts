@@ -1051,7 +1051,7 @@ test.afterEach(async ({ browser }, info) => {
 });
 
 test('an emoji of a community the reader is not in, in a channel, a reaction and a DM', async ({ browser }) => {
-	const [{ id: ALICE }, { id: BOB, name: BOB_NAME }] = [person('emil'), person('frida')];
+	const [{ id: ALICE }, { id: BOB, name: BOB_NAME }] = [person('tuva'), person('truls')];
 	const { a1, b, channelUrl } = await community(browser, ALICE, BOB);
 
 	// A community of Alice's own, with an emoji; Bob never joins it.
