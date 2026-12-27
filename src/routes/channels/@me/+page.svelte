@@ -3,7 +3,9 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import DmList from '../../../lib/components/DmList.svelte';
 	import Icon from '../../../lib/components/Icon.svelte';
+	import UserPanel from '../../../lib/components/UserPanel.svelte';
 	import { useApp } from '../../../lib/state/context';
 
 	const app = useApp();
@@ -17,7 +19,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <svelte:head><title>Direct messages · Harmony</title></svelte:head>
 
-<section>
+<!-- A phone has no list beside this page: the list is the page. -->
+{#if !empty}<div class="list"><DmList /><UserPanel /></div>{/if}
+<section class:listed={!empty}>
 	<button class="icon-btn menu" aria-label="Open navigation" onclick={() => (app.navOpen = true)}>
 		<Icon name="menu" />
 	</button>
@@ -38,6 +42,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </section>
 
 <style>
+	.list {
+		display: none;
+	}
 	section {
 		flex: 1;
 		display: grid;
@@ -77,6 +84,17 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	@media (max-width: 760px) {
 		.menu {
 			display: inline-grid;
+		}
+		.list {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+			min-width: 0;
+			min-height: 0;
+			background: var(--bg-sidebar);
+		}
+		.listed {
+			display: none;
 		}
 	}
 </style>

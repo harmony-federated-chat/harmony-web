@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { swipes } from '../swipe-action';
 	import type { Swipe } from '../logic/swipe';
 	import { untrack } from 'svelte';
@@ -133,7 +134,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="chat" use:swipes={onswipe}>
 	<div class="main" data-pane>
 		<header>
-			<button class="icon-btn menu" aria-label="Back" title="Channels and communities" onclick={() => (app.navOpen = true)}>
+			<button class="icon-btn menu" aria-label="Back" title={isChannel ? 'Channels and communities' : 'Direct messages'} onclick={() => (isChannel ? (app.navOpen = true) : void goto('/channels/@me'))}>
 				<Icon name="left" />
 			</button>
 			{#if isChannel}

@@ -3,13 +3,14 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { useApp } from '../state/context';
 	import Icon from './Icon.svelte';
 
 	/**
-	 * The bottom tab bar of a phone (hidden on wider windows): Communities and Messages open the
-	 * navigation drawer on the communities or the direct messages, Threads lists the threads of
+	 * The bottom tab bar of a phone (hidden on wider windows): Communities opens the
+	 * navigation drawer, Messages the list of conversations, Threads lists the threads of
 	 * the community and Search finds channels and messages (PhoneThreads, PhoneSearch).
 	 */
 	const app = useApp();
@@ -28,7 +29,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function messages() {
 		app.phoneView = null;
 		app.navTab = 'messages';
-		app.navOpen = true;
+		// A new account has no list yet; the drawer shows its message requests.
+		app.navOpen = app.empty;
+		if (!app.empty) void goto('/channels/@me');
 	}
 	function threads() {
 		app.navOpen = false;

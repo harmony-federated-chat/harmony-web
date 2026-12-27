@@ -57,6 +57,28 @@ test('the four tabs are there, big enough, inside the screen', async ({ page }, 
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-home.png` });
 });
 
+test('the start page is the list of conversations, over the whole screen', async ({ page }, info) => {
+	const list = page.getByRole('group', { name: 'Direct messages' });
+	await expect(list).toBeVisible();
+	expect((await list.boundingBox())!.width).toBeGreaterThan(page.viewportSize()!.width - 20);
+	await expect(page.getByText('Pick a conversation from the list')).toBeHidden();
+	await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
+	await expect(tab(page, 'Messages')).toHaveAttribute('aria-current', 'page');
+	await noOverflow(page);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-start.png` });
+	// The tab and the back arrow of a conversation lead to it, without the drawer.
+	await list.getByRole('link').first().click();
+	await expect(page.getByRole('log')).toBeVisible();
+	await page.getByRole('button', { name: 'Back', exact: true }).click();
+	await expect(list).toBeVisible();
+	await expect(page.locator('.nav')).toBeHidden();
+	await openChannel(page);
+	await tab(page, 'Messages').click();
+	await expect(list).toBeVisible();
+	await expect(page.locator('.nav')).toBeHidden();
+	await expect(page.getByRole('log')).toHaveCount(0);
+});
+
 test('Servers shows the rail and the channel list, Messages the DM list', async ({ page }, info) => {
 	await tab(page, 'Messages').click();
 	await expect(page.getByRole('group', { name: 'Direct messages' })).toBeVisible();
@@ -90,7 +112,7 @@ test('the navigation drawer opens and closes by tap and by swipe', async ({ page
 	const w = page.viewportSize()!.width;
 	const drawer = page.locator('.nav');
 	await expect(drawer).toBeHidden();
-	await page.getByRole('button', { name: 'Open navigation' }).click();
+	await tab(page, 'Communities').click();
 	await expect(drawer).toBeVisible();
 	await page.getByRole('button', { name: 'Close navigation' }).click({ position: { x: w - 8, y: 300 } });
 	await expect(drawer).toBeHidden();
