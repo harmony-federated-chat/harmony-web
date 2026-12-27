@@ -68,7 +68,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{#if big}
 			{@render fullButton()}
 		{/if}
-		<figcaption>{label(t)}{#if m && voice.isUnverified(m.connectionId)} <span class="unverified" aria-label="not verified">not verified</span>{/if}</figcaption>
+		<figcaption><span class="name">{label(t)}</span>{#if m && voice.isUnverified(m.connectionId)} <span class="unverified" aria-label="not verified">not verified</span>{/if}</figcaption>
 	</figure>
 {/snippet}
 
@@ -226,7 +226,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font-size: 0.8rem;
 		line-height: 1.2rem;
 	}
-	.name {
+	.tile:not(.big) figcaption .name,
+	.person .name {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -272,6 +273,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		height: 100%;
 		object-fit: contain;
 	}
+	/* A tile without video in the strip: the picture, with the name under it rather than over it. */
+	.tile:not(.big)[data-kind='avatar'] {
+		height: 90px;
+	}
+	.tile:not(.big) .avatar {
+		height: calc(100% - 1.5rem);
+		padding-top: 0.2rem;
+	}
+	.tile:not(.big)[data-kind='avatar'] figcaption {
+		display: flex;
+		flex-direction: column;
+		max-width: calc(100% - 0.6rem);
+		box-sizing: border-box;
+		line-height: 1.1;
+	}
 	.tile.speaking {
 		outline: 2px solid var(--ok);
 	}
@@ -287,6 +303,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.4rem;
 		overflow-x: auto;
 		flex: none;
+		/* Room for the speaking outline, which the scrolling would cut off. */
+		padding: 2px;
 	}
 	.whole {
 		position: absolute;
