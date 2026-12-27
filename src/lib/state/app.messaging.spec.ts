@@ -169,6 +169,43 @@ describe('the limit of the server', () => {
 	});
 });
 
+describe('sending files', () => {
+	const file = (name: string) => new File(['x'], name);
+
+	it('says why the server refused one: too large, or the storage is full', async () => {
+		const { app, backend, channel } = await start();
+		const upload = vi.spyOn(backend, 'uploadAttachment');
+		upload.mockRejectedValueOnce(new Error('That file is larger than this server takes.'));
+		await app.send(channel, 'big', [file('a')]);
+		expect(app.error).toBe('That file is larger than this server takes.');
+		app.error = null;
+		upload.mockRejectedValueOnce(new Error('QuotaExceeded (413): your files on this server are full'));
+		await app.send(channel, 'full', [file('b')]);
+		expect(app.error).toBe('your files on this server are full');
+	});
+
+	/** An upload that notes how many run at the same time. */
+	function counted(backend: MockBackend) {
+		const real = backend.uploadAttachment.bind(backend);
+		const seen = { now: 0, most: 0, names: [] as string[] };
+		vi.spyOn(backend, 'uploadAttachment').mockImplementation(async (c, f) => {
+			seen.most = Math.max(seen.most, ++seen.now);
+			await new Promise((r) => setTimeout(r, 1));
+			seen.now--;
+			seen.names.push(f.name);
+			return real(c, f);
+		});
+		return seen;
+	}
+
+	it('uploads the files of a message one after another', async () => {
+		const { app, backend, channel } = await start();
+		const seen = counted(backend);
+		await app.send(channel, 'three', [file('a'), file('b'), file('c')]);
+		expect(seen).toEqual({ now: 0, most: 1, names: ['a', 'b', 'c'] });
+	});
+});
+
 describe('reconnecting', () => {
 	it('lists the read states again when the connection comes up: what arrived meanwhile counts as unread', async () => {
 		const { app, backend } = await start();

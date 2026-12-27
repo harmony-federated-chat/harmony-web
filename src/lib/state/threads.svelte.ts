@@ -186,7 +186,9 @@ export class ThreadState {
 		if (f.sent?.key !== key) f.sent = { key, nonce: messageName() };
 		const { nonce } = f.sent;
 		try {
-			const attachments = await Promise.all(f.files.map((x) => this.backend.uploadAttachment(f.channel, x)));
+			// One after another, as for a message.
+			const attachments = [];
+			for (const x of f.files) attachments.push(await this.backend.uploadAttachment(f.channel, x));
 			const t = await this.backend.createForumPost(f.channel, title, {
 				content: text,
 				attachments,

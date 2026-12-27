@@ -16,7 +16,7 @@ describe('attachment limits', () => {
 		expect(mayAttach(10, 0, 1, DEFAULT_FILE_LIMIT)).not.toBeNull();
 		expect(mayAttach(8, 2, 1, DEFAULT_FILE_LIMIT)).not.toBeNull();
 		// The server's limit, not one of the app's: at it and one byte over.
-		const limit = { bytes: 52_481_536, megabytes: 50 };
+		const limit = { bytes: 52_481_520, megabytes: 50 };
 		expect(mayAttach(0, 0, limit.bytes, limit)).toBeNull();
 		expect(mayAttach(0, 0, limit.bytes + 1, limit)).toBe('That file is larger than 50 MB, the most this server takes.');
 		// A server that says nothing: what went before still goes.

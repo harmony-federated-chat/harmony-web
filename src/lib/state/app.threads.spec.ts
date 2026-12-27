@@ -97,6 +97,25 @@ describe('threads', () => {
 		expect(app.threads.deleting).toBeNull();
 	});
 
+	it('a forum post uploads its files one after another', async () => {
+		const { app, backend, channel } = await start();
+		const real = backend.uploadAttachment.bind(backend);
+		let now = 0;
+		let most = 0;
+		vi.spyOn(backend, 'uploadAttachment').mockImplementation(async (c, f) => {
+			most = Math.max(most, ++now);
+			await new Promise((r) => setTimeout(r, 1));
+			now--;
+			return real(c, f);
+		});
+		app.threads.askPost(channel);
+		app.threads.posting!.title = 'Files';
+		app.threads.posting!.body = 'Three.';
+		app.threads.posting!.files = ['a', 'b', 'c'].map((n) => new File(['x'], n));
+		expect(await app.threads.post()).toBeDefined();
+		expect(most).toBe(1);
+	});
+
 	it('a forum post is a thread with a first message', async () => {
 		const { app, channel } = await start();
 		app.threads.askPost(channel);

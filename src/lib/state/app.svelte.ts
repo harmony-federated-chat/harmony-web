@@ -1532,13 +1532,18 @@ export class AppState {
 		const conv = this.conversations[conversationId];
 		const job = this.outbox.get(nonce);
 		if (!conv || !job) return;
+		let refused: unknown;
 		try {
-			// Each finished upload is kept, also when another one fails.
-			const done = await Promise.allSettled(
-				job.files.map(async (f, i) => (job.uploaded[i] ??= await this.backend.uploadAttachment(conversationId, f)))
-			);
-			const failed = done.find((r) => r.status === 'rejected');
-			if (failed) throw failed.reason;
+			// One after another: each file is in memory several times while it goes. Each finished
+			// upload is kept, also when another one fails.
+			for (const [i, f] of job.files.entries()) {
+				try {
+					job.uploaded[i] ??= await this.backend.uploadAttachment(conversationId, f);
+				} catch (e) {
+					refused ??= e;
+				}
+			}
+			if (refused) throw refused;
 			const sent = await this.backend.sendMessage(conversationId, {
 				content: job.content,
 				replyTo: job.replyTo,
@@ -1572,6 +1577,8 @@ export class AppState {
 				}
 			}
 			conv.messages = markFailed(conv.messages, nonce);
+			// Why a file did not go: too large, the storage is full.
+			if (refused) this.error = plainText(refused);
 			// A held chat says why above the input field.
 			void this.loadHold(conversationId);
 			if (channelOpened(e)) {
