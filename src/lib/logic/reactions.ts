@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import type { EmojiPicture, Id, Reaction } from '../backend/types';
+import { parseToken } from './expressions';
 
 /** How many reacted: the server's count, or the people known. */
 export const reactionCount = (r: Reaction): number => r.count ?? r.userIds.length;
@@ -13,10 +14,18 @@ export function hasReacted(reaction: Reaction, userId: Id): boolean {
 /** What tells a reaction apart: the server's tag (two may show the same emoji), else its emoji. */
 export const reactionKey = (r: Reaction): string => r.tag ?? r.emoji;
 
+/** Which of the reactions there a choice of `emoji` means: this account's own, else (a Unicode
+ * emoji only) somebody's. A custom emoji of the same name may carry somebody else's picture: that
+ * is joined only by pressing it (its tag). */
+export function chosenReaction(reactions: Reaction[], emoji: string, userId: Id): Reaction | undefined {
+	const same = reactions.filter((r) => r.emoji === emoji);
+	return same.find((r) => hasReacted(r, userId)) ?? (parseToken(emoji) ? undefined : same[0]);
+}
+
 /** This account's reaction taken back, or added: with the reaction `tag` if there is one, else
- * with the first of `emoji`. */
+ * the one `chosenReaction` says, or a new one. */
 export function toggleReaction(reactions: Reaction[], emoji: string, userId: Id, tag?: string): Reaction[] {
-	const existing = reactions.find((r) => (tag ? r.tag === tag : r.emoji === emoji));
+	const existing = tag ? reactions.find((r) => r.tag === tag) : chosenReaction(reactions, emoji, userId);
 	if (!existing) return [...reactions, { emoji, userIds: [userId] }];
 	const counted = existing.count !== undefined;
 	if (hasReacted(existing, userId)) {
@@ -63,7 +72,8 @@ export function applyReactionEvent(
 		return [...reactions, { emoji: e.emoji, userIds: [], count: e.count, tag: e.tag, me: mine, ...(pictures ? { pictures } : {}) }];
 	}
 	const pictures = withPictures(existing.pictures, e.pictures);
-	return reactions
+	// Mine was shown without a tag, and the server counts it in this one.
+	return (mine && existing.tag ? reactions.filter((r) => r.tag || r.emoji !== existing.emoji) : reactions)
 		.map((r) => (r === existing ? { ...r, tag: e.tag, count: e.count, me: mine ? e.added : (r.me ?? false), ...(pictures ? { pictures } : {}) } : r))
 		.filter((r) => reactionCount(r) > 0);
 }

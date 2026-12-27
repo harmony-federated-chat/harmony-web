@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Reacting with a custom emoji from the picker or the quick reactions never takes over somebody else's picture of the same name; only pressing their reaction joins it.
 - A new channel no longer shows twice for the one who made it, when the answer came before the event.
 - Dragging a community or folder in the rail shows where it will land (a line between icons, or a frame for a folder) and every place can be reached, the top too: the upper and lower quarter of an icon put it before or after. The same inside an open folder, and the menu has "Move to top".
 - Somebody who chose Invisible is no longer seen online while the app connects or is reloaded. The status chosen (Online, Idle, Do not disturb, Invisible) is remembered on the device until signing out. The status menu shows what was chosen here; when another device makes others see something else, a line says so.

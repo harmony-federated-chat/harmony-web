@@ -48,7 +48,7 @@ import type { PersonaMark,
 import { addPick, editChannels, picksAfterEdit, filterCommands, mentionsIn, namingChannels, parseCommand, resolve, toDisplay, type ChannelPick, type ChannelRef, type Mentionable } from '../logic/mentions';
 import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending, messageName } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
-import { applyReactionEvent, hasReacted, reactionKey, toggleReaction } from '../logic/reactions';
+import { applyReactionEvent, chosenReaction, hasReacted, reactionKey, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
 import { SvelteMap } from 'svelte/reactivity';
 import { disablePush, dmPushTrigger, pushStatus, syncHostPush } from '../logic/push';
@@ -1805,15 +1805,14 @@ export class AppState {
 		}
 	}
 
-	/** Adds or takes back a reaction: the one with `tag`, or the one of `emoji` (this account's own
-	 * first), or else a new one. */
+	/** Adds or takes back a reaction: the pressed one (`tag`), or the one a choice of `emoji` means
+	 * (`chosenReaction`), or else a new one. */
 	async react(conversationId: Id, messageId: Id, emoji: string, tag?: string) {
 		if (!this.me) return;
 		const conv = this.conversations[conversationId];
 		const m = conv?.messages.find((x) => x.id === messageId);
 		if (!m) return;
-		const same = m.reactions.filter((r) => r.emoji === emoji);
-		const there = tag ? m.reactions.find((r) => r.tag === tag) : (same.find((r) => hasReacted(r, this.me!.id)) ?? same[0]);
+		const there = tag ? m.reactions.find((r) => r.tag === tag) : chosenReaction(m.reactions, emoji, this.me.id);
 		const on = !(there && hasReacted(there, this.me.id));
 		// Optimistic toggle; the server's event confirms the count.
 		const before = m.reactions;

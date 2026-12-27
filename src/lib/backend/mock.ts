@@ -8,7 +8,7 @@ import type { Backend, Unsubscribe } from './backend';
 import type { VoiceEngine } from '../voice/types';
 import { draftOf } from '../logic/dm-draft';
 import { parseToken } from '../logic/expressions';
-import { reactionKey, toggleReaction } from '../logic/reactions';
+import { chosenReaction, reactionKey, toggleReaction } from '../logic/reactions';
 import type { UserStatus } from '../logic/status';
 import type { PushTarget } from '../logic/push';
 import type {
@@ -1389,7 +1389,7 @@ export class MockBackend implements Backend {
 
 	async setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean, tag?: string): Promise<Id[]> {
 		const m = this.find(conversationId, messageId);
-		const there = m.reactions.find((r) => (tag ? reactionKey(r) === tag : r.emoji === emoji));
+		const there = tag ? m.reactions.find((r) => reactionKey(r) === tag) : chosenReaction(m.reactions, emoji, ME);
 		let dropped: Id[] = [];
 		if ((!!there && there.userIds.includes(ME)) !== on) {
 			m.reactions = toggleReaction(m.reactions, emoji, ME, there?.tag);

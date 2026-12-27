@@ -261,3 +261,35 @@ it('emoji of communities are dimmed in a DM that is not started: its first messa
 	expect(app.emojiGroups(draft).length).toBeGreaterThan(0);
 	expect(app.emojiGroups(draft).every((g) => !g.sendable)).toBe(true);
 });
+
+describe("a choice never joins somebody else's picture", () => {
+	it("a picked custom emoji that is not mine yet goes without a tag, beside theirs", async () => {
+		const { app, backend, dm, foreign } = await started();
+		await app.send(dm, 'x');
+		const m = () => app.conversation(dm).messages.at(-1)!;
+		const token = `<:${foreign.name}:${foreign.id}>`;
+		const theirs = { emoji: token, userIds: [], count: 1, tag: 'mallory', me: false };
+		m().reactions = [theirs];
+		let during: unknown;
+		const sent = vi.spyOn(backend, 'setReaction').mockImplementation(async () => ((during = JSON.parse(JSON.stringify(m().reactions))), []));
+		await app.react(dm, m().id, token);
+		expect(sent).toHaveBeenLastCalledWith(dm, m().id, token, true, undefined);
+		expect(during).toMatchObject([{ tag: 'mallory', count: 1, me: false }, { emoji: token, userIds: [app.me!.id] }]);
+		// The server gives mine a tag of its own.
+		app.handleEvent({ type: 'reaction.changed', conversationId: dm, messageId: m().id, tag: 'mine', emoji: token, userId: app.me!.id, added: true, count: 1 });
+		expect(m().reactions.map((r) => r.tag)).toEqual(['mallory', 'mine']);
+		// Chosen again, mine is taken back.
+		await app.react(dm, m().id, token);
+		expect(sent).toHaveBeenLastCalledWith(dm, m().id, token, false, 'mine');
+	});
+
+	it('a Unicode emoji is still joined by the tag it has', async () => {
+		const { app, backend, dm } = await started();
+		await app.send(dm, 'x');
+		const m = () => app.conversation(dm).messages.at(-1)!;
+		m().reactions = [{ emoji: '👍', userIds: [], count: 1, tag: 'up', me: false }];
+		const sent = vi.spyOn(backend, 'setReaction');
+		await app.react(dm, m().id, '👍');
+		expect(sent).toHaveBeenLastCalledWith(dm, m().id, '👍', true, 'up');
+	});
+});

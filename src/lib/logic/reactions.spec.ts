@@ -96,3 +96,11 @@ describe('reactions by tag (custom emoji with pictures)', () => {
 		expect(list[0].pictures).toEqual([pic('1'), pic('2')]);
 	});
 });
+
+it('the one shown before its tag was known goes when my own event names a reaction already there', () => {
+	const theirs = { emoji: '<:p:1>', userIds: [], count: 1, tag: 'a', me: false };
+	const shown = toggleReaction([theirs], '<:p:1>', 'u1');
+	expect(shown).toHaveLength(2);
+	const ev = applyReactionEvent(shown, { tag: 'a', emoji: '<:p:1>', userId: 'u1', added: true, count: 2 }, 'u1');
+	expect(ev).toEqual([{ ...theirs, count: 2, me: true }]);
+});
