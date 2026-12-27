@@ -400,6 +400,9 @@ export interface Backend {
 	/** Where passkeys are added and renamed at the identity provider. At once, so that a tab for
 	 * it can be opened within the click. */
 	managePasskeysLink(): string;
+	/** A one-time link that signs in at the identity provider, to add a first passkey. It is a way
+	 * into the account: open it at once, and do not keep or show it. Refused once there is one. */
+	passkeyLink(): Promise<string>;
 	/** The archive of the account's data (a sensitive action), and the file name to save it as. */
 	exportMyData(): Promise<{ name: string; blob: Blob }>;
 	/** Deletes the account (a sensitive action). */

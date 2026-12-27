@@ -31,8 +31,8 @@ export class PasskeyGate {
 	constructor(
 		private backend: Backend,
 		public ui: PasskeyGateUi,
-		/** Opens a page in a new tab; `false` when the browser would not. */
-		private open: (url: string) => boolean
+		/** Opens an empty tab and gives what sends it to a page; `null` when the browser would not. */
+		private open: () => ((url: string) => void) | null
 	) {}
 
 	/** Once per sign-in. */
@@ -47,11 +47,14 @@ export class PasskeyGate {
 		if (this.checked && (this.ui.missing || !this.ui.told)) await this.look();
 	}
 
-	add(): void {
-		// Everything that opens the address gets it here.
-		const opened = this.open(this.backend.managePasskeysLink());
-		this.ui.waiting = opened;
-		this.ui.blocked = !opened;
+	async add(): Promise<void> {
+		// Opened within the press, before the server is asked, or the browser blocks it.
+		const send = this.open();
+		this.ui.waiting = !!send;
+		this.ui.blocked = !send;
+		// A one-time link signs in even when the identity provider's own session has run out;
+		// without one, its ordinary page.
+		send?.(await this.backend.passkeyLink().catch(() => this.backend.managePasskeysLink()));
 	}
 
 	/** A lookup that fails (also: a server without passkeys of its own) shows and closes nothing. */

@@ -1968,6 +1968,10 @@ export class MockBackend implements Backend {
 		return 'https://id.example/account';
 	}
 
+	passkeyLink(): Promise<string> {
+		return this.delay('https://id.example/link');
+	}
+
 	async exportMyData(): Promise<{ name: string; blob: Blob }> {
 		return this.delay({ name: 'export-you.tar.gz', blob: new Blob(['mock']) });
 	}

@@ -17,13 +17,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const app = useApp();
 	const ui = app.devices.passkeyUi;
-	const gate = new PasskeyGate(app.backend, ui, (url) => {
+	const gate = new PasskeyGate(app.backend, ui, () => {
 		// Opened empty first: with `noopener` a blocked tab cannot be told from an opened one.
 		const tab = window.open('', '_blank');
-		if (!tab) return false;
+		if (!tab) return null;
 		tab.opener = null;
-		tab.location.replace(url);
-		return true;
+		return (url) => {
+			// Followed from within the tab, so that no referrer goes with it.
+			const link = tab.document.createElement('a');
+			link.href = url;
+			link.rel = 'noreferrer';
+			tab.document.body.append(link);
+			link.click();
+		};
 	});
 	/** A device that waits for approval is not asked. */
 	const approved = $derived(app.ready && app.approvalUi.state === 'approved');

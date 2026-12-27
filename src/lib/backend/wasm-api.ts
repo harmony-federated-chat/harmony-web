@@ -809,6 +809,7 @@ export interface WasmChat extends WasmVoice {
 	listServices(fid: string): Promise<{ service: string; url: string; primary: boolean }[]>;
 	accountMe(): Promise<AccountMe>;
 	needsPasskey(): Promise<boolean>;
+	passkeyLink(): Promise<string>;
 	updateAccount(name: string, email: string, proof?: string | null): Promise<void>;
 	loginLink(minutes?: number | null, proof?: string | null): Promise<RawAccessLink>;
 	cancelLoginLink(token: string): Promise<void>;

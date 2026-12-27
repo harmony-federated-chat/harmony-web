@@ -26,7 +26,11 @@ test('an account without a passkey is asked for one until it has one', async ({ 
 	// One button, and the account it is for.
 	await expect(dialog.getByRole('button')).toHaveText(['Add a passkey']);
 	await expect(dialog.getByRole('heading')).toHaveText(/^Add a passkey for @\S+$/);
+	const popup = page.waitForEvent('popup');
 	await dialog.getByRole('button', { name: 'Add a passkey' }).click();
+	const tab = await popup;
+	await tab.waitForURL('https://id.example/link');
+	expect(await tab.evaluate(() => [window.opener === null, document.referrer])).toEqual([true, '']);
 	await expect(dialog.getByRole('status')).toHaveText('Waiting for your passkey...');
 	await page.evaluate(() => {
 		const w = window as unknown as { __app: { backend: { account: { passkeys: unknown[] } } } };

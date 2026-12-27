@@ -1370,6 +1370,11 @@ describe('WasmBackend: sessions, account, profile, status', () => {
 		expect(b.managePasskeysLink()).toBe('https://chat.example/.p2/core/v1/auth/passkeys');
 	});
 
+	it('asks the server for the link to add a first passkey with', async () => {
+		const { b } = await signedIn({ passkeyLink: async () => 'https://idp/lc/ONCE' });
+		expect(await b.passkeyLink()).toBe('https://idp/lc/ONCE');
+	});
+
 	it('removing a passkey, exporting and deleting are sensitive actions', async () => {
 		const proofs: (string | null | undefined)[] = [];
 		const gate = (proof?: string | null) => {

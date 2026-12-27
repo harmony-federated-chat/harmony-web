@@ -2065,6 +2065,10 @@ export class WasmBackend implements Backend {
 		return `${this.env.origin}/.p2/core/v1/auth/passkeys`;
 	}
 
+	async passkeyLink(): Promise<string> {
+		return this.client().passkeyLink().catch((e) => Promise.reject(friendly(e)));
+	}
+
 	async exportMyData(): Promise<{ name: string; blob: Blob }> {
 		const chat = this.client();
 		let bytes: Uint8Array = new Uint8Array();

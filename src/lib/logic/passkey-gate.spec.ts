@@ -9,7 +9,12 @@ function setup() {
 	let needs: boolean | Error = true;
 	let asked = 0;
 	const opened: string[] = [];
+	let link: string | Error = 'https://id.example/lc/once';
 	const backend = {
+		passkeyLink: async () => {
+			if (link instanceof Error) throw link;
+			return link;
+		},
 		needsPasskey: async () => {
 			asked++;
 			if (needs instanceof Error) throw needs;
@@ -18,11 +23,13 @@ function setup() {
 		managePasskeysLink: () => 'https://id.example/account'
 	} as unknown as Backend;
 	let blocked = false;
-	const gate = new PasskeyGate(backend, initialPasskeyGate(), (url) => {
-		if (!blocked) opened.push(url);
-		return !blocked;
+	let tabs = 0;
+	const gate = new PasskeyGate(backend, initialPasskeyGate(), () => {
+		if (blocked) return null;
+		tabs++;
+		return (url) => void opened.push(url);
 	});
-	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n), block: () => (blocked = true) };
+	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n), block: () => (blocked = true), tabs: () => tabs, refuse: () => (link = new Error('refused')) };
 }
 
 describe('nobody without a passkey', () => {
@@ -64,10 +71,22 @@ describe('nobody without a passkey', () => {
 		expect(t.ui).toMatchObject({ told: true, missing: true });
 	});
 
-	it('opens the passkeys page and closes once there is one; a failure in between keeps it', async () => {
+	it('opens a tab within the press and sends it to the one-time link', async () => {
 		const t = setup();
 		await t.gate.check();
-		t.gate.add();
+		const added = t.gate.add();
+		// Before anything is waited for, or the browser blocks it.
+		expect(t.tabs()).toBe(1);
+		await added;
+		expect(t.opened).toEqual(['https://id.example/lc/once']);
+		expect(JSON.stringify(t.ui)).not.toContain('/lc/');
+	});
+
+	it('opens the passkeys page when there is no link, and closes once there is a passkey', async () => {
+		const t = setup();
+		await t.gate.check();
+		t.refuse();
+		await t.gate.add();
 		expect(t.opened).toEqual(['https://id.example/account']);
 		expect(t.ui).toMatchObject({ waiting: true, blocked: false });
 		t.set(new Error('offline'));
@@ -82,7 +101,7 @@ describe('nobody without a passkey', () => {
 		const t = setup();
 		await t.gate.check();
 		t.block();
-		t.gate.add();
+		await t.gate.add();
 		expect(t.ui).toMatchObject({ waiting: false, blocked: true });
 	});
 });
