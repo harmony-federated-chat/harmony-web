@@ -11,6 +11,7 @@ import {
 	withPlacements,
 	dropCategory,
 	dropChannel,
+	dropVoice,
 	layout,
 	moveCategory,
 	moveChannel,
@@ -180,5 +181,24 @@ describe('chanlayout', () => {
 		]);
 		const moved = moveChannelTo(groups, 'a', 'k2')!;
 		expect(ids(groupsOf(withPlacements(struct, layout(moved))))).toEqual(ids(moved));
+	});
+
+	it('keeps a dragged voice channel in the voice list, and text channels out of it', () => {
+		const groups = sample();
+		expect(dropAt(groups, { voice: 'v2' }, { voice: 'v1' }, 'upper')).toEqual({ channel: 'v1', half: 'upper' });
+		expect(dropAt(groups, { voice: 'v2' }, { channel: 'a', in: 'k1' }, 'upper')).toBeNull();
+		expect(dropAt(groups, { voice: 'v2' }, { header: 'k1' }, 'lower')).toBeNull();
+		expect(dropAt(groups, { channel: 'a' }, { voice: 'v1' }, 'upper')).toBeNull();
+		expect(dropAt(groups, { category: 'k1' }, { voice: 'v1' }, 'upper')).toBeNull();
+	});
+
+	it('drops a voice channel before or after another', () => {
+		const voice = [ch('v1'), ch('v2'), ch('v3')];
+		const order = (v: { id: string }[] | null) => v?.map((c) => c.id);
+		expect(order(dropVoice(voice, 'v3', { channel: 'v1', half: 'upper' }))).toEqual(['v3', 'v1', 'v2']);
+		expect(order(dropVoice(voice, 'v1', { channel: 'v2', half: 'lower' }))).toEqual(['v2', 'v1', 'v3']);
+		expect(dropVoice(voice, 'v1', { channel: 'v2', half: 'upper' })).toBeNull();
+		expect(dropVoice(voice, 'v1', { channel: 'v1', half: 'lower' })).toBeNull();
+		expect(dropVoice(voice, 'v1', { channel: 'a', half: 'lower' })).toBeNull();
 	});
 });

@@ -28,9 +28,9 @@ export type Step = 'up' | 'down';
 export type Half = 'upper' | 'lower';
 
 /** What is being dragged. */
-export type DragItem = { channel: string } | { category: string };
+export type DragItem = { channel: string } | { category: string } | { voice: string };
 /** A row of the sidebar the pointer can be over while dragging. */
-export type DragRow = { channel: string; in: string } | { header: string };
+export type DragRow = { channel: string; in: string } | { header: string } | { voice: string };
 /** Where a drop would land. */
 export type DropAt = { channel: string; half: Half } | { top: string } | { category: string; half: Half };
 
@@ -89,6 +89,9 @@ export function moveCategory<C extends Chan>(cats: Group<C>[], id: string, step:
 
 /** Where a drop of `item` would land with the pointer in `half` of `row`; `null` if nowhere. */
 export function dropAt(cats: Group[], item: DragItem, row: DragRow, half: Half): DropAt | null {
+	// The voice channels are a list of their own: they move among themselves, nothing else does.
+	if ('voice' in item) return 'voice' in row ? { channel: row.voice, half } : null;
+	if ('voice' in row) return null;
 	if ('category' in item) {
 		if (item.category === NO_CATEGORY) return null;
 		const c = 'header' in row ? row.header : row.in;
@@ -127,6 +130,11 @@ export function dropChannel<C extends Chan>(cats: Group<C>[], id: string, at: Dr
 	out[to].channels.splice(index, 0, moved);
 	const result = dropEmptyLoose(out);
 	return same(result, cats) ? null : result;
+}
+
+/** The voice list after `id` is dropped at `at`; `null` if nothing changes. */
+export function dropVoice<C extends Chan>(voice: C[], id: string, at: DropAt): C[] | null {
+	return dropChannel([loose(voice)], id, at)?.[0].channels ?? null;
 }
 
 /** The list after a category is dropped at `at`; `null` if nothing changes. */

@@ -1018,6 +1018,13 @@ export class WasmBackend implements Backend {
 		this.views.delete(communityId);
 	}
 
+	async setVoiceOrder(communityId: Id, ids: Id[]): Promise<void> {
+		// The parent as the host has it: left out of a placement, it would be taken away.
+		const view = await this.view(communityId);
+		const parent = (id: Id) => view.channels.find((c) => c.id === id)?.parent_id ?? null;
+		await this.setChannelLayout(communityId, ids.map((id, position) => ({ id, position, parent: parent(id) })));
+	}
+
 	async channelPerms(communityId: Id, id: Id): Promise<ChannelPerms> {
 		const view = await this.view(communityId);
 		const ch = view.channels.find((c) => c.id === id);

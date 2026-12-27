@@ -729,7 +729,9 @@ export class MockBackend implements Backend {
 
 	listChannels(communityId: Id) {
 		const c = this.community(communityId);
-		return this.delay({ categories: c.categories, channels: c.channels });
+		// As the real host's list: the voice channels apart, in their order.
+		const voice = c.channels.filter((x) => x.kind === 'voice').sort((a, b) => a.position - b.position);
+		return this.delay({ categories: c.categories, channels: c.channels.filter((x) => x.kind !== 'voice'), voice });
 	}
 
 	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts: { kind?: 'text' | 'announcement' | 'forum' | 'voice'; topic?: string } = {}): Promise<Channel> {
@@ -746,7 +748,8 @@ export class MockBackend implements Backend {
 		if (opts.topic?.trim()) ch.topic = opts.topic.trim();
 		c.channels.push(ch);
 		this.messages.set(ch.id, []);
-		this.emit({ type: 'channel.created', channel: ch });
+		// A voice channel is not one of the text list's: the caller loads the list again.
+		if (ch.kind !== 'voice') this.emit({ type: 'channel.created', channel: ch });
 		return this.delay(ch);
 	}
 
@@ -897,6 +900,12 @@ export class MockBackend implements Backend {
 				ch.categoryId = p.parent;
 			}
 		}
+		return this.delay(undefined);
+	}
+
+	async setVoiceOrder(communityId: Id, ids: Id[]): Promise<void> {
+		const c = this.community(communityId);
+		for (const ch of c.channels) if (ids.includes(ch.id)) ch.position = ids.indexOf(ch.id);
 		return this.delay(undefined);
 	}
 

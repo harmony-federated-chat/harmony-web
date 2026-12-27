@@ -202,6 +202,8 @@ export interface Backend {
 	renameChannel(id: Id, name: string): Promise<void>;
 	deleteChannel(id: Id): Promise<void>;
 	setChannelLayout(communityId: Id, placements: Placement[]): Promise<void>;
+	/** Orders the voice channels, which keep their categories. */
+	setVoiceOrder(communityId: Id, ids: Id[]): Promise<void>;
 	channelPerms(communityId: Id, id: Id): Promise<ChannelPerms>;
 	setChannelPerms(id: Id, patch: { overwrites?: Overwrite[]; inherit?: boolean }): Promise<void>;
 	roles(communityId: Id): Promise<RoleSet>;

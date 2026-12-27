@@ -84,6 +84,26 @@ describe('channel and category dialogs', () => {
 		expect((struct().voice ?? []).some((x) => x.id === v.id)).toBe(false);
 	});
 
+	it('saves a dragged voice order, shows it at once and takes it back if refused', async () => {
+		const { app, backend, c, struct } = await start();
+		for (const name of ['one', 'two']) await app.createChannel(c, name, null, { kind: 'voice' });
+		const names = () => (struct().voice ?? []).map((v) => v.name);
+		const text = () => app.manage.groups(c).map((g) => g.channels.map((x) => x.id));
+		const before = text();
+		const [one, two] = struct().voice!;
+		await app.manage.dropVoice(c, two.id, { channel: one.id, half: 'upper' });
+		expect(names()).toEqual(['two', 'one']);
+		expect(text()).toEqual(before);
+		let refuse!: (e: Error) => void;
+		vi.spyOn(backend, 'setVoiceOrder').mockReturnValue(new Promise((_, r) => (refuse = r)));
+		const done = app.manage.dropVoice(c, one.id, { channel: two.id, half: 'upper' });
+		expect(names()).toEqual(['one', 'two']);
+		refuse(new Error('no'));
+		await done;
+		expect(names()).toEqual(['two', 'one']);
+		expect(app.error).toBe('Could not move it: no');
+	});
+
 	it('deletes a community only once its name is typed exactly', async () => {
 		const { app, c } = await start();
 		const name = app.communities[0].name;

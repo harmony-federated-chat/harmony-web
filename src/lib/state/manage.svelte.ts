@@ -12,6 +12,7 @@ import { ChanPermsEditor } from '../logic/chanperms.svelte';
 import {
 	dropCategory,
 	dropChannel,
+	dropVoice,
 	groupsOf,
 	layout,
 	moveCategory,
@@ -351,6 +352,22 @@ export class ManageState {
 	}
 	async dropCategory(community: Id, id: Id, at: DropAt) {
 		await this.place(community, dropCategory(this.groups(community), id, at));
+	}
+
+	/** As `place`, for the voice list: its order is saved apart from the text channels'. */
+	async dropVoice(community: Id, id: Id, at: DropAt) {
+		const s = this.app.structure[community];
+		const next = s?.voice && dropVoice(s.voice, id, at);
+		if (!s || !next) return;
+		this.app.structure[community] = { ...s, voice: next.map((c, position) => ({ ...c, position })) };
+		try {
+			await this.backend.setVoiceOrder(community, next.map((c) => c.id));
+		} catch (e) {
+			// Back at once: the reload below may not get through either.
+			this.app.structure[community] = { ...this.app.structure[community], voice: s.voice };
+			this.app.error = `Could not move it: ${message(e)}`;
+		}
+		await this.app.loadCommunity(community);
 	}
 
 	// --- channel permissions -----------------------------------------------

@@ -117,15 +117,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function dragStart(e: DragEvent, item: DragItem) {
 		if (!perms.manageChannels) return;
 		dragging = item;
-		e.dataTransfer?.setData('text/plain', 'channel' in item ? item.channel : item.category);
+		e.dataTransfer?.setData('text/plain', Object.values(item)[0]);
 		if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
 	}
 	function dragOver(e: DragEvent, row: DragRow) {
 		if (!dragging) return;
-		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		// A voice channel's people lie under its row and count as its lower half.
+		const el = e.currentTarget as HTMLElement;
+		const box = (el.querySelector(':scope > .row') ?? el).getBoundingClientRect();
 		const half: Half = e.clientY < box.top + box.height / 2 ? 'upper' : 'lower';
 		const next = dropAt(groups, dragging, row, half);
-		if (!next) return;
+		// Over the other list there is nowhere to land, so no line stays behind.
+		if (!next) {
+			if ('voice' in dragging || 'voice' in row) at = null;
+			return;
+		}
 		e.preventDefault();
 		at = next;
 	}
@@ -136,6 +142,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		dragging = at = null;
 		if (!item || !target) return;
 		if ('channel' in item) await manage.dropChannel(communityId, item.channel, target);
+		else if ('voice' in item) await manage.dropVoice(communityId, item.voice, target);
 		else await manage.dropCategory(communityId, item.category, target);
 	}
 	const endDrag = () => (dragging = at = null);
@@ -342,40 +349,56 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if app.voice.unsupportedReason}<p class="note" role="note">{app.voice.unsupportedReason}</p>{/if}
 				{#each struct.voice as vc (vc.id)}
 					{@const members = app.voice.membersIn(vc.id)}
-					<div class="row" role="presentation" oncontextmenu={(e) => perms.manageChannels && menuOf('channel', vc.id, e)}>
-						<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}{vc.private ? ', private channel' : ''}" disabled={!!app.voice.unsupportedReason} onclick={() => openVoice(vc.id)}>
-							<Icon name="speaker" size={16} />
-							<span class="name">{vc.name}</span>
-							{#if vc.private}{@render privateMark()}{/if}
-						</button>
-						{#if perms.manageChannels}
-							<button class="icon-btn small more" aria-label="Menu of {vc.name}" aria-haspopup="menu" onclick={(e) => menuOf('channel', vc.id, e)}>…</button>
+					<div
+						class="voice-chan"
+						class:line-before={lineBefore(vc.id)}
+						class:line-after={lineAfter(vc.id)}
+						role="presentation"
+						ondragover={(e) => dragOver(e, { voice: vc.id })}
+						ondrop={drop}
+					>
+						<div
+							class="row"
+							role="presentation"
+							draggable={perms.manageChannels}
+							ondragstart={(e) => dragStart(e, { voice: vc.id })}
+							ondragend={endDrag}
+							oncontextmenu={(e) => perms.manageChannels && menuOf('channel', vc.id, e)}
+						>
+							<button class="chan voice" class:active={app.voice.current?.channel === vc.id} aria-label="Join voice channel {vc.name}{vc.private ? ', private channel' : ''}" disabled={!!app.voice.unsupportedReason} onclick={() => openVoice(vc.id)}>
+								<Icon name="speaker" size={16} />
+								<span class="name">{vc.name}</span>
+								{#if vc.private}{@render privateMark()}{/if}
+							</button>
+							{#if perms.manageChannels}
+								<button class="icon-btn small more" aria-label="Menu of {vc.name}" aria-haspopup="menu" onclick={(e) => menuOf('channel', vc.id, e)}>…</button>
+							{/if}
+						</div>
+						{#if manage.menu?.kind === 'channel' && manage.menu.id === vc.id}
+							<div class="menu over" role="menu" aria-label="Voice channel {vc.name}" use:popMenu={{ at: menuAt, close: closeMenu }}>
+								<button role="menuitem" onclick={() => manage.openRename(communityId, vc.id, vc.name, false)}>Rename...</button>
+								{#if perms.manageRoles}
+									<button role="menuitem" onclick={() => manage.openChanPerms(communityId, vc.id, vc.name, false)}>Permissions...</button>
+								{/if}
+								<button role="menuitem" onclick={() => manage.askDeleteChannel(communityId, vc.id)}>Delete channel...</button>
+							</div>
+						{/if}
+						{#if members.length > 0}
+							<ul class="members" aria-label="{vc.name} participants">
+								{#each members as m (m.connectionId)}
+									{@const shown = app.shownIn(communityId, m.fid)}
+									<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened} data-camera={m.camera} oncontextmenu={(e) => { e.preventDefault(); manage.openUserMenu(m.fid, communityId, e.clientX, e.clientY); }}>
+										<span class="face" class:speaking={m.speaking}><Avatar id={shown.seed} name={shown.name} size={20} picture={shown.picture} /></span>
+										<span class="name">{shown.name}</span>
+										{#if m.unverified}<span class="unverified" title="Their media failed the source check (the server may have swapped streams): not verified" aria-label="not verified">not verified</span>{/if}
+										{#if m.deafened}<Icon name="headphonesOff" size={13} />{:else if m.muted}<Icon name="micOff" size={13} />{/if}
+										{#if m.camera}<Icon name="video" size={13} />{/if}
+										{#if m.screen}<Icon name="screen" size={13} />{/if}
+									</li>
+								{/each}
+							</ul>
 						{/if}
 					</div>
-					{#if manage.menu?.kind === 'channel' && manage.menu.id === vc.id}
-						<div class="menu over" role="menu" aria-label="Voice channel {vc.name}" use:popMenu={{ at: menuAt, close: closeMenu }}>
-							<button role="menuitem" onclick={() => manage.openRename(communityId, vc.id, vc.name, false)}>Rename...</button>
-							{#if perms.manageRoles}
-								<button role="menuitem" onclick={() => manage.openChanPerms(communityId, vc.id, vc.name, false)}>Permissions...</button>
-							{/if}
-							<button role="menuitem" onclick={() => manage.askDeleteChannel(communityId, vc.id)}>Delete channel...</button>
-						</div>
-					{/if}
-					{#if members.length > 0}
-						<ul class="members" aria-label="{vc.name} participants">
-							{#each members as m (m.connectionId)}
-								{@const shown = app.shownIn(communityId, m.fid)}
-								<li data-testid="voice-member" data-speaking={m.speaking} data-muted={m.muted} data-deafened={m.deafened} data-camera={m.camera} oncontextmenu={(e) => { e.preventDefault(); manage.openUserMenu(m.fid, communityId, e.clientX, e.clientY); }}>
-									<span class="face" class:speaking={m.speaking}><Avatar id={shown.seed} name={shown.name} size={20} picture={shown.picture} /></span>
-									<span class="name">{shown.name}</span>
-									{#if m.unverified}<span class="unverified" title="Their media failed the source check (the server may have swapped streams): not verified" aria-label="not verified">not verified</span>{/if}
-									{#if m.deafened}<Icon name="headphonesOff" size={13} />{:else if m.muted}<Icon name="micOff" size={13} />{/if}
-									{#if m.camera}<Icon name="video" size={13} />{/if}
-									{#if m.screen}<Icon name="screen" size={13} />{/if}
-								</li>
-							{/each}
-						</ul>
-					{/if}
 				{/each}
 			</section>
 		{/if}
