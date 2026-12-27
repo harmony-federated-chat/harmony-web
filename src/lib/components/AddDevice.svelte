@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { onDestroy, untrack } from 'svelte';
 	import { AddDeviceFlow, initialAddDevice, SHARE_WARNING, stepNumber, type AddStep } from '../logic/add-device';
 	import { spaced } from '../logic/approval';
+	import { serverOf } from '../logic/write';
 	import { useApp } from '../state/context';
 	import Dialog from './Dialog.svelte';
 	import Icon from './Icon.svelte';
@@ -101,6 +102,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if qr}<div class="qr"><Qr {qr} label="QR code for the new device" size={220} /></div>{/if}
 			{:else}
 				<b class="code" data-testid="device-code">{ui.link.code}</b>
+				{#if app.me}<p>Server: <span class="server">{serverOf(app.me.handle)}</span></p>{/if}
 				<button class="btn primary" onclick={() => copy(ui.link!.url)}>{copied === ui.link.url ? 'Copied' : 'Copy link'}</button>
 			{/if}
 			<p class="waiting" role="status">Waiting for the new device…</p>
@@ -135,6 +137,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.code {
 		font-size: 1.8rem;
 		letter-spacing: 0.08em;
+		overflow-wrap: anywhere;
+		user-select: all;
+	}
+	.server {
 		overflow-wrap: anywhere;
 		user-select: all;
 	}

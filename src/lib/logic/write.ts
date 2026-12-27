@@ -38,7 +38,7 @@ export function lookupProblem(found: Lookup, address: string): string | null {
 	return `Could not reach ${serverOf(address)}. Check the address and try again.`;
 }
 
-const serverOf = (address: string) => address.slice(address.lastIndexOf('@') + 1);
+export const serverOf = (address: string) => address.slice(address.lastIndexOf('@') + 1);
 
 /** Why these cannot be written to, as far as this app knows itself, or `null`. */
 export function targetProblem(ids: string[], opts: { me: string; blocked: string[]; nameOf: (id: string) => string }): string | null {

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "Add a device" shows the server's address beside the code: the desktop app asks for it.
 - The menu button of a channel is part of its row, not a column beside it.
 - Your own profile no longer lists communities in common with yourself.
 - In a call, the small tiles under the large picture are in the middle.

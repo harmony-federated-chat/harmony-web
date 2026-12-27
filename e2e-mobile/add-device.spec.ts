@@ -60,6 +60,7 @@ test('add a computer: instruction, code, comparison; Back and Escape leave no co
 	await shot(page, info, 'add-4-computer');
 	await dialog.getByRole('button', { name: 'Next' }).click();
 	await expect(dialog.getByTestId('device-code')).toHaveText('MOCK1');
+	await expect(dialog.getByText(/^Server: \S+\.\S+$/)).toBeVisible();
 	await fits(page);
 	await shot(page, info, 'add-5-code');
 	await dialog.getByRole('button', { name: 'Back' }).click();
