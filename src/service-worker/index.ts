@@ -29,7 +29,7 @@ sw.addEventListener('install', (event) => {
 	// the app never swaps its code under an open session.
 	if (!active || !root) return;
 	// Asked of the server, not of the browser's HTTP cache: the shell must be this version's.
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...ASSETS].map((url) => new Request(url, { cache: 'no-cache' })))));
+	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([new Request(SHELL, { cache: 'reload' }), ...[...ASSETS].map((url) => new Request(url, { cache: 'no-cache' }))])));
 });
 
 sw.addEventListener('activate', (event) => {

@@ -65,12 +65,13 @@ export class Pwa {
 			void sw.getRegistration().then((reg) => {
 				if (!reg) return;
 				if (reg.waiting && sw.controller) this.waiting(reg.waiting);
-				reg.addEventListener('updatefound', () => {
-					const next = reg.installing;
+				const watch = (next: ServiceWorker | null) =>
 					next?.addEventListener('statechange', () => {
 						if (next.state === 'installed' && sw.controller) this.waiting(next);
 					});
-				});
+				// One that was on its way already when the page started, and those found later.
+				watch(reg.installing);
+				reg.addEventListener('updatefound', () => watch(reg.installing));
 				// An open tab checks for a new version now and then.
 				const timer = setInterval(() => void reg.update().catch(() => {}), 60 * 60 * 1000);
 				this.stopTimer = () => clearInterval(timer);

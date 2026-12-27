@@ -24,6 +24,21 @@ describe('Pwa', () => {
 		pwa.applyUpdate(() => {});
 		expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
 	});
+	it('offers a version that was already on its way when the page started', async () => {
+		let changed = () => {};
+		const installing = { state: 'installing', postMessage: vi.fn(), addEventListener: (_: string, f: () => void) => (changed = f) };
+		const reg = { waiting: null, installing, addEventListener: () => {}, update: async () => {} };
+		vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} });
+		vi.stubGlobal('navigator', { onLine: true, serviceWorker: { controller: {}, getRegistration: async () => reg } });
+		const pwa = new Pwa();
+		const stop = pwa.start();
+		await new Promise((r) => setTimeout(r, 0));
+		installing.state = 'installed';
+		changed();
+		expect(pwa.updateReady).toBe(true);
+		stop();
+		vi.unstubAllGlobals();
+	});
 	it('tracks the browser being offline', () => {
 		const pwa = new Pwa();
 		pwa.setOnline(false);
