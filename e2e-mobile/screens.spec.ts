@@ -276,3 +276,13 @@ test('copying messages takes their text, not the buttons beside them', async ({ 
 	const lines = text.split('\n').map((l) => l.trim());
 	expect(buttons.filter((b) => lines.includes(b))).toEqual([]);
 });
+
+test('the picture of a community fills its tile in the rail', async ({ page }) => {
+	await page.goto('/channels/@me');
+	await tab(page, 'Communities').click();
+	const tile = page.locator('.item:has(img.icon)').first();
+	await expect(tile).toBeVisible();
+	const [outer, inner] = [(await tile.boundingBox())!, (await tile.locator('img.icon').boundingBox())!];
+	expect(inner.width).toBeCloseTo(outer.width, 0);
+	expect(inner.height).toBeCloseTo(outer.height, 0);
+});

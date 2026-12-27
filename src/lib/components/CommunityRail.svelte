@@ -455,6 +455,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex: none;
 		width: 48px;
 		height: 48px;
+		/* A picture fills the tile: the browser's own padding would show the colour behind it. */
+		padding: 0;
 		border: 0;
 		border-radius: 50%;
 		background: hsl(var(--hue, 200) 38% 34%);

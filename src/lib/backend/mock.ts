@@ -1376,6 +1376,10 @@ export class MockBackend implements Backend {
 	}
 
 	async loadPicture(ref: PictureRef): Promise<Blob | null> {
+		// The first community has a picture, the others their letters.
+		if ('community' in ref && 'kind' in ref && ref.kind === 'icon' && ref.community === (await this.listCommunities())[0]?.id) {
+			return new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#2b6f8f"/><path d="M8 48 26 22l12 16 8-10 10 20z" fill="#fff"/></svg>'], { type: 'image/svg+xml' });
+		}
 		// One person has a banner and an avatar, to see the profile page and the avatars with pictures.
 		if (!('user' in ref) || ref.user !== PICTURED) return null;
 		const svg =
