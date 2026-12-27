@@ -44,6 +44,10 @@ describe('cardFacts', () => {
 		expect(cardFacts(view, false, undefined).mutual).toHaveLength(1);
 	});
 
+	it('names no communities in common with oneself', () => {
+		expect(cardFacts(view, false, undefined, true)).toMatchObject({ bio: 'account bio', joined: 1, mutual: [] });
+	});
+
 	it('shows nothing of the account behind a persona', () => {
 		const f = cardFacts(view, true, { bio: 'persona bio' });
 		expect(f).toEqual({ bio: 'persona bio', hasBanner: false, joined: 1, created: undefined, mutual: [] });

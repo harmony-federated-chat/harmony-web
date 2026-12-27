@@ -22,14 +22,15 @@ export function cardActions(c: { mine: boolean; blocked: boolean; hasStatus: boo
 }
 
 /** What the card shows of a profile. A persona's (`masked`) shows nothing that is the account's:
- * its own bio and banner, and neither the account's age nor its communities. */
-export function cardFacts(view: ProfileView, masked: boolean, persona: Pick<PersonaMark, 'bio' | 'banner'> | undefined) {
+ * its own bio and banner, and neither the account's age nor its communities. The own profile
+ * (`mine`) names no communities in common. */
+export function cardFacts(view: ProfileView, masked: boolean, persona: Pick<PersonaMark, 'bio' | 'banner'> | undefined, mine = false) {
 	return {
 		bio: masked ? persona?.bio : view.bio,
 		hasBanner: masked ? !!persona?.banner : view.hasBanner,
 		joined: view.joined,
 		created: masked ? undefined : view.created,
-		mutual: masked ? [] : view.mutual
+		mutual: masked || mine ? [] : view.mutual
 	};
 }
 

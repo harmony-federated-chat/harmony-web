@@ -103,7 +103,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const masked = $derived(!!persona || !!there?.hidden);
 	const shown = $derived(masked ? there : undefined);
 	const name = $derived(shown?.name ?? user?.displayName ?? target?.userId ?? 'Profile');
-	const facts = $derived(view ? cardFacts(view, masked, persona) : null);
+	const facts = $derived(view ? cardFacts(view, masked, persona, mine) : null);
 	const line = $derived(target ? app.statusLineOf(target.userId) : null);
 	const actions = $derived(target ? cardActions({ mine, blocked: app.isBlocked(target.userId), hasStatus: !!app.statuses[target.userId]?.custom }) : null);
 	const chips = $derived(roleChips(view?.roles ?? [], roles?.set ?? null, roles?.locked ?? false));
