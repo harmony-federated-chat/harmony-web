@@ -156,6 +156,19 @@ test('the composer fits the phone: send button inside', async ({ page }) => {
 	const r = (await row.boundingBox())!;
 	const b = (await send.boundingBox())!;
 	expect(b.x + b.width).toBeLessThanOrEqual(r.x + r.width);
+	// The one line of text stands level with the buttons, not at the bottom of the box.
+	const field = page.getByRole('textbox', { name: /Message/ });
+	for (const text of ['', 'Hello']) {
+		await field.fill(text);
+		const f = (await field.boundingBox())!;
+		expect(Math.abs(f.y + f.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(1);
+	}
+	// Several lines grow upwards and the buttons stay at the last one.
+	await field.fill('one\ntwo\nthree\nfour');
+	const tall = (await row.boundingBox())!;
+	const low = (await send.boundingBox())!;
+	expect(tall.height).toBeGreaterThan(r.height + 20);
+	expect(tall.y + tall.height - (low.y + low.height)).toBeLessThanOrEqual(r.y + r.height - (b.y + b.height) + 1);
 });
 
 test('follow-up messages sit one line apart, without blank lines', async ({ page }) => {

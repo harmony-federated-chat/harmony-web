@@ -453,6 +453,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	textarea {
 		flex: 1;
+		/* One line is lower than the buttons of a phone; more lines leave the buttons at the last. */
+		align-self: center;
 		/* Firefox gives a textarea a min-content width (cols=20); without this the buttons are
 		   pushed out of the row on a phone. */
 		min-width: 0;
