@@ -2687,7 +2687,7 @@ export class AppState {
 				this.tick = Date.now();
 				break;
 			case 'channel.created':
-				this.structure[e.channel.communityId]?.channels.push(e.channel);
+				this.putChannel(e.channel);
 				break;
 			case 'conversation.created':
 				if (!this.dms.some((d) => d.id === e.conversation.id)) this.dms = [e.conversation, ...this.dms];
@@ -2871,16 +2871,22 @@ export class AppState {
 	}
 
 	async createChannel(communityId: Id, name: string, categoryId: Id | null, opts?: { kind?: 'text' | 'announcement' | 'forum' | 'voice'; topic?: string }): Promise<Channel> {
-		const before = this.structure[communityId]?.channels.length ?? 0;
 		const ch = await this.backend.createChannel(communityId, name, categoryId, opts);
 		if (ch.kind === 'voice') {
 			await this.loadCommunity(communityId);
 			return ch;
 		}
-		// The event may already have added it.
-		const list = this.structure[communityId];
-		if (list && list.channels.length === before) list.channels.push(ch);
+		if (!this.structure[communityId]?.channels.some((c) => c.id === ch.id)) this.putChannel(ch);
 		return ch;
+	}
+
+	/** Adds a new channel once: the answer to who made it and the event come in either order. */
+	private putChannel(ch: Channel) {
+		const list = this.structure[ch.communityId]?.channels;
+		if (!list) return;
+		const at = list.findIndex((c) => c.id === ch.id);
+		if (at < 0) list.push(ch);
+		else list[at] = ch;
 	}
 
 	/** Accepts a personal invite link: the chat with the inviter opens. */

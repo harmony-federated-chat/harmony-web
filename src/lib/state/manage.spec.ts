@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The flows of the desktop's `app/chanperms.rs`, `app/dialogs.rs` and `roles.rs` tests, for the web.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { NO_PERMS } from '../logic/moderation';
 import { AppState } from './app.svelte';
@@ -41,6 +41,22 @@ describe('channel and category dialogs', () => {
 		await app.manage.deleteChannel(c, cat.id);
 		expect(struct().categories.some((x) => x.id === cat.id)).toBe(false);
 		expect(struct().channels.find((x) => x.id === ch.id)!.categoryId).toBeNull();
+	});
+
+	it('a new channel is there once, whether the answer or the event comes first', async () => {
+		for (const first of ['answer', 'event']) {
+			const { app, backend, c, struct } = await start();
+			const cat = struct().categories[0].id;
+			const made = { ...struct().channels[0], id: `new-${first}`, name: 'alpha', categoryId: cat };
+			const event = () => app.handleEvent({ type: 'channel.created', channel: { ...made } });
+			vi.spyOn(backend, 'createChannel').mockImplementation(async () => {
+				if (first === 'event') event();
+				return { ...made };
+			});
+			await app.createChannel(c, 'alpha', cat);
+			if (first === 'answer') event();
+			expect(struct().channels.filter((x) => x.id === made.id), first).toEqual([made]);
+		}
 	});
 
 	it('asks before deleting a channel, with the desktop wording', async () => {

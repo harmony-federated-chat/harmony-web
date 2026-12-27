@@ -929,7 +929,9 @@ export class WasmBackend implements Backend {
 		const made = await this.client().createChannel(communityId, opts.kind ?? 'text', clean, opts.topic?.trim() || null, parent);
 		this.views.delete(communityId);
 		const shown = toStructure({ community: { id: communityId, name: '' }, channels: [made] });
-		return shown.channels[0] ?? shown.voice[0] ?? { id: made.id, communityId, categoryId: parent, name: clean, position: 0 };
+		const ch = shown.channels[0] ?? shown.voice[0];
+		// Its category is not in that structure.
+		return ch ? { ...ch, categoryId: made.parent_id ?? null } : { id: made.id, communityId, categoryId: parent, name: clean, position: 0 };
 	}
 
 	/** The category new channels go into when none is chosen: the first text channel's. */
