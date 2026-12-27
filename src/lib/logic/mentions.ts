@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // Mentions in the composer and in message text, ported from the desktop's richtext.rs
-// (`resolve`, `suggestions`, `to_display`, `mentions_in`) and integrations.rs (commands).
+// (`resolve`, `suggestions`, `to_display`, `mentions_in`) and integrations.rs (commands). `#name`
+// links to channels go the same way (`<#id>`).
 
 import type { BotCommand, CommandUse } from '../backend/types';
 
@@ -14,6 +15,15 @@ export interface Mentionable {
 	/** A role's CSS colour. */
 	color?: string;
 }
+
+/** A channel that `#name` can link to. */
+export interface ChannelRef {
+	id: string;
+	name: string;
+}
+
+/** Which channel a name stands for, for names picked from the list or already linked. */
+export type ChannelPick = [name: string, id: string];
 
 export interface Resolved {
 	/** The text with `@Name` replaced by `<@fid>` or `<@&role>`. */
@@ -86,10 +96,27 @@ const alnum = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test
 const everyoneAt = (chars: string[], i: number) =>
 	chars.slice(i, i + 9).join('') === '@everyone' && (chars[i + 9] === undefined || !(alnum(chars[i + 9]) || chars[i + 9] === '_'));
 
+const longestFirst = <T extends { name: string }>(list: T[]) => list.filter((m) => m.name).sort((a, b) => [...b.name].length - [...a.name].length);
+
+/** The first of `list` (longest name first) whose name is at `from`, not followed by a letter or a
+ * digit, and where it ends. */
+function nameAt<T extends { name: string }>(chars: string[], from: number, list: T[]): [T, number] | undefined {
+	for (const m of list) {
+		const name = [...m.name.toLowerCase()];
+		const end = from + name.length;
+		if (end > chars.length) continue;
+		if (chars.slice(from, end).join('').toLowerCase() === name.join('') && !alnum(chars[end])) return [m, end];
+	}
+}
+
 /** Replaces `@Name` (a member's or role's name, longest match first, not followed by a letter) by
- * `<@fid>` or `<@&role_id>` and collects who is mentioned. `@everyone` is kept as it is. */
-export function resolve(text: string, members: Mentionable[]): Resolved {
-	const byLen = members.filter((m) => m.name && m.kind !== 'everyone').sort((a, b) => [...b.name].length - [...a.name].length);
+ * `<@fid>` or `<@&role_id>` and collects who is mentioned. `@everyone` is kept as it is. `#name`
+ * of one of `channels` becomes `<#id>`: of two with the name the first, unless `picks` says
+ * otherwise (the picks of a name are used in turn, the last one for the rest). */
+export function resolve(text: string, members: Mentionable[], channels: ChannelRef[] = [], picks: ChannelPick[] = []): Resolved {
+	const byLen = longestFirst(members.filter((m) => m.kind !== 'everyone'));
+	const channelsByLen = longestFirst(channels);
+	const used = new Map<string, number>();
 	const chars = [...text];
 	// Code point index to UTF-16 offset, to look the position up in the code ranges.
 	const code = codeRanges(text);
@@ -110,16 +137,7 @@ export function resolve(text: string, members: Mentionable[]): Resolved {
 				i += 9;
 				continue;
 			}
-			let found: [Mentionable, number] | undefined;
-			for (const m of byLen) {
-				const name = [...m.name.toLowerCase()];
-				const end = i + 1 + name.length;
-				if (end > chars.length) continue;
-				if (chars.slice(i + 1, end).join('').toLowerCase() === name.join('') && !alnum(chars[end])) {
-					found = [m, end];
-					break;
-				}
-			}
+			const found = nameAt(chars, i + 1, byLen);
 			if (found) {
 				const [m, end] = found;
 				if (m.kind === 'user') {
@@ -133,15 +151,28 @@ export function resolve(text: string, members: Mentionable[]): Resolved {
 				continue;
 			}
 		}
+		if (chars[i] === '#' && wordStart(chars[i - 1]) && !inCode()) {
+			const found = nameAt(chars, i + 1, channelsByLen);
+			if (found) {
+				const [first, end] = found;
+				const name = first.name.toLowerCase();
+				const picked = picks.filter(([n, id]) => n.toLowerCase() === name && channels.some((c) => c.id === id && c.name.toLowerCase() === name));
+				const nth = used.get(name) ?? 0;
+				used.set(name, nth + 1);
+				out.text += `<#${picked[Math.min(nth, picked.length - 1)]?.[1] ?? first.id}>`;
+				i = end;
+				continue;
+			}
+		}
 		out.text += chars[i];
 		i++;
 	}
 	return out;
 }
 
-export type MentionToken = { kind: 'text'; text: string } | { kind: 'user'; id: string } | { kind: 'role'; id: string } | { kind: 'everyone' };
+export type MentionToken = { kind: 'text'; text: string } | { kind: 'user'; id: string } | { kind: 'role'; id: string } | { kind: 'everyone' } | { kind: 'channel'; id: string };
 
-/** Splits message text into plain text, `<@fid>`, `<@&role>` and `@everyone`. Code is left alone. */
+/** Splits message text into plain text, `<@fid>`, `<@&role>`, `<#channel>` and `@everyone`. Code is left alone. */
 export function tokenizeMentions(text: string): MentionToken[] {
 	const code = codeRanges(text);
 	const out: MentionToken[] = [];
@@ -165,6 +196,10 @@ export function tokenizeMentions(text: string): MentionToken[] {
 					if (/^[A-Za-z0-9]{1,64}$/.test(id)) hit = { t: { kind: 'role', id }, n: end + 1 - i };
 				} else if (body && !/\s/.test(body)) hit = { t: { kind: 'user', id: body }, n: end + 1 - i };
 			}
+		} else if (!inCode && c === '<' && chars[i + 1] === '#') {
+			const end = chars.indexOf('>', i);
+			const id = end > 0 ? chars.slice(i + 2, end).join('') : '';
+			if (/^[A-Za-z0-9]{1,64}$/.test(id)) hit = { t: { kind: 'channel', id }, n: end + 1 - i };
 		} else if (!inCode && everyoneAt(chars, i)) hit = { t: { kind: 'everyone' }, n: 9 };
 		if (hit) {
 			push(hit.t);
@@ -190,12 +225,22 @@ export function mentionsIn(text: string): { users: string[]; roles: string[]; ev
 	return out;
 }
 
-/** The inverse of `resolve`, for editing: `<@fid>` becomes `@Name` where the name is known. */
-export function toDisplay(text: string, nameOf: (fid: string) => string | undefined, roleNameOf: (id: string) => string | undefined): string {
+/** The inverse of `resolve`, for editing: `<@fid>` becomes `@Name` and `<#id>` `#name` where the
+ * name is known. */
+export function toDisplay(
+	text: string,
+	nameOf: (fid: string) => string | undefined,
+	roleNameOf: (id: string) => string | undefined,
+	channelNameOf: (id: string) => string | undefined = () => undefined
+): string {
 	return tokenizeMentions(text)
 		.map((t) => {
 			if (t.kind === 'text') return t.text;
 			if (t.kind === 'everyone') return '@everyone';
+			if (t.kind === 'channel') {
+				const n = channelNameOf(t.id);
+				return n ? `#${n}` : `<#${t.id}>`;
+			}
 			if (t.kind === 'user') {
 				const n = nameOf(t.id);
 				return n ? `@${n}` : `<@${t.id}>`;
@@ -204,6 +249,36 @@ export function toDisplay(text: string, nameOf: (fid: string) => string | undefi
 			return n ? `@${n}` : `<@&${t.id}>`;
 		})
 		.join('');
+}
+
+/** The channels `text` links to, by the name `toDisplay` shows them with. */
+export function channelPicks(text: string, channelNameOf: (id: string) => string | undefined): ChannelPick[] {
+	return tokenizeMentions(text).flatMap((t): ChannelPick[] => {
+		const name = t.kind === 'channel' ? channelNameOf(t.id) : undefined;
+		return t.kind === 'channel' && name ? [[name, t.id]] : [];
+	});
+}
+
+/** `plain(text)` with the channel links named, `#unknown` where the name is not known. The names go
+ * in afterwards, so `plain` does not read them as formatting. */
+export function namingChannels(text: string, channelNameOf: (id: string) => string | undefined, plain: (text: string) => string): string {
+	const tokens = tokenizeMentions(text);
+	if (!tokens.some((t) => t.kind === 'channel')) return plain(text);
+	const names: string[] = [];
+	const marked = tokens
+		.map((t) => {
+			if (t.kind === 'channel') return `\uE000${names.push(`#${channelNameOf(t.id) ?? 'unknown'}`) - 1}\uE001`;
+			if (t.kind === 'text') return t.text;
+			return t.kind === 'everyone' ? '@everyone' : t.kind === 'role' ? `<@&${t.id}>` : `<@${t.id}>`;
+		})
+		.join('');
+	return plain(marked).replace(/\uE000(\d+)\uE001/g, (all, n: string) => names[+n] ?? all);
+}
+
+/** The channels whose name contains `query`, in the order given (that of the channel list). */
+export function channelSuggestions(query: string, channels: ChannelRef[], limit = 8): ChannelRef[] {
+	const q = query.toLowerCase();
+	return channels.filter((c) => c.name.toLowerCase().includes(q)).slice(0, limit);
 }
 
 /** Places in the suggestions kept for roles when there are many people. */

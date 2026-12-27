@@ -583,6 +583,16 @@ test('community management: categories, channels, roles, permissions and setting
 	const under = async (page: Page) => (await names(page)).filter((n) => n === 'alpha' || n === 'beta');
 	expect(await under(a1.page)).toEqual(['alpha', 'beta']);
 
+	// A link to a channel: `#` suggests, the pick is sent as a link, and a press opens the channel.
+	await a1.page.goto(channelUrl);
+	await composer(b.page).fill('see #bet');
+	await expect(b.page.getByRole('listbox', { name: 'Mention suggestions' }).getByRole('option', { name: '#beta' })).toBeVisible();
+	await composer(b.page).press('Enter');
+	await expect(composer(b.page)).toHaveValue('see #beta ');
+	await composer(b.page).press('Enter');
+	await timeline(a1.page).getByRole('button', { name: '#beta', exact: true }).click();
+	await expect(a1.page.getByRole('textbox', { name: 'Message #beta' })).toBeVisible();
+
 	// Reordering: Move up from the channel's menu, then drag it back below with the mouse.
 	// The menu lies over the list, at the pointer, and moves nothing.
 	const betaLink = list(a1.page).getByRole('link', { name: 'beta' });

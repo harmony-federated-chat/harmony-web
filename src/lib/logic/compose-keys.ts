@@ -57,13 +57,24 @@ export function mentionQuery(lineBeforeCursor: string): { at: number; query: str
 	return { at, query };
 }
 
-/** Replaces the typed `@query` that ends at `cursor` with `@name ` (desktop `complete_mention`). */
-export function completeMention(value: string, cursor: number, name: string): { value: string; cursor: number } {
-	const found = mentionQuery(value.slice(0, cursor).split('\n').pop() ?? '');
+/** The same for a `#` channel link. A `#` followed by a space, or by another `#`, is a heading. */
+export function channelQuery(lineBeforeCursor: string): { at: number; query: string } | null {
+	const at = lineBeforeCursor.lastIndexOf('#');
+	if (at < 0) return null;
+	if (at > 0 && !/\s/.test(lineBeforeCursor[at - 1])) return null;
+	const query = lineBeforeCursor.slice(at + 1);
+	if ([...query].length > 32 || /^\s|\s$/.test(query)) return null;
+	return { at, query };
+}
+
+/** Replaces the typed `@query` (or `#query`) that ends at `cursor` with `@name ` (desktop
+ * `complete_mention`). */
+export function completeMention(value: string, cursor: number, name: string, sign: '@' | '#' = '@'): { value: string; cursor: number } {
+	const found = (sign === '#' ? channelQuery : mentionQuery)(value.slice(0, cursor).split('\n').pop() ?? '');
 	if (!found) return { value, cursor };
 	const lineStart = cursor - (value.slice(0, cursor).split('\n').pop() ?? '').length;
 	const from = lineStart + found.at;
-	const picked = `@${name} `;
+	const picked = `${sign}${name} `;
 	return { value: value.slice(0, from) + picked + value.slice(cursor), cursor: from + picked.length };
 }
 

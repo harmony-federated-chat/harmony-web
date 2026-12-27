@@ -43,7 +43,7 @@ import type { PersonaMark,
 	User,
 	Held
 } from '../backend/types';
-import { filterCommands, mentionsIn, parseCommand, resolve, toDisplay, type Mentionable } from '../logic/mentions';
+import { channelPicks, filterCommands, mentionsIn, namingChannels, parseCommand, resolve, toDisplay, type ChannelPick, type ChannelRef, type Mentionable } from '../logic/mentions';
 import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending, messageName } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, hasReacted, toggleReaction } from '../logic/reactions';
@@ -64,7 +64,8 @@ import { snippet } from '../logic/snippet';
 import { EmojiUsage } from '../logic/emoji-usage';
 import { NO_PERMS } from '../logic/moderation';
 import { draftPeer, isDraft, notAskedLine, requestNote } from '../logic/dm-draft';
-import { threadPath } from '../logic/routes';
+import { goto } from '$app/navigation';
+import { channelPath, threadPath } from '../logic/routes';
 import { ManageState } from './manage.svelte';
 import { shownAs, shownByAddress, type Shown } from '../logic/personas';
 import { PersonasState, type Chosen } from './personas.svelte';
@@ -1485,7 +1486,8 @@ export class AppState {
 			}
 			return;
 		}
-		const resolved = resolve(content.trim(), this.mentionables(conversationId));
+		const resolved = resolve(content.trim(), this.mentionables(conversationId), this.channelRefs(conversationId), this.channelPicked.get(conversationId));
+		this.channelPicked.delete(conversationId);
 		const text = expandShortcodes(resolved.text, this.pickerEmoji(conversationId));
 		const mentions = { users: resolved.users, roles: resolved.roles, everyone: resolved.everyone };
 		if (!text && files.length === 0) return;
@@ -1567,6 +1569,7 @@ export class AppState {
 			if (channelOpened(e)) {
 				this.error = e.message;
 				// Its text goes back into the input field, if that is empty; files stay with the message.
+				if (!job.sticker && job.files.length === 0) this.channelPicked.set(conversationId, channelPicks(job.content, (id) => this.channelName(id)));
 				if (!job.sticker && job.files.length === 0) this.returned = { conversationId, nonce, text: this.mentionText(job.content, conversationId), replyTo: job.replyTo };
 			}
 			// A content rule of the community refused it: say which (the message stays to be changed).
@@ -1657,7 +1660,9 @@ export class AppState {
 
 	/** `false`: the channel is no longer private, and the edit was not sent. */
 	async edit(conversationId: Id, messageId: Id, typed: string): Promise<boolean> {
-		const content = resolve(typed, this.mentionables(conversationId)).text;
+		const before = this.conversations[conversationId]?.messages.find((m) => m.id === messageId)?.content ?? '';
+		const linked = channelPicks(before, (id) => this.channelName(id));
+		const content = resolve(typed, this.mentionables(conversationId), this.channelRefs(conversationId), linked).text;
 		try {
 			await this.backend.editMessage(conversationId, messageId, content);
 		} catch (e) {
@@ -1871,7 +1876,8 @@ export class AppState {
 			isMe: (id) => id === this.meId,
 			roleName: (id) => role(id)?.name,
 			roleColor: (id) => role(id)?.color,
-			channelName: (id) => Object.values(this.structure).flatMap((s) => s.channels).find((c) => c.id === id)?.name,
+			channelName: (id) => this.channelName(id),
+			openChannel: (id, e) => this.openChannel(id, e),
 			emoji: (id) => {
 				if (!community || !(this.expressions[community]?.emoji ?? []).some((e) => e.id === id)) return undefined;
 				return { url: this.pictureUrl({ community, expression: id }) };
@@ -1890,7 +1896,7 @@ export class AppState {
 		const names: Record<Id, string> = {};
 		// Someone not loaded is named by their address, as in the message.
 		for (const x of m.content.matchAll(/<@([^>\s&]+)>/g)) if (this.users[x[1]] || x[1].includes('@')) names[x[1]] = this.nameAt(m.conversationId, x[1]);
-		return this.backend.plainText(m.content, names);
+		return namingChannels(m.content, (id) => this.channelName(id), (text) => this.backend.plainText(text, names));
 	}
 
 	/** The parsed Markdown of a message or bio, kept while the same text is shown. */
@@ -1948,6 +1954,42 @@ export class AppState {
 		return out;
 	}
 
+	/** The channels `#` can link to: those of the community the writer sees, in the order of the
+	 * channel list. None in a DM. */
+	channelRefs(conversationId: Id): ChannelRef[] {
+		const community = this.dms.some((d) => d.id === conversationId) ? undefined : this.communityOf(conversationId);
+		if (!community) return [];
+		const voice = this.voice.supported ? (this.structure[community].voice ?? []) : [];
+		return [...this.manage.groups(community).flatMap((g) => g.channels), ...voice].map((c) => ({ id: c.id, name: c.name }));
+	}
+
+	/** Channels picked from the suggestions for what is being written, per conversation. */
+	private channelPicked = new Map<Id, ChannelPick[]>();
+	pickChannel(conversationId: Id, name: string, id: Id) {
+		this.channelPicked.set(conversationId, [...(this.channelPicked.get(conversationId) ?? []), [name, id]]);
+	}
+
+	/** The name of a channel of any community, if the account sees it. */
+	channelName(id: Id): string | undefined {
+		for (const s of Object.values(this.structure)) {
+			const found = s.channels.find((c) => c.id === id) ?? s.voice?.find((c) => c.id === id);
+			if (found) return found.name;
+		}
+		return undefined;
+	}
+
+	/** A press on a channel link: what a press in the channel list does. */
+	openChannel(id: Id, e?: MouseEvent) {
+		const community = this.communityOf(id);
+		if (!community) return;
+		const voice = !!this.structure[community].voice?.some((c) => c.id === id);
+		if (voice && (!this.voice.supported || this.voice.unsupportedReason)) return;
+		if (!voice && e && this.lanes.sidebarClick(e, { community, channel: id })) return;
+		if (e?.button) return;
+		void goto(channelPath(community, id));
+		if (voice) void this.voice.join(id);
+	}
+
 	/** The bot commands to offer for the word typed after the `/`: those of bots that are still members. */
 	commandCandidates(conversationId: Id, query: string): BotCommand[] {
 		const community = this.communityOf(conversationId);
@@ -1976,7 +2018,7 @@ export class AppState {
 
 	/** Message text for editing: `<@fid>` shown as `@Name`. */
 	mentionText(content: string, conversationId: Id): string {
-		return toDisplay(content, (u) => (this.users[u] ? this.nameAt(conversationId, u) : undefined), (r) => this.roleName(r));
+		return toDisplay(content, (u) => (this.users[u] ? this.nameAt(conversationId, u) : undefined), (r) => this.roleName(r), (c) => this.channelName(c));
 	}
 
 	/** Messages that came while the connection was down are not events: the read states say what is

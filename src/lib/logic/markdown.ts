@@ -18,6 +18,8 @@ export interface MdContext {
 	/** A role's CSS colour. */
 	roleColor(id: string): string | undefined;
 	channelName(id: string): string | undefined;
+	/** Opens the channel of a link that was pressed. */
+	openChannel(id: string, e: MouseEvent): void;
 	/** A custom emoji of the open community: its picture, once loaded. `undefined` for any other,
 	 * which stays `:name:`. */
 	emoji(id: string): { url?: string } | undefined;
@@ -29,6 +31,7 @@ export const defaultContext: MdContext = {
 	roleName: () => undefined,
 	roleColor: () => undefined,
 	channelName: () => undefined,
+	openChannel: () => {},
 	emoji: () => undefined
 };
 

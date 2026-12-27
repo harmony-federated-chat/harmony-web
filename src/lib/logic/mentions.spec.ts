@@ -8,6 +8,9 @@ import {
 	filterCommands,
 	parseCommand,
 	commandText,
+	channelPicks,
+	channelSuggestions,
+	namingChannels,
 	mentionsIn,
 	resolve,
 	suggestions,
@@ -150,5 +153,52 @@ describe('reading a typed command (desktop `integrations.rs`)', () => {
 		// Words that are not options of the command cannot be values of nothing.
 		expect(parseCommand([only], '/roll please')).toBeNull();
 		expect(parseCommand([only], '/roll color:red')).toBeNull();
+	});
+});
+
+describe('channel links', () => {
+	const channels = [
+		{ id: 'c1', name: 'general' },
+		{ id: 'c2', name: 'general-chat' },
+		{ id: 'c3', name: 'Voice lounge' },
+		{ id: 'c4', name: 'general' }
+	];
+	const link = (text: string, picks: [string, string][] = []) => resolve(text, people, channels, picks).text;
+
+	it('turns #name into <#id>, the longest name first and the first of two with a name', () => {
+		expect(link('see #general, #General-Chat and #voice lounge')).toBe('see <#c1>, <#c2> and <#c3>');
+		expect(link('(#general) @Bob')).toBe('(<#c1>) <@bob@x.org>');
+	});
+
+	it('leaves code, headings, words and unknown names alone', () => {
+		const text = '`#general`\n```\n#general\n```\n# general\nnr#general #generals #nope';
+		expect(link(text)).toBe(text);
+	});
+
+	it('takes the channel that was picked from the list', () => {
+		expect(link('#general', [['general', 'c4']])).toBe('<#c4>');
+		expect(link('#general #general #general', [['general', 'c1'], ['general', 'c4']])).toBe('<#c1> <#c4> <#c4>');
+		// A pick that is no such channel any more.
+		expect(link('#general', [['general', 'gone']])).toBe('<#c1>');
+	});
+
+	it('shows #name again for editing and remembers which channel it was', () => {
+		const nameOf = (id: string) => channels.find((c) => c.id === id)?.name;
+		const content = 'in <#c4> and `<#c1>`, not <#zz>';
+		expect(toDisplay(content, () => undefined, () => undefined, nameOf)).toBe('in #general and `<#c1>`, not <#zz>');
+		expect(channelPicks(content, nameOf)).toEqual([['general', 'c4']]);
+		expect(link(toDisplay(content, () => undefined, () => undefined, nameOf), channelPicks(content, nameOf))).toBe(content);
+	});
+
+	it('names the channels in a plain text, whatever the name contains', () => {
+		const strip = (s: string) => s.replace(/_/g, '');
+		const nameOf = (id: string) => (id === 'c1' ? '_dev_' : undefined);
+		expect(namingChannels('_in_ <#c1> and <#zz>', nameOf, strip)).toBe('in #_dev_ and #unknown');
+	});
+
+	it('suggests channels in the order of the list, filtered', () => {
+		expect(channelSuggestions('', channels).map((c) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
+		expect(channelSuggestions('LOU', channels).map((c) => c.id)).toEqual(['c3']);
+		expect(channelSuggestions('gen', channels, 2).map((c) => c.id)).toEqual(['c1', 'c2']);
 	});
 });

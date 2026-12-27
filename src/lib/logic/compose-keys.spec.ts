@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { applyFormat, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from './compose-keys';
+import { applyFormat, channelQuery, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from './compose-keys';
 
 // Ported from the desktop's compose_keys.rs tests.
 describe('formatting shortcuts', () => {
@@ -68,5 +68,17 @@ describe('the :emoji query', () => {
 		expect(completeEmoji('hi :par', 7, '<:party:E1>')).toEqual({ value: 'hi <:party:E1>', cursor: 14 });
 		expect(completeEmoji('a :sm more', 5, '😀')).toEqual({ value: 'a 😀 more', cursor: 4 });
 		expect(completeEmoji('l1\n:sm', 6, '😀').value).toBe('l1\n😀');
+	});
+});
+
+describe('channel words', () => {
+	it('finds the #word being typed, and leaves headings and fragments alone', () => {
+		expect(channelQuery('see #gen')).toEqual({ at: 4, query: 'gen' });
+		expect(channelQuery('#')).toEqual({ at: 0, query: '' });
+		for (const line of ['# Title', '## Title', '##', 'issue#4', '#gen ', 'none']) expect(channelQuery(line), line).toBeNull();
+	});
+
+	it('completes the #word', () => {
+		expect(completeMention('go #gen now', 7, 'general', '#')).toEqual({ value: 'go #general  now', cursor: 12 });
 	});
 });

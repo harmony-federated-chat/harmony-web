@@ -86,7 +86,8 @@ describe('Markdown', () => {
 		expect(out).toContain('@Mods');
 		expect(out).toContain('@deleted-role');
 		expect(out).toContain('#general');
-		expect(out).toContain('#channel');
+		expect(out).toContain('#unknown');
+		expect(out).toMatch(/<button[^>]*class="chip channel[^>]*>#general<\/button>/);
 	});
 
 	it('draws a custom emoji of the community as a picture and others as :name:', () => {

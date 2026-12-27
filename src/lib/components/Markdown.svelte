@@ -56,7 +56,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{@const color = ctx.roleColor(n.id)}
 			{#if hidden}@{name ?? 'deleted-role'}{:else}<span class="chip role" style:--role={color}>@{name ?? 'deleted-role'}</span>{/if}
 		{:else if n.t === 'channel'}
-			{#if hidden}#{ctx.channelName(n.id) ?? 'channel'}{:else}<span class="chip">#{ctx.channelName(n.id) ?? 'channel'}</span>{/if}
+			{@const name = ctx.channelName(n.id)}
+			{#if hidden}#{name ?? 'unknown'}{:else if name === undefined}<span class="chip">#unknown</span>{:else}<button type="button" class="chip channel" onclick={(e) => ctx.openChannel(n.id, e)} onauxclick={(e) => e.button === 1 && ctx.openChannel(n.id, e)}>#{name}</button>{/if}
 		{:else if n.t === 'emoji'}
 			<!-- Only the emoji of this community have a picture; others stay `:name:`. -->
 			{@const e = hidden ? undefined : ctx.emoji(n.id)}
@@ -163,6 +164,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.chip.role {
 		color: var(--role, var(--accent, inherit));
 		background: color-mix(in srgb, var(--role, var(--accent, currentColor)) 20%, transparent);
+	}
+	button.chip {
+		font: inherit;
+		border: 0;
+		cursor: pointer;
+	}
+	button.chip:hover {
+		text-decoration: underline;
 	}
 	.spoiler.hidden {
 		all: unset;

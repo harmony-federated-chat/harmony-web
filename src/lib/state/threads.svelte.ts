@@ -167,7 +167,7 @@ export class ThreadState {
 		const f = this.posting;
 		if (!f || f.busy) return undefined;
 		const title = f.title.trim();
-		const resolved = resolve(f.body.trim(), this.app.mentionables(f.channel));
+		const resolved = resolve(f.body.trim(), this.app.mentionables(f.channel), this.app.channelRefs(f.channel));
 		const text = expandShortcodes(resolved.text, this.app.pickerEmoji(f.channel));
 		if (!title || !text) {
 			f.error = 'A post needs a title and a first message.';
