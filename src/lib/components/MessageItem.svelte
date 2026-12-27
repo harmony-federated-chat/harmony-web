@@ -268,7 +268,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 			{#if message.attachments.length}
 				<ul class="attachments" aria-label="Attachments">
-					{#each message.attachments as a (a.id)}
+					<!-- Not by id alone: the sender chooses the ids, and Svelte wants each key once. -->
+					{#each message.attachments as a, i (`${i} ${a.id}`)}
 						<li>
 							{#if isImage(a.mime)}
 								<!-- One that is fetched unasked has its room before it is there. One that failed has its words and button instead, which a small picture's room would cut off. -->

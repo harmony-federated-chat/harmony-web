@@ -1345,7 +1345,8 @@ export class MockBackend implements Backend {
 	private uploads = new Map<Id, Blob>();
 
 	async uploadAttachment(_conversationId: Id, file: File): Promise<Attachment> {
-		const id = this.nextId('a');
+		// What a client that is not ours may do: two files under one id.
+		const id = file.name.startsWith('same-id-') ? 'a-same' : this.nextId('a');
 		this.uploads.set(id, file);
 		return this.delay({ id, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' });
 	}

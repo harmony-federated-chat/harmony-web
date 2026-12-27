@@ -217,6 +217,18 @@ test('a DM header fits a phone screen: the title shrinks, the buttons stay insid
 	await noOverflow(page);
 });
 
+test('two files under one id are both shown, and the conversation goes on', async ({ page }) => {
+	await openChannel(page);
+	const file = (name: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+	await page.locator('input[type=file]').first().setInputFiles([file('same-id-1.txt'), file('same-id-2.txt')]);
+	await send(page, /^Message/, 'two of them');
+	const log = page.getByRole('log');
+	await expect(log.getByText('same-id-1.txt')).toBeVisible();
+	await expect(log.getByText('same-id-2.txt')).toBeVisible();
+	await send(page, /^Message/, 'still here');
+	await expect(log.getByText('still here')).toBeVisible();
+});
+
 test('a wide picture and a long link stay inside the messages', async ({ page }) => {
 	await openChannel(page);
 	const picture = await page.evaluate(() => {
