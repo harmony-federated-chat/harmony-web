@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Backend } from '../backend/backend';
 import type { AdminSettings, AdminUser, AdminUserDetail } from '../backend/types';
-import { AdminFlow, adminWarning, foreignLabel, initialAdmin, localLabel } from './admin';
+import { AdminFlow, adminWarning, chatAddress, foreignLabel, initialAdmin, localLabel } from './admin';
 
 const user = (o: Partial<AdminUser> = {}): AdminUser => ({ id: 'u0', username: 'sam', name: 'Sam', email: 's@x', isAdmin: true, adminByConfig: false, disabled: false, ...o });
 const detail = (u = user()): AdminUserDetail => ({ user: u, passkeys: [], sessions: [] });
@@ -219,5 +219,13 @@ describe('administration while a confirmation is open', () => {
 		await done;
 		expect(ui.selected?.user.id).toBe('u2');
 		expect(ui.edit[0]).toBe('Robert');
+	});
+});
+
+describe('chatAddress', () => {
+	it('is the lowercased username at the home server', () => {
+		expect(chatAddress('Ada', 'sam@harmony.example')).toBe('ada@harmony.example');
+		expect(chatAddress('ada', 'u-me')).toBeUndefined();
+		expect(chatAddress('ada', undefined)).toBeUndefined();
 	});
 });

@@ -314,6 +314,12 @@ export class AdminFlow {
 export const localLabel = (v: string) => (v === 'admins' ? 'Only administrators' : 'Everyone');
 export const foreignLabel = (v: string) => (v === 'everyone' ? 'Everyone' : v === 'allowlist' ? 'Only listed servers' : 'Nobody');
 
+/** The chat address of the sign-in service's user `username`, on the server of the address `me`. */
+export function chatAddress(username: string, me: string | undefined): string | undefined {
+	const domain = me?.split('@')[1];
+	return domain ? `${username.toLowerCase()}@${domain}` : undefined;
+}
+
 /** The warning under the armed administrator button. */
 export function adminWarning(user: AdminUser, mine: boolean): string {
 	if (user.isAdmin && mine)

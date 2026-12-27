@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { counted } from '../logic/text';
 	/* Settings, Administration (desktop `view_account.rs::admin_page`); the logic is in `logic/admin.ts`. */
-	import { AdminFlow, adminWarning, foreignLabel, initialAdmin, localLabel } from '../logic/admin';
+	import { AdminFlow, adminWarning, chatAddress, foreignLabel, initialAdmin, localLabel } from '../logic/admin';
 	import { formatAgo } from '../logic/text';
 	import { useApp } from '../state/context';
 	import Avatar from './Avatar.svelte';
@@ -18,6 +18,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void flow.load();
 	});
 	const mine = $derived(!!ui.selected && ui.selected.user.username === me);
+	// The person's avatar from their chat account, else their letters.
+	const address = (username: string) => chatAddress(username, app.me?.id);
+	const pictureOf = (username: string) => {
+		const fid = address(username);
+		return fid ? { user: fid } : undefined;
+	};
 	const ago = (t?: number) => (t ? formatAgo(Date.now(), t) : 'never signed in');
 </script>
 
@@ -35,7 +41,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{:else}
 		{#each ui.users as u (u.id)}
 			<button class="user" class:sel={ui.selected?.user.id === u.id} data-testid="admin-user-{u.username}" onclick={() => flow.select(u.id)}>
-				<Avatar id={u.id} name={u.name} size={32} />
+				<Avatar id={address(u.username) ?? u.id} name={u.name} size={32} picture={pictureOf(u.username)} />
 				<span class="grow">
 					<strong>{u.name}</strong>{#if u.isAdmin}<span class="tag">Admin</span>{/if}
 					<span class="muted block">{u.username} - {u.email}</span>
@@ -53,7 +59,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{@const u = ui.selected.user}
 	<div class="card" aria-label="Selected user">
 		<div class="row">
-			<Avatar id={u.id} name={u.name} size={48} />
+			<Avatar id={address(u.username) ?? u.id} name={u.name} size={48} picture={pictureOf(u.username)} />
 			<div>
 				<strong>{u.name}</strong>
 				<div class="muted">{u.username} - {u.email}{u.isAdmin ? ' - admin' : ''}</div>
