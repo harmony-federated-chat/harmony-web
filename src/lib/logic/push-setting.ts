@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // What this device's notifications say, kept in a small IndexedDB database of its own: the service
-// worker, which writes them, cannot read localStorage. It holds nothing but this choice.
+// worker, which writes them, cannot read localStorage. It holds this choice, and per conversation the
+// ID of the newest message that a notification told of. No content and no secrets.
 import { asChoice, type PushChoice } from './push-content';
 
 const DB = 'harmony-push';
@@ -27,7 +28,18 @@ async function withStore<T>(mode: IDBTransactionMode, use: (s: IDBObjectStore) =
 }
 
 export async function readPushChoice(): Promise<PushChoice> {
+	// Without IndexedDB nothing was ever chosen; one that fails to read may hold a stricter choice.
+	if (typeof indexedDB === 'undefined') return 'message';
 	return asChoice(await withStore('readonly', (s) => s.get(KEY)));
+}
+
+export async function readTold(tag: string): Promise<string | undefined> {
+	const id: unknown = await withStore('readonly', (s) => s.get(`told:${tag}`));
+	return typeof id === 'string' ? id : undefined;
+}
+
+export async function saveTold(tag: string, id: string): Promise<void> {
+	await withStore('readwrite', (s) => s.put(id, `told:${tag}`));
 }
 
 export async function savePushChoice(choice: PushChoice): Promise<void> {

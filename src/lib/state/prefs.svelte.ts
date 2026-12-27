@@ -176,7 +176,8 @@ export class PrefsState {
 	}
 
 	private async readChoice() {
-		this.pushChoice = await readPushChoice().catch(() => 'message' as const);
+		// One that cannot be read may be the strictest.
+		this.pushChoice = await readPushChoice().catch(() => 'nothing' as const);
 		this.choiceRead = true;
 	}
 

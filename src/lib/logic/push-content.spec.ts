@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { notificationFor, pushScope } from './push';
-import { asChoice, contentOf, hostOfScope, openAt, ownWords, perTag, sharedReader, turns, withContent, type ContentDeps, type PushLine, type PushNews, type Reader } from './push-content';
+import { answerPush, asChoice, contentOf, hostOfScope, openAt, ownWords, perTag, sharedReader, turns, withContent, type ContentDeps, type PushLine, type PushNews, type Reader } from './push-content';
 
 const line = (by: string, text: string, more: Partial<PushLine> = {}): PushLine => ({ id: `m-${by}-${text}`, by, webhook: false, text, sticker: false, files: [], ...more });
 const dm = (...lines: PushLine[]): PushNews => ({ community: null, channel: null, group: false, lines });
@@ -86,6 +86,8 @@ describe('withContent', () => {
 			turn: async () => release,
 			onScreen: async () => undefined,
 			wait: () => never,
+			told: async () => undefined,
+			tell: vi.fn(async () => {}),
 			...over
 		} satisfies ContentDeps;
 		return { d, reader, release };
@@ -146,10 +148,29 @@ describe('withContent', () => {
 		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm1' }), use: async () => undefined });
 		expect(await withContent(payload, d)).toEqual({ ...present, from: 'm0' });
 	});
-	it('is not silent for a mention that it cannot find: the old one on screen is not the news', async () => {
+	it('keeps the content, silently, when a mention on screen is pushed again', async () => {
 		const mention = { ...payload, kind: 'mention' };
 		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm-Anna-hi' }) });
-		expect(await withContent(mention, d)).toEqual({ ...notificationFor(mention), from: 'm0' });
+		expect(await withContent(mention, d)).toMatchObject({ body: 'Anna: hi', again: true });
+	});
+	it('says only that there is a mention in a thread, without reading, and with sound', async () => {
+		const thread = { ...payload, kind: 'mention', thread: true };
+		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm-Anna-hi' }) });
+		expect(await withContent(thread, d)).toEqual({ ...notificationFor(thread), from: 'm0', last: 'm-Anna-hi' });
+		expect(d.use).not.toHaveBeenCalled();
+	});
+	it('is silent for what was told before, also when its notification was swiped away', async () => {
+		const tell = vi.fn(async () => {});
+		const { d } = deps({ tell });
+		expect(await withContent(payload, d)).not.toHaveProperty('again');
+		expect(tell).toHaveBeenCalledWith('c', 'm-Anna-hi');
+		const { d: later } = deps({ told: async () => 'm-Anna-hi' });
+		expect(await withContent(payload, later)).toMatchObject({ body: 'Anna: hi', again: true });
+	});
+	it('shows the content also when what was told cannot be read or kept', async () => {
+		const fail = async () => Promise.reject(new Error('no'));
+		const { d } = deps({ told: fail, tell: fail });
+		expect(await withContent(payload, d)).toMatchObject({ body: 'Anna: hi' });
 	});
 	it('reads nothing any more when its turn comes after the time', async () => {
 		let mine!: (release: () => void) => void;
@@ -238,6 +259,8 @@ it('two pushes of different channels at one other server are both read, with one
 		use: sharedReader(() => openAt(async () => reader, 'b.test', alone)),
 		turn: turns(2),
 		onScreen: async () => undefined,
+		told: async () => undefined,
+		tell: async () => {},
 		wait: () => new Promise(() => {})
 	};
 	const shown = await Promise.all(['c', 'd'].map((channel_id) => withContent({ v: 1, kind: 'message', community_id: 'g', channel_id }, d)));
@@ -283,4 +306,17 @@ it('perTag runs the pushes of one channel after each other, and others beside th
 	await run('a', () => Promise.reject(new Error('x'))).catch(() => {});
 	await run('a', async () => void log.push('a3'));
 	expect(log.at(-1)).toBe('a3');
+});
+
+it('answerPush waits for the reader outside the queue: a slow one holds back no later notification', async () => {
+	const queue = perTag();
+	const shown: number[] = [];
+	const first = answerPush(queue, 'c', async () => void shown.push(1), () => new Promise(() => {}));
+	await answerPush(queue, 'c', async () => void shown.push(2), () => undefined);
+	expect(shown).toEqual([1, 2]);
+	let done = false;
+	void first.then(() => (done = true));
+	await tick();
+	expect(done, 'the event lasts until the reader is there').toBe(false);
+	await answerPush(queue, 'c', async () => {}, () => Promise.reject(new Error('no')));
 });

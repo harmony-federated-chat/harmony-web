@@ -3,9 +3,15 @@
 
 // The flows of the desktop's `app/notif.rs`, `app/rail.rs`, `app/dms.rs` and the pinned channels
 // of `state.rs`, for the web.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
+
+const stored = vi.hoisted(() => ({ unreadable: false }));
+vi.mock('../logic/push-setting', async (original) => {
+	const real = await original<typeof import('../logic/push-setting')>();
+	return { ...real, readPushChoice: () => (stored.unreadable ? Promise.reject(new Error('broken')) : real.readPushChoice()) };
+});
 
 async function start() {
 	const backend = new MockBackend({ latencyMs: 0, simulate: false });
@@ -118,5 +124,16 @@ describe('read receipts and privacy', () => {
 		expect(link.link).toContain(link.code);
 		await app.prefs.revokeInvite(link.code);
 		expect(app.prefs.invites?.list).toEqual([]);
+	});
+});
+
+describe('what notifications say', () => {
+	it('is nothing when the stored choice cannot be read', async () => {
+		const { app } = await start();
+		expect(app.prefs.pushChoice).toBe('message');
+		stored.unreadable = true;
+		await app.prefs.refreshPush();
+		expect(app.prefs.pushChoice).toBe('nothing');
+		stored.unreadable = false;
 	});
 });

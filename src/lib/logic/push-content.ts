@@ -183,19 +183,22 @@ export interface ContentDeps {
 	turn(): Promise<() => void>;
 	/** The notification of this tag that is on screen. */
 	onScreen(tag: string): Promise<OnScreen | undefined>;
+	/** The newest message that a notification of this tag told of, on screen or not. */
+	told(tag: string): Promise<string | undefined>;
+	tell(tag: string, id: string): Promise<void>;
 	/** Resolves when the time for reading is up. */
 	wait(): Promise<void>;
 	/** Told why there is no content, for the console. */
 	note?(why: unknown): void;
 }
 
-/** `again`: it shows the same newest message as before, so it makes no sound. */
+/** `again`: its newest message was told before, so it makes no sound. */
 export type ContentPush = ShownPush & OnScreen & { again?: boolean };
 
 /** The notification for a push payload, with its content if that could be read. Never fails. */
 export async function withContent(payload: unknown, d: ContentDeps): Promise<ContentPush> {
 	const present = notificationFor(payload);
-	const { kind, channel_id } = (payload ?? {}) as { kind?: unknown; channel_id?: unknown };
+	const { kind, channel_id, thread } = (payload ?? {}) as { kind?: unknown; channel_id?: unknown; thread?: unknown };
 	if (present.tag !== channel_id || typeof kind !== 'string') return present;
 	let before: OnScreen | undefined;
 	let over = false;
@@ -204,6 +207,8 @@ export async function withContent(payload: unknown, d: ContentDeps): Promise<Con
 		const choice = await d.choice();
 		if (choice === 'nothing') return;
 		before = await d.onScreen(present.tag);
+		// A mention in a thread, which is not read here: what is on screen would not tell of it.
+		if (thread === true) return { ...present, ...before };
 		release = await d.turn();
 		if (over) return release(), undefined;
 		return d.use(async (reader) => {
@@ -211,9 +216,7 @@ export async function withContent(payload: unknown, d: ContentDeps): Promise<Con
 			const content = contentOf(news, choice, kind);
 			if (!content || !(await reader.signedIn())) return;
 			const last = news.lines[news.lines.length - 1].id;
-			const again = before?.last === last;
-			// The push does not say where the mention is: this one is in a thread, and not read here.
-			if (again && kind === 'mention') return;
+			const again = before?.last === last || (await d.told(present.tag).catch(() => undefined)) === last;
 			return { ...present, ...content, from: news.lines[0].id, last, ...(again && { again }) };
 		});
 	};
@@ -224,7 +227,15 @@ export async function withContent(payload: unknown, d: ContentDeps): Promise<Con
 	const shown = await Promise.race([read().catch(none), d.wait().then(() => none('it took too long'))]);
 	over = true;
 	release?.();
+	// Not waited for: the notification must not depend on it.
+	if (shown?.last && thread !== true) void d.tell(present.tag, shown.last).catch(() => {});
 	return shown ?? (before?.from ? { ...present, from: before.from } : present);
+}
+
+/** Answers one push: `show` in turn after those of the same tag, then the wait for the reader, which
+ * may still be loading. That is outside the queue: a slow load holds back no later notification. */
+export function answerPush(queue: ReturnType<typeof perTag>, tag: string, show: () => Promise<void>, loading: () => Promise<unknown> | undefined): Promise<unknown> {
+	return queue(tag, show).then(() => loading()?.catch(() => {}));
 }
 
 /** Runs the pushes of one tag after each other: each continues what the one before it shows. */

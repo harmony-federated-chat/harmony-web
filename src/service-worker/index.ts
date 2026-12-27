@@ -9,8 +9,8 @@ import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
 import { clickAction, notificationFor, OWNER_LOCK } from '../lib/logic/push';
-import { hostOfScope, openAt, perTag, sharedReader, turns, withContent, type OnScreen, type Reader } from '../lib/logic/push-content';
-import { readPushChoice } from '../lib/logic/push-setting';
+import { answerPush, hostOfScope, openAt, perTag, sharedReader, turns, withContent, type OnScreen, type Reader } from '../lib/logic/push-content';
+import { readPushChoice, readTold, saveTold } from '../lib/logic/push-setting';
 import { answersWithShell, servedFromCache } from '../lib/logic/pwa';
 
 // Reads the message of a push (crate harmony-push-wasm). Globs, so that a build without the package
@@ -156,6 +156,8 @@ sw.addEventListener('push', (event) => {
 			use,
 			turn,
 			onScreen,
+			told: readTold,
+			tell: saveTold,
 			wait: () => later(READ_MS),
 			// May name a channel and a server; it stays in the console of this browser.
 			note: (why) => console.info('No content for a push:', String(why))
@@ -169,10 +171,9 @@ sw.addEventListener('push', (event) => {
 			await later(3000);
 			for (const shown of await sw.registration.getNotifications({ tag: n.tag })) shown.close();
 		}
-		// A first push may show before the reader is there: the next one finds it.
-		await ready?.catch(() => {});
 	};
-	event.waitUntil(onlyOneOf(notificationFor(payload).tag, show));
+	// A first push may show before the reader is there: the next one finds it.
+	event.waitUntil(answerPush(onlyOneOf, notificationFor(payload).tag, show, () => ready));
 });
 
 sw.addEventListener('notificationclick', (event) => {
