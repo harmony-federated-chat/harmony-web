@@ -14,11 +14,12 @@ async function createCommunity(page: Page, name: string) {
 	await expect(page).toHaveURL(/\/channels\/[^@/]+\/[^/]+$/);
 }
 
-async function createChannel(page: Page, name: string, kind?: 'Voice') {
+async function createChannel(page: Page, name: string, kind?: 'Voice', category?: string) {
 	await fromCommunityMenu(page, 'Create a channel');
 	const dialog = page.getByRole('dialog', { name: 'New channel' });
 	if (kind) await dialog.getByRole('button', { name: kind, exact: true }).click();
 	await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+	if (category) await dialog.getByLabel('Category').selectOption({ label: category });
 	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
 	const made = kind ? page.getByRole('button', { name: `Join voice channel ${name}` }) : page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: new RegExp(`^${name}`) });
 	await expect(made).toBeVisible();
@@ -60,6 +61,47 @@ test('the corner keeps the chosen status while a community of one grows', async 
 	await createChannel(page, 'quiet');
 	await page.waitForTimeout(1500);
 	await expect(status).toHaveValue('dnd');
+	await context.close();
+});
+
+test('a dragged voice order stays after a reload, and nothing else moves', async ({ browser }) => {
+	const { context, page } = await device(browser, person('odin').id);
+	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
+	await createCommunity(page, 'Ordered');
+	await page.getByRole('button', { name: '+ New category' }).click();
+	const dialog = page.getByRole('dialog', { name: 'New category' });
+	await dialog.getByRole('textbox').fill('Rooms');
+	await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+	await createChannel(page, 'talk', undefined, 'Rooms');
+	await createChannel(page, 'one', 'Voice', 'Rooms');
+	await createChannel(page, 'two', 'Voice', 'Rooms');
+	const list = page.getByRole('group', { name: 'Channels' });
+	const voice = list.getByRole('button', { name: /^Join voice channel/ });
+	const row = (name: string) => list.getByRole('button', { name: `Join voice channel ${name}` });
+	// What the server says of the community: a voice channel's category does not show in the list.
+	const reload = async () => {
+		// Away first: an answer to the page being left has no body to read any more.
+		const here = page.url();
+		await page.goto('about:blank');
+		const answer = page.waitForResponse((r) => r.request().method() === 'GET' && /\/communities\/[^/?]+$/.test(r.url()));
+		await page.goto(here);
+		const view: { channels: { name: string; parent_id?: string | null }[] } = await (await answer).json();
+		await expect(voice).toHaveCount(2);
+		return Object.fromEntries(view.channels.map((c) => [c.name, c.parent_id ?? null]));
+	};
+	const parents = await reload();
+	expect(parents.one).not.toBeNull();
+	expect(parents.two).toBe(parents.one);
+	const text = await list.getByRole('link').allInnerTexts();
+	await expect(voice).toHaveText(['one', 'two']);
+
+	const saved = page.waitForResponse((r) => r.url().endsWith('/channels/positions'));
+	await row('two').dragTo(row('one'), { targetPosition: { x: 40, y: 3 } });
+	expect((await saved).ok()).toBe(true);
+
+	expect(await reload()).toEqual(parents);
+	await expect(voice).toHaveText(['two', 'one']);
+	expect(await list.getByRole('link').allInnerTexts()).toEqual(text);
 	await context.close();
 });
 
