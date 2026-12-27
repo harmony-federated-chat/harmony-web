@@ -286,3 +286,27 @@ test('the picture of a community fills its tile in the rail', async ({ page }) =
 	expect(inner.width).toBeCloseTo(outer.width, 0);
 	expect(inner.height).toBeCloseTo(outer.height, 0);
 });
+
+test('the emoji picker fits the screen and leaves the keyboard down', async ({ page }, info) => {
+	await openChannel(page);
+	await page.getByRole('button', { name: 'Emoji and stickers' }).first().tap();
+	const picker = page.getByRole('dialog', { name: /picker$/ });
+	await expect(picker).toBeVisible();
+	// A focused field is what brings the keyboard up.
+	expect(await page.evaluate(() => document.activeElement?.tagName)).not.toMatch(/INPUT|TEXTAREA/);
+	const { width, height } = page.viewportSize()!;
+	// With the keyboard too, when one searches.
+	for (const h of [height, Math.round(height * 0.55)]) {
+		await page.setViewportSize({ width, height: h });
+		await expect(async () => {
+			const b = (await picker.boundingBox())!;
+			expect(b.x).toBeGreaterThanOrEqual(0);
+			expect(b.x + b.width).toBeLessThanOrEqual(width);
+			expect(b.y).toBeGreaterThanOrEqual(0);
+			expect(b.y + b.height).toBeLessThanOrEqual(h);
+		}).toPass({ timeout: 5000 });
+		await shot(page, info, `emoji-picker-${h}`);
+	}
+	await page.keyboard.press('Escape');
+	await expect(picker).toBeHidden();
+});

@@ -61,7 +61,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const COLUMNS = 9;
 
-	onMount(() => search?.focus());
+	// Where a finger is what one points with, a focused field brings the keyboard up over the emoji:
+	// there one presses the field to search.
+	onMount(() => (matchMedia('(pointer: coarse)').matches ? card : search)?.focus());
 
 	// A click anywhere outside the picker closes it (the button that opened it marks itself).
 	function outside(e: PointerEvent) {
@@ -143,13 +145,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
-		width: min(20.5rem, 92vw);
+		width: var(--picker-width, min(20.5rem, 92vw));
+		max-height: var(--picker-height, none);
 		padding: 0.6rem;
 		border: 1px solid var(--border);
 		border-radius: 10px;
 		background: var(--bg-raised);
 		box-shadow: var(--shadow);
 		z-index: 20;
+		outline: none;
 	}
 	.tabs {
 		display: flex;
@@ -171,7 +175,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex: 1;
 	}
 	.body {
-		height: 17.5rem;
+		flex: 0 1 17.5rem;
+		min-height: 0;
 		overflow-y: auto;
 	}
 	h4 {

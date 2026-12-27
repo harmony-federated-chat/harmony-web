@@ -530,4 +530,19 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--text-muted);
 		font-size: 0.78rem;
 	}
+	/* A phone: as wide as the message box, and never higher than what the keyboard leaves. */
+	@media (max-width: 760px) {
+		.emojiwrap {
+			position: static;
+		}
+		.row {
+			position: relative;
+		}
+		.emojipop {
+			left: 0;
+			bottom: calc(100% + 0.35rem);
+			--picker-width: 100%;
+			--picker-height: calc(var(--vvh, 100dvh) - 5.5rem);
+		}
+	}
 </style>
