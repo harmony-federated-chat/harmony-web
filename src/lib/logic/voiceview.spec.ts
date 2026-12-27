@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { callViewPath, clampPreview, isViewing, previewVisible, stageItems } from './voiceview';
+import { callViewPath, clampPreview, isViewing, previewVisible, roundLayout, stageItems } from './voiceview';
 
 describe('callViewPath', () => {
 	it('is the channel route of a voice channel', () => {
@@ -52,6 +52,28 @@ describe('stageItems', () => {
 	});
 	it('empty room has no main', () => {
 		expect(stageItems([], [], null, null)).toEqual({ main: null, others: [] });
+	});
+});
+
+describe('roundLayout', () => {
+	const wide = [1100, 600] as const;
+	const narrow = [344, 560] as const;
+	const of = (n: number, a: readonly [number, number]) => roundLayout(n, a[0], a[1]);
+	it('one or two people are large', () => {
+		expect(of(1, wide)).toEqual({ size: 128, cols: 1, scroll: false });
+		expect(of(2, wide)).toEqual({ size: 128, cols: 2, scroll: false });
+		expect(of(1, narrow)).toEqual({ size: 128, cols: 1, scroll: false });
+		expect(of(2, narrow)).toEqual({ size: 128, cols: 2, scroll: false });
+	});
+	it('pictures get smaller as more come, in even rows', () => {
+		expect(of(5, wide)).toEqual({ size: 96, cols: 5, scroll: false });
+		expect(of(5, narrow)).toEqual({ size: 96, cols: 2, scroll: false });
+		expect(of(12, wide)).toEqual({ size: 80, cols: 6, scroll: false });
+		expect(of(12, narrow)).toEqual({ size: 64, cols: 3, scroll: false });
+		expect(of(40, wide)).toEqual({ size: 56, cols: 10, scroll: false });
+	});
+	it('scrolls only when the smallest size does not fit', () => {
+		expect(of(40, narrow)).toEqual({ size: 56, cols: 3, scroll: true });
 	});
 });
 

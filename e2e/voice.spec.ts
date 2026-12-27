@@ -252,7 +252,7 @@ test('voice view: opens in place of the chat, a floating preview elsewhere retur
 	await expect(k.page).not.toHaveURL(home);
 	await expect(stage(k.page)).toBeVisible();
 	await expect(k.page.getByRole('region', { name: 'Voice call' })).toBeVisible();
-	await expect(stage(k.page).getByTestId('stage-main')).toHaveAttribute('data-kind', 'avatar');
+	await expect(stage(k.page).getByTestId('stage-person')).toHaveCount(2);
 	await expect(preview(k.page)).toHaveCount(0);
 	// The controls are in the view too, at this width (not only in the sidebar).
 	const bar = stage(k.page).getByRole('group', { name: 'Call controls' });

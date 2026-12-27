@@ -56,6 +56,23 @@ export function stageItems(
 	return { main, others: all.filter((t) => t !== main) };
 }
 
+/** The people of a call without video, as round pictures: the picture's size and how many go in a
+ * row, in an area of `width` by `height` px. Few are large and more are smaller; the area scrolls
+ * only when the smallest size does not fit. A person takes `size + 32` by `size + 48` px (the
+ * name below), with 16 px between, which VoiceStage's styles follow. */
+export function roundLayout(n: number, width: number, height: number): { size: number; cols: number; scroll: boolean } {
+	const most = n <= 2 ? 128 : n <= 4 ? 112 : n <= 9 ? 96 : n <= 20 ? 80 : 64;
+	let last = { size: 56, cols: 1, scroll: true };
+	for (const size of [128, 112, 96, 80, 64, 56]) {
+		if (size > most) continue;
+		const fit = Math.max(1, Math.floor((width + 16) / (size + 48)));
+		const rows = Math.max(1, Math.ceil(n / fit));
+		last = { size, cols: Math.max(1, Math.ceil(n / rows)), scroll: rows * (size + 64) - 16 > height };
+		if (!last.scroll) break;
+	}
+	return last;
+}
+
 /** Keeps a dragged preview inside its area. */
 export function clampPreview(p: { x: number; y: number }, size: { w: number; h: number }, area: { w: number; h: number }): { x: number; y: number } {
 	return { x: Math.max(0, Math.min(p.x, area.w - size.w)), y: Math.max(0, Math.min(p.y, area.h - size.h)) };

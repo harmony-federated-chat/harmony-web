@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ReadersButton from './ReadersButton.svelte';
 	import { deafenButton, muteButton } from '../logic/call-buttons';
 	import { useApp } from '../state/context';
-	import { stageItems, type StageTile } from '../logic/voiceview';
+	import { roundLayout, stageItems, type StageTile } from '../logic/voiceview';
 	import { show, watch } from '../voice/tile-actions';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
@@ -20,6 +20,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const members = $derived(voice.membersIn(channel));
 	const memberOf = (connectionId: string) => members.find((m) => m.connectionId === connectionId);
 	const items = $derived(call ? stageItems(voice.tiles, members, voice.activeSpeaker, voice.focusId) : { main: null, others: [] });
+	// With no video at all, everybody is a round picture, in the order they are listed.
+	const voicesOnly = $derived(voice.tiles.length === 0);
+	let areaW = $state(0);
+	let areaH = $state(0);
+	const round = $derived(roundLayout(members.length, areaW - 16, areaH - 16));
 	const canShare = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 	let mainEl = $state<HTMLElement | null>(null);
@@ -51,7 +56,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<video use:show={real.stream} use:watch={{ id: t.id, report }} muted playsinline autoplay></video>
 		{:else}
 			{@const who = app.shownAt(channel, t.fid)}
-			<div class="avatar"><Avatar id={who.seed} name={who.name} size={big ? 96 : 48} /></div>
+			<div class="avatar"><Avatar id={who.seed} name={who.name} picture={who.picture} size={big ? 128 : 40} /></div>
 		{/if}
 		{#if real}
 			<button class="icon-btn focus" aria-label={`${voice.focusId === t.id ? 'Unfocus' : 'Focus'} ${label(t)}`} onclick={() => voice.focus(t.id)}>
@@ -61,12 +66,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<button class="whole" aria-label={`Focus ${label(t)}`} onclick={() => voice.focus(t.id)}></button>
 		{/if}
 		{#if big}
-			<button class="icon-btn full" aria-label={fullscreen ? 'Leave full screen' : 'Full screen'} title={fullscreen ? 'Leave full screen' : 'Full screen'} onclick={toggleFullscreen}>
-				<Icon name={fullscreen ? 'shrink' : 'expand'} size={16} />
-			</button>
+			{@render fullButton()}
 		{/if}
 		<figcaption>{label(t)}{#if m && voice.isUnverified(m.connectionId)} <span class="unverified" aria-label="not verified">not verified</span>{/if}</figcaption>
 	</figure>
+{/snippet}
+
+{#snippet fullButton()}
+	<button class="icon-btn full" aria-label={fullscreen ? 'Leave full screen' : 'Full screen'} title={fullscreen ? 'Leave full screen' : 'Full screen'} onclick={toggleFullscreen}>
+		<Icon name={fullscreen ? 'shrink' : 'expand'} size={16} />
+	</button>
 {/snippet}
 
 <section class="stage" aria-label={`Voice channel ${title}`} data-testid="voice-stage">
@@ -83,8 +92,32 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{#if voice.error}<p class="error" role="alert">{voice.error}</p>{/if}
 		</div>
 	{:else}
-		<div class="main" bind:this={mainEl}>{#if items.main}{#key items.main.id}{@render tile(items.main, true)}{/key}{/if}</div>
-		{#if items.others.length > 0}
+		<div class="main" class:voices={voicesOnly} bind:this={mainEl} bind:clientWidth={areaW} bind:clientHeight={areaH}>
+			{#if voicesOnly}
+				<ul class="people" aria-label="Participants" style:--size="{round.size}px" style:--cols={round.cols}>
+					{#each members as m (m.connectionId)}
+						{@const who = app.shownAt(channel, m.fid)}
+						{@const id = `avatar:${m.connectionId}`}
+						{@const name = `${m.name}${m.connectionId === own ? ' (you)' : ''}`}
+						<li class="person" class:speaking={m.speaking} class:focused={voice.focusId === id} data-testid="stage-person" data-kind="avatar">
+							<span class="ring"><Avatar id={who.seed} name={who.name} picture={who.picture} size={round.size} /></span>
+							<span class="who">
+								<span class="name">{name}</span>
+								{#if m.serverMuted}<span class="flag danger" role="img" aria-label="server muted" title="server muted"><Icon name="micOff" size={13} /></span>
+								{:else if m.muted}<span class="flag" role="img" aria-label="muted" title="muted"><Icon name="micOff" size={13} /></span>{/if}
+								{#if m.deafened}<span class="flag" role="img" aria-label="deafened" title="deafened"><Icon name="headphonesOff" size={13} /></span>{/if}
+							</span>
+							{#if voice.isUnverified(m.connectionId)}<span class="unverified">not verified</span>{/if}
+							<button class="whole" aria-label={`${voice.focusId === id ? 'Unfocus' : 'Focus'} ${name}`} onclick={() => voice.focus(id)}></button>
+						</li>
+					{/each}
+				</ul>
+				{@render fullButton()}
+			{:else if items.main}
+				{#key items.main.id}{@render tile(items.main, true)}{/key}
+			{/if}
+		</div>
+		{#if !voicesOnly && items.others.length > 0}
 			<div class="strip" aria-label="Participants">
 				{#each items.others as t (t.id)}{@render tile(t, false)}{/each}
 			</div>
@@ -143,9 +176,71 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.5rem;
 	}
 	.main {
+		position: relative;
 		flex: 1;
 		min-height: 0;
 		display: flex;
+	}
+	.main.voices {
+		overflow: auto;
+		padding: 8px;
+	}
+	/* Centred both ways by the auto margin, which still lets a long list scroll from its top. */
+	.people {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 16px;
+		width: calc(var(--cols) * (var(--size) + 48px) - 16px);
+		max-width: 100%;
+		margin: auto;
+		padding: 0;
+		list-style: none;
+	}
+	.person {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		width: calc(var(--size) + 32px);
+		height: calc(var(--size) + 48px);
+		border-radius: var(--h-radius-sm);
+	}
+	.person.focused {
+		background: var(--bg-hover);
+	}
+	.ring {
+		display: flex;
+		margin: 4px 0 6px;
+		border-radius: 50%;
+	}
+	.person.speaking .ring {
+		box-shadow: 0 0 0 3px var(--ok);
+	}
+	.who {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.2rem;
+		max-width: 100%;
+		font-size: 0.8rem;
+		line-height: 1.2rem;
+	}
+	.name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.flag {
+		display: flex;
+		color: var(--text-muted);
+	}
+	.flag.danger {
+		color: var(--danger);
+	}
+	.person .unverified {
+		font-size: 0.7rem;
+		line-height: 1;
 	}
 	.tile {
 		position: relative;
@@ -225,6 +320,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.full {
 		right: 2rem;
+	}
+	.voices > .full {
+		right: 0.2rem;
+		opacity: 1;
 	}
 	.tile:hover .focus,
 	.tile:hover .full,
