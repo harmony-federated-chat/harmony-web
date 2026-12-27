@@ -1341,12 +1341,17 @@ export class MockBackend implements Backend {
 		return this.delay(r ? [...r.userIds] : []);
 	}
 
+	/** What was uploaded, so that a picture sent here can be looked at. */
+	private uploads = new Map<Id, Blob>();
+
 	async uploadAttachment(_conversationId: Id, file: File): Promise<Attachment> {
-		return this.delay({ id: this.nextId('a'), name: file.name, size: file.size, mime: file.type || 'application/octet-stream' });
+		const id = this.nextId('a');
+		this.uploads.set(id, file);
+		return this.delay({ id, name: file.name, size: file.size, mime: file.type || 'application/octet-stream' });
 	}
 
 	async downloadAttachment(_conversationId: Id, attachment: Attachment): Promise<Blob> {
-		return this.delay(new Blob([attachment.name], { type: attachment.mime }));
+		return this.delay(this.uploads.get(attachment.id) ?? new Blob([attachment.name], { type: attachment.mime }));
 	}
 
 	async held(): Promise<Held | null> {

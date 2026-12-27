@@ -310,3 +310,103 @@ test('the emoji picker fits the screen and leaves the keyboard down', async ({ p
 	await page.keyboard.press('Escape');
 	await expect(picker).toBeHidden();
 });
+
+test('the picture viewer: zooms, and only a press outside the picture closes it', async ({ page }, info) => {
+	await openChannel(page);
+	const png = await page.evaluate(() => {
+		const c = document.createElement('canvas');
+		c.width = 1600;
+		c.height = 1000;
+		const g = c.getContext('2d')!;
+		g.fillStyle = '#e8e4d8';
+		g.fillRect(0, 0, 1600, 1000);
+		g.fillStyle = '#245';
+		for (let x = 0; x < 1600; x += 80) for (let y = (x / 80) % 2 ? 80 : 0; y < 1000; y += 160) g.fillRect(x, y, 80, 80);
+		g.font = '40px sans-serif';
+		g.fillStyle = '#c22';
+		g.fillText('small print at real size', 600, 500);
+		return c.toDataURL('image/png').split(',')[1];
+	});
+	await page.locator('input[type=file]').first().setInputFiles({ name: 'board.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+	await page.getByRole('textbox', { name: /^Message/ }).press('Enter');
+	const thumb = page.getByRole('button', { name: 'View board.png' });
+	const viewer = page.getByRole('dialog', { name: 'board.png' });
+	const picture = viewer.getByRole('img', { name: 'board.png' });
+	const percent = viewer.getByRole('button', { name: /fit to window/ });
+	const width = async () => (await picture.boundingBox())!.width;
+
+	await thumb.click();
+	await expect(picture).toBeVisible();
+	await expect(viewer.getByRole('button', { name: 'Close' })).toBeFocused();
+	const screen = page.viewportSize()!.width;
+	await expect.poll(width).toBeCloseTo(screen - 32, 0);
+	const fitted = await percent.textContent();
+	await noOverflow(page);
+	await shot(page, info, 'viewer-fit');
+
+	// Real pointers through the protocol: fingers, which Playwright's mouse is not.
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) =>
+		cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+	const tap = async (x: number, y: number) => {
+		await touch('touchStart', [x, y]);
+		await touch('touchEnd');
+	};
+	const at = (await picture.boundingBox())!;
+	const cx = at.x + at.width / 2;
+	const cy = at.y + at.height / 2;
+
+	// A press on the picture does nothing; a double one goes to real size and back.
+	await tap(cx, cy);
+	await expect(viewer).toBeVisible();
+	await page.waitForTimeout(400);
+	await tap(cx, cy);
+	await tap(cx, cy);
+	await expect(percent).toHaveText('100%');
+	await expect.poll(width).toBeCloseTo(1600, 0);
+	await shot(page, info, 'viewer-zoomed');
+
+	// One finger drags it, never past its edge; a drag that ends outside does not close.
+	await touch('touchStart', [cx, cy]);
+	await touch('touchMove', [cx + 100, cy]);
+	await touch('touchMove', [cx + 5000, cy + 5000]);
+	await touch('touchEnd');
+	await expect.poll(async () => (await picture.boundingBox())!.x).toBeCloseTo(0, 0);
+	await percent.click();
+	await expect(percent).toHaveText(fitted!);
+	await touch('touchStart', [cx, cy]);
+	await touch('touchMove', [cx, at.y + at.height + 60]);
+	await touch('touchEnd');
+	await expect(viewer).toBeVisible();
+
+	// Two fingers zoom, also when they start outside the picture.
+	const below = at.y + at.height + 40;
+	await touch('touchStart', [cx - 40, below], [cx + 40, below]);
+	await touch('touchMove', [cx - 120, below], [cx + 120, below]);
+	await touch('touchEnd');
+	await expect.poll(width).toBeGreaterThan(at.width * 2);
+	await expect(viewer).toBeVisible();
+
+	await page.keyboard.press('0');
+	await expect(percent).toHaveText(fitted!);
+	await page.keyboard.press('+');
+	await expect.poll(width).toBeCloseTo(at.width * 1.25, 0);
+	await page.keyboard.press('-');
+	await viewer.getByRole('button', { name: 'Zoom in' }).click();
+	await expect.poll(width).toBeCloseTo(at.width * 1.25, 0);
+	await page.mouse.move(cx, cy);
+	await page.mouse.wheel(0, -50000);
+	await expect(percent).toHaveText('800%');
+	await page.keyboard.press('0');
+	await expect(percent).toHaveText(fitted!);
+
+	// Outside, on the dimmed area: closed, and the focus is back.
+	await tap(cx, below);
+	await expect(viewer).toHaveCount(0);
+	await expect(thumb).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(picture).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(viewer).toHaveCount(0);
+	await expect(thumb).toBeFocused();
+});
