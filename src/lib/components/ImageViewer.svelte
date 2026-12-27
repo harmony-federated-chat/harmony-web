@@ -33,8 +33,21 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (!preview) app.showImage(conversationId, attachment);
 	});
 
-	/** Through the dialog, so focus goes back to where it was. */
-	const close = () => el?.close();
+	/**
+	 * Through the dialog, so focus goes back to where it was. The page is told at once: the dialog's own
+	 * event comes later, when the picture may have been opened again.
+	 */
+	let closed = false;
+	function close() {
+		if (closed) return;
+		closed = true;
+		el?.close();
+		onclose();
+	}
+	function cancel(e: Event) {
+		e.preventDefault();
+		close();
+	}
 
 	function set(to: View) {
 		zoomed = fit && to.scale <= fit.scale * 1.001 ? null : to;
@@ -148,7 +161,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<dialog bind:this={el} use:keepHere onclose={onclose} onkeydown={key} aria-label={attachment.name}>
+<dialog bind:this={el} use:keepHere oncancel={cancel} onclose={close} onkeydown={key} aria-label={attachment.name}>
 	<header>
 		<h2 title={attachment.name}>{attachment.name}</h2>
 		{#if save?.kind === 'saving'}<small role="status">Downloading...</small>{/if}
