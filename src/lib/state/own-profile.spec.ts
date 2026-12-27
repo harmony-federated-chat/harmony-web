@@ -54,6 +54,19 @@ describe('late answers', () => {
 		expect(s.asking).toBe(true);
 	});
 
+	it('what the screen showed before news came does not put the old values back', async () => {
+		const slow = later<OwnProfile>();
+		const { s } = state({ ownProfileShown: () => slow.asked });
+		s.apply(own('Hi'));
+		s.shown({ name: 'Ann' });
+		s.apply(own('Hi', { toConfirm: { name: 'Ann B' } }));
+		s.asking = true;
+		slow.give(own('Hi'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(s.profile?.toConfirm).toEqual({ name: 'Ann B' });
+		expect(s.asking).toBe(true);
+	});
+
 	it('after a sign-out nothing of the account before arrives', async () => {
 		const loaded = later<OwnProfile>();
 		const saved = later<OwnProfile>();

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- "Is this still your profile?" no longer closes by itself, and its notice no longer goes away, when an older answer comes in after the question.
 - Voice channels can be dragged into another order (with "manage channels").
 - A community emoji as status shows its picture instead of `:name:`, and "Set status" offers the emoji of all communities, each saved with its own. The picture shows also while other servers are in use and for communities you are not in, and "Set status" says when it is a picture only on another server.
 

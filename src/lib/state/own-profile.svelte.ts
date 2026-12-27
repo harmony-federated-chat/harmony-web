@@ -24,6 +24,8 @@ export class OwnProfileState {
 	private settle: ReturnType<typeof setTimeout> | undefined;
 	/** Raised by each save and by a sign-out: what was asked for before is out of date. */
 	private generation = 0;
+	/** Raised by news from the server: an answer asked for before it is older. */
+	private news = 0;
 	/** What was reported as seen, so that it is told once. */
 	private told = '';
 	private retried = false;
@@ -42,7 +44,20 @@ export class OwnProfileState {
 		return () => generation !== this.generation || account !== this.account();
 	}
 
+	/** As `overtaken`, and by news that came meanwhile, which is newer than the answer can be. */
+	private outdated(): () => boolean {
+		const overtaken = this.overtaken();
+		const news = this.news;
+		return () => overtaken() || news !== this.news;
+	}
+
+	/** News of the profile. */
 	apply(now: OwnProfile) {
+		this.news++;
+		this.take(now);
+	}
+
+	private take(now: OwnProfile) {
 		const before = this.profile;
 		if (JSON.stringify(before) === JSON.stringify(now)) return;
 		this.profile = now;
@@ -60,7 +75,10 @@ export class OwnProfileState {
 		if (now.unsure && !this.retried) {
 			this.retried = true;
 			const late = this.overtaken();
-			this.retry = setTimeout(() => void this.backend.ownProfileShown({}).then((p) => late() || this.apply(p), () => {}), RETRY_MS);
+			this.retry = setTimeout(() => {
+				const old = this.outdated();
+				void this.backend.ownProfileShown({}).then((p) => late() || old() || this.take(p), () => {});
+			}, RETRY_MS);
 		}
 	}
 
@@ -75,13 +93,10 @@ export class OwnProfileState {
 	}
 
 	async load() {
-		const overtaken = this.overtaken();
-		// News that comes meanwhile is newer than this answer can be.
-		const before = this.profile;
-		const late = () => overtaken() || this.profile !== before;
+		const late = this.outdated();
 		try {
 			const now = await this.backend.myProfile();
-			if (!late()) this.apply(now);
+			if (!late()) this.take(now);
 		} catch (e) {
 			if (!late()) this.failed = true;
 			throw e;
@@ -92,9 +107,9 @@ export class OwnProfileState {
 		const key = JSON.stringify(values);
 		if (key === '{}' || key === this.told) return;
 		this.told = key;
-		const late = this.overtaken();
+		const late = this.outdated();
 		void this.backend.ownProfileShown(values).then(
-			(p) => late() || this.apply(p),
+			(p) => late() || this.take(p),
 			() => late() || (this.told = '')
 		);
 	}
@@ -107,7 +122,7 @@ export class OwnProfileState {
 		this.error = null;
 		try {
 			const now = await change();
-			if (!late()) this.apply(now);
+			if (!late()) this.take(now);
 			return true;
 		} catch (e) {
 			if (late()) return false;
