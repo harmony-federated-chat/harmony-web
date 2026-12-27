@@ -294,8 +294,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		padding: 0;
 		border: 0;
 		border-radius: 50%;
-		background: rgb(0 0 0 / 0.55);
-		color: #fff;
+		background: color-mix(in srgb, var(--bg-raised) 85%, transparent);
+		color: var(--text);
 		font-weight: 700;
 		line-height: 1;
 	}
