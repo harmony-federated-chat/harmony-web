@@ -13,22 +13,22 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from '../../lib/components/Icon.svelte';
 	import AdminSection from '../../lib/components/AdminSection.svelte';
 	import BotsSection from '../../lib/components/BotsSection.svelte';
+	import AddDevice from '../../lib/components/AddDevice.svelte';
 	import BackupReminder from '../../lib/components/BackupReminder.svelte';
 	import SignOutDialog from '../../lib/components/SignOutDialog.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
 	import PersonasSection from '../../lib/components/PersonasSection.svelte';
-	import Qr from '../../lib/components/Qr.svelte';
 	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
 	import { adminLinkNote } from '../../lib/logic/admin';
 	import { FRESH_WARNING } from '../../lib/logic/approval';
 	import type { AdminLinkInfo } from '../../lib/backend/types';
-	import { AccountFlow, SHARE_WARNING, initialAccount } from '../../lib/logic/account';
+	import { AccountFlow, initialAccount } from '../../lib/logic/account';
 	import { bioText, checkImage } from '../../lib/logic/profile';
 	import { APPROVE_WARNING, ApproveFlow, initialApprove } from '../../lib/logic/sign-in';
 	import { keyText, PENDING_TEXT } from '../../lib/logic/signout';
 	import { logoutWords, type LogoutRisk } from '../../lib/logic/wayout';
 	import { formatAgo } from '../../lib/logic/text';
-	import type { QrModules, SecurityInfo } from '../../lib/backend/types';
+	import type { SecurityInfo } from '../../lib/backend/types';
 	import { useApp } from '../../lib/state/context';
 	import type { Theme } from '../../lib/state/app.svelte';
 	import { backFromSettings, dmPath, settingsSection, type SettingsSection } from '../../lib/logic/routes';
@@ -76,7 +76,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		setTimeout(() => URL.revokeObjectURL(url), 10_000);
 	}
 	let adminLinks = $state<AdminLinkInfo[] | null>(null);
-	const linkQr = $derived<QrModules | null>(acct.link ? app.backend.qrCode(acct.link.url) : null);
 	let bio = $state('');
 	let editingBio = $state(false);
 	let profileNote = $state<string | null>(null);
@@ -313,43 +312,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{:else}
 				<div class="card col">
 					<strong>Add another device</strong>
-					<span class="muted">1. On the new device, open Harmony and choose "Enter a code from my other device".</span>
-					<span class="muted">2. Paste the link that is shown here (this device then approves the new one by itself), or enter the code and compare the code both devices show. It works once and expires in 15 minutes.</span>
-					<span class="muted">The QR code opens the same link on a phone's browser, where you can sign in to your account and add a passkey.</span>
-					{#if acct.confirmingDevice}
-						<p class="warning" role="alert">{SHARE_WARNING}</p>
-						<div class="row">
-							<button class="btn primary" disabled={acct.busy} onclick={() => account.confirmNewDevice()}>
-								{acct.busy ? 'Working…' : 'I understand, show the code'}
-							</button>
-							<button class="btn" onclick={() => account.cancelNewDevice()}>Cancel</button>
-						</div>
-					{:else if !acct.link}
-						<div class="row"><button class="btn" onclick={() => account.newDevice()}>Show code</button></div>
-					{/if}
+					<div class="row"><AddDevice /></div>
 				</div>
-				{#if acct.link}
-					<div class="card col" aria-label="Code for the new device">
-						<strong>Code for the new device</strong>
-						<p class="warning">{SHARE_WARNING}</p>
-						{#if linkQr}<Qr qr={linkQr} label="QR code for the new device" />{/if}
-						<code class="url">{acct.link.url}</code>
-						{#if acct.link.code}
-							<span class="muted">Code</span>
-							<span class="code">{acct.link.code}</span>
-						{/if}
-						<div class="row">
-							<button
-								class="btn"
-								onclick={() => {
-									void navigator.clipboard?.writeText(acct.link!.url);
-									account.copyLink(acct.link!.url);
-								}}>Copy link</button
-							>
-							<button class="btn" onclick={() => account.hideLink()}>Cancel the code</button>
-						</div>
-					</div>
-				{/if}
 
 				<div class="card col">
 					<strong>Passkeys</strong>
@@ -776,15 +740,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0;
 		color: var(--warn);
 		font-size: 0.9rem;
-	}
-	.url {
-		overflow-wrap: anywhere;
-		font-size: 0.8rem;
-	}
-	.code {
-		font-size: 1.4rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
 	}
 	.big {
 		font-size: 1.2rem;

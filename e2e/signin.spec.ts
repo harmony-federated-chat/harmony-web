@@ -28,6 +28,7 @@ test('a pasted one-time code signs in at the identity provider', async ({ browse
 	await expect(idp.getByText('Set up your passkey')).toBeVisible();
 	expect(new URL(idp.url()).origin).toBe(new URL(pocketId).origin);
 
+	await expect(page.getByRole('heading', { name: 'Finish in the new tab' })).toBeFocused();
 	await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Direct messages', level: 2 })).toBeVisible();
 });

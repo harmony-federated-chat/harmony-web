@@ -3,17 +3,12 @@
 
 /**
  * The own account in Settings (desktop `account.rs`, the part that is not administration): name
- * and email, passkeys, the code for a new device, data export and account deletion. The
+ * and email, passkeys, data export and account deletion. The
  * widgets are in `routes/settings`.
  */
 
 import type { Backend } from '../backend/backend';
-import type { AccessLink, AccountInfo } from '../backend/types';
-
-/** What the user is told before a code that signs in as them is shown. */
-export const SHARE_WARNING =
-	"Anyone with this code, link or QR code can sign in as you until it's used or expires in 15 minutes. " +
-	"Don't share it or show it on a screen others can see.";
+import type { AccountInfo } from '../backend/types';
 
 export interface AccountUi {
 	info: AccountInfo | null;
@@ -22,10 +17,6 @@ export interface AccountUi {
 	email: string;
 	busy: boolean;
 	notice: string | null;
-	/** The warning before the new-device code is shown. */
-	confirmingDevice: boolean;
-	/** The code shown for a new device. */
-	link: AccessLink | null;
 	/** Which destructive button was clicked once (`pk:<id>`, `delete-account`). */
 	armed: string | null;
 }
@@ -36,8 +27,6 @@ export const initialAccount = (): AccountUi => ({
 	email: '',
 	busy: false,
 	notice: null,
-	confirmingDevice: false,
-	link: null,
 	armed: null
 });
 
@@ -83,48 +72,6 @@ export class AccountFlow {
 		}
 		this.ui.busy = false;
 		await this.load();
-	}
-
-	/** Shows the warning. Nothing is made yet. */
-	newDevice(): void {
-		this.ui.confirmingDevice = true;
-		this.ui.notice = null;
-	}
-
-	/** Closes the warning. Nothing was made, so nothing needs cancelling. */
-	cancelNewDevice(): void {
-		this.ui.confirmingDevice = false;
-	}
-
-	/** "I understand": makes the one-time code. */
-	async confirmNewDevice(): Promise<void> {
-		if (!this.ui.confirmingDevice || this.ui.busy) return;
-		this.ui.confirmingDevice = false;
-		this.ui.busy = true;
-		this.ui.notice = null;
-		try {
-			this.ui.link = await this.backend.newDeviceLink();
-		} catch (e) {
-			this.ui.notice = `Could not make a link: ${message(e)}`;
-		}
-		this.ui.busy = false;
-	}
-
-	/** Hides the shown code and uses it up, so it cannot be used any more. */
-	async hideLink(): Promise<void> {
-		const link = this.ui.link;
-		this.ui.link = null;
-		if (!link?.code) return;
-		try {
-			await this.backend.cancelNewDeviceLink(link.code);
-		} catch (e) {
-			this.ui.notice = `The code could not be cancelled and works until it expires: ${message(e)}`;
-		}
-	}
-
-	/** Reminds the user what the link allows (the page does the copying). */
-	copyLink(_url: string): void {
-		this.hooks.toast("Copied. Anyone with this link can sign in as you until it is used or expires. Don't share it.");
 	}
 
 	arm(what: string): void {

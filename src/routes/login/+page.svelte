@@ -8,6 +8,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import { APP_NAME } from '../../lib/app';
 	import DownloadLink from '../../lib/components/DownloadLink.svelte';
+	import Steps from '../../lib/components/Steps.svelte';
 	import Qr from '../../lib/components/Qr.svelte';
 	import { NOT_SECURE, safeNext } from '../../lib/logic/invite';
 	import { inviteSignupPath } from '../../lib/logic/routes';
@@ -38,7 +39,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		await app.completeSignIn();
 		await goto(next());
 	});
-	let pasting = $state(false);
+	/** "Enter a code from my other device", one step at a time. */
+	let pasting = $state<'enter' | 'finish' | null>(null);
 	let pasted = $state('');
 	let pasteError = $state<string | null>(null);
 
@@ -48,7 +50,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		try {
 			await app.backend.openSignInCode(pasted);
 			pasted = '';
-			pasting = false;
+			pasting = 'finish';
 		} catch (err) {
 			const said = err instanceof Error ? err.message : String(err);
 			pasteError = /not secure/.test(said) ? NOT_SECURE : said;
@@ -89,6 +91,28 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<p>Asking the server for a code…</p>
 			{/if}
 			<button class="btn" onclick={() => device.cancel()}>Back</button>
+		{:else if pasting === 'enter'}
+			<Steps step={1} of={2} heading="Enter a code from my other device" focus={false} onback={() => (pasting = null)}>
+				<p>There: Settings, Add a device.</p>
+				<form class="paste" onsubmit={openCode}>
+					<input
+						class="input"
+						placeholder="Paste the code or link"
+						aria-label="Code or link"
+						autocomplete="off"
+						bind:value={pasted}
+						{@attach (el) => el.focus()}
+					/>
+					<button class="btn primary" type="submit" disabled={!pasted.trim()}>Open</button>
+				</form>
+				{#if pasteError}<p class="error" role="alert">{pasteError}</p>{/if}
+			</Steps>
+		{:else if pasting === 'finish'}
+			<Steps step={2} of={2} heading="Finish in the new tab" onback={() => (pasting = 'enter')}>
+				<p>When it says you can sign in, come back.</p>
+				<button class="btn primary" onclick={login} disabled={busy}>{busy ? 'Redirecting…' : 'Sign in'}</button>
+				{#if failed}<p class="error" role="alert">{failed}</p>{/if}
+			</Steps>
 		{:else}
 		<h1>Welcome to {APP_NAME}</h1>
 		<p>Chat with your communities and friends.</p>
@@ -100,28 +124,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{/if}
 		<small>You will be sent to your server's sign-in page to sign in with your passkey.</small>
 		<button class="link" onclick={() => device.start()}>Show a code to approve on my other device</button>
-		{#if pasting}
-			<h2>Enter a code from my other device</h2>
-			<form class="paste" onsubmit={openCode}>
-				<input
-					class="input"
-					placeholder="Paste the code or link"
-					aria-label="Code or link"
-					autocomplete="off"
-					bind:value={pasted}
-					{@attach (el) => el.focus()}
-				/>
-				<button class="btn" type="submit" disabled={!pasted.trim()}>Open</button>
-			</form>
-			{#if pasteError}<p class="error" role="alert">{pasteError}</p>{/if}
-			<small>
-				Your other device shows it under Settings, Add another device. A one-time link from an administrator works here
-				too.
-			</small>
-			<small>It opens in a new tab. Come back here when it says you can sign in, and press Sign in.</small>
-		{:else}
-			<button class="link" onclick={() => (pasting = true)}>Enter a code from my other device</button>
-		{/if}
+		<button class="link" onclick={() => ((pasting = 'enter'), (failed = ''))}>Enter a code from my other device</button>
 		{#if signup}
 			<p class="signup">
 				No account yet? <a href={signup} data-sveltekit-reload>Create one with this invite</a>
@@ -166,10 +169,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	h1 {
 		margin: 0;
 		font-size: 1.5rem;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1rem;
 	}
 	p {
 		margin: 0;

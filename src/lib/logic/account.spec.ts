@@ -4,10 +4,7 @@
 // The cases of the desktop's `account.rs` tests (own account part), for the web.
 import { describe, expect, it } from 'vitest';
 import type { Backend } from '../backend/backend';
-import type { AccessLink } from '../backend/types';
 import { AccountFlow, initialAccount } from './account';
-
-const link = (): AccessLink => ({ url: 'http://id/lc/abc123', code: 'abc123', expiresAt: 0 });
 
 type Calls = Partial<Record<keyof Backend, (...args: never[]) => unknown>>;
 
@@ -26,62 +23,6 @@ function setup(calls: Calls = {}) {
 }
 
 describe('own account', () => {
-	it('the warning comes first and makes no code', async () => {
-		let made = 0;
-		const { flow, ui } = setup({ newDeviceLink: async () => (made++, link()) });
-		flow.newDevice();
-		expect(ui.confirmingDevice).toBe(true);
-		expect(ui.link).toBeNull();
-		flow.cancelNewDevice();
-		expect(ui.confirmingDevice || ui.busy).toBe(false);
-		expect(made).toBe(0);
-	});
-
-	it('confirming makes the code and only then', async () => {
-		let made = 0;
-		const { flow, ui } = setup({ newDeviceLink: async () => (made++, link()) });
-		await flow.confirmNewDevice();
-		expect(made, 'a stray confirm does nothing').toBe(0);
-		flow.newDevice();
-		const done = flow.confirmNewDevice();
-		expect(ui.busy && !ui.confirmingDevice).toBe(true);
-		await done;
-		expect(made).toBe(1);
-		expect(ui.link).toEqual(link());
-		expect(ui.busy).toBe(false);
-	});
-
-	it('a failed code is reported', async () => {
-		const { flow, ui } = setup({ newDeviceLink: async () => Promise.reject(new Error('down')) });
-		flow.newDevice();
-		await flow.confirmNewDevice();
-		expect(ui.link).toBeNull();
-		expect(ui.notice).toBe('Could not make a link: down');
-	});
-
-	it('hiding the code drops it and cancels it at the server', async () => {
-		const cancelled: string[] = [];
-		const { flow, ui } = setup({ cancelNewDeviceLink: async (c: string) => void cancelled.push(c) });
-		ui.link = link();
-		await flow.hideLink();
-		expect(ui.link).toBeNull();
-		expect(cancelled).toEqual(['abc123']);
-	});
-
-	it('a failed cancel is reported', async () => {
-		const { flow, ui } = setup({ cancelNewDeviceLink: async () => Promise.reject(new Error('down')) });
-		ui.link = link();
-		await flow.hideLink();
-		expect(ui.notice).toContain('expires');
-		expect(ui.notice).toContain('down');
-	});
-
-	it('copying the link warns in a toast', () => {
-		const { flow, toasts } = setup();
-		flow.copyLink('http://id/lc/x');
-		expect(toasts[0]).toContain("Don't share");
-	});
-
 	it('exporting data reports the file it saved, and an error', async () => {
 		const blob = new Blob(['x']);
 		let fail = false;

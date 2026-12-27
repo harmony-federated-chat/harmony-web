@@ -1794,6 +1794,12 @@ export class MockBackend implements Backend {
 		this.backupChanged();
 	}
 
+	/** A device signs in with the link made here; `approved` as by the link's secret. */
+	mockNewSignIn(session: Id, approved: boolean) {
+		this.emit({ type: 'signin.new', notice: { session, device: 'New device', method: 'new_device_link', at: Date.now(), approved: false } });
+		if (approved) this.emit({ type: 'signin.approved', session });
+	}
+
 	mockRevocations(on: boolean) {
 		this.revocations = on;
 	}

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- "Add another device" in the settings is one button, "Add a device", and then one step at a time: phone or computer, the QR code or the code, and it moves on by itself when the new device signs in. "Enter a code from my other device" on the sign-in page goes one step at a time too.
+
 ### Added
 
 - "Get the desktop app" in the settings and on the sign-in page, when the server offers it at `/download` (not on phones).
