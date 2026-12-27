@@ -90,7 +90,7 @@ import {
 	parseToken,
 	type OfferedEmoji
 } from '../logic/expressions';
-import { noStatus, statusLine, type UserStatus } from '../logic/status';
+import { noStatus, statusLine, statusParts, type StatusEmoji, type UserStatus } from '../logic/status';
 import { applyIncoming, markReadState, sumUnread, type ReadStates, mentionsUser } from '../logic/unread';
 
 export const PAGE_SIZE = 40;
@@ -2982,6 +2982,24 @@ export class AppState {
 		void this.tick;
 		const s = this.statuses[id];
 		return s ? statusLine(s, Date.now()) : null;
+	}
+
+	/** The line under a name as emoji and text. */
+	statusPartsOf(id: Id) {
+		void this.tick;
+		const s = this.statuses[id];
+		return s ? statusParts(s, Date.now()) : null;
+	}
+
+	/** The picture of a community emoji in a status. It is asked only of the host the status came
+	 * from: that of its community if this account is in it, else the own server, if no other is in
+	 * use (the status does not say which it came from). */
+	statusPictureRef(emoji: StatusEmoji): PictureRef | undefined {
+		if (!('custom' in emoji)) return undefined;
+		const { communityId, id } = emoji.custom;
+		const home = domainOf(this.meId ?? '');
+		const elsewhere = () => this.communities.some((c) => this.hostOfCommunity(c.id)) || this.dms.some((d) => d.host && d.host !== home);
+		return this.community(communityId) || !elsewhere() ? { community: communityId, expression: id } : undefined;
 	}
 
 	/** Loads the own status at start. */

@@ -258,6 +258,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		void app.devices.newWay.makeInSettings();
 	}
 
+	import StatusLine from '../../lib/components/StatusLine.svelte';
 </script>
 
 <svelte:head><title>Settings · Harmony</title></svelte:head>
@@ -291,7 +292,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<Avatar id={app.me.id} name={app.me.displayName} size={72} picture={own ? ownRef(own.fields.avatar) : { user: app.me.id }} />
 				<div class="grow col">
 					<div class="muted">{app.me.handle}</div>
-					{#if app.statusLineOf(app.me.id)}<div class="muted">{app.statusLineOf(app.me.id)}</div>{/if}
+					{#if app.statusLineOf(app.me.id)}<div class="muted"><StatusLine userId={app.me.id} /></div>{/if}
 					{#if acct.info}
 						<form
 							class="col"

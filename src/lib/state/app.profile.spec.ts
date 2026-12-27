@@ -41,6 +41,19 @@ describe('status and profile in the app', () => {
 		// Asking again requests it afresh without throwing.
 		expect(() => app.pictureUrl(ref)).not.toThrow();
 	});
+
+	it('the picture of a status emoji comes from its community', async () => {
+		const { app } = await start();
+		const emoji = { custom: { communityId: 'c1', id: 'e1', name: 'x' } };
+		expect(app.statusPictureRef(emoji)).toEqual({ community: 'c1', expression: 'e1' });
+		expect(app.statusPictureRef({ unicode: '🙂' })).toBeUndefined();
+		// Not in it: with everything on the own server, that is where the status came from.
+		const other = { custom: { communityId: 'elsewhere', id: 'e9', name: 'x' } };
+		expect(app.statusPictureRef(other)).toEqual({ community: 'elsewhere', expression: 'e9' });
+		// With another server in use the host of the status is not known: nothing is asked.
+		app.communities = [...app.communities, { id: 'far', name: 'Far', ownerId: 'u-cy', host: 'far.example' }];
+		expect(app.statusPictureRef(other)).toBeUndefined();
+	});
 });
 
 describe('signed profiles in the app', () => {

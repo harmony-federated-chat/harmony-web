@@ -9,6 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 	import { panelSeen } from '../logic/own-profile';
 	import { presenceWord } from '../logic/status';
+	import StatusLine from './StatusLine.svelte';
 
 	const app = useApp();
 	const options: Presence[] = ['online', 'idle', 'dnd', 'offline'];
@@ -37,7 +38,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<Avatar id={app.me.id} name={app.me.displayName} size={34} presence={app.me.presence} self {picture} />
 		<div class="who">
 			<button class="name" {@attach measure(app.me.displayName)} onclick={(e) => app.openProfile(app.me!.id, undefined, undefined, e.currentTarget.getBoundingClientRect())}>{app.me.displayName}</button>
-			{#if app.statusLineOf(app.me.id)}<small class="line">{app.statusLineOf(app.me.id)}</small>{/if}
+			{#if app.statusLineOf(app.me.id)}<small class="line"><StatusLine userId={app.me.id} /></small>{/if}
 			<select
 				aria-label="Your status"
 				value={app.ownChoice}

@@ -5,12 +5,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { useApp } from '../state/context';
-	import { ACTIVITY_KINDS, EXPIRIES, MAX_TEXT, charsLeft, noStatus } from '../logic/status';
+	import { ACTIVITY_KINDS, EXPIRIES, MAX_TEXT, charsLeft, noStatus, pickedEmoji } from '../logic/status';
 	import { StatusDialogFlow, initialStatusDialog } from '../logic/status-dialog';
-	import { page } from '$app/state';
-	import { parseToken } from '../logic/expressions';
 	import Dialog from './Dialog.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
+	import StatusEmojiView from './StatusEmoji.svelte';
 
 	/** "Set status" (desktop `view_status.rs`): custom status with emoji and expiry, and an activity. */
 	const app = useApp();
@@ -18,16 +17,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	let picking = $state(false);
 	const flow = new StatusDialogFlow(
 		ui,
-		(s) => app.saveStatus(s),
+		(s) => app.saveStatus($state.snapshot(s)),
 		() => Date.now(),
 		() => -new Date().getTimezoneOffset()
 	);
 
-	/** The picked emoji: a Unicode emoji, or a custom one of the open community (`<:name:id>`). */
 	function pickEmoji(emoji: string) {
-		const t = parseToken(emoji);
-		const community = page.params.community;
-		ui.form.emoji = t && community ? { custom: { communityId: community, id: t.id, name: t.name } } : { unicode: emoji };
+		ui.form.emoji = pickedEmoji(emoji, app.communities.map((c) => ({ communityId: c.id, emoji: app.expressions[c.id]?.emoji ?? [] })));
 		picking = false;
 	}
 
@@ -38,7 +34,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect(() => {
 		if (!ui.open) app.statusOpen = false;
 	});
-	const emojiText = $derived(ui.form.emoji ? ('unicode' in ui.form.emoji ? ui.form.emoji.unicode : `:${ui.form.emoji.custom.name}:`) : '');
 </script>
 
 <Dialog pop bind:open={ui.open} title="Set status">
@@ -49,11 +44,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}}
 	>
 		<div class="row">
-			<button type="button" class="btn emoji" data-picker-toggle aria-label="Choose an emoji" onclick={() => (picking = !picking)}>{emojiText || '🙂'}</button>
+			<button type="button" class="btn emoji" data-picker-toggle aria-label="Choose an emoji" onclick={() => (picking = !picking)}>
+				{#if ui.form.emoji}<StatusEmojiView emoji={ui.form.emoji} />{:else}🙂{/if}
+			</button>
 			<input class="input" placeholder="What's your status?" aria-label="Status text" bind:value={ui.form.text} />
 		</div>
 		{#if picking}
-			<EmojiPicker communityId={page.params.community} label="Status emoji" onpick={pickEmoji} onclose={() => (picking = false)} />
+			<EmojiPicker label="Status emoji" onpick={pickEmoji} onclose={() => (picking = false)} />
 		{/if}
 		{#if ui.form.emoji}
 			<button type="button" class="link" onclick={() => (ui.form.emoji = null)}>Remove the emoji</button>

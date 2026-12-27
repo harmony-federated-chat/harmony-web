@@ -8,6 +8,7 @@
  */
 
 import type { Presence } from '../backend/types';
+import { parseToken } from './expressions';
 
 /** A presence in words. `offline` is what one chooses as Invisible; others only see Offline. */
 export function presenceWord(presence: Presence, own = false): string {
@@ -77,17 +78,29 @@ export function expiryAt(expiry: Expiry, now: number, offsetMin: number): number
 	}
 }
 
-const glyph = (e: StatusEmoji) => ('unicode' in e ? e.unicode : `:${e.custom.name}:`);
+/** What a plain-text line shows for an emoji: itself, or `:name:`. */
+export const glyph = (e: StatusEmoji) => ('unicode' in e ? e.unicode : `:${e.custom.name}:`);
 
-/** The one line under a name: the custom status (emoji and text, unless its time has passed),
+/** The one line under a name as emoji and text: the custom status (unless its time has passed),
  * else the activity ("Playing Chess"). */
-export function statusLine(s: UserStatus, now: number): string | null {
+export function statusParts(s: UserStatus, now: number): { emoji: StatusEmoji | null; text: string } | null {
 	const c = s.custom;
-	if (c && (c.expiresAt === undefined || c.expiresAt > now)) {
-		if (c.emoji) return c.text === '' ? glyph(c.emoji) : `${glyph(c.emoji)} ${c.text}`;
-		return c.text;
-	}
-	return s.activity ? `${kindLabel(s.activity.kind)} ${s.activity.text}` : null;
+	if (c && (c.expiresAt === undefined || c.expiresAt > now)) return { emoji: c.emoji ?? null, text: c.text };
+	return s.activity ? { emoji: null, text: `${kindLabel(s.activity.kind)} ${s.activity.text}` } : null;
+}
+
+/** The same as plain text. */
+export function statusLine(s: UserStatus, now: number): string | null {
+	const p = statusParts(s, now);
+	return p && [p.emoji ? glyph(p.emoji) : '', p.text].filter(Boolean).join(' ');
+}
+
+/** The status emoji of what the picker gave: a Unicode emoji, or a `<:name:id>` token with the
+ * community of `groups` that the emoji is from. */
+export function pickedEmoji(emoji: string, groups: { communityId: string; emoji: { id: string }[] }[]): StatusEmoji {
+	const t = parseToken(emoji);
+	const from = t && groups.find((g) => g.emoji.some((e) => e.id === t.id));
+	return t && from ? { custom: { communityId: from.communityId, id: t.id, name: t.name } } : { unicode: emoji };
 }
 
 /** The fields of the "Set status" dialog. */

@@ -28,6 +28,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		return roles.sort((a, b) => a.position - b.position)[0]?.color;
 	};
 
+	import StatusLine from './StatusLine.svelte';
 </script>
 
 <aside class="members" aria-label="Members">
@@ -47,7 +48,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 							<span class="text">
 								<span class="name" style:color={roleColor(u.id)}>{shown(u.id).name}</span>
 								{#if (app.statusLineOf(u.id) ?? u.statusText) && u.presence !== 'offline'}
-									<small>{app.statusLineOf(u.id) ?? u.statusText}</small>
+									<small><StatusLine userId={u.id} fallback={u.statusText} /></small>
 								{/if}
 							</span>
 						</button>

@@ -16,7 +16,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	let {
 		conversationId,
-		communityId,
 		onpick,
 		onsticker,
 		onclose,
@@ -24,8 +23,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}: {
 		/** The conversation the emoji are for: those of all communities are offered. */
 		conversationId?: string;
-		/** Without a conversation (the status): only this community's custom emoji. */
-		communityId?: string | undefined;
 		/** Picks an emoji: a Unicode emoji or a `<:name:id>` token. */
 		onpick: (emoji: string) => void;
 		/** Where stickers can be sent: the picker then has a Stickers tab. */
@@ -42,8 +39,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const groups = $derived.by(() => {
 		if (conversationId) return app.emojiGroups(conversationId);
-		const emoji = (communityId && app.expressions[communityId]?.emoji) || [];
-		return communityId && emoji.length ? [{ communityId, name: app.community(communityId)?.name ?? 'This community', own: true, sendable: true, emoji }] : [];
+		// Without a conversation (the status): the custom emoji of every community.
+		return app.communities.flatMap((c) => {
+			const emoji = app.expressions[c.id]?.emoji ?? [];
+			return emoji.length ? [{ communityId: c.id, name: c.name, own: true, sendable: true, emoji }] : [];
+		});
 	});
 	const stickerGroups = $derived(onsticker && conversationId ? app.stickerGroups(conversationId) : []);
 

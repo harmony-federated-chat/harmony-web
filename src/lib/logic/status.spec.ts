@@ -3,7 +3,7 @@
 
 // The cases of the desktop's `status.rs` tests, for the web.
 import { describe, expect, it } from 'vitest';
-import { type StatusEmoji, type UserStatus, emptyForm, expiryAt, formFromStatus, statusLine, toStatus } from './status';
+import { type StatusEmoji, type UserStatus, emptyForm, expiryAt, formFromStatus, pickedEmoji, statusLine, statusParts, toStatus } from './status';
 
 const NOW = 1_700_000_000_000; // 2023-11-14 22:13:20 UTC
 const DAY = 86_400_000;
@@ -74,5 +74,26 @@ describe('status form', () => {
 		expect(f.kind).toBe('watching');
 		const back = toStatus(f, NOW, 0);
 		expect('activity' in back && back.activity).toEqual(s.activity);
+	});
+});
+
+describe('community emoji in a status', () => {
+	const party = { custom: { communityId: 'c2', id: 'e2', name: 'party' } };
+
+	it('the line is an emoji and a text, and plain text says :name:', () => {
+		const s = { custom: { emoji: party, text: 'on' }, activity: null };
+		expect(statusParts(s, NOW)).toEqual({ emoji: party, text: 'on' });
+		expect(statusLine(s, NOW)).toBe(':party: on');
+		expect(statusParts({ custom: null, activity: { kind: 'playing', text: 'Chess' } }, NOW)).toEqual({ emoji: null, text: 'Playing Chess' });
+		expect(statusParts({ custom: null, activity: null }, NOW)).toBeNull();
+	});
+
+	it("a picked emoji is saved with its own community, not the open one", () => {
+		const groups = [
+			{ communityId: 'c1', emoji: [{ id: 'e1' }] },
+			{ communityId: 'c2', emoji: [{ id: 'e2' }] }
+		];
+		expect(pickedEmoji('<:party:e2>', groups)).toEqual(party);
+		expect(pickedEmoji('🙂', groups)).toEqual({ unicode: '🙂' });
 	});
 });

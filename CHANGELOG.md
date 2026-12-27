@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A community emoji as status shows its picture instead of `:name:`, and "Set status" offers the emoji of all communities, each saved with its own.
+
 ### Changed
 
 - Folders in the server list look and work as in the desktop app: the folder shows the pictures of its first four communities, and an open folder is a column of its own beside the list, with its name on top. An unnamed folder is called "Folder 1", "Folder 2" and so on.

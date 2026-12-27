@@ -216,6 +216,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (menu) more?.focus();
 		menu = adding = false;
 	}
+	import StatusLine from './StatusLine.svelte';
 </script>
 
 <Dialog bind:open title={name} near={target?.near} bare>
@@ -240,7 +241,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<div class="head">
 					<span class="face"><Avatar id={shown?.seed ?? target.userId} name={name} size={80} {presence} self={mine} picture={shown ? shown.picture : view?.mine ? ownPicture(view.mine.avatar) : view && !view.hasAvatar ? undefined : { user: target.userId }} /></span>
 					{#if line}
-						<p class="bubble" title={line}>{line}</p>
+						<p class="bubble" title={line}><StatusLine userId={target.userId} /></p>
 					{:else if mine}
 						<button class="bubble unset" onclick={setStatus}><Icon name="plus" size={16} /> Set a status</button>
 					{/if}
