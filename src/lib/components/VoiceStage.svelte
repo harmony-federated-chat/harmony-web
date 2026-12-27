@@ -301,6 +301,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.strip {
 		display: flex;
 		gap: 0.4rem;
+		justify-content: safe center;
 		overflow-x: auto;
 		flex: none;
 		/* Room for the speaking outline, which the scrolling would cut off. */

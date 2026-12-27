@@ -574,12 +574,34 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex: 1;
 		min-width: 0;
 	}
+	/* The menu button lies in the row, not beside it: the row keeps its place for it. */
+	.row:has(.more) .chan {
+		padding-right: 2.1rem;
+	}
 	.more {
+		position: absolute;
+		top: 50%;
+		right: 0.3rem;
+		transform: translateY(-50%);
 		opacity: 0;
+	}
+	.row:hover .chan:not(.active) {
+		background: var(--bg-hover);
 	}
 	.row:hover .more,
 	.more:focus-visible {
 		opacity: 1;
+	}
+	/* A finger needs more room. */
+	@media (max-width: 760px) {
+		.row:has(.more) .chan {
+			padding-right: 2.8rem;
+		}
+		.icon-btn.small.more {
+			right: 0;
+			width: 2.75rem;
+			height: calc(100% - 2px);
+		}
 	}
 	.line-before {
 		box-shadow: 0 -2px 0 var(--accent);

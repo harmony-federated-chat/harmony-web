@@ -122,6 +122,24 @@ test('the navigation drawer opens and closes by tap and by swipe', async ({ page
 	await expect(drawer).toBeHidden();
 });
 
+test('the menu button of a channel lies in its row', async ({ page }, info) => {
+	await openChannel(page);
+	await tab(page, 'Communities').click();
+	const row = page.locator('.nav .row').filter({ has: page.locator('.chan.active') }).first();
+	const more = row.getByRole('button', { name: /^Menu of / });
+	// Once the drawer has stopped sliding.
+	await expect(async () => {
+		const [link, button] = [(await row.locator('.chan').boundingBox())!, (await more.boundingBox())!];
+		expect(button.x).toBeGreaterThan(link.x);
+		expect(button.x + button.width).toBeLessThanOrEqual(link.x + link.width + 0.5);
+		expect(button.y).toBeGreaterThanOrEqual(link.y - 0.5);
+		expect(button.y + button.height).toBeLessThanOrEqual(link.y + link.height + 0.5);
+	}).toPass({ timeout: 5000 });
+	await more.click();
+	await expect(page.getByRole('menu')).toBeVisible();
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-channel-menu.png` });
+});
+
 test('picking a community in the drawer keeps its channels in view', async ({ page }) => {
 	const drawer = page.locator('.nav');
 	await tab(page, 'Communities').click();
