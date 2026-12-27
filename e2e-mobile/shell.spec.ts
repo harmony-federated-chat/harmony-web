@@ -58,7 +58,7 @@ test('the four tabs are there, big enough, inside the screen', async ({ page }, 
 });
 
 test('the start page is the list of conversations, over the whole screen', async ({ page }, info) => {
-	const list = page.getByRole('group', { name: 'Direct messages' });
+	const list = page.getByRole('main').getByRole('group', { name: 'Direct messages' });
 	await expect(list).toBeVisible();
 	expect((await list.boundingBox())!.width).toBeGreaterThan(page.viewportSize()!.width - 20);
 	await expect(page.getByText('Pick a conversation from the list')).toBeHidden();

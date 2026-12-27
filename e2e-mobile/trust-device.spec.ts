@@ -23,8 +23,11 @@ test('trust only this device: below the list, apart from signing out, and in sho
 	await expect(page.getByRole('button', { name: /^Sign out / }).first()).toBeVisible();
 	const others = page.getByRole('button', { name: 'Sign out all other devices' });
 	const last = page.locator('ul.list').first().locator('li').last();
-	expect((await trust.boundingBox())!.y).toBeGreaterThan((await last.boundingBox())!.y);
-	expect((await others.boundingBox())!.y).toBeLessThan((await last.boundingBox())!.y);
+	// The list still grows while the devices load.
+	await expect(async () => {
+		expect((await trust.boundingBox())!.y).toBeGreaterThan((await last.boundingBox())!.y);
+		expect((await others.boundingBox())!.y).toBeLessThan((await last.boundingBox())!.y);
+	}).toPass({ timeout: 10_000 });
 	await trust.scrollIntoViewIfNeeded();
 	await shot(page, info, 'trust-1-button');
 	await trust.click();
