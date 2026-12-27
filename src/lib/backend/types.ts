@@ -309,6 +309,8 @@ export interface InvitePreview {
 	host?: string;
 	/** The server makes accounts from this invite. */
 	signup?: boolean;
+	/** The image id of the community's picture. */
+	icon?: string;
 }
 
 export interface AuthStatus {
@@ -393,7 +395,9 @@ export type PictureRef =
 	| { user: Id; kind?: 'avatar' | 'banner'; image?: string }
 	| { community: Id; kind: 'icon' | 'banner' }
 	/** The picture of a custom emoji or sticker of a community. */
-	| { community: Id; expression: Id };
+	| { community: Id; expression: Id }
+	/** The picture of a community somebody is invited to, on the server `host` or the own one. */
+	| { inviteIcon: string; host?: string };
 
 /** A custom emoji of a community (harmony-chat §2.16.1). It goes into text as `<:name:id>`. */
 export interface CustomEmoji {

@@ -1229,7 +1229,7 @@ export class WasmBackend implements Backend {
 	async getInvite(code: string, host?: string | null): Promise<InvitePreview | null> {
 		type Preview = {
 			kind?: string;
-			community?: { id?: string; name?: string; description?: string | null; member_count?: number };
+			community?: { id?: string; name?: string; icon?: string | null; description?: string | null; member_count?: number };
 			inviter?: { fid?: string; display_name?: string };
 			signup_available?: boolean;
 		};
@@ -1255,6 +1255,7 @@ export class WasmBackend implements Backend {
 			code,
 			kind: p.kind === 'dm' ? 'dm' : 'community',
 			communityName: p.community?.name ?? '',
+			...(p.community?.icon ? { icon: p.community.icon } : {}),
 			memberCount: p.community?.member_count ?? 0,
 			...(p.community?.id ? { communityId: p.community.id } : {}),
 			...(p.community?.description ? { description: p.community.description } : {}),
@@ -1637,6 +1638,12 @@ export class WasmBackend implements Backend {
 	}
 
 	async loadPicture(ref: PictureRef): Promise<Blob | null> {
+		// A public image, asked for as the preview is: without a session, signed in or not.
+		if ('inviteIcon' in ref) {
+			const server = ref.host ? `https://${ref.host}` : this.env.origin;
+			const res = await this.env.fetch(`${server}/.p2/harmony-chat/v0/images/${encodeURIComponent(ref.inviteIcon)}`, { credentials: 'omit' });
+			return res.ok ? res.blob() : null;
+		}
 		const chat = this.client();
 		const key = JSON.stringify(ref);
 		let loading = this.pictures.get(key);

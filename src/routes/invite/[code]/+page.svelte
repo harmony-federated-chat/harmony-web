@@ -96,7 +96,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<h1>{inviter}</h1>
 				<p class="count">invites you to chat</p>
 			{:else}
-				<Avatar id={invite.code} name={clip(invite.communityName, 80)} size={72} square />
+				<Avatar
+					id={invite.code}
+					name={clip(invite.communityName, 80)}
+					size={72}
+					square
+					picture={invite.icon ? { inviteIcon: invite.icon, host: invite.host } : undefined}
+				/>
 				<p>{inviter} invited you to join</p>
 				<h1>{clip(invite.communityName, 80)}</h1>
 				<p class="count">{counted(invite.memberCount, 'member')}</p>

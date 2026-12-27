@@ -2067,6 +2067,25 @@ describe('WasmBackend: writing to somebody and invites that cannot be read', () 
 		await expect(at(500)).rejects.toThrow();
 	});
 
+	it('gives the picture of the community, fetched without a session from the invite server', async () => {
+		const asked: string[] = [];
+		const e = env();
+		e.env.fetch = async (url) => {
+			asked.push(String(url));
+			return String(url).includes('/images/')
+				? new Response('pix')
+				: new Response(JSON.stringify({ kind: 'community', community: { name: 'Friends', icon: 'img1', member_count: 2 } }));
+		};
+		const b = new WasmBackend(fake().mod, e.env);
+		expect((await b.getInvite('k'))?.icon).toBe('img1');
+		expect(await (await b.loadPicture({ inviteIcon: 'img1' }))?.text()).toBe('pix');
+		await b.loadPicture({ inviteIcon: 'img2', host: 'far.example' });
+		expect(asked.slice(1)).toEqual([
+			`${ORIGIN}/.p2/harmony-chat/v0/images/img1`,
+			'https://far.example/.p2/harmony-chat/v0/images/img2'
+		]);
+	});
+
 	it('keeps the way back until the sign-in worked', async () => {
 		const e = env();
 		e.storage.setItem('harmony.login', 'saved-login');
