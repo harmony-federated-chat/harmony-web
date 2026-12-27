@@ -3,12 +3,14 @@
 
 // What this device's notifications say, kept in a small IndexedDB database of its own: the service
 // worker, which writes them, cannot read localStorage. It holds this choice, and per conversation the
-// ID of the newest message that a notification told of. No content and no secrets.
+// ID of the newest message that a notification told of, with a mark of the last sign-out. No content and no
+// secrets.
 import { asChoice, type PushChoice } from './push-content';
 
 const DB = 'harmony-push';
 const STORE = 'settings';
 const KEY = 'show';
+const CLEARED = 'cleared';
 
 const done = <T>(r: IDBRequest<T>) =>
 	new Promise<T>((ok, fail) => {
@@ -38,14 +40,29 @@ export async function readTold(tag: string): Promise<string | undefined> {
 	return typeof id === 'string' ? id : undefined;
 }
 
-export async function saveTold(tag: string, id: string): Promise<void> {
-	await withStore('readwrite', (s) => s.put(id, `told:${tag}`));
+/** What `saveTold` takes, read before asking who is signed in. */
+export async function toldMark(): Promise<unknown> {
+	return withStore('readonly', (s) => s.get(CLEARED));
+}
+
+/** Keeps nothing if what was told has been forgotten since `mark` was read. */
+export async function saveTold(tag: string, id: string, mark: unknown): Promise<void> {
+	await withStore('readwrite', (s) => {
+		const now = s.get(CLEARED);
+		now.addEventListener('success', () => {
+			if (now.result === mark) s.put(id, `told:${tag}`);
+		});
+		return now;
+	});
 }
 
 /** Forgets what was told (at the sign-out); the choice stays. */
 export async function clearTold(): Promise<void> {
 	if (typeof indexedDB === 'undefined') return;
-	await withStore('readwrite', (s) => s.delete(IDBKeyRange.bound('told:', 'told:\uffff')));
+	await withStore('readwrite', (s) => {
+		s.delete(IDBKeyRange.bound('told:', 'told:\uffff'));
+		return s.put(crypto.randomUUID(), CLEARED);
+	});
 }
 
 export async function savePushChoice(choice: PushChoice): Promise<void> {

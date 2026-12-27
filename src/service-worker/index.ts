@@ -10,7 +10,7 @@ import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
 import { clickAction, notificationFor, OWNER_LOCK } from '../lib/logic/push';
 import { answerPush, hostOfScope, openAt, perTag, sharedReader, turns, withContent, type OnScreen, type Reader } from '../lib/logic/push-content';
-import { readPushChoice, readTold, saveTold } from '../lib/logic/push-setting';
+import { readPushChoice, readTold, saveTold, toldMark } from '../lib/logic/push-setting';
 import { answersWithShell, servedFromCache } from '../lib/logic/pwa';
 
 // Reads the message of a push (crate harmony-push-wasm). Globs, so that a build without the package
@@ -151,13 +151,15 @@ sw.addEventListener('push', (event) => {
 		// Not JSON: shown as the generic notification.
 	}
 	const show = async () => {
+		// A sign-out from here on leaves nothing told.
+		const mark = toldMark().catch(() => undefined);
 		const n = await withContent(payload, {
 			choice: readPushChoice,
 			use,
 			turn,
 			onScreen,
 			told: readTold,
-			tell: saveTold,
+			tell: async (tag, id) => saveTold(tag, id, await mark),
 			wait: () => later(READ_MS),
 			// May name a channel and a server; it stays in the console of this browser.
 			note: (why) => console.info('No content for a push:', String(why))
