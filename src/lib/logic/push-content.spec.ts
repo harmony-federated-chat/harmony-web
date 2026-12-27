@@ -122,7 +122,18 @@ describe('withContent', () => {
 	});
 	it('falls back when the time is up, whatever comes later', async () => {
 		const { d } = deps({ open: () => never, wait: async () => {} });
-		expect(await withContent(payload, d)).toEqual(present);
+		const note = vi.fn();
+		expect(await withContent(payload, { ...d, note })).toEqual(present);
+		expect(note).toHaveBeenCalledWith('it took too long');
+	});
+	it('says nothing of the time when it was read in time', async () => {
+		const note = vi.fn();
+		let up!: () => void;
+		const { d } = deps({ wait: () => new Promise<void>((ok) => (up = ok)), note });
+		await withContent(payload, d);
+		up();
+		await new Promise((ok) => setTimeout(ok));
+		expect(note).not.toHaveBeenCalled();
 	});
 	it('keeps where the notification on screen began when it falls back', async () => {
 		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm1' }), open: async () => undefined });

@@ -97,6 +97,8 @@ export interface ContentDeps {
 	onScreen(tag: string): Promise<OnScreen | undefined>;
 	/** Resolves when the time for reading is up. */
 	wait(): Promise<void>;
+	/** Told why there is no content, for the console. */
+	note?(why: unknown): void;
 }
 
 /** `again`: it shows the same newest message as before, so it makes no sound. */
@@ -121,7 +123,13 @@ export async function withContent(payload: unknown, d: ContentDeps): Promise<Con
 		const last = news.lines[news.lines.length - 1].id;
 		return { ...present, ...content, from: news.lines[0].id, last, ...(before?.last === last && { again: true }) };
 	};
-	const shown = await Promise.race([read().catch(() => undefined), d.wait().then(() => undefined)]);
+	let over = false;
+	const none = (why: unknown) => {
+		if (!over) d.note?.(why);
+		return undefined;
+	};
+	const shown = await Promise.race([read().catch(none), d.wait().then(() => none('it took too long'))]);
+	over = true;
 	return shown ?? (before?.from ? { ...present, from: before.from } : present);
 }
 

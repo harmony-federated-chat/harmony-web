@@ -173,6 +173,19 @@ test('push is registered at every server the account is on, one worker registrat
 	await expect.poll(scopes).toEqual(['/', '/push/b.mock.test/']);
 	await expect.poll(() => log.filter((l) => l.startsWith('subscribe')).length).toBe(2);
 
+	// The worker of the other server shows its pushes; without a session it can say only the kind.
+	const cdp = await context.newCDPSession(page);
+	let id = '';
+	cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => {
+		for (const r of e.registrations) if (r.scopeURL === `${origin}/push/b.mock.test/`) id = r.registrationId;
+	});
+	await cdp.send('ServiceWorker.enable');
+	await expect.poll(() => id).not.toBe('');
+	await cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId: id, data: JSON.stringify({ v: 1, kind: 'message', community_id: 'g2', channel_id: 'c9' }) });
+	await expect
+		.poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.getRegistration('/push/b.mock.test/'))!.getNotifications()).map((n) => [n.title, n.body])))
+		.toEqual([['New message', 'Open Harmony to read it.']]);
+
 	await page.getByRole('button', { name: 'Sign out', exact: true }).click();
 	await expect.poll(() => log.filter((l) => l === 'unsubscribe').length).toBe(2);
 	await expect.poll(scopes).toEqual(['/']);

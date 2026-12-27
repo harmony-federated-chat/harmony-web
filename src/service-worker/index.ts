@@ -126,7 +126,9 @@ sw.addEventListener('push', (event) => {
 			open: openReader,
 			alone,
 			onScreen,
-			wait: () => later(READ_MS)
+			wait: () => later(READ_MS),
+			// The reasons name no message, person or place.
+			note: (why) => console.info('No content for a push:', String(why))
 		});
 		const url = new URL(n.url.replace(/^\//, ''), appRoot).pathname;
 		const quiet = !!n.transient || !!n.again;
