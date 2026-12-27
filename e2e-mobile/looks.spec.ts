@@ -43,7 +43,7 @@ async function sticksOut(inner: Locator, outer: Locator) {
 
 async function openChannel(page: Page) {
 	await page.goto('/channels/@me');
-	await page.getByRole('navigation', { name: 'Communities' }).locator('button[title]').first().click();
+	await page.getByRole('navigation', { name: 'Communities' }).locator('.slot button[title]').first().click();
 	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /general/ }).first().click();
 	// The history is there: what is sent before it would be replaced by it.
 	await expect(page.getByRole('log').locator('.msg').first()).toBeVisible();
