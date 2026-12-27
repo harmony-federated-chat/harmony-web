@@ -12,7 +12,6 @@ import { messageName } from '../logic/optimistic';
 import type { BackendEvent, Id, Message, ThreadEdit, ThreadInfo } from '../backend/types';
 import { resolve } from '../logic/mentions';
 import { expandShortcodes } from '../logic/expressions';
-import { mayAttach } from '../logic/files';
 import { Threads, canEditThread, isArchived } from '../logic/threads.svelte';
 import type { AppState } from './app.svelte';
 
@@ -174,7 +173,7 @@ export class ThreadState {
 			return undefined;
 		}
 		for (const [i, file] of f.files.entries()) {
-			const why = mayAttach(i, 0, file.size);
+			const why = this.app.mayAttach(f.channel, i, file.size);
 			if (why) {
 				f.error = why;
 				return undefined;

@@ -23,7 +23,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { formatBytes } from '../logic/text';
 	import { applyFormat, channelQuery, completeEmoji, completeMention, emojiQuery, formatOfKey, mentionQuery } from '../logic/compose-keys';
 	import { channelSuggestions, commandQuery, completeCommand, suggestions } from '../logic/mentions';
-	import { mayAttach } from '../logic/files';
 	import { lastOwnToEdit, mayTakeFocus, pastedFiles } from '../logic/writing';
 	import { takeFiles } from '../logic/drop-files';
 	import { isField, overlayOpen, touchScreen } from '../field';
@@ -278,7 +277,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function attach(chosen: File[]) {
 		const next = [...files];
 		for (const f of chosen) {
-			const why = mayAttach(next.length, 0, f.size);
+			const why = app.mayAttach(conversationId, next.length, f.size);
 			if (why) app.error = why;
 			else next.push(f);
 		}

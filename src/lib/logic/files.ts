@@ -11,8 +11,13 @@ import type { Attachment, Id, Message } from '../backend/types';
 
 /** Attachments per message (spec §7). */
 export const MAX_ATTACHMENTS = 10;
-/** Attachment size (spec §7; hosts may allow more, the app sends at most this). */
-export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+/** The largest file a message can carry: `bytes` of the file itself, `megabytes` to name it. The
+ * server that hosts the conversation says it (§6.3.1, `fileLimit` of the backend). */
+export type FileLimit = { bytes: number; megabytes: number };
+/** Of a server that says none: 25 MiB of ciphertext (spec §7). */
+export const DEFAULT_FILE_LIMIT: FileLimit = { bytes: 26_208_000, megabytes: 25 };
+/** When the server refuses a file for its size although the app let it through. */
+export const REFUSED_AS_TOO_LARGE = 'That file is larger than this server takes.';
 /** Larger images are not fetched for a preview, only on request. */
 export const MAX_PREVIEW_BYTES = 8 * 1024 * 1024;
 /** How many previews are fetched at the same time. */
@@ -39,11 +44,9 @@ export function previewFrame({ width, height }: { width?: number; height?: numbe
 
 /** Why one more file may not be attached to a message that has `attached` files and `uploading`
  * more on their way; `null` if it may. */
-export function mayAttach(attached: number, uploading: number, size: number): string | null {
+export function mayAttach(attached: number, uploading: number, size: number, limit: FileLimit): string | null {
 	if (attached + uploading >= MAX_ATTACHMENTS) return `A message can have at most ${MAX_ATTACHMENTS} files.`;
-	if (size > MAX_ATTACHMENT_BYTES) {
-		return `That file is larger than ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB, the most a message can carry.`;
-	}
+	if (size > limit.bytes) return `That file is larger than ${limit.megabytes} MB, the most this server takes.`;
 	return null;
 }
 

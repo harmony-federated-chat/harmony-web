@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import { DEFAULT_FILE_LIMIT, type FileLimit } from '../logic/files';
 import type { Lookup } from '../logic/write';
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
@@ -1343,6 +1344,10 @@ export class MockBackend implements Backend {
 
 	/** What was uploaded, so that a picture sent here can be looked at. */
 	private uploads = new Map<Id, Blob>();
+
+	fileLimit(_conversationId: Id): FileLimit {
+		return DEFAULT_FILE_LIMIT;
+	}
 
 	async uploadAttachment(_conversationId: Id, file: File): Promise<Attachment> {
 		// What a client that is not ours may do: two files under one id.

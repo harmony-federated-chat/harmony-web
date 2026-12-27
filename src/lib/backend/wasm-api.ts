@@ -713,6 +713,7 @@ export interface WasmChat extends WasmVoice {
 	addReaction(channel: string, message: string, emoji: string): Promise<void>;
 	removeReaction(channel: string, message: string, emoji: string): Promise<void>;
 	listReactors(channel: string, message: string, tag: string): Promise<string[]>;
+	fileLimit(channel: string): { bytes: number; megabytes: number };
 	uploadAttachment(channel: string, name: string, mime: string, data: Uint8Array): Promise<AttachmentRef>;
 	downloadAttachment(channel: string, attachment: AttachmentRef): Promise<Uint8Array>;
 	/** What keeps this device from sending in the channel or DM; null if nothing. */

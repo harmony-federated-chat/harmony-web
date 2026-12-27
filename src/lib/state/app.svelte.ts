@@ -1495,7 +1495,7 @@ export class AppState {
 		if (!text && files.length === 0) return;
 		if (!this.me) return;
 		for (const [i, f] of files.entries()) {
-			const why = mayAttach(i, 0, f.size);
+			const why = this.mayAttach(conversationId, i, f.size);
 			if (why) {
 				this.error = why;
 				return;
@@ -1518,6 +1518,12 @@ export class AppState {
 		this.outbox.set(nonce, { files, uploaded: [], content: text, replyTo, mentions });
 		await this.deliver(conversationId, nonce);
 		this.markConversationRead(conversationId);
+	}
+
+	/** Why one more file may not be attached to a message of the conversation that has `attached`
+	 * files; `null` if it may. */
+	mayAttach(conversationId: Id, attached: number, size: number): string | null {
+		return mayAttach(attached, 0, size, this.backend.fileLimit(conversationId));
 	}
 
 	/** Uploads what is not uploaded yet and sends a pending message. Its files stay until it is

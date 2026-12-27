@@ -5,7 +5,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { channelPath } from '../logic/routes';
 	import { useApp } from '../state/context';
-	import { mayAttach } from '../logic/files';
 	import Dialog from './Dialog.svelte';
 	import { onMount } from 'svelte';
 	import { unsentSource } from '../logic/unsent';
@@ -48,7 +47,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const p = t.posting;
 		if (!p) return;
 		for (const f of Array.from(input.files ?? [])) {
-			const why = mayAttach(p.files.length, 0, f.size);
+			const why = app.mayAttach(p.channel, p.files.length, f.size);
 			if (why) p.error = why;
 			else p.files.push(f);
 		}

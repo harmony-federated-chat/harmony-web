@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import { REFUSED_AS_TOO_LARGE, type FileLimit } from '../logic/files';
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import { readOwnStatus } from '../logic/own-status';
@@ -1562,10 +1563,20 @@ export class WasmBackend implements Backend {
 		return tag ? this.client().listReactors(this.chan(conversationId), messageId, tag) : [];
 	}
 
+	fileLimit(conversationId: Id): FileLimit {
+		return this.client().fileLimit(this.chan(conversationId));
+	}
+
 	async uploadAttachment(conversationId: Id, file: File): Promise<Attachment> {
 		const mime = file.type || 'application/octet-stream';
 		const data = new Uint8Array(await file.arrayBuffer());
-		const a = await this.client().uploadAttachment(this.chan(conversationId), file.name, mime, data);
+		const a = await this.client()
+			.uploadAttachment(this.chan(conversationId), file.name, mime, data)
+			.catch((e) => {
+				// Not by the status alone: a full storage answers 413 too.
+				const tooLarge = e instanceof Error && e.message.startsWith('PayloadTooLarge');
+				throw tooLarge ? new Error(REFUSED_AS_TOO_LARGE) : e;
+			});
 		return { id: a.id, name: a.name, size: a.size, mime: a.mime, ref: a };
 	}
 

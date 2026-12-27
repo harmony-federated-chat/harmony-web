@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import type { FileLimit } from '../logic/files';
 import type { Lookup } from '../logic/write';
 import type { TakeState, Unsent } from './owner';
 import type { Restored } from '../logic/backup';
@@ -319,6 +320,9 @@ export interface Backend {
 	setReaction(conversationId: Id, messageId: Id, emoji: string, on: boolean): Promise<void>;
 	/** Who reacted with `emoji` (desktop `reaction_users`). */
 	reactionUsers(conversationId: Id, messageId: Id, emoji: string): Promise<Id[]>;
+	/** The largest file for a message of the conversation, by the server that hosts it. Ask for
+	 * every file: a changed setting arrives when the server is reached again. */
+	fileLimit(conversationId: Id): FileLimit;
 	/** Uploads a file for a message of the conversation; send the result with the message. */
 	uploadAttachment(conversationId: Id, file: File): Promise<Attachment>;
 	/** The decrypted file. */

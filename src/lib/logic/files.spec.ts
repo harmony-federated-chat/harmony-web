@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Attachment, Message } from '../backend/types';
-import { Files, MAX_ATTACHMENT_BYTES, MAX_PREVIEW_BYTES, isImage, mayAttach, safeFileName, previewFrame } from './files';
+import { Files, DEFAULT_FILE_LIMIT, MAX_PREVIEW_BYTES, isImage, mayAttach, safeFileName, previewFrame } from './files';
 
 // Ported from the desktop's files.rs tests.
 const att = (id: string, mime: string, size: number): Attachment => ({ id, name: id, mime, size });
@@ -11,12 +11,17 @@ const msg = (attachments: Attachment[]) => ({ attachments }) as Message;
 
 describe('attachment limits', () => {
 	it('the spec limits are enforced', () => {
-		expect(mayAttach(0, 0, 1)).toBeNull();
-		expect(mayAttach(9, 0, 1)).toBeNull();
-		expect(mayAttach(10, 0, 1)).not.toBeNull();
-		expect(mayAttach(8, 2, 1)).not.toBeNull();
-		expect(mayAttach(0, 0, MAX_ATTACHMENT_BYTES)).toBeNull();
-		expect(mayAttach(0, 0, MAX_ATTACHMENT_BYTES + 1)).toMatch(/larger than 25 MB/);
+		expect(mayAttach(0, 0, 1, DEFAULT_FILE_LIMIT)).toBeNull();
+		expect(mayAttach(9, 0, 1, DEFAULT_FILE_LIMIT)).toBeNull();
+		expect(mayAttach(10, 0, 1, DEFAULT_FILE_LIMIT)).not.toBeNull();
+		expect(mayAttach(8, 2, 1, DEFAULT_FILE_LIMIT)).not.toBeNull();
+		// The server's limit, not one of the app's: at it and one byte over.
+		const limit = { bytes: 52_481_536, megabytes: 50 };
+		expect(mayAttach(0, 0, limit.bytes, limit)).toBeNull();
+		expect(mayAttach(0, 0, limit.bytes + 1, limit)).toBe('That file is larger than 50 MB, the most this server takes.');
+		// A server that says nothing: what went before still goes.
+		expect(mayAttach(0, 0, 26_208_000, DEFAULT_FILE_LIMIT)).toBeNull();
+		expect(mayAttach(0, 0, 26_208_001, DEFAULT_FILE_LIMIT)).toMatch(/larger than 25 MB/);
 	});
 	it('knows images', () => {
 		expect(isImage('image/png')).toBe(true);

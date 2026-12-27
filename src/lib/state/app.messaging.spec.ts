@@ -150,6 +150,25 @@ describe('attachments', () => {
 	});
 });
 
+describe('the limit of the server', () => {
+	const sized = (size: number) => {
+		const file = new File([new Uint8Array(1)], 'big.bin');
+		Object.defineProperty(file, 'size', { value: size });
+		return file;
+	};
+
+	it('is asked for the conversation the file goes to, each time', async () => {
+		const { app, backend, channel } = await start();
+		const asked = vi.spyOn(backend, 'fileLimit').mockReturnValue({ bytes: 1000, megabytes: 1 });
+		await app.send(channel, 'over', [sized(1001)]);
+		expect(app.error).toBe('That file is larger than 1 MB, the most this server takes.');
+		expect(asked).toHaveBeenCalledWith(channel);
+		asked.mockReturnValue({ bytes: 2000, megabytes: 2 });
+		await app.send(channel, 'fits now', [sized(1001)]);
+		expect(app.conversation(channel).messages.some((m) => m.content === 'fits now')).toBe(true);
+	});
+});
+
 describe('reconnecting', () => {
 	it('lists the read states again when the connection comes up: what arrived meanwhile counts as unread', async () => {
 		const { app, backend } = await start();

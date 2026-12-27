@@ -141,6 +141,7 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 			log.push(`uploadAttachment ${c} ${name} ${mime} ${data.length}`);
 			return { id: 'a1', name, mime, size: data.length, width: null, height: null, key: 'k' };
 		},
+		fileLimit: (channel) => (channel === 'c1' ? { bytes: 1000, megabytes: 1 } : { bytes: 26_208_000, megabytes: 25 }),
 		downloadAttachment: async (channel, a) => {
 			log.push(`downloadAttachment ${channel} ${a.id}`);
 			return new Uint8Array([1, 2, 3]);
@@ -725,6 +726,21 @@ describe('WasmBackend: messaging', () => {
 		await b.setReaction('c1', 'm1', '👍', false);
 		expect(f.log).toContain('addReaction c1 m1 👍');
 		expect(f.log).toContain('removeReaction c1 m1 👍');
+	});
+
+	it("tells the file limit of the conversation's server", async () => {
+		const { b } = await signedIn();
+		expect(b.fileLimit('c1')).toEqual({ bytes: 1000, megabytes: 1 });
+	});
+
+	it('says in words that the server found a file too large', async () => {
+		const { b, f } = await signedIn();
+		const refusal = (message: string) => () => Promise.reject(Object.assign(new Error(message), { status: 413 }));
+		const upload = () => b.uploadAttachment('c1', new File(['abc'], 'a.txt'));
+		f.chatRef().uploadAttachment = refusal('PayloadTooLarge (413): the attachment is too large');
+		await expect(upload()).rejects.toThrow('That file is larger than this server takes.');
+		f.chatRef().uploadAttachment = refusal('QuotaExceeded (413): full');
+		await expect(upload()).rejects.toThrow('QuotaExceeded');
 	});
 
 	it('sends attachments, pages around a message and tells who reacted', async () => {

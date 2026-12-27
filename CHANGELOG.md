@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The largest file is what the server of the conversation says (50 MB where raised), not 25 MB written into the app.
 - "Get the desktop app" in the settings and on the sign-in page, when the server offers it at `/download` (not on phones).
 
 ### Fixed
