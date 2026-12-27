@@ -17,7 +17,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	const prefs = app.prefs;
 	const community = (id: string): Community | undefined => app.communities.find((c) => c.id === id);
-	const folderTitle = (f: Folder) => f.name ?? 'Folder';
+	const folderTitle = (f: Folder) => prefs.rail.title(f.id);
+	const openFolder = $derived(prefs.rail.openFolder());
 	function folderUnread(f: Folder) {
 		let unread = 0;
 		let mentions = 0;
@@ -68,13 +69,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const box = (e: DragEvent) => (e.currentTarget as HTMLElement).getBoundingClientRect();
 	/** Outside the icons: above the first one, or below the last. */
 	const outside = area((e) => (e.clientY < (divider?.getBoundingClientRect().bottom ?? 0) + 4 ? { top: true } : { end: true }));
-	/** Around the list of the open folder: above and beside it is the list, below it is the
-	 * lower part of the folder. */
-	const members = (folder: string) =>
+	/** Around the icons of the open folder's column: its head is the start of the folder, the
+	 * space below them the end. */
+	const columnOf = (folder: string) =>
 		area((e) => {
-			const list = (e.currentTarget as HTMLElement).firstElementChild!.getBoundingClientRect();
-			if (e.clientY >= list.bottom) return { item: { folder }, at: 1 };
-			return e.clientY < list.top + list.height / 2 ? { folderTop: folder } : { folderEnd: folder };
+			const head = (e.currentTarget as HTMLElement).firstElementChild!.getBoundingClientRect();
+			return e.clientY < head.bottom ? { folderTop: folder } : { folderEnd: folder };
 		});
 	// The browser may send no `dragend` to an element that is gone: a held item that another
 	// device moves or removes ends the drag, so it cannot act on what is dragged later.
@@ -105,13 +105,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function leave(e: DragEvent) {
 		if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) over = null;
 	}
-	/** The list scrolls while something is held near its top or bottom. */
+	/** A column scrolls while something is held near its top or bottom. */
 	function scrollEdge(e: DragEvent) {
 		if (!dragged) return;
-		const nav = e.currentTarget as HTMLElement;
-		const r = nav.getBoundingClientRect();
-		if (e.clientY < r.top + 40) nav.scrollTop -= 10;
-		else if (e.clientY > r.bottom - 40) nav.scrollTop += 10;
+		const column = e.currentTarget as HTMLElement;
+		const r = column.getBoundingClientRect();
+		if (e.clientY < r.top + 40) column.scrollTop -= 10;
+		else if (e.clientY > r.bottom - 40) column.scrollTop += 10;
 	}
 	function pick(item: RailItem) {
 		const id = prefs.clickRail(item);
@@ -133,7 +133,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<nav class="rail" aria-label="Communities" {...outside} ondragleave={leave} ondragovercapture={scrollEdge}>
+<nav class="rail" aria-label="Communities" ondragleave={leave}>
+	<div class="strip" role="presentation" {...outside} ondragovercapture={scrollEdge}>
 	<a
 		class="item home"
 		class:active={inDm}
@@ -159,14 +160,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		{:else}
 			{@const f = e.folder}
 			{@const u = folderUnread(f)}
-			{@const open = prefs.rail.openFolder()?.id === f.id}
+			{@const open = openFolder?.id === f.id}
 			{@const item = { folder: f.id }}
 			{@const line = lineAt(place, item, null, i === prefs.rail.entries.length - 1)}
 			<div
 				class="slot"
 				class:frame={framed(item)}
 				class:above={line === 'above'}
-				class:below={line === 'below' && !open}
+				class:below={line === 'below'}
 				class:lifted={lifted && dragged && sameItem(dragged, item)}
 				role="presentation"
 				{...dnd(item)}
@@ -175,12 +176,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					class="item folder"
 					class:open
 					style:--folder={f.color ?? undefined}
-					aria-label="{f.name ? `Folder ${f.name}` : 'Folder'}{u.unread ? `, ${u.unread} unread` : ''}"
+					aria-label="{f.name ? `Folder ${f.name}` : folderTitle(f)}{u.unread ? `, ${u.unread} unread` : ''}"
 					aria-expanded={open}
 					title={folderTitle(f)}
 					onclick={() => prefs.clickRail({ folder: f.id })}
 				>
-					<Icon name="folder" size={22} />
+					{@render face(f)}
 					{#if !open && u.mentions > 0}
 						<span class="badge">{u.mentions}</span>
 					{:else if !open && u.unread > 0}
@@ -188,16 +189,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					{/if}
 				</button>
 			</div>
-			{#if open}
-				<div class="folder-list" class:below={line === 'below'} role="presentation" {...members(f.id)}>
-					<div class="members" role="group" aria-label="In {folderTitle(f)}">
-						{#each f.communities as id, j (id)}
-							{@const c = community(id)}
-							{#if c}{@render tile(c, f.id, j === f.communities.length - 1)}{/if}
-						{/each}
-					</div>
-				</div>
-			{/if}
 		{/if}
 	{/each}
 	</div>
@@ -208,7 +199,43 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<button class="item add" aria-label="Join with an invite" title="Join with an invite" onclick={() => (app.railAsk = 'join')}>
 		<Icon name="users" size={20} />
 	</button>
+	</div>
+	{#if openFolder}
+		{@const f = openFolder}
+		{#key f.id}
+			<div class="folder-column" role="presentation" {...columnOf(f.id)} ondragovercapture={scrollEdge}>
+				<div class="head">
+					<div class="name" title={folderTitle(f)}>{folderTitle(f)}</div>
+					<hr />
+				</div>
+				<div class="members" role="group" aria-label="In {folderTitle(f)}">
+					{#each f.communities as id, j (id)}
+						{@const c = community(id)}
+						{#if c}{@render tile(c, f.id, j === f.communities.length - 1)}{/if}
+					{/each}
+				</div>
+			</div>
+		{/key}
+	{/if}
 </nav>
+
+{#snippet face(f: Folder)}
+	{@const inside = f.communities.flatMap((id) => community(id) ?? []).slice(0, 4)}
+	<span class="face" aria-hidden="true">
+		{#each inside as c (c.id)}
+			{@const picture = app.pictureUrl({ community: c.id, kind: 'icon' })}
+			<span class="mini" style:--hue={hueFor(c.id)}>
+				{#if picture}
+					<img class="icon" src={picture} alt="" draggable="false" />
+				{:else}
+					{initials(c.name)}
+				{/if}
+			</span>
+		{:else}
+			<span class="none"><Icon name="folder" size={22} /></span>
+		{/each}
+	</span>
+{/snippet}
 
 {#snippet tile(c: Community, folder: string | null, last: boolean)}
 	{@const item = { community: c.id }}
@@ -255,7 +282,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 {#if prefs.railMenu}
 	{@const menu = prefs.railMenu}
 	<div class="backdrop" role="presentation" onclick={() => (prefs.railMenu = null)} oncontextmenu={(e) => { e.preventDefault(); prefs.railMenu = null; }}></div>
-	<div class="menu" role="menu" style:top="{Math.max(menu.y, 8)}px">
+	<div class="menu" class:beside={prefs.rail.listOf(menu.item)} role="menu" style:top="{Math.max(menu.y, 8)}px">
 		{#if 'community' in menu.item}
 			{@const c = menu.item.community}
 			{@const current = prefs.rail.folderOf(c)}
@@ -314,9 +341,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex-direction: column;
 		flex: none;
 		align-items: center;
+		width: 100%;
 	}
 	.list {
-		width: 100%;
 		margin: -4px 0;
 	}
 	.slot {
@@ -327,20 +354,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-self: stretch;
 		padding: 4px 0;
 	}
-	/* The open folder's list with the space around it. */
-	.folder-list {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		flex: none;
-		align-items: center;
-		align-self: stretch;
-		padding: 4px 0;
-	}
 	/* The line is in the space between the icons, so nothing moves for it. */
 	.slot.above::before,
-	.slot.below::after,
-	.folder-list.below::after {
+	.slot.below::after {
 		content: '';
 		position: absolute;
 		left: calc(50% - 24px);
@@ -352,8 +368,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.slot.above::before {
 		top: 0;
 	}
-	.slot.below::after,
-	.folder-list.below::after {
+	.slot.below::after {
 		bottom: 0;
 	}
 	.slot.frame .item {
@@ -378,16 +393,50 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		outline-offset: -2px;
 	}
 	.item.folder {
-		background: var(--folder, var(--bg-raised));
-		color: var(--h-rail-icon-hover);
+		background: transparent;
 	}
-	.members {
-		/* A sidebar surface, not the rail: the accent shows on it in both themes. */
-		--mark: var(--accent);
-		padding: 0.15rem 0;
-		width: 56px;
-		border-radius: 14px;
-		background: var(--bg-hover);
+	/* The desktop's `folder_face`: a tab, and a body with the first four communities. */
+	.face {
+		--tint: color-mix(in srgb, var(--folder, var(--bg-selected)) 70%, transparent);
+		position: relative;
+		display: grid;
+		grid-template-columns: repeat(2, 17px);
+		grid-template-rows: repeat(2, 17px);
+		gap: 3px;
+		place-content: center;
+		width: 48px;
+		height: 41px;
+		margin-top: 7px;
+		border-radius: 0 8px 8px 8px;
+		background: var(--tint);
+	}
+	.face::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		bottom: 100%;
+		width: 22px;
+		height: 7px;
+		border-radius: 5px 5px 0 0;
+		background: var(--tint);
+	}
+	.folder.open .face {
+		--tint: var(--folder, var(--bg-selected));
+	}
+	.mini {
+		display: grid;
+		place-items: center;
+		overflow: hidden;
+		border-radius: 5px;
+		background: hsl(var(--hue) 38% 34%);
+		font-size: 0.45rem;
+		line-height: 1;
+	}
+	.face .none {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
 	}
 	.backdrop {
 		position: fixed;
@@ -405,6 +454,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		border-radius: 10px;
 		background: var(--bg-raised);
 		box-shadow: var(--shadow);
+	}
+	/* Beside the folder's column, and still on a narrow screen. */
+	.menu.beside {
+		left: min(150px, 100vw - 216px);
 	}
 	.menu button {
 		padding: 6px 12px;
@@ -433,14 +486,49 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	.rail {
 		display: flex;
+		background: var(--bg-rail);
+	}
+	.strip,
+	.folder-column {
+		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.5rem;
 		width: 72px;
+		min-height: 0;
 		padding: 0.75rem 0;
-		background: var(--bg-rail);
 		overflow-y: auto;
 		scrollbar-width: none;
+	}
+	.strip {
+		gap: 0.5rem;
+	}
+	.folder-column {
+		/* A sidebar surface, not the rail: the accent shows on it in both themes. */
+		--mark: var(--accent);
+		box-sizing: border-box;
+		background: var(--bg-sidebar);
+		border-right: 1px solid var(--border);
+	}
+	.head {
+		display: flex;
+		flex-direction: column;
+		flex: none;
+		align-items: center;
+		gap: 0.5rem;
+		width: 100%;
+		padding-bottom: 4px;
+	}
+	.name {
+		box-sizing: border-box;
+		width: 100%;
+		padding: 0 4px;
+		overflow: hidden;
+		color: var(--text-muted);
+		font-size: 0.7rem;
+		font-weight: 700;
+		text-align: center;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	hr {
 		width: 32px;
@@ -471,7 +559,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.item.active {
 		border-radius: var(--h-radius-xl);
 	}
-	.item.active::before {
+	.item.active::before,
+	.folder.open::before {
 		content: '';
 		position: absolute;
 		left: -12px;

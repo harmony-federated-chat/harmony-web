@@ -313,4 +313,14 @@ describe('the rail', () => {
 		expect(r.newFolder('c60')).toBeNull();
 		expect(r.group('c60', 'c61')).toBeNull();
 	});
+
+	// The desktop's `folder_title`: an unnamed folder is told from the others by its number.
+	it('a folder without a name is numbered among the folders', () => {
+		const r = rail(['a', 'b', 'c']);
+		const first = r.newFolder('a')!;
+		const second = r.newFolder('c')!;
+		expect([r.title(first), r.title(second)]).toEqual(['Folder 1', 'Folder 2']);
+		r.rename(second, 'Games');
+		expect(r.title(second)).toBe('Games');
+	});
 });

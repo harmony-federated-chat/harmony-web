@@ -75,6 +75,13 @@ export class Rail {
 		return this.entries.filter((e) => 'folder' in e).length;
 	}
 
+	/** The folder's name; one without is numbered by its place among the folders. */
+	title(id: Id): string {
+		const folders = this.entries.flatMap((e) => ('folder' in e ? [e.folder] : []));
+		const n = folders.findIndex((f) => f.id === id);
+		return folders[n]?.name ?? `Folder ${Math.max(n, 0) + 1}`;
+	}
+
 	openFolder(): Folder | undefined {
 		return this.open === null ? undefined : this.folder(this.open);
 	}

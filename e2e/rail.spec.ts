@@ -42,28 +42,41 @@ test('a community is dragged to the top of the rail and stays there', async ({ b
 	await t.page.reload();
 	await expect.poll(order).toEqual(['Charlie', 'Alpha', 'Bravo']);
 
-	// An open folder: the space around its list is the list's, not the end of the rail.
+	// An open folder is a column of its own: its head is the start of the folder, the space
+	// below its icons the end.
 	const bravo = rail.getByRole('button', { name: 'Bravo', exact: true });
 	await bravo.dragTo(alpha, { targetPosition: { x: 24, y: 24 } });
-	await rail.getByRole('button', { name: 'Folder' }).click();
-	const list = rail.getByRole('group', { name: 'In Folder' });
+	const folder = rail.getByRole('button', { name: /^Folder/ });
+	await folder.click();
+	await expect(folder).toHaveAttribute('aria-expanded', 'true');
+	const list = rail.getByRole('group', { name: 'In Folder 1' });
 	await expect(list).toBeVisible();
+	const members = () => list.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+	expect(await members()).toEqual(['Alpha', 'Bravo']);
+	const column = (await rail.locator('.folder-column').boundingBox())!;
+	const head = (await rail.locator('.folder-column .head').boundingBox())!;
+	expect(column.x).toBe(72);
 	const start = (await charlie.boundingBox())!;
-	const around = (await list.boundingBox())!;
 	const hold = async (x: number, y: number) => {
 		await t.page.mouse.move(x, y, { steps: 4 });
 		await t.page.mouse.move(x, y + 1);
 	};
 	await t.page.mouse.move(start.x + 24, start.y + 24);
 	await t.page.mouse.down();
-	await hold(around.x + 28, around.y - 3);
+	await hold(head.x + 36, head.y + 10);
 	await expect(list.locator('.slot.above')).toHaveCount(1);
-	await hold(around.x - 4, around.y + 10);
-	await expect(list.locator('.slot.above')).toHaveCount(1);
-	// Below it: after the folder, which is last here, so the line is under the list.
-	await hold(around.x + 28, around.y + around.height + 1);
-	await expect(rail.locator('.folder-list.below')).toHaveCount(1);
+	await hold(column.x + 36, column.y + column.height - 30);
+	await expect(list.locator('.slot.below')).toHaveCount(1);
 	await t.page.mouse.up();
-	await expect.poll(order).toEqual(['Alpha', 'Bravo', 'Charlie']);
+	await expect.poll(members).toEqual(['Alpha', 'Bravo', 'Charlie']);
+
+	// Out again: onto the space below the rail's icons.
+	await charlie.dragTo(rail.locator('.strip .end'));
+	await expect.poll(members).toEqual(['Alpha', 'Bravo']);
+	await expect(rail.locator('.strip').getByRole('button', { name: 'Charlie', exact: true })).toBeVisible();
+
+	// A click on the folder closes the column.
+	await folder.click();
+	await expect(rail.locator('.folder-column')).toHaveCount(0);
 	await t.context.close();
 });

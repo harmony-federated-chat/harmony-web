@@ -222,6 +222,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		.side {
 			width: min(248px, calc(100vw - 72px));
 		}
+		/* An open folder's column takes another 72px; a strip of scrim stays beside the drawer. */
+		.nav:has(:global(.folder-column)) .side {
+			width: min(248px, calc(100vw - 160px));
+		}
 		.scrim {
 			display: block;
 			position: absolute;
