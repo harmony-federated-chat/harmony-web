@@ -1132,6 +1132,8 @@ export class AppState {
 		this.approval.stopComparing();
 		this.approvalUi = initialApproval();
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
+		// One that was being read when the keys went.
+		await closeShown().catch(() => {});
 		// Said on the sign-in page: nobody tries again once the keys here are gone.
 		this.error = logoutText(key) || this.error;
 		this.backend.leavePage?.(this.error ?? '');
@@ -1542,6 +1544,7 @@ export class AppState {
 		if (state && state.unread === 0 && state.lastReadId === last.id) return;
 		this.readStates = markReadState(this.readStates, conversationId, last.id);
 		void this.backend.markRead(conversationId, last.id);
+		void closeShown(conversationId).catch(() => {});
 	}
 
 	// --- messages --------------------------------------------------------
@@ -2848,10 +2851,12 @@ export class AppState {
 				break;
 			case 'session.ended':
 				this.sessionEnded = e.message;
+				void closeShown().catch(() => {});
 				break;
 			case 'signed.out':
 				// The statement ends this session too, should the end not have been told.
 				this.sessionEnded ??= 'Your session on this device has ended.';
+				void closeShown().catch(() => {});
 				this.devices.event(e);
 				break;
 			case 'signouts.pending':

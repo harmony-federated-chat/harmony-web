@@ -17,8 +17,9 @@ import { Receipts } from '../logic/receipts.svelte';
 import { mentionsUser } from '../logic/unread';
 import { permission, shouldNotify, type Permission } from '../logic/notify';
 import { disablePush, enablePush, pushStatus, syncHostPush, type PushStatus } from '../logic/push';
-import { browserHostPush, browserPush, closeShown } from '../logic/push-browser';
-import type { PushChoice } from '../logic/push-content';
+import { browserHostPush, browserPush, closeShown, preparePush, showOwn } from '../logic/push-browser';
+import { ownWords, type PushChoice } from '../logic/push-content';
+import { channelPath, dmPath, threadPath } from '../logic/routes';
 import { readPushChoice, savePushChoice } from '../logic/push-setting';
 import type { AppState } from './app.svelte';
 
@@ -52,8 +53,10 @@ export class PrefsState {
 	/** Whether this device gets pushes while the app is closed (Web Push, §2.21). */
 	push = $state<PushStatus>('off');
 	pushBusy = $state(false);
-	/** What the notifications of this device say of a message while the app is closed. */
+	/** What the notifications of this device say of a message, also while the app is closed. */
 	pushChoice = $state<PushChoice>('message');
+	/** Until it is read, notifications say nothing about the message. */
+	private choiceRead = false;
 
 	/** The notification settings dialog of a community or channel. */
 	notifDialog = $state<{ scope: Scope; id: Id } | null>(null);
@@ -99,6 +102,7 @@ export class PrefsState {
 	 * list of communities not known the arrangement is not fitted to it. False if a part failed. */
 	async load(communitiesKnown = true): Promise<boolean> {
 		const ids = this.app.communities.map((c) => c.id);
+		await this.readChoice();
 		const [notif, layout, pins, receipts] = await Promise.all([
 			this.backend.loadNotificationSettings().catch(() => null),
 			this.backend.loadRail().catch(() => null),
@@ -171,9 +175,14 @@ export class PrefsState {
 		}
 	}
 
+	private async readChoice() {
+		this.pushChoice = await readPushChoice().catch(() => 'message' as const);
+		this.choiceRead = true;
+	}
+
 	/** Reads whether this device is subscribed, and what its notifications say. */
 	async refreshPush() {
-		this.pushChoice = await readPushChoice().catch(() => 'message' as const);
+		await this.readChoice();
 		try {
 			this.push = await pushStatus(browserPush(this.app.backend));
 		} catch {
@@ -186,6 +195,9 @@ export class PrefsState {
 		this.pushChoice = choice;
 		try {
 			await savePushChoice(choice);
+			this.choiceRead = true;
+			// What is on screen may say more than is wanted now.
+			if (choice !== 'message') await closeShown().catch(() => {});
 		} catch (e) {
 			this.pushChoice = before;
 			this.app.error = `Could not save the notification setting: ${message(e)}`;
@@ -197,7 +209,10 @@ export class PrefsState {
 		this.pushBusy = true;
 		try {
 			this.push = await enablePush(browserPush(this.app.backend));
-			if (this.push === 'on') await this.app.syncPush();
+			if (this.push === 'on') {
+				void preparePush().catch(() => {});
+				await this.app.syncPush();
+			}
 		} catch (e) {
 			this.app.error = `Could not turn on notifications: ${message(e)}`;
 		} finally {
@@ -225,23 +240,27 @@ export class PrefsState {
 		const community = this.app.communityOf(m.conversationId) ?? (m.channelId ? this.app.communityOf(m.channelId) : undefined) ?? null;
 		const mine = community ? this.app.roster[community]?.members.find((x) => x.userId === this.app.me?.id) : undefined;
 		const watching = this.app.isWatched(m.conversationId) && typeof document !== 'undefined' && document.hasFocus();
+		const mention = mentionsUser(m.content, this.app.me?.id ?? '', mine?.roleIds ?? []);
 		const ok = shouldNotify({
 			permission: this.permission,
 			own: m.authorId === this.app.me?.id,
 			level: this.notif.levelOf(m.conversationId, community),
 			muted: this.notif.mutedIn(m.conversationId, community, Date.now()),
-			mention: mentionsUser(m.content, this.app.me?.id ?? '', mine?.roleIds ?? []),
+			mention,
 			watching
 		});
 		if (!ok) return false;
-		// The worker's of the same conversation: a browser does not let this one replace it.
-		void closeShown(m.conversationId).catch(() => {});
-		const n = new Notification(title, { body: `${this.app.writerName(m)}: ${this.app.snippetOf(m)}`, tag: m.conversationId });
-		n.onclick = () => {
+		const id = m.conversationId;
+		const path = !community ? dmPath(id) : m.channelId ? threadPath(community, m.channelId, id) : channelPath(community, id);
+		const words = ownWords(this.choiceRead ? this.pushChoice : 'nothing', community ? (mention ? 'mention' : 'message') : 'dm', {
+			title,
+			by: this.app.writerName(m),
+			said: this.app.snippetOf(m)
+		});
+		showOwn(words.title, { body: words.body, tag: id }, path, () => {
 			window.focus();
-			window.dispatchEvent(new CustomEvent('harmony:open', { detail: m.conversationId }));
-			n.close();
-		};
+			window.dispatchEvent(new CustomEvent('harmony:open', { detail: id }));
+		});
 		return true;
 	}
 

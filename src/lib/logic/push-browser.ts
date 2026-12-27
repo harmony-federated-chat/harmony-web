@@ -45,10 +45,41 @@ export function browserPush(backend: PushBackend): PushDeps {
 	};
 }
 
-/** Closes what the worker shows: the notifications of one conversation, or all of them. */
-export async function closeShown(tag?: string): Promise<void> {
+/** Closes what the worker shows: the notifications of one conversation, or all of them, but not
+ * those of the registration `except`. */
+export async function closeShown(tag?: string, except?: ServiceWorkerRegistration): Promise<void> {
 	if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-	for (const reg of await navigator.serviceWorker.getRegistrations()) for (const n of await reg.getNotifications(tag ? { tag } : undefined)) n.close();
+	for (const reg of await navigator.serviceWorker.getRegistrations()) {
+		if (reg !== except) for (const n of await reg.getNotifications(tag ? { tag } : undefined)) n.close();
+	}
+}
+
+/** Has the worker fetch what it reads messages with, before the first push. */
+export async function preparePush(): Promise<void> {
+	(await navigator.serviceWorker.getRegistration())?.active?.postMessage({ type: 'PUSH_ON' });
+}
+
+/** Shows a notification of an open tab in place of the worker's of the same conversation, which a
+ * browser does not replace with it by itself. */
+export function showOwn(title: string, options: { body: string; tag: string }, path: string, onclick: () => void): void {
+	let own: Notification;
+	try {
+		own = new Notification(title, options);
+	} catch {
+		// Chrome on Android lets only the worker show one: that replaces its own, and its click opens
+		// the path.
+		void (async () => {
+			const reg = await navigator.serviceWorker.getRegistration();
+			await closeShown(options.tag, reg);
+			await reg?.showNotification(title, { ...options, renotify: true, data: { url: new URL(path.replace(/^\//, ''), reg.scope).pathname } } as NotificationOptions);
+		})().catch(() => {});
+		return;
+	}
+	void closeShown(options.tag).catch(() => {});
+	own.onclick = () => {
+		onclick();
+		own.close();
+	};
 }
 
 const PREFIX = 'push/';

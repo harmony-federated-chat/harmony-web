@@ -9,7 +9,7 @@ import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
 import { self as sw } from '$app/service-worker';
 import { clickAction, notificationFor, OWNER_LOCK } from '../lib/logic/push';
-import { hostOfScope, perTag, withContent, type OnScreen, type Reader } from '../lib/logic/push-content';
+import { hostOfScope, openAt, perTag, sharedReader, turns, withContent, type OnScreen, type Reader } from '../lib/logic/push-content';
 import { readPushChoice } from '../lib/logic/push-setting';
 import { answersWithShell, servedFromCache } from '../lib/logic/pwa';
 
@@ -29,7 +29,9 @@ const CACHE = `harmony-shell-${version}`;
 const SHELL = new URL('./', appRoot).pathname;
 // The manifest paths are relative to the base path; the worker's scope is that base.
 const ASSETS = new Set<string>([...immutable, ...assets].map((a) => new URL(a.path, appRoot).pathname));
-if (pushWasm) ASSETS.add(new URL(pushWasm, appRoot).pathname);
+// Not among them: 5 MB that only devices with notifications need (`cachedPushWasm`).
+const PUSH_WASM = pushWasm && new URL(pushWasm, appRoot);
+if (PUSH_WASM) ASSETS.delete(PUSH_WASM.pathname);
 // In `vite dev` there is no build output: the worker then stays out of the way.
 const active = immutable.length > 0;
 // Besides the root registration (the offline app), the same script is registered under
@@ -41,7 +43,14 @@ sw.addEventListener('install', (event) => {
 	// the app never swaps its code under an open session.
 	if (!active || !root) return;
 	// Asked of the server, not of the browser's HTTP cache: the shell must be this version's.
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([new Request(SHELL, { cache: 'reload' }), ...[...ASSETS].map((url) => new Request(url, { cache: 'no-cache' }))])));
+	event.waitUntil(
+		(async () => {
+			const cache = await caches.open(CACHE);
+			await cache.addAll([new Request(SHELL, { cache: 'reload' }), ...[...ASSETS].map((url) => new Request(url, { cache: 'no-cache' }))]);
+			// A device with notifications gets the new version's reader now, not at its first push.
+			if (await sw.registration.pushManager?.getSubscription().catch(() => null)) await cachedPushWasm().catch(() => {});
+		})()
+	);
 });
 
 sw.addEventListener('activate', (event) => {
@@ -56,6 +65,8 @@ sw.addEventListener('activate', (event) => {
 
 sw.addEventListener('message', (event) => {
 	if (root && event.data?.type === 'SKIP_WAITING') void sw.skipWaiting();
+	// Notifications were turned on.
+	if (root && event.data?.type === 'PUSH_ON') event.waitUntil(cachedPushWasm().catch(() => {}));
 });
 
 sw.addEventListener('fetch', (event) => {
@@ -79,16 +90,32 @@ const DATABASE = 'harmony';
 const SESSION = 'default';
 // A push must show something soon, or the browser shows a text of its own.
 const READ_MS = 5000;
-const CONNECT_MS = 2000;
+// The core gives up a little before. A tab that waits for the lock for a second says that the app is
+// open somewhere else.
+const CONNECT_MS = 950;
+// Held by the worker that signs in: each other server has a worker of its own.
+const WORKER_LOCK = 'harmony.push';
 
 const later = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const onlyOneOf = perTag();
+const turn = turns(2);
 let ready: Promise<unknown> | undefined;
+
+/** The reader's module, kept with this version's files from the first time on. */
+async function cachedPushWasm(): Promise<Response> {
+	if (!PUSH_WASM) throw new Error('this build has no reader');
+	const cache = await caches.open(CACHE);
+	const kept = await cache.match(PUSH_WASM, { ignoreVary: true });
+	if (kept) return kept;
+	const fetched = await fetch(PUSH_WASM);
+	if (!fetched.ok) throw new Error('the reader did not load');
+	await cache.put(PUSH_WASM, fetched.clone());
+	return fetched;
+}
 
 async function openReader(): Promise<Reader | undefined> {
 	if (!push || !pushWasm) return;
-	const url = new URL(pushWasm, appRoot).href;
-	ready ??= push.default({ module_or_path: caches.match(url, { ignoreVary: true }).then((hit) => hit ?? fetch(url)) });
+	ready ??= push.default({ module_or_path: cachedPushWasm() });
 	try {
 		await ready;
 	} catch (e) {
@@ -101,8 +128,12 @@ async function openReader(): Promise<Reader | undefined> {
 /** Runs `run` while holding the lock of the tab that runs the client, if none does; shortly, as a
  * tab that starts meanwhile waits for it. */
 async function alone(run: () => Promise<void>): Promise<boolean> {
-	return sw.navigator.locks.request(OWNER_LOCK, { ifAvailable: true }, async (lock) => !!lock && Promise.race([run().then(() => true), later(CONNECT_MS).then(() => false)]));
+	return sw.navigator.locks.request(WORKER_LOCK, { signal: AbortSignal.timeout(READ_MS) }, () =>
+		sw.navigator.locks.request(OWNER_LOCK, { ifAvailable: true }, async (lock) => !!lock && Promise.race([run().then(() => true), later(CONNECT_MS).then(() => false)]))
+	);
 }
+
+const use = sharedReader(() => openAt(openReader, root ? undefined : (hostOfScope(sw.registration.scope.slice(appRoot.length)) ?? 'unknown'), alone));
 
 async function onScreen(tag: string): Promise<OnScreen | undefined> {
 	const [shown] = await sw.registration.getNotifications({ tag });
@@ -121,13 +152,12 @@ sw.addEventListener('push', (event) => {
 	}
 	const show = async () => {
 		const n = await withContent(payload, {
-			host: root ? undefined : (hostOfScope(sw.registration.scope.slice(appRoot.length)) ?? 'unknown'),
 			choice: readPushChoice,
-			open: openReader,
-			alone,
+			use,
+			turn,
 			onScreen,
 			wait: () => later(READ_MS),
-			// The reasons name no message, person or place.
+			// May name a channel and a server; it stays in the console of this browser.
 			note: (why) => console.info('No content for a push:', String(why))
 		});
 		const url = new URL(n.url.replace(/^\//, ''), appRoot).pathname;
@@ -139,6 +169,8 @@ sw.addEventListener('push', (event) => {
 			await later(3000);
 			for (const shown of await sw.registration.getNotifications({ tag: n.tag })) shown.close();
 		}
+		// A first push may show before the reader is there: the next one finds it.
+		await ready?.catch(() => {});
 	};
 	event.waitUntil(onlyOneOf(notificationFor(payload).tag, show));
 });

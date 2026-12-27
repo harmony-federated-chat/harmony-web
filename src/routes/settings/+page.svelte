@@ -387,8 +387,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				<p class="muted" role="status">The browser blocks notifications for this site. Allow them in the site settings of the browser.</p>
 			{:else if app.prefs.push === 'on'}
 				<p class="muted" role="status">Notifications are on for this device, also when Harmony is closed. A community's or channel's own setting (its menu, "Notifications...") decides which messages notify you.</p>
+				<div class="row"><button class="btn" disabled={app.prefs.pushBusy} onclick={() => app.prefs.disablePush()}>Turn off notifications on this device</button></div>
+			{:else}
+				<p class="muted" role="status">Notifications are off for this device. Turn them on to be notified of messages while Harmony is closed, following your notification settings.</p>
+				<div class="row"><button class="btn" disabled={app.prefs.pushBusy} onclick={() => app.prefs.enablePush()}>Enable notifications on this device</button></div>
+			{/if}
+			{#if app.prefs.push === 'on' || app.prefs.push === 'off'}
 				<fieldset>
-					<legend>What they show</legend>
+					<legend>What notifications show on this device</legend>
 					{#each pushChoices as c}
 						<label class="radio">
 							<input type="radio" name="push-content" value={c.id} checked={app.prefs.pushChoice === c.id} onchange={() => app.prefs.choosePush(c.id)} />
@@ -396,10 +402,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						</label>
 					{/each}
 				</fieldset>
-				<div class="row"><button class="btn" disabled={app.prefs.pushBusy} onclick={() => app.prefs.disablePush()}>Turn off notifications on this device</button></div>
-			{:else}
-				<p class="muted" role="status">Notifications are off for this device. Turn them on to be notified of messages while Harmony is closed, following your notification settings.</p>
-				<div class="row"><button class="btn" disabled={app.prefs.pushBusy} onclick={() => app.prefs.enablePush()}>Enable notifications on this device</button></div>
 			{/if}
 
 			<h2>Sign-in</h2>

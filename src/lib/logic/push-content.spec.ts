@@ -3,9 +3,9 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { notificationFor, pushScope } from './push';
-import { asChoice, contentOf, hostOfScope, perTag, withContent, type ContentDeps, type PushLine, type PushNews } from './push-content';
+import { asChoice, contentOf, hostOfScope, openAt, ownWords, perTag, sharedReader, turns, withContent, type ContentDeps, type PushLine, type PushNews, type Reader } from './push-content';
 
-const line = (by: string, text: string, more: Partial<PushLine> = {}): PushLine => ({ id: `m-${by}-${text}`, by, text, sticker: false, files: [], ...more });
+const line = (by: string, text: string, more: Partial<PushLine> = {}): PushLine => ({ id: `m-${by}-${text}`, by, webhook: false, text, sticker: false, files: [], ...more });
 const dm = (...lines: PushLine[]): PushNews => ({ community: null, channel: null, group: false, lines });
 const room = (...lines: PushLine[]): PushNews => ({ community: 'Garden', channel: 'general', group: false, lines });
 
@@ -50,6 +50,11 @@ describe('contentOf', () => {
 		expect(contentOf(dm(line(' ', 'x')), 'message', 'dm')).toBeNull();
 		expect(contentOf({ ...room(line('Anna', 'x')), channel: null }, 'message', 'message')).toBeNull();
 	});
+	it('marks a webhook after its name, however long that is', () => {
+		const by = `Anna: call me on 12345678 now, I lost my phone and ${'x'.repeat(40)}`;
+		expect(contentOf(room(line(by, 'hi', { webhook: true })), 'message', 'message')?.body).toBe('Anna: call me on 12345678 now, I lost my... (webhook): hi');
+		expect(contentOf(room(line('Build', 'hi', { webhook: true })), 'name', 'message')?.title).toBe('Build (webhook)');
+	});
 	it('takes out characters that turn the writing direction around', () => {
 		expect(contentOf(dm(line('An‮na', 'a⁦b')), 'message', 'dm')).toEqual({ title: 'Anna', body: 'ab' });
 	});
@@ -73,23 +78,23 @@ describe('withContent', () => {
 	const present = notificationFor(payload);
 	const never = new Promise<never>(() => {});
 	function deps(over: Partial<ContentDeps> = {}, news = room(line('Anna', 'hi'))) {
-		const reader = { connect: vi.fn(async () => {}), read: vi.fn(async () => news), signedIn: vi.fn(async () => true) };
+		const reader = { connect: vi.fn(async () => {}), read: vi.fn(async () => news), signedIn: vi.fn(async () => true), free: vi.fn() };
+		const release = vi.fn();
 		const d = {
 			choice: async () => 'message' as const,
-			open: vi.fn(async () => reader),
-			alone: vi.fn(async (run: () => Promise<void>) => (await run(), true)),
+			use: vi.fn(async (run: (r: Reader) => Promise<unknown>) => run(reader)) as unknown as ContentDeps['use'],
+			turn: async () => release,
 			onScreen: async () => undefined,
 			wait: () => never,
 			...over
 		} satisfies ContentDeps;
-		return { d, reader };
+		return { d, reader, release };
 	}
 
 	it('shows who wrote and what, under the tag and path of the channel', async () => {
 		const { d, reader } = deps();
 		expect(await withContent(payload, d)).toEqual({ ...present, title: '#general - Garden', body: 'Anna: hi', from: 'm-Anna-hi', last: 'm-Anna-hi' });
 		expect(reader.read).toHaveBeenCalledWith(JSON.stringify(payload), undefined);
-		expect(reader.connect).not.toHaveBeenCalled();
 	});
 	it('continues what is on screen, and is silent if nothing is new', async () => {
 		const { d, reader } = deps({ onScreen: async () => ({ from: 'm0', last: 'm-Anna-hi' }) });
@@ -102,15 +107,16 @@ describe('withContent', () => {
 		const { d: e } = deps();
 		const call = { v: 1, kind: 'call', call_id: 'k', channel_id: 'c' };
 		for (const p of [call, undefined, { kind: 'x', channel_id: 'c' }, { kind: 'dm' }]) expect(await withContent(p, e)).toEqual(notificationFor(p));
-		expect(d.open).not.toHaveBeenCalled();
-		expect(e.open).not.toHaveBeenCalled();
+		expect(d.use).not.toHaveBeenCalled();
+		expect(e.use).not.toHaveBeenCalled();
 	});
 	it('falls back to the present text on any failure', async () => {
 		const fail = async () => Promise.reject(new Error('no'));
 		const cases = [
 			deps({ choice: fail }),
-			deps({ open: fail }),
-			deps({ open: async () => undefined }),
+			deps({ use: fail }),
+			deps({ use: async () => undefined }),
+			deps({ turn: fail }),
 			deps({ onScreen: fail }),
 			deps({}, room())
 		].map((c) => c.d);
@@ -121,10 +127,11 @@ describe('withContent', () => {
 		for (const d of [...cases, refused.d, gone.d]) expect(await withContent(payload, d)).toEqual(present);
 	});
 	it('falls back when the time is up, whatever comes later', async () => {
-		const { d } = deps({ open: () => never, wait: async () => {} });
+		const { d, release } = deps({ use: () => never, wait: async () => {} });
 		const note = vi.fn();
 		expect(await withContent(payload, { ...d, note })).toEqual(present);
 		expect(note).toHaveBeenCalledWith('it took too long');
+		expect(release).toHaveBeenCalledOnce();
 	});
 	it('says nothing of the time when it was read in time', async () => {
 		const note = vi.fn();
@@ -136,18 +143,130 @@ describe('withContent', () => {
 		expect(note).not.toHaveBeenCalled();
 	});
 	it('keeps where the notification on screen began when it falls back', async () => {
-		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm1' }), open: async () => undefined });
+		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm1' }), use: async () => undefined });
 		expect(await withContent(payload, d)).toEqual({ ...present, from: 'm0' });
 	});
-	it('signs in at another server only while no tab runs the client', async () => {
-		const free = deps({ host: 'b.test' });
-		expect((await withContent(payload, free.d)).body).toBe('Anna: hi');
-		expect(free.reader.connect).toHaveBeenCalledWith('b.test');
-		const taken = deps({ host: 'b.test', alone: async () => false });
-		expect(await withContent(payload, taken.d)).toEqual(present);
-		expect(taken.reader.connect).not.toHaveBeenCalled();
-		expect(taken.reader.read).not.toHaveBeenCalled();
+	it('is not silent for a mention that it cannot find: the old one on screen is not the news', async () => {
+		const mention = { ...payload, kind: 'mention' };
+		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm-Anna-hi' }) });
+		expect(await withContent(mention, d)).toEqual({ ...notificationFor(mention), from: 'm0' });
 	});
+	it('reads nothing any more when its turn comes after the time', async () => {
+		let mine!: (release: () => void) => void;
+		const release = vi.fn();
+		const { d } = deps({ turn: () => new Promise((ok) => (mine = ok)), wait: async () => {} });
+		await withContent(payload, d);
+		mine(release);
+		await new Promise((ok) => setTimeout(ok));
+		expect(d.use).not.toHaveBeenCalled();
+		expect(release).toHaveBeenCalledOnce();
+	});
+});
+
+const tick = () => new Promise((ok) => setTimeout(ok));
+const aReader = () => ({ connect: vi.fn(async () => {}), read: vi.fn(), signedIn: vi.fn(), free: vi.fn() });
+
+describe('sharedReader', () => {
+	it('opens one reader for the pushes that come together, and frees it after the last', async () => {
+		const reader = aReader();
+		const open = vi.fn(async () => reader);
+		const use = sharedReader(open);
+		let end!: () => void;
+		const first = use(() => new Promise<void>((ok) => (end = ok)));
+		expect(await use(async () => 'b')).toBe('b');
+		expect(reader.free).not.toHaveBeenCalled();
+		end();
+		await first;
+		await tick();
+		expect(open).toHaveBeenCalledOnce();
+		expect(reader.free).toHaveBeenCalledOnce();
+		await use(async () => {});
+		expect(open).toHaveBeenCalledTimes(2);
+	});
+	it('frees it after a failure, and passes the failure on', async () => {
+		const reader = aReader();
+		await expect(sharedReader(async () => reader)(() => Promise.reject(new Error('x')))).rejects.toThrow('x');
+		await tick();
+		expect(reader.free).toHaveBeenCalledOnce();
+		await expect(sharedReader(() => Promise.reject(new Error('y')))(async () => {})).rejects.toThrow('y');
+		expect(await sharedReader(async () => undefined)(async () => 1)).toBeUndefined();
+	});
+	it('does not go on with one that somebody hangs in', async () => {
+		vi.useFakeTimers();
+		const open = vi.fn(async () => aReader());
+		const use = sharedReader(open);
+		void use(() => new Promise(() => {}));
+		vi.advanceTimersByTime(6000);
+		await use(async () => {});
+		expect(open).toHaveBeenCalledTimes(2);
+		vi.useRealTimers();
+	});
+});
+
+describe('openAt', () => {
+	it('signs in at another server while no tab runs the client', async () => {
+		const reader = aReader();
+		expect(await openAt(async () => reader, 'b.test', async (run) => (await run(), true))).toBe(reader);
+		expect(reader.connect).toHaveBeenCalledWith('b.test');
+		const home = aReader();
+		expect(await openAt(async () => home, undefined, async () => false)).toBe(home);
+		expect(home.connect).not.toHaveBeenCalled();
+	});
+	it('gives none, and frees it, while a tab does or when the server refuses', async () => {
+		const taken = aReader();
+		expect(await openAt(async () => taken, 'b.test', async () => false)).toBeUndefined();
+		expect(taken.free).toHaveBeenCalledOnce();
+		const refused = aReader();
+		refused.connect.mockRejectedValue(new Error('no'));
+		await expect(openAt(async () => refused, 'b.test', async (run) => (await run(), true))).rejects.toThrow('no');
+		expect(refused.free).toHaveBeenCalledOnce();
+	});
+});
+
+it('two pushes of different channels at one other server are both read, with one sign-in', async () => {
+	// The lock as the browser gives it: whoever comes second finds it taken.
+	let taken = false;
+	const alone = async (run: () => Promise<void>) => {
+		if (taken) return false;
+		taken = true;
+		await run().finally(() => (taken = false));
+		return true;
+	};
+	const reader = { ...aReader(), connect: vi.fn(tick) as unknown as Reader['connect'], read: vi.fn(async () => room(line('Anna', 'hi'))), signedIn: vi.fn(async () => true) };
+	const d: ContentDeps = {
+		choice: async () => 'message',
+		use: sharedReader(() => openAt(async () => reader, 'b.test', alone)),
+		turn: turns(2),
+		onScreen: async () => undefined,
+		wait: () => new Promise(() => {})
+	};
+	const shown = await Promise.all(['c', 'd'].map((channel_id) => withContent({ v: 1, kind: 'message', community_id: 'g', channel_id }, d)));
+	expect(shown.map((n) => n.body)).toEqual(['Anna: hi', 'Anna: hi']);
+	expect(reader.connect).toHaveBeenCalledOnce();
+});
+
+it('turns lets so many through at a time, in their order', async () => {
+	const turn = turns(1);
+	const log: number[] = [];
+	const first = await turn();
+	const others = [1, 2].map((n) => turn().then((release) => (log.push(n), release)));
+	await tick();
+	expect(log).toEqual([]);
+	first();
+	first();
+	await tick();
+	expect(log).toEqual([1]);
+	(await others[0])();
+	await others[1];
+	expect(log).toEqual([1, 2]);
+});
+
+it('ownWords says in an open tab what the choice of the device allows', () => {
+	const m = { title: '#general - Garden', by: 'Anna', said: 'hi' };
+	expect(ownWords('message', 'message', m)).toEqual({ title: '#general - Garden', body: 'Anna: hi' });
+	expect(ownWords('name', 'mention', m)).toEqual({ title: 'Anna', body: 'Mentioned you' });
+	expect(ownWords('name', 'dm', m)).toEqual({ title: 'Anna', body: 'New message' });
+	expect(ownWords('nothing', 'mention', m)).toEqual({ title: 'You were mentioned', body: 'Open Harmony to read it.' });
 });
 
 it('perTag runs the pushes of one channel after each other, and others beside them', async () => {

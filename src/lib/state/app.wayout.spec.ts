@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // Leaving, blocking and being removed, in the app state.
+import type { PushChoice } from '../logic/push-content';
 import { describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
@@ -170,6 +171,27 @@ describe('what a block hides in the app', () => {
 		app.handleEvent(incoming(ch, 'u-bo'));
 		expect(app.unreadFor(ch).unread).toBe(before.unread + 1);
 		expect(notify).toHaveBeenCalled();
+		vi.unstubAllGlobals();
+	});
+
+	it('says in its notifications what the device chose', async () => {
+		const { app } = await start();
+		const ch = app.structure[app.communities[0].id].channels[1].id;
+		const notify = vi.fn();
+		vi.stubGlobal('Notification', Object.assign(notify, { permission: 'granted' }));
+		app.prefs.permission = 'granted';
+		app.prefs.notif.apply({ scope: 'channel', id: ch, setting: { level: 'all', mutedUntil: null } });
+		const said = (choice: PushChoice) => {
+			app.prefs.pushChoice = choice;
+			app.handleEvent(incoming(ch, 'u-bo'));
+			const [title, { body }] = notify.mock.lastCall!;
+			return { title, body };
+		};
+		const all = said('message');
+		const name = all.body.split(':')[0];
+		expect(all.body.length).toBeGreaterThan(name.length + 2);
+		expect(said('name')).toEqual({ title: name, body: 'New message' });
+		expect(said('nothing')).toEqual({ title: 'New message', body: 'Open Harmony to read it.' });
 		vi.unstubAllGlobals();
 	});
 
