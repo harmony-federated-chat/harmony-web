@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// Signed profiles (harmony-chat §2.11.7) with two devices: the bio set on one that is then signed
+// Signed profiles (harmony-chat §2.11.7) with two devices: the name set on one that is then signed
 // out is asked about on the other, and signed there after the answer.
 import { expect, type Page } from '@playwright/test';
 import { test } from './csp';
@@ -33,16 +33,23 @@ test('what a signed-out device set is asked about on the other one', async ({ br
 	);
 
 	const l = laptop.page;
+	const laptopKeys = await idpPasskey(laptop.context);
 	await l.goto('/settings');
-	await l.getByRole('button', { name: 'Edit bio' }).click();
-	await l.getByLabel('Your bio').fill('Set on the laptop');
-	await l.locator('.card', { has: l.getByLabel('Your bio') }).getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(l.getByText('Bio saved.')).toBeVisible();
+	await l.getByRole('textbox', { name: 'Display name' }).fill('Set On Laptop');
+	await maybeStepUp(
+		l,
+		laptopKeys,
+		() => l.locator('.account').getByRole('button', { name: 'Save', exact: true }).click(),
+		() => expect(l.getByText('Saved.', { exact: true })).toBeVisible({ timeout: 30_000 })
+	);
+	// The signed name is stored once the field is no longer a draft.
+	await expect(l.getByRole('button', { name: 'My profile' })).toBeVisible();
+	await l.waitForTimeout(3000);
 	await l.close();
 
 	const p = phone.page;
 	await p.goto('/settings');
-	await expect(p.getByTestId('own-profile').getByText('Set on the laptop')).toBeVisible();
+	await expect(p.getByRole('textbox', { name: 'Display name' })).toHaveValue('Set On Laptop', { timeout: 30_000 });
 	await p.getByRole('button', { name: 'Sessions' }).click();
 	await p.getByRole('button', { name: /^Sign out (?!all)/ }).click();
 	const ask = p.getByRole('dialog', { name: /^Sign out / });
@@ -54,7 +61,7 @@ test('what a signed-out device set is asked about on the other one', async ({ br
 	await expect(question).toBeVisible({ timeout: 90_000 });
 	await question.getByRole('button', { name: 'Check' }).click();
 	const dialog = p.getByRole('dialog', { name: 'Is this still your profile?' });
-	await expect(dialog.getByText('Set on the laptop')).toBeVisible();
+	await expect(dialog.getByText('Set On Laptop', { exact: true })).toBeVisible();
 	await p.screenshot({ path: 'test-results/profile-question.png' });
 	await dialog.getByRole('button', { name: 'Yes, keep it' }).click();
 	await expect(dialog).toBeHidden({ timeout: 30_000 });
@@ -62,7 +69,7 @@ test('what a signed-out device set is asked about on the other one', async ({ br
 
 	// Signed now: not asked again after a new start.
 	await p.goto('/settings');
-	await expect(p.getByTestId('own-profile').getByText('Set on the laptop')).toBeVisible();
+	await expect(p.getByRole('textbox', { name: 'Display name' })).toHaveValue('Set On Laptop', { timeout: 30_000 });
 	await p.waitForTimeout(3000);
 	await expect(question).toHaveCount(0);
 });
