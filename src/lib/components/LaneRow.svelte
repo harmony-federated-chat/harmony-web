@@ -109,7 +109,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 								</ul>
 							{/if}
 						</div>
-						<button class="btn small" onclick={() => lanes.makeMain(id)}>Open as main chat</button>
+						<button class="icon-btn" aria-label="Open as main chat" title="Open as main chat" onclick={() => lanes.makeMain(id)}><Icon name="expand" size={16} /></button>
 						<button class="icon-btn" aria-label="Fold {labelOf(p.lane)}" onclick={() => lanes.collapse(p.lane)}><Icon name="right" size={16} /></button>
 						<button class="icon-btn" aria-label="Hide {labelOf(p.lane)}" onclick={() => lanes.close(p.lane)}><Icon name="x" size={16} /></button>
 					</header>

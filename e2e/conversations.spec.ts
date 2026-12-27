@@ -81,6 +81,20 @@ test('a conversation stands in one place, and shows what fits it', async ({ brow
 	// The button says what it does.
 	await openBeside();
 	await expect(page.getByRole('button', { name: /Make main/ })).toHaveCount(0);
+
+	// As narrow as it can be dragged: the title still shows, and so do all buttons over a message.
+	const laneBox = page.locator('section:has(> .grip):has([data-extra])');
+	const grip = (await laneBox.locator('.grip').boundingBox())!;
+	await page.mouse.move(grip.x + 2, grip.y + 200);
+	await page.mouse.down();
+	await page.mouse.move(grip.x + 500, grip.y + 200, { steps: 5 });
+	await page.mouse.up();
+	const lane = (await laneBox.boundingBox())!;
+	expect(lane.width).toBeLessThan(260);
+	expect((await laneBox.locator('header .title').boundingBox())!.width).toBeGreaterThan(60);
+	await beside(page).getByRole('article').filter({ hasText: 'hello hal' }).hover();
+	for (const b of await beside(page).getByRole('article').filter({ hasText: 'hello hal' }).getByRole('toolbar').getByRole('button').all())
+		expect((await b.boundingBox())!.x).toBeGreaterThanOrEqual(lane.x);
 	await page.getByRole('button', { name: 'Open as main chat' }).click();
 	await expect(page).toHaveURL(dm);
 	await expect(page.getByRole('heading', { name: 'hal Test', level: 1 })).toBeVisible();

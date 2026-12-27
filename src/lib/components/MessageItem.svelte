@@ -709,7 +709,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		position: absolute;
 		bottom: 100%;
 		right: 1rem;
+		/* In a narrow lane the buttons go on in a second row rather than out of sight. */
+		max-width: calc(100% - 1.25rem);
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		opacity: 0;
 		pointer-events: none;
 		gap: 0.1rem;
