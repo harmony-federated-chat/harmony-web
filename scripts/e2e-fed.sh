@@ -12,7 +12,7 @@
 #
 # HARMONY_CORE_DIR (default ../harmony) is the harmony checkout (its scripts/fed.sh builds the
 # server image with this checkout's web client). E2E_KEEP=1 leaves the stacks running.
-# Environment: PODMAN, E2E_FED_PROJECT, E2E_FED_IMAGE, E2E_FED_PORT (proxy), E2E_FED_PORTS
+# Environment: PODMAN, E2E_FED_PROJECT, E2E_FED_PORT (proxy), E2E_FED_PORTS
 # (first of eight consecutive free ports: Pocket ID a, b, SFU a, b, TURN, relay range start).
 
 set -euo pipefail
@@ -36,7 +36,8 @@ chmod 755 "$work"
 TURN_SECRET=$(openssl rand -hex 16)
 
 export FED_DIR=$work/fed FED_PROJECT=${E2E_FED_PROJECT:-harmony-web-e2e-fed}
-export FED_IMAGE=${E2E_FED_IMAGE:-localhost/harmony-server:web-e2e-fed}
+# One tag per place of a build queue (HARMONY_CACHE), never one per branch: nothing removes them.
+export FED_IMAGE=localhost/harmony-server:web-e2e-fed${HARMONY_CACHE:+-${HARMONY_CACHE#harmony-}}
 export FED_HTTPS_PORT=$PORT POCKET_ID_A_PORT=$PA POCKET_ID_B_PORT=$PB FED_CACHE_TTL_SECS=3600
 export FED_SFU_A_PORT=$SA FED_SFU_B_PORT=$SB
 export FED_CREATION_FOREIGN=everyone FED_POCKET_NO_RATE_LIMIT=true

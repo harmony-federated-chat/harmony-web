@@ -27,7 +27,8 @@ COMPOSE=${COMPOSE:-$PODMAN compose}
 HARMONY_PORT=${E2E_HARMONY_PORT:-20020}
 POCKET_ID_PORT=${E2E_POCKET_ID_PORT:-20021}
 VOICE_PORT=${E2E_VOICE_PORT:-20022}
-IMAGE=${E2E_IMAGE:-localhost/harmony-server:web-e2e}
+# One tag per place of a build queue (HARMONY_CACHE), never one per branch: nothing removes them.
+IMAGE=localhost/harmony-server:web-e2e${HARMONY_CACHE:+-${HARMONY_CACHE#harmony-}}
 PROJECT=${E2E_PROJECT:-harmony-web-e2e}
 NODE_IMAGE=${NODE_IMAGE:-docker.io/library/node:26-bookworm-slim}
 PW_VERSION=$(sed -n 's/.*"@playwright\/test": "\([0-9.]*\)".*/\1/p' package.json)
