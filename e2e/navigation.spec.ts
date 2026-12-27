@@ -5,7 +5,7 @@
 // forward buttons, on the real backend (F2g). Frank owns a community; Grace is a member.
 import { expect, type Page } from '@playwright/test';
 import { test } from './csp';
-import { fromCommunityMenu, FRANK, GRACE, device, send } from './helpers';
+import { composer, fromCommunityMenu, FRANK, GRACE, device, person, send } from './helpers';
 
 /** The main chat's column (the lanes are beside it). */
 const main = (page: Page) => page.locator('.main');
@@ -168,4 +168,30 @@ test.afterEach(async ({ browser }, info) => {
 			console.log(`[${name}] ${page.url()}`);
 		}
 	}
+});
+
+test('the frame shows while the lists load, and the open channel is not called missing', async ({ browser }) => {
+	const { context, page } = await device(browser, person('zed').id);
+	await page.getByRole('navigation', { name: 'Communities' }).getByRole('button', { name: 'Create a community' }).click();
+	await page.getByLabel('Community name').fill('Slow');
+	await page.getByRole('button', { name: 'Create', exact: true }).click();
+	await expect(composer(page)).toBeVisible();
+	const url = page.url();
+
+	// The next start: the server is slow to say which communities there are.
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	await context.route('**/.p2/harmony-chat/v0/communities**', async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.reload();
+	await expect(page.getByRole('navigation', { name: 'Communities' })).toBeVisible();
+	await expect(page.getByRole('status', { name: 'Loading' }).first()).toBeVisible();
+	await expect(page.getByText('This channel does not exist.')).toHaveCount(0);
+	expect(page.url()).toBe(url);
+	release();
+	await expect(composer(page)).toBeVisible();
+	await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+	await context.close();
 });
