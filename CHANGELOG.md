@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Folders in the server list look and work as in the desktop app: the folder shows the pictures of its first four communities, and an open folder is a column of its own beside the list, with its name on top. An unnamed folder is called "Folder 1", "Folder 2" and so on.
+- An account without a passkey is asked to add one before anything else: without one it could not sign in again.
 - The app starts faster: its frame shows once it knows who is signed in and the lists fill in, and the installed app opens from its own copy instead of waiting for the server (a new version is offered as before).
 - "Start fresh to be safe" is now "Trust only this device", below the list of sessions, and says what it does in short points; on a device that waits for approval it is "Continue without old messages".
 - A call without video shows everybody as a round profile picture with the name below, in the middle of the view; the tiles beside video show the picture too.

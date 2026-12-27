@@ -1926,7 +1926,8 @@ export class MockBackend implements Backend {
 		return this.delay({ backupExists: false, recoveryCode: false, services: [{ service: 'harmony-chat', url: 'https://mock.example', primary: true }] });
 	}
 
-	private account: AccountInfo = { username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, passkeys: [{ id: 'pk1', name: 'Laptop', created: '2026-01-01' }, { id: 'pk2', name: 'Phone', created: '2026-02-01' }] };
+	/** `mock-no-passkey` in the browser's storage: an account that has none, for the passkey gate. */
+	private account: AccountInfo = { username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, passkeys: typeof window !== 'undefined' && window.localStorage?.getItem('mock-no-passkey') ? [] : [{ id: 'pk1', name: 'Laptop', created: '2026-01-01' }, { id: 'pk2', name: 'Phone', created: '2026-02-01' }] };
 	private codes = new Set<string>();
 
 	async accountInfo(): Promise<AccountInfo> {

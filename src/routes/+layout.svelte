@@ -22,6 +22,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import PrefsDialogs from '../lib/components/PrefsDialogs.svelte';
 	import WayOutDialogs from '../lib/components/WayOutDialogs.svelte';
 	import PwaBanner from '../lib/components/PwaBanner.svelte';
+	import PasskeyGate from '../lib/components/PasskeyGate.svelte';
 	import NewWayDialog from '../lib/components/NewWayDialog.svelte';
 	import ElsewhereScreen from '../lib/components/ElsewhereScreen.svelte';
 	import SignedOutScreen from '../lib/components/SignedOutScreen.svelte';
@@ -97,6 +98,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function onkeydown(e: KeyboardEvent) {
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && app.me) {
 			e.preventDefault();
+			if (document.querySelector('[data-passkey-gate]')) return;
 			app.nav.searchOpen = !app.nav.searchOpen;
 			return;
 		}
@@ -150,6 +152,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<CommunityDialogs />
 		<WriteDialog />
 		<ThreadDialogs />
+		<PasskeyGate />
 		{#if app.devices.newWayUi.open}
 			<NewWayDialog />
 		{/if}
