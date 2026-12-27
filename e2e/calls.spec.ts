@@ -41,7 +41,7 @@ test('a DM call rings, is declined, and a second call is accepted', async ({ bro
 	const members = o.page.getByRole('complementary', { name: 'Members' });
 	if (!(await members.isVisible())) await o.page.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: /^pia Test, .*open profile/ }).click();
-	await o.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+	await o.page.getByTestId('profile-card').getByRole('button', { name: 'Message' }).click();
 	const lane = o.page.locator('[data-extra]').first();
 	await send(lane, 'hello pia');
 	await expect(lane.getByText('hello pia')).toBeVisible();

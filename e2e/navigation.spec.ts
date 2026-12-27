@@ -107,7 +107,7 @@ test('threads, forums, lanes, quick search and history', async ({ browser }) => 
 	await links(g.page).getByRole('link', { name: /^general/ }).click();
 	const members = lane(g.page, 'Members');
 	await members.getByRole('button', { name: /^frank\b.*open profile/ }).click();
-	await g.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+	await g.page.getByTestId('profile-card').getByRole('button', { name: 'Message' }).click();
 	const beside = g.page.locator('[data-extra]').first();
 	await expect(beside).toBeVisible();
 	await expect(g.page).toHaveURL(generalUrl);

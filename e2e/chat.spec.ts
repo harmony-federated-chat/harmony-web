@@ -83,7 +83,7 @@ async function startDm(a: Page, b: Page, bobName: string) {
 	const members = a.getByRole('complementary', { name: 'Members' });
 	if (!(await members.isVisible())) await a.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: new RegExp(`^${bobName}, .*open profile`) }).click();
-	await a.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+	await a.getByTestId('profile-card').getByRole('button', { name: 'Message' }).click();
 	await send(extraLane(a), 'first words');
 	await expect(extraLane(a).getByText('first words')).toBeVisible();
 	const dmUrl = await makeMainAndClose(a);
@@ -125,10 +125,9 @@ async function helpersRole(a: Page, b: Page, bobName: string) {
 	const aliceList = a.getByRole('complementary', { name: 'Members' });
 	if (!(await aliceList.isVisible())) await a.getByRole('button', { name: 'Toggle member list' }).click();
 	await aliceList.getByRole('button', { name: new RegExp(`^${bobName}, .*open profile`) }).click();
-	await a.getByRole('button', { name: 'Manage roles' }).click();
-	await a.getByRole('checkbox', { name: 'Helpers' }).check();
-	await a.getByRole('button', { name: 'Save roles' }).click();
-	await expect(a.getByRole('button', { name: 'Manage roles' })).toBeVisible();
+	await a.getByRole('button', { name: 'Add role' }).click();
+	await a.getByRole('menuitem', { name: 'Helpers' }).click();
+	await expect(a.getByRole('button', { name: 'Remove Helpers' })).toBeVisible();
 	await a.keyboard.press('Escape');
 	await openCommunityMenu(b);
 	await expect(b.getByRole('menuitem', { name: 'Create a channel' })).toBeVisible();
@@ -240,10 +239,10 @@ test('sign-in, a second device, and live messages in a channel and a DM', async 
 	if (!(await members.isVisible())) await a1.page.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: new RegExp(`^${BOB_NAME}, .*open profile`) }).click();
 	// The profile card: Bob's name, what Alice and he share, and Message.
-	const profile = a1.page.getByRole('dialog', { name: 'Profile' });
+	const profile = a1.page.getByTestId('profile-card');
 	await expect(profile.getByRole('heading', { name: BOB_NAME })).toBeVisible();
-	await expect(profile.getByText('Communities in common (1)')).toBeVisible();
-	await expect(profile.getByText('Account made on')).toBeVisible();
+	await expect(profile.getByText('1 in common')).toBeVisible();
+	await expect(profile.getByText('Account made ')).toBeVisible();
 	await profile.getByRole('button', { name: 'Message' }).click();
 	// Someone new: a draft until the first message, which starts it as a message request. Opened from
 	// a channel, it opens beside it, in a lane (the channel stays the main chat).
@@ -534,7 +533,7 @@ test('bio, avatar and status are seen by another user', async ({ browser }) => {
 	if (!(await bobMembers.isVisible())) await b.page.getByRole('button', { name: 'Toggle member list' }).click();
 	await expect(bobMembers.getByText('Writing e2e')).toBeVisible();
 	await bobMembers.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, .*open profile`) }).click();
-	const aliceCard = b.page.getByRole('dialog', { name: 'Profile' });
+	const aliceCard = b.page.getByTestId('profile-card');
 	await expect(aliceCard.getByText('Hello from the e2e test')).toBeVisible();
 	await expect(aliceCard.getByText('Writing e2e')).toBeVisible();
 	await expect(aliceCard.locator('img')).toBeVisible();
@@ -732,10 +731,8 @@ test('moderation: auto-moderation, slow mode, a webhook, a report and a timeout'
 	// Slow mode of the channel, enforced on Bob (moderators are not held back, so Alice takes his role away first).
 	await a1.page.keyboard.press('Escape');
 	await a1.page.getByRole('complementary', { name: 'Members' }).getByRole('button', { name: new RegExp(`^${BOB_NAME}, .*open profile`) }).click();
-	await a1.page.getByRole('button', { name: 'Manage roles' }).click();
-	await a1.page.getByRole('checkbox', { name: 'Helpers' }).uncheck();
-	await a1.page.getByRole('button', { name: 'Save roles' }).click();
-	await expect(a1.page.getByRole('button', { name: 'Manage roles' })).toBeVisible();
+	await a1.page.getByRole('button', { name: 'Remove Helpers' }).click();
+	await expect(a1.page.getByRole('button', { name: 'Remove Helpers' })).toBeHidden();
 	await a1.page.keyboard.press('Escape');
 	await openCommunityMenu(b.page);
 	await expect(b.page.getByRole('menuitem', { name: 'Create a channel' })).toHaveCount(0);
@@ -937,7 +934,7 @@ test('message requests, who can message me, and personal invite links', async ({
 		const list = d.page.getByRole('complementary', { name: 'Members' });
 		if (!(await list.isVisible())) await d.page.getByRole('button', { name: 'Toggle member list' }).click();
 		await list.getByRole('button', { name: new RegExp(`^${ALICE_NAME}, .*open profile`) }).click();
-		await d.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+		await d.page.getByTestId('profile-card').getByRole('button', { name: 'Message' }).click();
 		await send(extraLane(d.page), text);
 		await expect(extraLane(d.page).getByText(text)).toBeVisible();
 		await makeMainAndClose(d.page);

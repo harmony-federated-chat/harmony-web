@@ -3,57 +3,88 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { plainText } from '../logic/errors';
 	import { goto } from '$app/navigation';
 	import { useApp } from '../state/context';
 	import type { ProfileView } from '../backend/types';
 	import { dateText } from '../logic/profile';
-	import { communityPath, dmPath } from '../logic/routes';
+	import { cardActions, cardFacts, roleChips, ROLE_LIMIT } from '../logic/profile-card';
+	import { communityPath } from '../logic/routes';
+	import { hueFor } from '../logic/members';
+	import { hexOf } from '../logic/roles.svelte';
 	import Avatar from './Avatar.svelte';
 	import Dialog from './Dialog.svelte';
+	import Icon from './Icon.svelte';
 	import Markdown from './Markdown.svelte';
-	import { canAssign, type MemberRoles } from '../logic/roles.svelte';
+	import type { MemberRoles } from '../logic/roles.svelte';
 
-	/** A profile page (desktop `view_profile.rs`): banner, avatar, name, status, bio, roles, dates,
-	 * communities in common, and a Message button. */
+	/** The profile card (desktop `view_profile.rs`): banner, avatar with the status beside it, name,
+	 * bio, role chips, dates, communities in common, one button, and the rest behind "…". */
 	const app = useApp();
 	let open = $state(false);
 	let view = $state<ProfileView | null>(null);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 	const target = $derived(app.profileOpen);
-	/** The role checklist ("Manage roles"), once opened. */
+	/** The roles that can be given and taken here; only for who may manage roles. */
 	let roles = $state.raw<MemberRoles | null>(null);
-	const mayManageRoles = $derived(!!view && !!target?.communityId && app.permsOf(target.communityId).manageRoles);
+	const mayManageRoles = $derived(!!target?.communityId && app.permsOf(target.communityId).manageRoles);
+	/** The "…" menu, the list behind "+", the whole bio and all the roles. */
+	let menu = $state(false);
+	let adding = $state(false);
+	let allBio = $state(false);
+	let allRoles = $state(false);
+	let bioCut = $state(false);
 
-	async function openRoles() {
-		if (!view || !target?.communityId) return;
-		const c = target.communityId;
-		const current = view.roles.filter((r) => r.id !== c).map((r) => r.id);
-		const highest = Math.max(0, ...view.roles.filter((r) => r.id !== c).map((r) => r.position));
-		const list = app.manage.memberRoles(c, target.userId, current, highest);
-		roles = list;
+	/** A fresh list of what can be changed, from the roles the profile shows. */
+	async function loadRoles(v: ProfileView) {
+		const t = target;
+		if (!t?.communityId || !app.permsOf(t.communityId).manageRoles) return;
+		const c = t.communityId;
+		const held = v.roles.filter((r) => r.id !== c);
+		const list = app.manage.memberRoles(c, t.userId, held.map((r) => r.id), Math.max(0, ...held.map((r) => r.position)));
 		await app.manage.loadMemberRoles(c, list);
+		if (t === app.profileOpen) roles = list;
 	}
 
-	// Saved: the profile loads again and the checklist closes.
-	$effect(() => {
-		if (!roles?.done || !target) return;
-		const { userId, communityId } = target;
-		roles = null;
-		app.backend.profileOf(userId, { communityId }).then((v) => target === app.profileOpen && (view = v), () => {});
-	});
+	async function setRole(id: string, on: boolean) {
+		const t = target;
+		const list = roles;
+		if (!t || !list || list.busy) return;
+		adding = false;
+		busy = true;
+		error = null;
+		list.toggle(id, on);
+		await list.save();
+		busy = false;
+		if (t !== app.profileOpen) return;
+		if (!list.done) error = list.note;
+		try {
+			const v = await app.backend.profileOf(t.userId, { communityId: t.communityId });
+			if (t !== app.profileOpen) return;
+			view = v;
+			await loadRoles(v);
+		} catch (e) {
+			error = plainText(e);
+		}
+	}
 	const offset = () => -new Date().getTimezoneOffset();
 
 	$effect(() => {
 		open = target !== null;
 		if (!target) return;
-		const { userId, communityId } = target;
+		const t = target;
 		view = null;
 		roles = null;
 		error = null;
-		app.backend.profileOf(userId, { communityId }).then(
-			(v) => target === app.profileOpen && (view = v),
+		menu = adding = allBio = allRoles = false;
+		app.backend.profileOf(t.userId, { communityId: t.communityId }).then(
+			(v) => {
+				if (t !== app.profileOpen) return;
+				view = v;
+				void loadRoles(v);
+			},
 			(e) => (error = plainText(e))
 		);
 	});
@@ -71,8 +102,26 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const persona = $derived(target && !mine ? app.personaIn(place, target.userId) : undefined);
 	const masked = $derived(!!persona || !!there?.hidden);
 	const shown = $derived(masked ? there : undefined);
-	const bio = $derived(masked ? persona?.bio : view?.bio);
+	const name = $derived(shown?.name ?? user?.displayName ?? target?.userId ?? 'Profile');
+	const facts = $derived(view ? cardFacts(view, masked, persona) : null);
 	const line = $derived(target ? app.statusLineOf(target.userId) : null);
+	const actions = $derived(target ? cardActions({ mine, blocked: app.isBlocked(target.userId), hasStatus: !!app.statuses[target.userId]?.custom }) : null);
+	const chips = $derived(roleChips(view?.roles ?? [], roles?.set ?? null, roles?.locked ?? false));
+	const held = $derived(allRoles ? chips.held : chips.held.slice(0, ROLE_LIMIT));
+	// The dot, not for somebody the place says nothing about.
+	const presence = $derived(target && !there?.hidden ? app.users[target.userId]?.presence : undefined);
+	const banner = $derived(
+		target && facts?.hasBanner ? app.pictureUrl(masked ? { user: target.userId, image: persona?.banner } : { user: target.userId, kind: 'banner' }) : undefined
+	);
+
+	/** Whether the bio is longer than what shows of it. */
+	function measure(el: HTMLElement) {
+		const check = () => (bioCut = el.scrollHeight > el.clientHeight + 1);
+		const sizes = new ResizeObserver(check);
+		sizes.observe(el);
+		if (el.firstElementChild) sizes.observe(el.firstElementChild);
+		return () => sizes.disconnect();
+	}
 
 	async function message() {
 		if (!target) return;
@@ -99,182 +148,411 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		app.profileOpen = null;
 		app.statusOpen = true;
 	}
+
+	function pick(kind: 'status' | 'block') {
+		menu = false;
+		if (kind === 'status') setStatus();
+		else if (target) app.askBlock(target.userId, place);
+	}
+
+	let more: HTMLButtonElement | undefined = $state();
+	async function toggleMenu(e: MouseEvent) {
+		menu = !menu;
+		const card = (e.currentTarget as HTMLElement).closest('.card');
+		await tick();
+		card?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+	}
+
+	/** Escape closes an open menu or list first, not the card. */
+	function escape(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || (!menu && !adding)) return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (menu) more?.focus();
+		menu = adding = false;
+	}
 </script>
 
-<Dialog bind:open title="Profile" near={target?.near}>
+<Dialog bind:open title={name} near={target?.near} bare>
 	{#if target}
-		<div class="card">
-			<div class="banner">
-				{#if masked ? persona?.banner : view?.hasBanner}
-					{@const url = app.pictureUrl(masked ? { user: target.userId, image: persona?.banner } : { user: target.userId, kind: 'banner' })}
-					{#if url}<img src={url} alt="Banner" />{/if}
+		<!-- The card itself takes the focus, so that no button is ringed when it opens. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events, a11y_autofocus -->
+		<div class="card" data-testid="profile-card" tabindex="-1" autofocus onkeydown={escape} onclick={(e) => menu && !(e.target as Element).closest('.more, .menu') && (menu = false)}>
+			<div class="banner" class:pictured={!!banner} style:--hue={hueFor(shown?.seed ?? target.userId)}>
+				{#if banner}<img src={banner} alt="Banner" />{/if}
+				{#if actions?.menu.length}
+					<button bind:this={more} class="more" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onclick={toggleMenu}>…</button>
 				{/if}
 			</div>
-			<div class="head">
-				<Avatar id={shown?.seed ?? target.userId} name={shown?.name ?? user?.displayName ?? target.userId} size={72} picture={shown ? shown.picture : { user: target.userId }} />
-				<div>
-					<h3>{shown?.name ?? user?.displayName ?? target.userId}</h3>
-					<div class="muted">{user?.handle ?? target.userId}</div>
+			{#if menu && actions}
+				<div class="menu" role="menu" aria-label="More">
+					{#each actions.menu as a (a.kind)}
+						<button role="menuitem" class:danger={a.danger} onclick={() => pick(a.kind)}>{a.label}</button>
+					{/each}
 				</div>
-			</div>
-			{#if line}<p class="status">{line}</p>{/if}
-			{#if !view && !error}<p class="muted">Loading the full profile…</p>{/if}
-			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			{#if view}
-				{#if bio}<div class="bio"><Markdown blocks={app.markdown(bio)} ctx={app.mdContext()} /></div>{/if}
-				<div class="muted">Server: {view.server}</div>
-				{#if view.joined}<div class="muted">Joined this community on {dateText(view.joined, offset())}</div>{/if}
-				{#if view.created && !masked}<div class="muted">Account made on {dateText(view.created, offset())}</div>{/if}
-				{#if view.note}<p class="muted">{view.note}</p>{/if}
-				{#if view.roles.length}
-					<h4>Roles</h4>
-					<ul class="roles">
-						{#each view.roles as r (r.id)}
-							<li style:border-color={r.color}>{r.name}</li>
-						{/each}
-					</ul>
-				{/if}
-				{#if mayManageRoles}
-					{#if !roles}
-						<button class="btn" onclick={openRoles}>Manage roles</button>
-					{:else}
-						<h4>Manage roles</h4>
-						{#if !roles.set}
-							<p class="muted">{roles.note ?? 'Loading the roles...'}</p>
-						{:else}
-							{@const set = roles.set}
-							<ul class="checklist">
-								{#each set.roles.filter((r) => canAssign(set, r)) as r (r.id)}
-									<li>
-										<label>
-											<input type="checkbox" checked={roles.chosen.has(r.id)} disabled={roles.locked || roles.busy} onchange={(e) => roles?.toggle(r.id, e.currentTarget.checked)} />
-											{r.name}
-										</label>
-									</li>
-								{/each}
-							</ul>
-							{#if roles.note}<p class="muted">{roles.note}</p>{/if}
-							<div class="actions">
-								<button class="btn primary" disabled={roles.locked || roles.busy} onclick={() => roles?.save()}>{roles.busy ? 'Saving...' : 'Save roles'}</button>
-								<button class="btn" onclick={() => (roles = null)}>Cancel</button>
-							</div>
-						{/if}
+			{/if}
+			<div class="content">
+				<div class="head">
+					<span class="face"><Avatar id={shown?.seed ?? target.userId} name={name} size={80} {presence} self={mine} picture={shown ? shown.picture : { user: target.userId }} /></span>
+					{#if line}
+						<p class="bubble" title={line}>{line}</p>
+					{:else if mine}
+						<button class="bubble unset" onclick={setStatus}><Icon name="plus" size={16} /> Set a status</button>
+					{/if}
+				</div>
+				<div>
+					<h3>{name}</h3>
+					<div class="handle">{user?.handle ?? target.userId}</div>
+				</div>
+				{#if !view && !error}<p class="quiet">Loading…</p>{/if}
+				{#if error}<p class="error" role="alert">{error}</p>{/if}
+				{#if facts && view}
+					{#if facts.bio}
+						<div>
+							<div class="bio" class:all={allBio} {@attach measure}><div><Markdown blocks={app.markdown(facts.bio)} ctx={app.mdContext()} /></div></div>
+							{#if bioCut || allBio}<button class="link quiet" onclick={() => (allBio = !allBio)}>{allBio ? 'Show less' : 'Show all'}</button>{/if}
+						</div>
+					{/if}
+					{#if view.note}<p class="quiet">{view.note}</p>{/if}
+					{#if chips.held.length || chips.addable.length}
+						<ul class="roles" aria-label="Roles">
+							{#each held as r (r.id)}
+								<li>
+									<span class="swatch" style:background={r.color}></span>
+									<span class="rname" title={r.name}>{r.name}</span>
+									{#if r.removable}<button class="x" aria-label="Remove {r.name}" disabled={busy} onclick={() => setRole(r.id, false)}>×</button>{/if}
+								</li>
+							{/each}
+							{#if chips.held.length > ROLE_LIMIT}
+								<li><button class="fold" onclick={() => (allRoles = !allRoles)}>{allRoles ? 'Less' : `${chips.held.length - ROLE_LIMIT} more`}</button></li>
+							{/if}
+							{#if chips.addable.length}
+								<li><button class="fold" aria-label="Add role" aria-expanded={adding} disabled={busy} onclick={() => (adding = !adding)}>+</button></li>
+							{/if}
+						</ul>
+					{/if}
+					{#if adding}
+						<ul class="add" role="menu" aria-label="Add role">
+							{#each chips.addable as r (r.id)}
+								<li role="none">
+									<button role="menuitem" onclick={() => setRole(r.id, true)}><span class="swatch" style:background={hexOf(r.color) || null}></span><span class="rname">{r.name}</span></button>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<div class="facts">
+						{#if facts.joined}<span>Joined {dateText(facts.joined, offset())}</span>{/if}
+						{#if facts.created}<span>Account made {dateText(facts.created, offset())}</span>{/if}
+					</div>
+					{#if facts.mutual.length}
+						<div class="mutual">
+							<span>{facts.mutual.length} in common:</span>
+							{#each facts.mutual as c (c.id)}
+								<button class="link" onclick={() => openCommunity(c.id)}>{c.name}</button>
+							{/each}
+						</div>
 					{/if}
 				{/if}
-				{#if view.mutual.length}
-					<h4>Communities in common ({view.mutual.length})</h4>
-					<ul class="mutual">
-						{#each view.mutual as c (c.id)}
-							<li><button class="link" onclick={() => openCommunity(c.id)}>{c.name}</button></li>
-						{/each}
-					</ul>
+				{#if actions?.main === 'edit'}
+					<a class="btn primary main" href="/settings" onclick={() => (app.profileOpen = null)}>Edit profile</a>
+				{:else if actions?.main === 'unblock'}
+					<button class="btn main" onclick={() => app.unblock(target.userId)}>Unblock</button>
+				{:else if actions}
+					<button class="btn primary main" disabled={busy} onclick={message}>Message</button>
 				{/if}
-			{/if}
-		</div>
-		<div class="actions">
-			{#if mine}
-				<button class="btn" onclick={setStatus}>Set custom status</button>
-				<a class="btn" href="/settings" onclick={() => (app.profileOpen = null)}>Edit profile</a>
-			{:else}
-				{#if app.isBlocked(target.userId)}
-					<button class="btn" onclick={() => app.unblock(target.userId)}>Unblock</button>
-				{:else}
-					<button class="btn primary" disabled={busy} onclick={message}>Message</button>
-					<button class="btn danger" onclick={() => app.askBlock(target.userId, place)}>Block</button>
-				{/if}
-			{/if}
-			<button class="btn" onclick={() => (open = false)}>Close</button>
+			</div>
 		</div>
 	{/if}
 </Dialog>
 
 <style>
-	.checklist {
-		margin: 0.3rem 0;
-		padding: 0;
-		list-style: none;
-		max-height: 10rem;
-		overflow-y: auto;
-	}
 	.card {
-		display: grid;
-		gap: 0.35rem;
+		position: relative;
+		overflow-wrap: anywhere;
+		outline: none;
 	}
 	.banner {
-		height: 90px;
-		margin: -0.25rem -0.25rem 0;
-		border-radius: 10px;
-		background: var(--accent-soft);
-		overflow: hidden;
+		position: relative;
+		height: 72px;
+		/* No picture: a band in the person's own hue, as their letters have. */
+		background: hsl(var(--hue) 45% 38%);
+	}
+	.banner.pictured {
+		height: 104px;
 	}
 	.banner img {
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
 	}
+	.more {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.55);
+		color: #fff;
+		font-weight: 700;
+		line-height: 1;
+	}
+	.menu {
+		position: absolute;
+		z-index: 2;
+		top: 46px;
+		right: 8px;
+		display: grid;
+		min-width: 10rem;
+		padding: 6px;
+		border: 1px solid var(--border);
+		border-radius: var(--h-radius-md);
+		background: var(--bg-sidebar);
+		box-shadow: var(--shadow);
+	}
+	.menu button,
+	.add button {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		width: 100%;
+		padding: 5px 10px;
+		border: 0;
+		border-radius: var(--h-radius-sm);
+		background: none;
+		color: var(--text);
+		text-align: left;
+	}
+	.menu button:hover,
+	.add button:hover {
+		background: var(--bg-hover);
+	}
+	.menu button.danger {
+		color: var(--danger);
+	}
+	.content {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.6rem;
+		padding: 0 0.9rem 0.9rem;
+	}
 	.head {
 		display: flex;
-		align-items: flex-end;
-		gap: 0.75rem;
-		/* Below the banner, not over it (desktop `view_profile.rs`). */
-		margin-top: 0.5rem;
-		padding: 0 0.5rem;
+		align-items: flex-start;
+		gap: 0.6rem;
+		min-height: 48px;
+	}
+	/* The picture overlaps the banner's lower edge, ringed in the card's colour. */
+	.face {
+		position: relative;
+		display: flex;
+		margin-top: -40px;
+		border: 4px solid var(--bg-raised);
+		border-radius: 50%;
+		background: var(--bg-raised);
+	}
+	.face :global(.dot) {
+		right: 1px;
+		bottom: 1px;
+		width: 18px;
+		height: 18px;
+		border: 3px solid var(--bg-raised);
+	}
+	.bubble {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		min-width: 0;
+		margin: 0.4rem 0 0;
+		padding: 0.4rem 0.7rem;
+		border: 1px solid var(--border);
+		border-radius: 4px 14px 14px 14px;
+		background: var(--bg-input);
+		color: var(--text-muted);
+		font-size: 0.85rem;
+		text-align: left;
+	}
+	.bubble.unset {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-style: italic;
 	}
 	h3,
-	h4,
 	p {
 		margin: 0;
 	}
-	h4 {
-		margin-top: 0.5rem;
-		font-size: 0.85rem;
-	}
 	/* The name is set in the serif, like the desktop's profile. */
-	.head h3 {
+	h3 {
 		font-family: var(--h-font-serif);
 		font-weight: 500;
 		font-size: 1.35rem;
+		line-height: 1.25;
 	}
-	.muted {
+	.handle {
 		color: var(--text-muted);
 		font-size: 0.85rem;
 	}
-	.status {
+	.quiet,
+	.facts,
+	.mutual {
 		color: var(--text-muted);
+		font-size: 0.8rem;
 	}
 	.bio {
+		max-height: 4.2em;
+		overflow: hidden;
 		white-space: pre-wrap;
+		font-size: 0.9rem;
+		line-height: 1.4;
+	}
+	.bio.all {
+		max-height: none;
 	}
 	.error {
 		color: var(--danger);
+		font-size: 0.85rem;
 	}
 	ul {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
+	.roles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
 	.roles li {
-		padding: 0.1rem 0.55rem;
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		max-width: 100%;
+		min-height: 1.6rem;
+		padding-left: 0.5rem;
+		padding-right: 0.5rem;
 		border: 1px solid var(--border);
-		border-radius: var(--h-radius-full);
+		border-radius: var(--h-radius-sm);
 		font-size: 0.8rem;
+	}
+	.roles li:has(.x) {
+		padding-right: 0;
+	}
+	.roles li:has(.fold) {
+		padding: 0;
+	}
+	.swatch {
+		flex: none;
+		width: 0.7rem;
+		height: 0.7rem;
+		border-radius: 50%;
+		background: var(--text-faint);
+	}
+	.rname {
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.x,
+	.fold {
+		align-self: stretch;
+		min-width: 1.6rem;
+		padding: 0 0.4rem;
+		border: 0;
+		border-radius: var(--h-radius-sm);
+		background: none;
+		color: var(--text-muted);
+	}
+	.x:hover,
+	.fold:hover {
+		background: var(--bg-hover);
+		color: var(--text);
+	}
+	.add {
+		max-height: 9rem;
+		overflow-y: auto;
+		padding: 4px;
+		border: 1px solid var(--border);
+		border-radius: var(--h-radius-md);
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 0.8rem;
+	}
+	.facts:empty {
+		display: none;
+	}
+	.mutual {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 0.5rem;
 	}
 	.link {
 		padding: 0;
 		border: 0;
 		background: none;
 		color: var(--accent);
+		text-align: left;
 	}
-	.actions {
-		display: flex;
-		gap: 0.5rem;
-		justify-content: flex-end;
-		margin-top: 1rem;
+	.link.quiet {
+		color: var(--text-muted);
+		font-weight: 600;
 	}
-	.actions a {
-		text-decoration: none;
+	.main {
+		width: 100%;
+		margin-top: 0.2rem;
+	}
+	@media (max-width: 760px) {
+		.content {
+			padding-bottom: calc(0.9rem + env(safe-area-inset-bottom));
+		}
+		.more {
+			width: 2.75rem;
+			height: 2.75rem;
+		}
+		.menu {
+			top: 58px;
+		}
+		.menu button,
+		.add button,
+		.bubble.unset,
+		.main {
+			min-height: 2.75rem;
+		}
+		/* Small to look at, 44 px to press. */
+		.roles {
+			row-gap: 0.9rem;
+		}
+		.roles li {
+			min-height: 1.9rem;
+		}
+		.x,
+		.fold {
+			min-width: 2.75rem;
+		}
+		.x,
+		.fold,
+		.link {
+			position: relative;
+		}
+		.x::after,
+		.fold::after,
+		.link::after {
+			content: '';
+			position: absolute;
+			inset: 50% 0 auto;
+			height: 2.75rem;
+			translate: 0 -50%;
+		}
+		.mutual {
+			row-gap: 1.6rem;
+		}
 	}
 </style>

@@ -18,7 +18,7 @@ test('a DM call across the servers rings, is declined, and a second call is acce
 	const members = o.page.getByRole('complementary', { name: 'Members' });
 	if (!(await members.isVisible())) await o.page.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: /^arne Test, .*open profile/ }).click();
-	await o.page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+	await o.page.getByTestId('profile-card').getByRole('button', { name: 'Message' }).click();
 	const lane = o.page.locator('[data-extra]').first();
 	const box = lane.getByRole('textbox', { name: /^Message/ });
 	await box.fill('hello across');

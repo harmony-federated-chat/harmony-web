@@ -60,9 +60,9 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 
 	// --- Niaj sees nothing of the account's profile: not on the persona's page, not in suggestions.
 	await g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' }).click();
-	const theirs = g.page.getByRole('dialog', { name: 'Profile' });
+	const theirs = g.page.getByTestId('profile-card');
 	await expect(theirs.getByRole('heading', { name: 'Work Judy' })).toBeVisible();
-	await expect(theirs.getByText('Server:')).toBeVisible();
+	await expect(theirs).not.toContainText('in common');
 	await expect(theirs).not.toContainText('judy Test');
 	await g.page.keyboard.press('Escape');
 	await composer(g.page).fill('@Work');
@@ -91,7 +91,7 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Judy' })).toHaveCount(1);
 	if (!(await members.isVisible())) await page.getByRole('button', { name: 'Toggle member list' }).click();
 	await members.getByRole('button', { name: /open profile$/ }).filter({ hasNotText: 'Work Judy' }).first().click();
-	await page.getByRole('dialog', { name: 'Profile' }).getByRole('button', { name: 'Message' }).click();
+	await page.getByTestId('profile-card').getByRole('button', { name: 'Message' }).click();
 	const messageAs = page.getByRole('dialog', { name: 'Message as' });
 	await messageAs.getByRole('radio', { name: /Work Judy/ }).click();
 	await messageAs.getByRole('button', { name: 'Continue' }).click();
@@ -138,10 +138,10 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await g.page.getByRole('button', { name: /^Add a / }).click();
 	await g.page.getByRole('menuitem', { name: 'Work Judy' }).click();
 	await g.page.locator('[data-extra]').first().getByRole('article').getByRole('button', { name: 'Work Judy' }).first().click();
-	const beside = g.page.getByRole('dialog', { name: 'Profile' });
+	const beside = g.page.getByTestId('profile-card');
 	await expect(beside.getByRole('heading', { name: 'Work Judy' })).toBeVisible();
 	await expect(beside).not.toContainText('judy Test');
-	await expect(beside).not.toContainText('Account made on');
+	await expect(beside).not.toContainText('Account made');
 	await g.page.keyboard.press('Escape');
 
 	// --- A picture for it.
@@ -163,7 +163,7 @@ test('a persona: made, shown in a community and a DM, given a picture, deleted w
 	await expect(async () => {
 		await g.page.goto(channelUrl);
 		await g.page.getByRole('log').getByRole('article').filter({ hasText: 'hello from the persona' }).getByRole('button', { name: 'Work Judy' }).click();
-		await expect(g.page.getByRole('dialog', { name: 'Profile' }).getByRole('img', { name: 'Banner' })).toBeVisible({ timeout: 5_000 });
+		await expect(g.page.getByTestId('profile-card').getByRole('img', { name: 'Banner' })).toBeVisible({ timeout: 5_000 });
 	}).toPass({ timeout: 60_000 });
 
 	// --- Deleting it while it is in use: the account shows again, at once and after a reload.
