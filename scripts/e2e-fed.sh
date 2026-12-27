@@ -102,8 +102,8 @@ user() { # stack name
     done
     users="$users${users:+,}\"$name\":{\"id\":\"$id\",\"stack\":\"$s\"}"
 }
-for n in alma arne aino asta axel ake ada agnes astrid anja arild arvid; do user a $n; done
-for n in bert bo bjorn bea bruno berit boel birk bodil britt; do user b $n; done
+for n in alma arne aino asta axel ake ada agnes astrid anja arild arvid aud; do user a $n; done
+for n in bert bo bjorn bea bruno berit boel birk bodil britt brage; do user b $n; done
 echo "ok: the users exist"
 
 node_run() { $PODMAN run --rm -v "$web":/app:Z -v harmony-web-npm:/root/.npm -w /app "$@"; }
