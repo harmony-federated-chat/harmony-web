@@ -41,6 +41,8 @@ export class LaneState {
 
 	private memory = new Memory();
 	private key = '';
+	/** Lanes were opened or closed here: what was left last time does not replace that. */
+	private touched = false;
 
 	constructor(private app: AppState) {}
 
@@ -64,27 +66,42 @@ export class LaneState {
 
 	// --- remembering -------------------------------------------------------------------------
 
-	/** Loads what this account left (per channel lanes, widths, extra chats). */
+	/** Loads what this account left (per channel lanes, widths, extra chats), beside what was
+	 * opened while the start was still loading. */
 	load(meId: string) {
-		this.key = KEY + meId;
+		const key = KEY + meId;
+		// Another account's lanes are not carried over.
+		const other = !!this.key && this.key !== key;
+		this.key = key;
 		try {
 			this.memory = Memory.from(JSON.parse(localStorage.getItem(this.key) ?? 'null'));
 		} catch {
 			this.memory = new Memory();
 		}
-		const lanes = Lanes.withWidths(this.memory.widths.clone());
-		const extras = new Extras();
+		let lanes = other ? new Lanes() : this.lanes.clone();
+		lanes.widths = this.memory.widths.clone();
+		const extras = other ? new Extras() : this.extras.clone();
 		for (const s of this.memory.extras) {
 			const place = { community: s.community, channel: s.channel };
 			// Missing ones (left channels, closed DMs) are dropped, and the one in the middle.
+			// A community still on its way may have it: `prune` sees to it then.
 			const inMiddle = this.main && this.main.community === place.community && this.main.channel === place.channel;
-			if (inMiddle || !this.exists(place) || extras.find(place) !== undefined) continue;
-			extras.add(place, s.id);
-			lanes.open(extraLane(s.id));
-			if (s.collapsed) lanes.collapse(extraLane(s.id));
+			const coming = !!place.community && this.app.arriving(place.community);
+			if (inMiddle || !(coming || this.exists(place)) || extras.find(place) !== undefined) continue;
+			const id = extras.add(place, extras.get(s.id) ? undefined : s.id);
+			lanes.open(extraLane(id));
+			if (s.collapsed) lanes.collapse(extraLane(id));
 		}
+		if (this.main && !this.touched) lanes = this.memory.restore(this.main.channel, lanes);
+		else if (this.main) this.memory.remember(this.main.channel, lanes);
 		this.lanes = lanes;
 		this.extras = extras;
+	}
+
+	/** A community is in: the extra chats of channels it does not have are closed. */
+	prune(communityId: string) {
+		if (!this.app.structure[communityId]) return;
+		for (const x of this.extras.list) if (x.place.community === communityId && !this.exists(x.place)) this.close(extraLane(x.id));
 	}
 
 	private save() {
@@ -102,6 +119,7 @@ export class LaneState {
 	}
 
 	private mutate(fn: (l: Lanes) => void) {
+		this.touched = true;
 		const l = this.lanes.clone();
 		l.hidden = this.noMembers ? 'members' : undefined;
 		fn(l);

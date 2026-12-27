@@ -146,6 +146,8 @@ const domainOf = (fid: Id) => fid.split('@')[1] ?? '';
 const MAX_MARKS = 10_000;
 const worse = (a?: DeviceMark, b?: DeviceMark) => (a === 'unapproved' ? a : (b ?? a));
 
+/** The events that change what is loaded of a community (`communityId`). */
+const COMMUNITY_EVENTS = new Set<BackendEvent['type']>(['channel.deleted', 'community.changed', 'community.removed', 'commands.updated', 'expressions.changed']);
 const empty = (): Conversation => ({ messages: [], hasMore: false, loading: false, loaded: false, hasNewer: false });
 
 function readPref(key: string): string | null {
@@ -184,6 +186,8 @@ export class AppState {
 	ready = $state(false);
 	/** The lists of the start are still on their way: what is not there yet is not missing. */
 	filling = $state(false);
+	/** Communities still loading at the start, with what arrived about each meanwhile. */
+	private held = new SvelteMap<Id, BackendEvent[]>();
 	meId = $state<Id | null>(null);
 	users = $state<Record<Id, User>>({});
 	communities = $state<Community[]>([]);
@@ -314,7 +318,7 @@ export class AppState {
 	}
 	/** Whether a community may still be on its way, so that nothing of it is called missing. */
 	arriving(communityId: Id): boolean {
-		return this.filling && !(this.structure[communityId] && this.roster[communityId]);
+		return (this.filling || this.held.has(communityId)) && !(this.structure[communityId] && this.roster[communityId]);
 	}
 	/** A message request waits for an answer (the quiet mark on the messages icon). */
 	get requestWaiting(): boolean {
@@ -488,60 +492,99 @@ export class AppState {
 		this.emojiUsage = EmojiUsage.parse(readPref(USAGE_KEY + user.id));
 		this.usageTick++;
 		if (this.meId) this.nav.load(this.meId);
-		// The frame shows now; the lists fill in.
+		// The frame shows once the device's approval is known; the lists fill in.
 		this.filling = true;
-		this.ready = true;
 		await this.loadAll();
 	}
 
 	private async loadAll() {
 		// Listen before loading, so that nothing is missed. What arrives meanwhile is applied to
 		// what was loaded, also when a part of it failed.
+		const me = this.meId;
 		let queue: BackendEvent[] | null = [];
 		this.unsubscribe?.();
-		this.unsubscribe = this.backend.subscribe((e) => (queue ? queue.push(e) : this.handleEvent(e)));
-		try {
-			await this.loadLists();
-		} finally {
+		this.unsubscribe = this.backend.subscribe((e) => (queue ? queue.push(e) : this.takeEvent(e)));
+		/** The lists are in, or will not come: what waited for them is applied. */
+		const release = () => {
 			const early = queue;
 			queue = null;
-			for (const e of early) this.handleEvent(e);
+			if (!early || this.meId !== me) return;
+			for (const e of early) this.takeEvent(e);
 			this.filling = false;
+			void this.devices.load();
+		};
+		try {
+			await this.loadLists(release);
+		} finally {
+			release();
+			if (this.meId === me) this.filling = false;
 		}
-		void this.devices.load();
-		void this.syncPush();
+		if (this.meId === me) void this.syncPush();
 	}
 
-	private async loadLists() {
+	/** An event, unless it is about a community that is still loading: then once that one is in. */
+	private takeEvent(e: BackendEvent) {
+		const community = e.type === 'channel.created' ? e.channel.communityId : COMMUNITY_EVENTS.has(e.type) ? (e as { communityId: Id }).communityId : undefined;
+		const waiting = community ? this.held.get(community) : undefined;
+		if (waiting) waiting.push(e);
+		else this.handleEvent(e);
+	}
+
+	/** `listed`, at the start: called once the lists are in, before the communities all are. */
+	private async loadLists(listed?: () => void) {
+		const me = this.meId;
+		const gone = () => this.meId !== me;
 		// Asked for all at once. Blocks and read states are there before anything is listed, and so
 		// before what arrived meanwhile is applied.
 		const marks = Promise.all([this.tried(this.backend.getReadStates()), this.loadBlocks()]);
-		const listed = this.tried(this.backend.listCommunities());
+		const list = this.tried(this.backend.listCommunities());
 		const dms = this.tried(this.backend.listDirectConversations());
 		const requests = this.backend.listDmRequests().catch(() => [] as DmRequest[]);
-		const approval = this.tried(this.approval.load());
+		const approval = this.tried(this.approval.load()).then(() => {
+			// A device that waits for approval must not see the app's frame first.
+			if (!gone()) this.ready = true;
+		});
 		const communities = (async () => {
-			const [list, [reads]] = await Promise.all([listed, marks]);
+			const [found, [reads]] = await Promise.all([list, marks]);
+			if (gone()) return undefined;
 			if (reads) this.readStates = Object.fromEntries(reads.map((r) => [r.conversationId, r]));
-			if (list) await this.takeCommunities(list);
-			return list;
+			if (found) await this.takeCommunities(found);
+			return found;
 		})();
 		// After the communities, which say what servers are down; not after what is loaded of them.
 		const direct = (async () => {
 			await communities;
-			const [list, asked] = await Promise.all([dms, requests]);
-			if (list) this.takeDms(list);
+			const [found, asked] = await Promise.all([dms, requests]);
+			if (gone()) return;
+			if (found) this.takeDms(found);
 			this.dmRequests = asked;
 		})();
-		const rest = (async () => {
-			const list = await communities;
-			// Channel lists are needed for the unread badges on the community rail.
-			await Promise.all([this.loadPrefs(!!list), ...this.communities.filter((c) => !this.unavailable(c.id)).map((c) => this.tryCommunity(c.id))]);
-		})();
-		await Promise.all([direct, rest, approval]);
+		// Settings are in before what arrived is applied: a muted place does not notify.
+		const settings = communities.then((found) => (gone() ? undefined : this.loadPrefs(!!found)));
+		// Channel lists are needed for the unread badges on the community rail. A community's server
+		// may be slow to answer: only what concerns that community waits for it.
+		const each = communities.then(() => {
+			if (gone()) return;
+			const wanted = this.communities.filter((c) => !this.unavailable(c.id));
+			if (listed) for (const c of wanted) this.held.set(c.id, []);
+			return Promise.all(
+				wanted.map(async (c) => {
+					await this.tryCommunity(c.id);
+					const waiting = this.held.get(c.id);
+					this.held.delete(c.id);
+					if (gone()) return;
+					for (const e of waiting ?? []) this.handleEvent(e);
+					this.lanes.prune(c.id);
+				})
+			);
+		});
+		await Promise.all([direct, settings, approval]);
+		if (gone()) return;
+		listed?.();
 		void this.loadOwnStatus();
 		this.personas.startRenewal();
 		if (this.meId) this.lanes.load(this.meId);
+		await each;
 	}
 
 	/** A part of the loading that may fail without stopping the rest; it is tried again later. */
@@ -1041,6 +1084,8 @@ export class AppState {
 		this.downHosts = {};
 		this.conversations = {};
 		this.communities = [];
+		this.held.clear();
+		this.filling = false;
 		this.prefs.stop();
 		this.prefs = new PrefsState(this);
 		this.personas.stopRenewal();
@@ -2409,7 +2454,10 @@ export class AppState {
 					dm.lastMessageAt = m.createdAt;
 					this.dms = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 				}
-				if (m.authorId !== this.me?.id && !m.inThread && !this.isHidden(m)) {
+				// Read already: what was held back at the start may be.
+				const readTo = this.readStates[m.conversationId]?.lastReadId;
+				const read = !!readTo && m.id <= readTo;
+				if (!read && m.authorId !== this.me?.id && !m.inThread && !this.isHidden(m)) {
 					const community = this.communityOf(m.conversationId);
 					const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.me?.id) : undefined;
 					this.readStates = applyIncoming(this.readStates, m, {
@@ -2419,7 +2467,9 @@ export class AppState {
 					});
 				}
 				if (this.isWatched(m.conversationId) && !m.inThread) this.markConversationRead(m.conversationId);
-				this.prefs.notify(m, this.conversationTitle(m.conversationId));
+				// Of a channel whose community is not in yet, it is not known whether it is muted.
+				const unplaced = this.held.size > 0 && !dm && !this.communityOf(m.conversationId);
+				if (!read && !unplaced) this.prefs.notify(m, this.conversationTitle(m.conversationId));
 				break;
 			}
 			case 'thread.changed':

@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { extraLane } from '../logic/lanes';
 	import Composer from './Composer.svelte';
 	import Timeline from './Timeline.svelte';
+	import Waiting from './Waiting.svelte';
 
 	/** Another conversation beside the main chat (desktop `view_extras.rs`): its timeline and
 	 * its own composer. The header (switch channel, Open as main chat, fold, close) is the lane's. */
@@ -14,7 +15,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const app = useApp();
 	const x = $derived(app.lanes.extras.get(id));
 	const place = $derived(x?.place);
-	const conversationId = $derived(place?.channel ?? '');
+	/** Its community is still loading: nothing is asked for yet. */
+	const coming = $derived(!!place?.community && app.arriving(place.community) && !app.channel(place.community, place.channel));
+	const conversationId = $derived(coming ? '' : (place?.channel ?? ''));
 	const title = $derived(app.lanes.titleOf(id));
 
 	// A conversation with a person who is now blocked goes.
@@ -33,7 +36,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-{#if place}
+{#if coming}
+	<Waiting />
+{:else if place}
 	<div class="extra" data-extra={id} data-pane>
 		<Timeline {conversationId} {title} />
 		{#if note}
