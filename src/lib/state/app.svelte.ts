@@ -1861,7 +1861,8 @@ export class AppState {
 		const others = (this.usable[conversationId] ?? []).flatMap((g) => {
 			if (g.own || g.communityId === c) return [];
 			const emoji = g.emoji.filter((e) => !ids.has(e.id));
-			return emoji.length ? [{ ...g, emoji }] : [];
+			// A DM's first message goes as text only.
+			return emoji.length ? [{ ...g, emoji, sendable: g.sendable && !isDraft(conversationId) }] : [];
 		});
 		return [...own, ...others];
 	}

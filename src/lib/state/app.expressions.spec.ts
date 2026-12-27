@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '../backend/mock';
 import { AppState } from './app.svelte';
+import { DRAFT_PREFIX } from '../logic/dm-draft';
 
 async function start() {
 	const backend = new MockBackend({ latencyMs: 0, simulate: false });
@@ -251,4 +252,12 @@ describe('emoji of other communities', () => {
 		expect(app.stickerGroups(dm).length).toBeGreaterThan(0);
 		expect(app.stickerGroups(dm).every((g) => !g.sendable)).toBe(true);
 	});
+});
+
+it('emoji of communities are dimmed in a DM that is not started: its first message takes text only', async () => {
+	const { app } = await start();
+	const draft = DRAFT_PREFIX + 'u-nobody';
+	await app.loadUsableEmoji(draft);
+	expect(app.emojiGroups(draft).length).toBeGreaterThan(0);
+	expect(app.emojiGroups(draft).every((g) => !g.sendable)).toBe(true);
 });
