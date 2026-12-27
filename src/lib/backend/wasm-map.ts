@@ -209,12 +209,20 @@ function mayDo(view: W.CommunityView, bit: bigint): boolean {
 	return (bits & (ADMINISTRATOR | bit)) !== 0n;
 }
 
+/** When the message with this id was made: the first ten characters of a ULID are the time. */
+function madeAt(id: string | null | undefined): number | undefined {
+	if (!id || !ULID.test(id)) return undefined;
+	let ms = 0;
+	for (const c of id.slice(0, 10).toUpperCase()) ms = ms * 32 + '0123456789ABCDEFGHJKMNPQRSTVWXYZ'.indexOf(c);
+	return ms;
+}
+
 export const toDm = (c: W.Channel): DirectConversation => ({
 	id: c.id,
 	kind: c.type === 'group_dm' ? 'group' : 'dm',
 	name: c.name?.trim() || undefined,
 	memberIds: c.recipients ?? [],
-	lastMessageAt: c.created_at ?? 0,
+	lastMessageAt: madeAt(c.last_message_id) ?? c.created_at ?? 0,
 	...(c.host ? { host: c.host } : {}),
 	...(c.pending_recipients?.length ? { pending: c.pending_recipients } : {})
 });

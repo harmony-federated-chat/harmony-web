@@ -1410,7 +1410,7 @@ export class AppState {
 		return this.sumBadges(this.listedDms.map((d) => d.id));
 	}
 
-	/** The conversations to list: not one with only a blocked person in it. */
+	/** The conversations to list, the newest message first: not one with only a blocked person in it. */
 	get listedDms(): DirectConversation[] {
 		return listedDms(this.dms, this.blocked, this.meId ?? '');
 	}
@@ -2659,10 +2659,7 @@ export class AppState {
 				if (conv && !conv.hasNewer) conv.messages = insertMessage(conv.messages, m);
 				if (conv && this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);
 				const dm = this.dms.find((d) => d.id === m.conversationId);
-				if (dm) {
-					dm.lastMessageAt = m.createdAt;
-					this.dms = [...this.dms].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
-				}
+				if (dm) dm.lastMessageAt = Math.max(dm.lastMessageAt, m.createdAt);
 				// Read already: what was held back at the start may be.
 				const readTo = this.readStates[m.conversationId]?.lastReadId;
 				const read = !!readTo && m.id <= readTo;

@@ -202,6 +202,13 @@ describe('people and DMs', () => {
 		expect(group.lastMessageAt).toBe(0);
 	});
 
+	it('dates a DM by its last message, whose id holds the time', () => {
+		const at = (last_message_id: string | null) => toDm({ id: 'd1', type: 'dm', recipients: [ME, BOB], created_at: 5, last_message_id }).lastMessageAt;
+		expect(at('01ARZ3NDEKTSV4RRFFQ69G5FAV')).toBe(1469922850259);
+		expect(at('not an id')).toBe(5);
+		expect(at(null)).toBe(5);
+	});
+
 	it('maps the name of a webhook message', () => {
 		const m = toMessage({
 			id: 'm1',

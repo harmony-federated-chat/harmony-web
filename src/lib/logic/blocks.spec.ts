@@ -23,6 +23,11 @@ describe('what a block hides', () => {
 		expect(listedDms(dms, [], 'me')).toHaveLength(4);
 	});
 
+	it('lists the conversation with the newest message first', () => {
+		const at = (id: string, lastMessageAt: number) => ({ ...dm(id, 'dm', id), lastMessageAt });
+		expect(listedDms([at('a', 2), at('b', 3), at('c', 1)], [], 'me').map((d) => d.id)).toEqual(['b', 'a', 'c']);
+	});
+
 	it('words one line, or how many in a row', () => {
 		expect(blockedLine(1)).toBe('Message from somebody you blocked');
 		expect(blockedLine(3)).toBe('3 messages from somebody you blocked');

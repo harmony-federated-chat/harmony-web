@@ -15,7 +15,7 @@ export const isBlockedDm = (dm: DirectConversation, blocked: readonly Id[], me: 
 	dm.kind === 'dm' && dm.memberIds.some((id) => id !== me && blocked.includes(id));
 
 export const listedDms = (dms: DirectConversation[], blocked: readonly Id[], me: Id): DirectConversation[] =>
-	dms.filter((d) => !isBlockedDm(d, blocked, me));
+	dms.filter((d) => !isBlockedDm(d, blocked, me)).sort((a, b) => b.lastMessageAt - a.lastMessageAt);
 
 /** The line in the place of one or several hidden messages in a row. */
 export const blockedLine = (n: number): string => (n === 1 ? 'Message from somebody you blocked' : `${n} messages from somebody you blocked`);
