@@ -54,7 +54,9 @@ export class PasskeyGate {
 		this.ui.blocked = !send;
 		// A one-time link signs in even when the identity provider's own session has run out;
 		// without one, its ordinary page.
-		send?.(await this.backend.passkeyLink().catch(() => this.backend.managePasskeysLink()));
+		if (!send) return;
+		const once = await this.backend.passkeyLink().catch(() => '');
+		send(/^https?:\/\//i.test(once) ? once : this.backend.managePasskeysLink());
 	}
 
 	/** A lookup that fails (also: a server without passkeys of its own) shows and closes nothing. */

@@ -29,7 +29,7 @@ function setup() {
 		tabs++;
 		return (url) => void opened.push(url);
 	});
-	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n), block: () => (blocked = true), tabs: () => tabs, refuse: () => (link = new Error('refused')) };
+	return { gate, ui: gate.ui, opened, asked: () => asked, set: (n: boolean | Error) => (needs = n), block: () => (blocked = true), tabs: () => tabs, refuse: () => (link = new Error('refused')), answer: (url: string) => (link = url) };
 }
 
 describe('nobody without a passkey', () => {
@@ -95,6 +95,15 @@ describe('nobody without a passkey', () => {
 		t.set(false);
 		await t.gate.recheck();
 		expect(t.ui).toMatchObject({ missing: false, waiting: false });
+	});
+
+	it('follows only a web address from the server', async () => {
+		const t = setup();
+		await t.gate.check();
+		// In the tab opened from here, this would run as the app.
+		t.answer('javascript:alert(1)');
+		await t.gate.add();
+		expect(t.opened).toEqual(['https://id.example/account']);
 	});
 
 	it('says when the browser did not open the page', async () => {
