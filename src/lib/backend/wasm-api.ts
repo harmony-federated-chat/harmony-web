@@ -491,13 +491,13 @@ export type ChatEvent =
 	| { type: 'reactionAdded'; channel_id: string; message_id: string; tag: string; emoji: string | null; pictures?: EmojiPicture[]; fid: string; count: number }
 	| { type: 'reactionRemoved'; channel_id: string; message_id: string; tag: string; fid: string; count: number }
 	| { type: 'typing'; channel_id: string; fid: string; until: number }
-	| { type: 'presence'; fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }
+	| { type: 'presence'; fid: string; status: string; host?: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }
 	| { type: 'statusUpdated'; status: RawUserStatus }
 	| { type: 'pinsChanged'; channel_id: string }
 	| { type: 'expressionsChanged'; community_id: string }
 	| { type: 'webhooksChanged'; community_id: string }
 	| { type: 'commandsUpdated'; community_id: string; bot: string; commands: BotCommands['commands'] }
-	| { type: 'ready'; host: string; presences: { fid: string; status: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
+	| { type: 'ready'; host: string; presences: { fid: string; status: string; host?: string; custom_status?: RawCustomStatus | null; activity?: RawActivity | null }[] }
 	| { type: 'readStateUpdated'; state: ReadState }
 	| { type: 'spacesUpdated'; items: Space[] }
 	| { type: 'notificationSettingsUpdated'; scope: 'community' | 'channel'; id: string; community_id: string | null; level: 'all' | 'mentions' | 'none' | null; muted_until: number | null }

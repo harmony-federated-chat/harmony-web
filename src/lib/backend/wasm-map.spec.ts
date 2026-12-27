@@ -317,6 +317,20 @@ describe('events', () => {
 
 	const me = { fid: ME, sessionId: 'me-session' };
 
+	it('a community emoji of a status keeps the host it is from, and one that names no community is only its name', () => {
+		const id = '01J8ZQ4X9K7M3N5P2R6S8T0V1W';
+		const status = (community_id: string) => ({ custom: { emoji: { custom: { community_id, id, name: 'dog' } } }, activity: null });
+		const of = (community_id: string) => {
+			const s = status(community_id);
+			const events = toEvents({ type: 'presence', fid: BOB, status: 'online', host: 'b.example', custom_status: s.custom, activity: null }, me);
+			return events[1] && 'status' in events[1] ? (events[1] as { status: unknown }).status : undefined;
+		};
+		expect(of(id)).toEqual({ custom: { emoji: { custom: { communityId: id, id, name: 'dog', host: 'b.example' } }, text: '' }, activity: null });
+		expect(of('evil.example')).toEqual({ custom: { emoji: { unicode: ':dog:' }, text: '' }, activity: null });
+		const ready = toEvents({ type: 'ready', host: 'b.example', presences: [{ fid: BOB, status: 'online', host: 'c.example', custom_status: status(id).custom }] }, me);
+		expect(JSON.stringify(ready)).toContain('"host":"c.example"');
+	});
+
 	it('turns new and decrypted messages into created messages (replaced by id)', () => {
 		expect(toEvents({ type: 'messageCreated', message: wire() }, me)).toEqual([
 			{ type: 'message.created', message: toMessage(wire()) }

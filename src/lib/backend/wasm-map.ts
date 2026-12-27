@@ -334,13 +334,13 @@ export function toEvents(e: W.ChatEvent, me: { fid: string; sessionId: string })
 				.filter((p) => p.fid !== me.fid)
 				.flatMap((p) => [
 					{ type: 'presence' as const, userId: p.fid, presence: toPresence(p.status) },
-					{ type: 'status' as const, userId: p.fid, status: toStatus({ custom: p.custom_status ?? null, activity: p.activity ?? null }) }
+					{ type: 'status' as const, userId: p.fid, status: toStatus({ custom: p.custom_status ?? null, activity: p.activity ?? null }, p.host || e.host) }
 				]);
 		case 'presence': {
 			const presence: BackendEvent = { type: 'presence', userId: e.fid, presence: toPresence(e.status) };
 			// Its own custom status comes with `statusUpdated`; `offline` about oneself carries none.
 			if (e.fid === me.fid) return [presence];
-			return [presence, { type: 'status', userId: e.fid, status: toStatus({ custom: e.custom_status ?? null, activity: e.activity ?? null }) }];
+			return [presence, { type: 'status', userId: e.fid, status: toStatus({ custom: e.custom_status ?? null, activity: e.activity ?? null }, e.host) }];
 		}
 		case 'statusUpdated':
 			return [{ type: 'status', userId: me.fid, status: toStatus(e.status) }];
@@ -445,14 +445,21 @@ export const toBackupStatus = (s: W.VaultStatus): BackupStatus => ({
 	}))
 });
 
-/** A status as the app has it (desktop `map::status_from`). */
-export function toStatus(s: W.RawUserStatus): UserStatus {
+/** An id of the host's: what a community emoji of a status must be named by before anything is
+ * fetched for it. */
+const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/i;
+
+/** A status as the app has it (desktop `map::status_from`); `host`: the server it is from. */
+export function toStatus(s: W.RawUserStatus, host?: string): UserStatus {
 	const c = s.custom;
-	const emoji: StatusEmoji | null = !c?.emoji
+	const raw = c?.emoji;
+	const emoji: StatusEmoji | null = !raw
 		? null
-		: 'unicode' in c.emoji
-			? { unicode: c.emoji.unicode }
-			: { custom: { communityId: c.emoji.custom.community_id, id: c.emoji.custom.id, name: c.emoji.custom.name } };
+		: 'unicode' in raw
+			? { unicode: raw.unicode }
+			: ULID.test(raw.custom.community_id) && ULID.test(raw.custom.id)
+				? { custom: { communityId: raw.custom.community_id, id: raw.custom.id, name: raw.custom.name, ...(host ? { host } : {}) } }
+				: { unicode: `:${raw.custom.name}:` };
 	const custom = c && (emoji || c.text) ? { emoji, text: c.text ?? '', ...(c.expires_at ? { expiresAt: c.expires_at } : {}) } : null;
 	return { custom, activity: s.activity ?? null };
 }

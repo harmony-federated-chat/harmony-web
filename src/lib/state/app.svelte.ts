@@ -2991,15 +2991,17 @@ export class AppState {
 		return s ? statusParts(s, Date.now()) : null;
 	}
 
-	/** The picture of a community emoji in a status. It is asked only of the host the status came
-	 * from: that of its community if this account is in it, else the own server, if no other is in
-	 * use (the status does not say which it came from). */
+	/** The picture of a community emoji in a status: from its community if this account is in it,
+	 * else from the server whose status named it. */
 	statusPictureRef(emoji: StatusEmoji): PictureRef | undefined {
 		if (!('custom' in emoji)) return undefined;
-		const { communityId, id } = emoji.custom;
-		const home = domainOf(this.meId ?? '');
-		const elsewhere = () => this.communities.some((c) => this.hostOfCommunity(c.id)) || this.dms.some((d) => d.host && d.host !== home);
-		return this.community(communityId) || !elsewhere() ? { community: communityId, expression: id } : undefined;
+		const { communityId, id, host } = emoji.custom;
+		return { community: this.community(communityId) ? communityId : (host ?? communityId), expression: id };
+	}
+
+	/** The server of a status emoji's community, if it is not the own one. */
+	statusEmojiHost(emoji: StatusEmoji): string | undefined {
+		return ('custom' in emoji && this.hostOfCommunity(emoji.custom.communityId)) || undefined;
 	}
 
 	/** Loads the own status at start. */

@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- A community emoji as status shows its picture instead of `:name:`, and "Set status" offers the emoji of all communities, each saved with its own.
+- A community emoji as status shows its picture instead of `:name:`, and "Set status" offers the emoji of all communities, each saved with its own. The picture shows also while other servers are in use and for communities you are not in, and "Set status" says when it is a picture only on another server.
 
 ### Changed
 

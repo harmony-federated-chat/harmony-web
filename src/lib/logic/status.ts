@@ -21,7 +21,8 @@ export const MAX_TEXT = 128;
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 
-export type StatusEmoji = { unicode: string } | { custom: { communityId: string; id: string; name: string } };
+/** `host`: the server whose status named the community emoji, where its picture is (none: the own). */
+export type StatusEmoji = { unicode: string } | { custom: { communityId: string; id: string; name: string; host?: string } };
 export type ActivityKind = 'playing' | 'listening' | 'watching' | 'working_on';
 
 export interface CustomStatus {

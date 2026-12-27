@@ -25,3 +25,22 @@ test('a community emoji set as status is a picture, chosen with no community ope
 	await line.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-status-shown.png` });
 });
+
+test('the picture shows in the member list', async ({ page }, info) => {
+	await page.goto('/channels/@me');
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Communities', exact: true }).click();
+	await page.getByRole('group', { name: 'Channels' }).getByRole('link').first().click();
+	await expect(page.getByRole('log')).toBeVisible();
+	await page.waitForFunction(() => Object.values((window as any).__app.expressions).some((x: any) => x.emoji.length));
+	await page.evaluate(() => {
+		const app = (window as any).__app;
+		const [communityId, x] = Object.entries<any>(app.expressions).find(([, x]) => x.emoji.length)!;
+		const custom = { communityId, id: x.emoji[0].id, name: x.emoji[0].name };
+		app.handleEvent({ type: 'status', userId: 'u-cy', status: { custom: { emoji: { custom }, text: 'Around' }, activity: null } });
+	});
+	await page.getByRole('button', { name: 'Toggle member list' }).click();
+	const row = page.getByRole('button', { name: /^Cy Okafor, .*open profile/ });
+	await expect(row.getByRole('img', { name: /^:.+:$/ })).toBeVisible();
+	await row.scrollIntoViewIfNeeded();
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-status-members.png` });
+});

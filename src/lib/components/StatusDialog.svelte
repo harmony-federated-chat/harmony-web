@@ -53,6 +53,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<EmojiPicker label="Status emoji" onpick={pickEmoji} onclose={() => (picking = false)} />
 		{/if}
 		{#if ui.form.emoji}
+			{#if app.statusEmojiHost(ui.form.emoji)}
+				<p class="note">Shown as a picture only on {app.statusEmojiHost(ui.form.emoji)}</p>
+			{/if}
 			<button type="button" class="link" onclick={() => (ui.form.emoji = null)}>Remove the emoji</button>
 		{/if}
 		<small class:over={charsLeft(ui.form) < 0}>{charsLeft(ui.form)} of {MAX_TEXT} characters left</small>
