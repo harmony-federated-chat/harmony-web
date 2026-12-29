@@ -184,6 +184,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		return list;
 	});
 
+	/** Only in the sheet: a finger selects no text, as it opens the sheet. */
+	const copy: Action = { label: 'Copy text', icon: 'copy', run: () => void navigator.clipboard?.writeText(app.textOf(message)).catch(() => {}) };
+	const sheetActions = $derived(message.content && message.delivery !== 'problem' ? [actions[0], copy, ...actions.slice(1)] : actions);
+
 	async function showQuote() {
 		onshowreplied?.();
 		await tick();
@@ -424,7 +428,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{/each}
 				<button class="icon-btn" data-picker-toggle aria-label="Add reaction" onclick={() => (sheetPicker = true)}><Icon name="smile" /></button>
 			</div>
-			{#each actions as action (action.label)}
+			{#each sheetActions as action (action.label)}
 				<button class="sheet-action" onclick={(e) => fromSheet(() => action.run(e))}>
 					<Icon name={action.icon} />
 					<span>{action.label}</span>
@@ -710,6 +714,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.attachments .btn {
 		-webkit-user-select: none;
 		user-select: none;
+	}
+	/* A finger held on a message opens its actions, where the browser would select a word. */
+	@media (pointer: coarse) {
+		.msg {
+			-webkit-user-select: none;
+			user-select: none;
+			-webkit-touch-callout: none;
+		}
+		.edit {
+			-webkit-user-select: text;
+			user-select: text;
+		}
 	}
 	.toolbar {
 		position: absolute;

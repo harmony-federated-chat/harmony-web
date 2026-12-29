@@ -3,9 +3,10 @@
 
 /** A finger (or pen) held still on a message. */
 
-export const LONG_PRESS_MS = 500;
+/** Before Android's own long press begins (400 to 500 ms), which would take the finger. */
+export const LONG_PRESS_MS = 380;
 /** How far (px) the finger may move and still be held still: more is a scroll or a swipe. */
-const SLOP = 10;
+const SLOP = 16;
 
 export interface Contact {
 	pointerId: number;

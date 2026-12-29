@@ -89,11 +89,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		app.phoneView = null;
 	});
 
-	// Swipe right from the left edge opens the drawer; swipe left closes it.
+	// Swipe right opens the drawer, from anywhere: the edge is Android's Back. Swipe left closes it.
 	function onswipe(s: Swipe) {
 		if (!phone) return;
 		if (app.navOpen && s.dir === 'left') app.navOpen = false;
-		else if (!app.navOpen && s.dir === 'right' && s.fromLeftEdge && !app.lanes.panel) app.navOpen = true;
+		else if (!app.navOpen && s.dir === 'right' && !app.lanes.panel) app.navOpen = true;
 	}
 
 	function onkeydown(e: KeyboardEvent) {

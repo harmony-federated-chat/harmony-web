@@ -122,8 +122,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	function onswipe(s: Swipe) {
 		if (lanes.wide) return;
 		const panel = lanes.panel as Lane | null;
-		if (panel && s.dir === 'right') lanes.close(panel);
-		else if (!panel && (isChannel || isGroup) && s.dir === 'left' && s.fromRightEdge) lanes.open('members');
+		if (panel && s.dir === 'right') {
+			lanes.close(panel);
+			return true;
+		}
+		if (!panel && (isChannel || isGroup) && s.dir === 'left' && s.fromRightEdge) lanes.open('members');
 	}
 	const LABELS: Record<string, string> = { threads: 'Threads', pins: 'Pinned messages', members: 'Members' };
 </script>

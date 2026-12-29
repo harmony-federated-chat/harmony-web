@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The phone shell on the mock backend: bottom tabs, drawers by tap and by swipe, no overflow.
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
 import { mkdirSync } from 'node:fs';
 
@@ -120,6 +120,51 @@ test('the navigation drawer opens and closes by tap and by swipe', async ({ page
 	await expect(drawer).toBeVisible();
 	await swipe(page, [w * 0.6, 400], [20, 405]);
 	await expect(drawer).toBeHidden();
+	// Away from the edge, which is Android's Back.
+	await openChannel(page);
+	await swipe(page, [w * 0.35, 400], [w * 0.9, 410]);
+	await expect(drawer).toBeVisible();
+});
+
+test('a finger held on a message opens its actions, also on a picture, and selects no text', async ({ page, context }, info) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await openChannel(page);
+	const png = await page.evaluate(() => {
+		const c = Object.assign(document.createElement('canvas'), { width: 300, height: 200 });
+		c.getContext('2d')!.fillRect(0, 0, 300, 200);
+		return c.toDataURL('image/png').split(',')[1];
+	});
+	await page.locator('input[type=file]').first().setInputFiles({ name: 'board.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+	const box = page.getByRole('textbox', { name: /^Message/ });
+	await box.fill('Hold **these words** here');
+	await box.press('Enter');
+	const sheet = page.getByRole('dialog', { name: 'Message actions' });
+	const cdp = await context.newCDPSession(page);
+	const hold = async (what: Locator) => {
+		await what.scrollIntoViewIfNeeded();
+		const b = (await what.boundingBox())!;
+		const at = (dx: number) => [{ x: b.x + b.width / 2 + dx, y: b.y + b.height / 2, id: 1 }];
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+		// A finger is never quite still.
+		await page.waitForTimeout(150);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(12) });
+		await expect(sheet).toBeVisible({ timeout: 2000 });
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await page.waitForTimeout(300);
+		await expect(sheet).toBeVisible();
+		expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+	};
+	const words = page.getByText('these words').last();
+	expect(await words.evaluate((e) => getComputedStyle(e).userSelect)).toBe('none');
+	await hold(page.getByRole('button', { name: 'View board.png' }));
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-hold.png` });
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('dialog', { name: 'board.png' })).toBeHidden();
+	await hold(words);
+	await sheet.getByRole('button', { name: 'Copy text' }).click();
+	await expect(sheet).toBeHidden();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Hold these words here');
 });
 
 test('the menu button of a channel lies in its row', async ({ page }, info) => {
@@ -169,6 +214,8 @@ test('the member list is a drawer, by tap and by swipe', async ({ page }, info) 
 	await expect(members).toBeVisible();
 	await swipe(page, [w * 0.6, 400], [w - 10, 405]);
 	await expect(members).toBeHidden();
+	await page.waitForTimeout(300);
+	await expect(page.locator('.nav'), 'one swipe does one thing').toBeHidden();
 	await noOverflow(page);
 });
 

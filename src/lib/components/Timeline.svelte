@@ -81,8 +81,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	// A finger held on a message opens its actions. One pair of listeners for the whole list.
 	const press = new LongPress();
-	/** What a finger held on keeps to the browser: links, pictures and buttons have their own. */
-	const OWN = 'a, button, input, textarea, select, img, video, audio, summary';
+	/** What a finger held on keeps for itself: links have the browser's menu, buttons their own. */
+	const OWN = 'a, button, input, textarea, select, video, audio, summary';
+	/** Whether a finger held on `target` is for the message. A picture opens on a tap, no more. */
+	const holds = (target: Element) => !!target.closest('.msg') && (!!target.closest('.thumb') || !target.closest(OWN));
 
 	function pointerdown(e: PointerEvent) {
 		userMoves();
@@ -90,7 +92,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		const target = e.target as Element;
 		const msg = target.closest('.msg');
 		// An existing selection is being worked on.
-		if (!msg || target.closest(OWN) || getSelection()?.isCollapsed === false) return press.cancel();
+		if (!msg || !holds(target) || getSelection()?.isCollapsed === false) return press.cancel();
 		press.down(e, () => msg.querySelector<HTMLElement>('[data-sheet]')?.click());
 	}
 
@@ -112,7 +114,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** The browser's own menu would open over the sheet. */
 	function contextmenu(e: Event) {
 		const target = e.target as Element;
-		if ((e.currentTarget as HTMLElement).hasAttribute('data-touch') && target.closest('.msg') && !target.closest(OWN)) e.preventDefault();
+		if ((e.currentTarget as HTMLElement).hasAttribute('data-touch') && holds(target)) e.preventDefault();
 	}
 	onDestroy(() => press.cancel());
 

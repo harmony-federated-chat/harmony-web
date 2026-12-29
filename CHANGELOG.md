@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On a phone a message held with a finger opens its menu reliably, also on a picture, and no text is selected instead; the menu has "Copy text".
+- On a phone a swipe to the right anywhere in a chat opens the communities and channels. It had to begin at the edge, which is Back on Android.
 - "New version available" goes away after Reload also when the browser is slow to let the new version take over, as on a phone: the page is the new version at once.
 - Names in the chat have the colour of the person's highest role with one, as in the desktop app. Pale and dark colours are adjusted so that they can be read in both themes.
 - The Roles page of the community settings fits a phone: the list first, and a role opens on its own with a way back.
