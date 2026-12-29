@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Names in the chat have the colour of the person's highest role with one, as in the desktop app. Pale and dark colours are adjusted so that they can be read in both themes.
+- The Roles page of the community settings fits a phone: the list first, and a role opens on its own with a way back.
 - A message in an open conversation counts as read only while the window is in use. The phone's notification then shows who wrote and what, where it said only that something came. One about messages that were read elsewhere goes by itself.
 - "Is this still your profile?" no longer closes by itself, and its notice no longer goes away, when an older answer comes in after the question.
 - Voice channels can be dragged into another order (with "manage channels").

@@ -4,7 +4,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { useApp } from '../state/context';
-	import { groupMembers } from '../logic/members';
+	import { groupMembers, nameColor } from '../logic/members';
 	import Avatar from './Avatar.svelte';
 	import { presenceWord } from '../logic/status';
 
@@ -23,9 +23,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const shown = (userId: string) => app.shownIn(communityId ?? dmId, userId);
 	const roleColor = (userId: string) => {
 		const r = communityId ? app.roster[communityId] : undefined;
-		const member = r?.members.find((m) => m.userId === userId);
-		const roles = (r?.roles ?? []).filter((x) => member?.roleIds.includes(x.id) && x.color);
-		return roles.sort((a, b) => a.position - b.position)[0]?.color;
+		return r && nameColor(r.roles, r.members, userId);
 	};
 
 	import StatusLine from './StatusLine.svelte';
@@ -46,7 +44,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						>
 							<Avatar id={shown(u.id).seed} name={shown(u.id).name} size={32} presence={u.presence} picture={shown(u.id).picture} />
 							<span class="text">
-								<span class="name" style:color={roleColor(u.id)}>{shown(u.id).name}</span>
+								<span class="name" class:role-name={!!roleColor(u.id)} style:--role={roleColor(u.id)}>{shown(u.id).name}</span>
 								{#if (app.statusLineOf(u.id) ?? u.statusText) && u.presence !== 'offline'}
 									<small><StatusLine userId={u.id} fallback={u.statusText} /></small>
 								{/if}

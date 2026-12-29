@@ -47,6 +47,14 @@ export function groupMembers(
 	return groups;
 }
 
+/** A member's name colour in a community: that of their highest role with a colour (desktop `role_color`). */
+export function nameColor(roles: Role[], members: Member[], userId: Id): string | undefined {
+	const has = members.find((m) => m.userId === userId)?.roleIds ?? [];
+	let top: Role | undefined;
+	for (const r of roles) if (r.color && has.includes(r.id) && (!top || r.position < top.position)) top = r;
+	return top?.color;
+}
+
 export function initials(name: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean);
 	if (parts.length === 0) return '?';

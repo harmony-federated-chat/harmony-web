@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { describe, expect, it } from 'vitest';
-import { groupMembers, hueFor, initials } from './members';
+import { groupMembers, hueFor, initials, nameColor } from './members';
 import type { Member, Role, User } from '../backend/types';
 
 const u = (id: string, displayName: string, presence: User['presence']): User => ({
@@ -63,5 +63,26 @@ describe('hueFor', () => {
 	it('gives the colours the desktop gives', () => {
 		const vectors = { 'alice@chat.example': 284, 'zoë@bücher.example': 210, '🦊fox@chat.example': 131, 'persona:work': 55 };
 		for (const [seed, hue] of Object.entries(vectors)) expect(hueFor(seed), seed).toBe(hue);
+	});
+});
+
+describe('nameColor', () => {
+	const colored: Role[] = [
+		{ id: 'low', name: 'Low', position: 2, hoist: false, color: '#0000ff' },
+		{ id: 'high', name: 'High', position: 1, hoist: false, color: '#ff0000' },
+		{ id: 'top', name: 'Top', position: 0, hoist: true }
+	];
+	const members: Member[] = [
+		{ userId: 'a', roleIds: ['low', 'high', 'top'] },
+		{ userId: 'b', roleIds: ['top'] }
+	];
+
+	it('is that of the highest role that has a colour', () => {
+		expect(nameColor(colored, members, 'a')).toBe('#ff0000');
+	});
+
+	it('is none without a coloured role, or for somebody who is no member', () => {
+		expect(nameColor(colored, members, 'b')).toBeUndefined();
+		expect(nameColor(colored, members, 'c')).toBeUndefined();
 	});
 });

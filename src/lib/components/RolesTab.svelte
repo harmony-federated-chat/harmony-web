@@ -8,6 +8,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { GROUPS, PALETTE, canEdit, canGrant, hexOf, isEveryone, moved } from '../logic/roles.svelte';
 
 	let { tab }: { tab: RolesTab } = $props();
+	/** Without room for both, the list or the chosen role shows; this is the role. */
+	let open = $state(false);
 	const selected = $derived(tab.selectedRole());
 	const draft = $derived(selected ? tab.draftOf(selected) : null);
 	const editable = $derived(!!selected && canEdit(tab.set, selected) && !tab.busy);
@@ -18,11 +20,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <h3>Roles</h3>
 <p class="muted">Roles give people a colour and permissions. A role can only be changed by people whose highest role is above it.</p>
 {#if tab.notice}<p class="notice" role="status">{tab.notice}</p>{/if}
-<div class="cols">
+<div class="room">
+<div class="cols" class:open={open && !!selected}>
 	<ul class="list" aria-label="Roles">
 		{#each tab.set.roles as r (r.id)}
 			<li class="item" class:selected={tab.selected === r.id}>
-				<button class="role" onclick={() => tab.select(r.id)} aria-pressed={tab.selected === r.id}>
+				<button class="role" onclick={() => (tab.select(r.id), (open = true))} aria-pressed={tab.selected === r.id}>
 					<span class="dot" style:background={css(r.color)}></span>
 					<span class="who">
 						<span>{r.name}{tab.dirty(r) ? '  •' : ''}</span>
@@ -53,6 +56,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	{#if selected && draft}
 		<div class="editor">
+			<button class="btn back" onclick={() => (open = false)}>‹ All roles</button>
 			<h4>{selected.name}</h4>
 			{#if !canEdit(tab.set, selected)}
 				<p class="muted">This role is at or above your highest role, so you can look but not change it.</p>
@@ -112,6 +116,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{:else}
 		<p class="muted">Choose a role.</p>
 	{/if}
+</div>
 </div>
 
 <style>
@@ -215,8 +220,29 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		flex: 1;
 		min-width: 0;
 	}
+	.back {
+		display: none;
+	}
+	.room {
+		container-type: inline-size;
+	}
+	@container (max-width: 34rem) {
+		.list {
+			flex: 1;
+			width: auto;
+			min-width: 0;
+		}
+		.cols.open .list,
+		.cols:not(.open) .editor {
+			display: none;
+		}
+		.back {
+			display: inline-block;
+		}
+	}
 	.bar {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.5rem;
 		margin-bottom: 0.8rem;

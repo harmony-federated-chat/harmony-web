@@ -98,6 +98,16 @@
 	box-sizing: border-box;
 }
 
+/* A name in its role's colour (`--role`, chosen by people), kept light enough on the dark theme and
+   dark enough on the light one to be read. */
+:root .role-name.role-name {
+	color: var(--role);
+	color: oklch(from var(--role) max(l, 0.7) c h);
+}
+:root[data-theme='light'] .role-name.role-name {
+	color: oklch(from var(--role) min(l, 0.52) c h);
+}
+
 html,
 body {
 	height: 100%;

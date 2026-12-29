@@ -15,6 +15,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { emojiLabel, parseToken } from '../logic/expressions';
 	import Avatar from './Avatar.svelte';
 	import EmojiPicker from './EmojiPicker.svelte';
+	import { nameColor } from '../logic/members';
 	import { popPanel } from '../logic/pop-menu';
 	import ExprPicture from './ExprPicture.svelte';
 	import DeviceNote from './DeviceNote.svelte';
@@ -50,6 +51,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { clockTime, dateAndTime } from '../logic/time';
 	const mine = $derived(message.authorId === app.me?.id);
 	const community = $derived(app.communityOf(message.conversationId));
+	/** The author's role colour in the community; a conversation has no roles, a webhook no member. */
+	const color = $derived.by(() => {
+		const r = !compact && !message.webhook && community ? app.roster[community] : undefined;
+		return r && nameColor(r.roles, r.members, message.authorId);
+	});
 	const quick = $derived(app.quickReactions(message.conversationId));
 	const sticker = $derived(message.sticker && community ? app.pickerStickers(message.conversationId).find((x) => x.id === message.sticker) : undefined);
 
@@ -231,7 +237,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 						<strong class="author">{author.name}</strong>
 						<span class="hooked" title="Posted by a webhook. It is not encrypted.">Webhook</span>
 					{:else}
-						<button class="author" onclick={(e) => app.openProfile(message.authorId, community, message.conversationId, e.currentTarget.getBoundingClientRect())} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, community ?? null, e.clientX, e.clientY, message.conversationId))}>{author.name}</button>
+						<button class="author" class:role-name={!!color} style:--role={color} onclick={(e) => app.openProfile(message.authorId, community, message.conversationId, e.currentTarget.getBoundingClientRect())} oncontextmenu={(e) => (e.preventDefault(), app.manage.openUserMenu(message.authorId, community ?? null, e.clientX, e.clientY, message.conversationId))}>{author.name}</button>
 					{/if}
 					<time datetime={new Date(message.createdAt).toISOString()} title={dateAndTime(message.createdAt)}>
 						{clockTime(message.createdAt)}

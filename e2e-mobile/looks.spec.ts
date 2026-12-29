@@ -289,3 +289,52 @@ test('an emoji picker is not cut off by a narrow conversation', async ({ page })
 	await picker.getByRole('button', { name: 'grinning', exact: true }).first().click();
 	await expect(picker).toBeHidden();
 });
+
+test('the community settings fit a phone, and a role opens on its own there', async ({ page }) => {
+	await openChannel(page);
+	await fromCommunity(page, 'Community settings');
+	await page.setViewportSize({ width: 390, height: 800 });
+	const settings = page.getByRole('dialog', { name: 'Community settings' });
+	const tabs = settings.getByRole('navigation').getByRole('button');
+	for (let i = 0; i < (await tabs.count()); i++) {
+		const label = (await tabs.nth(i).textContent())!.trim();
+		await tabs.nth(i).click();
+		await expect(settings.getByText(/^Loading/)).toHaveCount(0);
+		const over = await settings.locator('section').first().evaluate((s) => s.scrollWidth - s.clientWidth);
+		expect.soft(over, `"${label}" is wider than its place`).toBeLessThanOrEqual(0);
+		await page.screenshot({ path: `${SHOTS}/settings-phone-${i}.png` });
+	}
+	await settings.getByRole('button', { name: 'Roles', exact: true }).click();
+	const list = settings.getByRole('list', { name: 'Roles' });
+	const name = settings.getByRole('textbox', { name: 'Name', exact: true });
+	await expect(list).toBeVisible();
+	await expect(name).toBeHidden();
+	await settings.getByRole('button', { name: /Moderator/ }).first().click();
+	await expect(name).toHaveValue('Moderator');
+	await expect(list).toBeHidden();
+	const over = await settings.locator('section').first().evaluate((s) => s.scrollWidth - s.clientWidth);
+	expect(over, 'the role is wider than its place').toBeLessThanOrEqual(0);
+	await page.screenshot({ path: `${SHOTS}/settings-phone-role.png` });
+	await settings.getByRole('button', { name: 'All roles' }).click();
+	await expect(list).toBeVisible();
+	// On a wide window both stand side by side, without the way back.
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(list).toBeVisible();
+	await expect(name).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'All roles' })).toBeHidden();
+});
+
+test("names in the chat have their role's colour, readable in both themes", async ({ page }) => {
+	await openChannel(page);
+	const log = page.getByRole('log');
+	const colours = () => log.locator('.author').evaluateAll((all) => [...new Set(all.map((a) => getComputedStyle(a).color))]);
+	const text = () => log.evaluate((l) => getComputedStyle(l).color);
+	await expect.poll(async () => (await colours()).length).toBeGreaterThan(1);
+	const dark = await colours();
+	const plain = await text();
+	expect(dark.some((c) => c !== plain)).toBe(true);
+	await page.screenshot({ path: `${SHOTS}/name-colours-dark.png` });
+	await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+	await page.screenshot({ path: `${SHOTS}/name-colours-light.png` });
+	expect(await colours()).not.toEqual(dark);
+});
