@@ -167,6 +167,46 @@ test('a finger held on a message opens its actions, also on a picture, and selec
 	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Hold these words here');
 });
 
+test('an edit is saved or left with a button: a phone has no Escape key', async ({ page, context }, info) => {
+	await openChannel(page);
+	const box = page.getByRole('textbox', { name: /^Message/ });
+	await box.fill('a typo heer');
+	await box.press('Enter');
+	const msg = page.locator('.msg', { hasText: 'a typo' }).last();
+	const edit = page.getByRole('textbox', { name: 'Edit message' });
+	const cdp = await context.newCDPSession(page);
+	const sheet = page.getByRole('dialog', { name: 'Message actions' });
+	const startEdit = async () => {
+		// Again while the message is still on its way: it has no actions yet.
+		await expect(async () => {
+			const b = (await msg.locator('.text').boundingBox())!;
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 20, y: b.y + b.height / 2, id: 1 }] });
+			const open = await sheet.waitFor({ timeout: 1500 }).then(() => true, () => false);
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			expect(open).toBe(true);
+		}).toPass({ timeout: 10_000 });
+		await page.waitForTimeout(300);
+		await sheet.getByRole('button', { name: 'Edit message' }).tap();
+		await expect(edit).toBeFocused();
+	};
+	await startEdit();
+	await expect(page.getByText('Escape to cancel')).toBeHidden();
+	const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+	expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-edit.png` });
+	await edit.fill('a typo gone');
+	await cancel.tap();
+	await expect(edit).toHaveCount(0);
+	await expect(msg).toContainText('a typo heer');
+	// The keyboard does not come up again.
+	await expect(box).not.toBeFocused();
+	await startEdit();
+	await edit.fill('a typo here');
+	await page.getByRole('button', { name: 'Save', exact: true }).tap();
+	await expect(edit).toHaveCount(0);
+	await expect(msg).toContainText('a typo here');
+});
+
 test('the menu button of a channel lies in its row', async ({ page }, info) => {
 	await openChannel(page);
 	await tab(page, 'Communities').click();

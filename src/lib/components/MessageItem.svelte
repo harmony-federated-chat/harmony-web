@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { pushState } from '$app/navigation';
 	import type { Attachment, Message } from '../backend/types';
 	import { useApp } from '../state/context';
-	import { focusAtEnd, paneField } from '../field';
+	import { focusAtEnd, paneField, touchScreen } from '../field';
 	import { blockedLine, focusShown, showLabel } from '../logic/blocks';
 	import { hasReacted, reactionCount, reactionKey } from '../logic/reactions';
 	import { MAX_PREVIEW_BYTES, isImage, previewFrame, uploaded } from '../logic/files';
@@ -103,7 +103,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** Back to the text field, once the one that edited is gone. */
 	function stopEdit() {
 		delete app.edits[editKey];
-		paneField(root)?.focus();
+		// On a phone that would bring the keyboard up again.
+		if (!touchScreen()) paneField(root)?.focus();
 	}
 
 	/** The field stays open until the server has the edit: a refused one keeps its text. */
@@ -252,7 +253,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 			{#if editing}
 				<textarea class="input edit" value={draft} oninput={(e) => app.typeEdit(editKey, message.conversationId, e.currentTarget.value, e.currentTarget.selectionStart)} onkeydown={onEditKey} readonly={saving} rows="2" aria-label="Edit message" use:focusAtEnd></textarea>
-				<small class="hint">Enter to save, Escape to cancel</small>
+				<div class="edit-actions">
+					<button class="btn primary" disabled={saving} onclick={saveEdit}>Save</button>
+					<button class="btn" disabled={saving} onclick={stopEdit}>Cancel</button>
+					<small class="hint">Enter to save, Escape to cancel</small>
+				</div>
 			{:else if message.delivery === 'problem'}
 				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->
 				<p class="text problem" title={message.problem}>{message.content}</p>
@@ -704,6 +709,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.edit {
 		resize: vertical;
 		min-height: 3rem;
+		/* Scrolled into view above a phone's keyboard, its buttons come along. */
+		scroll-margin-bottom: 4rem;
+	}
+	.edit-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin-top: 0.35rem;
+	}
+	.edit-actions .btn {
+		padding: 0.2rem 0.7rem;
 	}
 	.hint {
 		color: var(--text-faint);
@@ -725,6 +742,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		.edit {
 			-webkit-user-select: text;
 			user-select: text;
+		}
+		/* No Escape key there: the buttons are big enough for a finger, the hint is of no use. */
+		.edit-actions .btn {
+			min-height: 2.75rem;
+			padding: 0.5rem 1.1rem;
+		}
+		.edit-actions .hint {
+			display: none;
 		}
 	}
 	.toolbar {
