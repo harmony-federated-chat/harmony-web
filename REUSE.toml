@@ -8,6 +8,7 @@ path = [
     "package.json",
     "package-lock.json",
     "tsconfig.json",
+    "src/service-worker/tsconfig.json",
     ".npmrc",
     "static/**",
     ".github/**",
