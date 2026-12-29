@@ -28,7 +28,6 @@ jobs:
         with:
           repository: harmony-federated-chat/harmony
           ref: main
-          ssh-key: ${{ secrets.HARMONY_CORE_DEPLOY_KEY }}
           path: harmony
       - uses: dtolnay/rust-toolchain@master
         with:

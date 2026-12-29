@@ -12,6 +12,10 @@ The built app (`build/`) is served by the Harmony server: the server image of th
 [harmony](https://github.com/harmony-federated-chat/harmony) repository takes this repository as a build context
 (`make image` there, with this checkout next to it).
 
+> **Early test version.** Harmony has had no outside security audit, and its protocols may still change.
+> Please don't use it for anything sensitive yet. Found a security problem? Report it privately with
+> "Report a vulnerability" on this repository's Security tab.
+
 ## Build and test
 
 Needs Node 26 and npm.
@@ -30,15 +34,14 @@ The app runs on the Harmony client library, the `harmony-wasm` crate of the harm
 WebAssembly (sign-in, encryption, chat). It is not committed here; build it from a sibling checkout:
 
 ```sh
-git clone git@github.com:harmony-federated-chat/harmony.git ../harmony
+git clone https://github.com/harmony-federated-chat/harmony.git ../harmony
 scripts/build-wasm.sh            # writes src/lib/wasm/ and src/lib/wasm-highlight/ (gitignored)
 ```
 
 `npm ci`, `check` and `test` work without it. `npm run dev` without it, or with `?mock` in the URL or
 `VITE_BACKEND=mock`, uses the in-memory mock backend. A release build (`npm run build`) without the
 package refuses to start. The server image of the harmony repository (`make image`) builds the package
-and the app with it. In CI, the `wasm` job checks out harmony (private: needs the
-`HARMONY_CORE_DEPLOY_KEY` secret) and builds it.
+and the app with it. In CI, the `wasm` job checks out harmony and builds it.
 
 ## End-to-end test
 
@@ -50,16 +53,16 @@ passkey (PRF, on a virtual authenticator), then the messaging features, sessions
 card with Message, a bio, avatar and status seen by another user, a sign-in with a code from another device,
 and the data export. Everything runs in podman; `E2E_KEEP=1` leaves the stack up.
 
-## Feature parity with the desktop client
+## The same features in both apps
 
-The desktop client (`harmony-desktop`) and the web client (`harmony-web`) have the same features. Until the web client catches up (task F2), the desktop client is the reference it ports from. After that, a feature added, changed or removed in one client goes into the other in the same change. The only exceptions are features the other platform can't support, and those are listed with the reason in the parity checklist.
+The desktop app and the web app have the same features. A feature added, changed or removed in one goes into the
+other in the same change, except where the platform can't support it.
 
 ## Other repositories
 
 [harmony](https://github.com/harmony-federated-chat/harmony),
 [harmony-spec](https://github.com/harmony-federated-chat/harmony-spec),
 [harmony-desktop](https://github.com/harmony-federated-chat/harmony-desktop),
-[harmony-deploy](https://github.com/harmony-federated-chat/harmony-deploy),
-[harmony-design](https://github.com/harmony-federated-chat/harmony-design).
+[harmony-deploy](https://github.com/harmony-federated-chat/harmony-deploy).
 
 Licence: Apache-2.0 OR MIT.
