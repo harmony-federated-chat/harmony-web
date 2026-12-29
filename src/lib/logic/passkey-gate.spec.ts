@@ -114,22 +114,31 @@ describe('nobody without a passkey', () => {
 		expect(t.opened).toEqual(['https://id.example/account']);
 	});
 
-	it('says what to do when the server refuses a link for good or for now, and opens no page', async () => {
-		for (const [name, text] of [
-			['PasskeyLinkForAdmin', "Administrators can't add their first passkey here. Ask another administrator for a sign-in link, or get one on the server (see the README)."],
-			['PasskeyLinkLimited', 'Wait a minute and try again.']
-		]) {
-			const t = setup();
-			await t.gate.check();
-			t.fail(name);
-			await t.gate.add();
-			expect(t.opened).toEqual([]);
-			expect(t.closed()).toBe(1);
-			expect(t.ui).toMatchObject({ waiting: false, refused: text });
-			t.answer('https://id.example/lc/once');
-			await t.gate.add();
-			expect(t.ui).toMatchObject({ waiting: true, refused: '' });
-		}
+	it('says when to try again after too many links, and opens no page', async () => {
+		const t = setup();
+		await t.gate.check();
+		t.fail('PasskeyLinkLimited');
+		await t.gate.add();
+		expect(t.opened).toEqual([]);
+		expect(t.closed()).toBe(1);
+		expect(t.ui).toMatchObject({ waiting: false, refused: 'Wait a minute and try again.' });
+		t.answer('https://id.example/lc/once');
+		await t.gate.add();
+		expect(t.ui).toMatchObject({ waiting: true, refused: '' });
+	});
+
+	it('opens the passkeys page for an administrator, who gets no link, and says what to do if it asks to sign in', async () => {
+		const t = setup();
+		await t.gate.check();
+		t.fail('PasskeyLinkForAdmin');
+		await t.gate.add();
+		expect(t.opened).toEqual(['https://id.example/account']);
+		expect(t.closed()).toBe(0);
+		expect(t.ui.waiting).toBe(true);
+		expect(t.ui.refused).toMatch(/^If the page asks you to sign in, /);
+		t.set(false);
+		await t.gate.recheck();
+		expect(t.ui).toMatchObject({ missing: false, waiting: false, refused: '' });
 	});
 
 	it('stops waiting when the tab was closed or taken elsewhere before the answer', async () => {

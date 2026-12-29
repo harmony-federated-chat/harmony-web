@@ -16,7 +16,7 @@ export interface PasskeyGateUi {
 	waiting: boolean;
 	/** The browser did not open it. */
 	blocked: boolean;
-	/** What to do instead, when the server refused a link and the passkeys page would not help. */
+	/** What to do when the server refused a link: instead, or if the opened page is not enough. */
 	refused: string;
 	/** A lookup answered or failed: the backup reminder waits for that. */
 	looked: boolean;
@@ -35,10 +35,11 @@ export interface PasskeyTab {
 
 /** The server's refusals (names from `harmony-wasm`) after which no page is opened. */
 const REFUSED: Record<string, string> = {
-	PasskeyLinkForAdmin:
-		"Administrators can't add their first passkey here. Ask another administrator for a sign-in link, or get one on the server (see the README).",
 	PasskeyLinkLimited: 'Wait a minute and try again.'
 };
+
+/** An administrator gets no link, only the ordinary page: enough while they are signed in there. */
+const FOR_ADMIN = 'If the page asks you to sign in, get a sign-in link from another administrator, or on the server (see the README).';
 
 /** How long the empty tab waits for the link. */
 const LINK_MS = 10_000;
@@ -88,10 +89,14 @@ export class PasskeyGate {
 				this.ui.refused = refused;
 				return;
 			}
+			if (e instanceof Error && e.name === 'PasskeyLinkForAdmin') this.ui.refused = FOR_ADMIN;
 		} finally {
 			clearTimeout(timer);
 		}
-		if (!tab.go(/^https?:\/\//i.test(once) ? once : this.backend.managePasskeysLink())) this.ui.waiting = false;
+		if (!tab.go(/^https?:\/\//i.test(once) ? once : this.backend.managePasskeysLink())) {
+			this.ui.waiting = false;
+			this.ui.refused = '';
+		}
 	}
 
 	/** A lookup that fails (also: a server without passkeys of its own) shows and closes nothing. */
