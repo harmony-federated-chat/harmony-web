@@ -40,6 +40,37 @@ export interface Member {
 	persona?: PersonaMark;
 }
 
+/** Another server as the administration lists it (times in milliseconds). */
+export interface ServerInfo {
+	domain: string;
+	/** Its people this server holds anything of, and those of them in a community here. */
+	people: number;
+	members: number;
+	reports: number;
+	lastSeen?: number;
+	/** `config`: by the server's configuration, which only that changes. */
+	blocked: 'no' | 'config' | 'admin';
+	subdomains?: boolean;
+	/** The domain an administrator's block is on: this one or one above it, the one to unblock. */
+	coveredBy?: string;
+	note?: string;
+	by?: string;
+	at?: number;
+}
+
+export interface ServerList {
+	servers: ServerInfo[];
+	total: number;
+	page: number;
+	pages: number;
+}
+
+/** Which servers' people may take part in a community (spec §10.1). */
+export interface FederationPolicy {
+	mode: 'open' | 'blocklist' | 'allowlist';
+	domains: string[];
+}
+
 export interface Community {
 	id: Id;
 	name: string;

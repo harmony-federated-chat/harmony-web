@@ -11,6 +11,9 @@ import type { PushTarget } from '../logic/push';
 import type {
 	AccessLink,
 	AccountInfo,
+	FederationPolicy,
+	ServerInfo,
+	ServerList,
 	Approval,
 	Attachment,
 	AuthStatus,
@@ -459,6 +462,13 @@ export interface Backend {
 	adminDeleteSignupLink(id: Id): Promise<void>;
 	adminSettings(): Promise<AdminSettings>;
 	adminSetSettings(settings: AdminSettings): Promise<AdminSettings>;
+	adminServers(search: string, page: number): Promise<ServerList>;
+	/** Blocks a server, or changes its block; a sensitive action, as is unblocking. */
+	adminBlockServer(domain: string, subdomains: boolean, note: string): Promise<ServerInfo>;
+	adminUnblockServer(domain: string): Promise<void>;
+	/** Which servers may take part in a community, as its server has it now. */
+	federationPolicy(communityId: Id): Promise<FederationPolicy>;
+	setFederationPolicy(communityId: Id, policy: FederationPolicy): Promise<void>;
 	/** The login links administrators made for this account. */
 	adminLoginLinks(): Promise<AdminLinkInfo[]>;
 

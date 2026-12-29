@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 /** Personas, bots and the server administration of `harmony-wasm`, as the app shows them (desktop `real/account.rs`). */
-import type { AdminSettings, AdminUser, BotInfo, PersonaInfo, SignupLinkInfo } from './types';
-import type { AdminUserRecord, BotRecord, PersonaRecord, ServerSettingsRecord, SignupLinkRecord } from './wasm-api';
+import type { AdminSettings, AdminUser, BotInfo, PersonaInfo, ServerInfo, SignupLinkInfo } from './types';
+import type { AdminUserRecord, BotRecord, PersonaRecord, ServerRecord, ServerSettingsRecord, SignupLinkRecord } from './wasm-api';
 
 export const toAdminUser = (u: AdminUserRecord): AdminUser => ({
 	id: u.id,
@@ -14,6 +14,20 @@ export const toAdminUser = (u: AdminUserRecord): AdminUser => ({
 	adminByConfig: u.admin_by_config,
 	disabled: u.disabled,
 	...(u.last_seen_at != null ? { lastSeen: u.last_seen_at * 1000 } : {})
+});
+
+export const toServer = (s: ServerRecord): ServerInfo => ({
+	domain: s.domain,
+	people: s.people,
+	members: s.members,
+	reports: s.reports,
+	blocked: s.blocked,
+	...(s.last_seen_at != null ? { lastSeen: s.last_seen_at * 1000 } : {}),
+	...(s.subdomains != null ? { subdomains: s.subdomains } : {}),
+	...(s.covered_by ? { coveredBy: s.covered_by } : {}),
+	...(s.note ? { note: s.note } : {}),
+	...(s.by ? { by: s.by } : {}),
+	...(s.at != null ? { at: s.at * 1000 } : {})
 });
 
 export const toSignupLink = (l: SignupLinkRecord): SignupLinkInfo => ({

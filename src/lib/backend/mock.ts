@@ -35,6 +35,9 @@ import type {
 	AdminLinkInfo,
 	AdminSettings,
 	AdminUser,
+	FederationPolicy,
+	ServerInfo,
+	ServerList,
 	AdminUserDetail,
 	BotCreated,
 	BotInfo,
@@ -1688,6 +1691,54 @@ export class MockBackend implements Backend {
 		return this.delay({ ...settings });
 	}
 
+	/** Other servers: one the configuration blocks, one an administrator blocked with what is under it. */
+	private serverList: ServerInfo[] = [
+		{ domain: 'spam.example', people: 12, members: 0, reports: 5, lastSeen: Date.now() - 3 * 86_400_000, blocked: 'admin', subdomains: true, coveredBy: 'spam.example', note: 'Advertising', by: 'mira@harmony.example', at: Date.now() - 2 * 86_400_000 },
+		{ domain: 'elsewhere.example', people: 2, members: 2, reports: 2, lastSeen: Date.now() - 5 * 3_600_000, blocked: 'no' },
+		{ domain: 'chat.example.net', people: 2, members: 2, reports: 0, lastSeen: Date.now() - 60_000, blocked: 'no' },
+		{ domain: 'cdn.spam.example', people: 1, members: 0, reports: 0, blocked: 'admin', subdomains: true, coveredBy: 'spam.example' },
+		{ domain: 'bad.example', people: 0, members: 0, reports: 0, blocked: 'config' }
+	];
+
+	async adminServers(search: string, page: number): Promise<ServerList> {
+		const q = search.trim().toLowerCase();
+		const found = this.serverList.filter((s) => s.domain.includes(q)).sort((a, b) => b.reports - a.reports || b.people - a.people);
+		const pages = Math.max(1, Math.ceil(found.length / 20));
+		return this.delay(structuredClone({ servers: found.slice((page - 1) * 20, page * 20), total: found.length, page, pages }));
+	}
+
+	async adminBlockServer(domain: string, subdomains: boolean, note: string): Promise<ServerInfo> {
+		const name = domain.split(':')[0];
+		if (name === 'harmony.example') throw new Error('This server cannot block itself.');
+		let server = this.serverList.find((s) => s.domain === name);
+		if (!server) this.serverList.push((server = { domain: name, people: 0, members: 0, reports: 0, blocked: 'no' }));
+		const block = { blocked: 'admin' as const, subdomains, coveredBy: name, ...(note ? { note } : {}), by: 'mira@harmony.example', at: Date.now() };
+		Object.assign(server, block);
+		if (subdomains) for (const s of this.serverList) if (s.blocked === 'no' && s.domain.endsWith(`.${name}`)) Object.assign(s, block);
+		return this.delay({ ...server });
+	}
+
+	async adminUnblockServer(domain: string): Promise<void> {
+		if (!this.serverList.some((s) => s.blocked === 'admin' && s.coveredBy === domain)) throw new Error('That server is not blocked.');
+		this.serverList = this.serverList
+			.map((s): ServerInfo => (s.coveredBy === domain ? { domain: s.domain, people: s.people, members: s.members, reports: s.reports, ...(s.lastSeen ? { lastSeen: s.lastSeen } : {}), blocked: 'no' } : s))
+			// One that was never seen was only listed for its block.
+			.filter((s) => s.blocked !== 'no' || s.people > 0 || !!s.lastSeen);
+		await this.delay(null);
+	}
+
+	private policies = new Map<Id, FederationPolicy>();
+
+	async federationPolicy(communityId: Id): Promise<FederationPolicy> {
+		return this.delay(structuredClone(this.policies.get(communityId) ?? { mode: 'open' as const, domains: [] }));
+	}
+
+	async setFederationPolicy(communityId: Id, policy: FederationPolicy): Promise<void> {
+		this.community(communityId);
+		this.policies.set(communityId, structuredClone(policy));
+		await this.delay(null);
+	}
+
 	async adminLoginLinks(): Promise<AdminLinkInfo[]> {
 		return this.delay([]);
 	}
@@ -1938,7 +1989,7 @@ export class MockBackend implements Backend {
 	}
 
 	/** `mock-no-passkey` in the browser's storage: an account that has none, for the passkey gate. */
-	private account: AccountInfo = { username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, passkeys: typeof window !== 'undefined' && window.localStorage?.getItem('mock-no-passkey') ? [] : [{ id: 'pk1', name: 'Laptop', created: '2026-01-01' }, { id: 'pk2', name: 'Phone', created: '2026-02-01' }] };
+	private account: AccountInfo = { username: 'you', name: 'You', email: 'you@example.org', isAdmin: typeof window !== 'undefined' && !!window.localStorage?.getItem('mock-admin'), passkeys: typeof window !== 'undefined' && window.localStorage?.getItem('mock-no-passkey') ? [] : [{ id: 'pk1', name: 'Laptop', created: '2026-01-01' }, { id: 'pk2', name: 'Phone', created: '2026-02-01' }] };
 	private codes = new Set<string>();
 
 	needsPasskey(): Promise<boolean> {

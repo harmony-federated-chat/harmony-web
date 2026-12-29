@@ -191,6 +191,21 @@ export interface ServerSettingsRecord {
 	email_login_codes: boolean;
 	smtp_configured: boolean;
 }
+/** Another server as the administration lists it (times are UNIX seconds). */
+export interface ServerRecord {
+	domain: string;
+	people: number;
+	members: number;
+	reports: number;
+	last_seen_at: number | null;
+	blocked: 'no' | 'config' | 'admin';
+	subdomains: boolean | null;
+	covered_by: string | null;
+	note: string | null;
+	by: string | null;
+	at: number | null;
+}
+
 export interface AdminLoginLinkRecord {
 	kind: string;
 	created_by: string;
@@ -306,6 +321,7 @@ export interface Community {
 	description?: string | null;
 	icon?: string | null;
 	banner?: string | null;
+	federation_policy?: { mode: string; domains: string[] };
 }
 
 /** Why nothing is sent in a group (`HoldReason` of the library). */
@@ -784,6 +800,9 @@ export interface WasmChat extends WasmVoice {
 	deleteBotKey(id: string, key: string, proof?: string | null): Promise<void>;
 	adminLoginLinks(): Promise<AdminLoginLinkRecord[]>;
 	adminUsers(search: string, page: number): Promise<{ users: AdminUserRecord[]; total: number; page: number; pages: number }>;
+	adminServers(search: string, page: number): Promise<{ servers: ServerRecord[]; total: number; page: number; pages: number }>;
+	adminBlockServer(domain: string, subdomains: boolean, note: string | null, proof?: string | null): Promise<ServerRecord>;
+	adminUnblockServer(domain: string, proof?: string | null): Promise<void>;
 	adminUser(id: string): Promise<{ user: AdminUserRecord; passkeys: AccountMe['passkeys']; sessions: SessionRecord[] }>;
 	adminCreateUser(username: string, email: string, name: string): Promise<AdminUserRecord>;
 	adminUpdateUser(id: string, name: string, email: string, proof?: string | null): Promise<AdminUserRecord>;
@@ -873,6 +892,7 @@ export interface WasmChat extends WasmVoice {
 	restoreWithRecoveryCode(code: string): Promise<{ keys: number; skipped: number }>;
 	updateCommunity(id: string, name: string | null, description: string | null): Promise<Community>;
 	deleteCommunity(id: string): Promise<void>;
+	setCommunityFederationPolicy(id: string, mode: string, domains: string[]): Promise<Community>;
 	setCommunityIcon(id: string, image: string | null): Promise<Community>;
 	setCommunityBanner(id: string, image: string | null): Promise<Community>;
 	createChannel(community: string, kind: string, name: string, topic: string | null, parent: string | null): Promise<Channel>;

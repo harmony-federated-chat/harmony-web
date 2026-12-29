@@ -5,7 +5,7 @@
  * content rules, webhooks (desktop `real/map.rs`, `real/roles.rs`, `real/moderation.rs`). */
 
 import type * as W from './wasm-api';
-import type { AuditItem, ModPerms, Overwrite, ReportItem, RoleInfo, RoleSet, RuleSpec, WebhookInfo } from './types';
+import type { AuditItem, FederationPolicy, ModPerms, Overwrite, ReportItem, RoleInfo, RoleSet, RuleSpec, WebhookInfo } from './types';
 
 const bit = (n: number) => 1n << BigInt(n);
 export const ADMINISTRATOR = bit(31);
@@ -175,3 +175,10 @@ export function creationRefusal(policy: { local?: string; foreign: string; forei
 	}
 	return "This server doesn't host communities for other servers.";
 }
+
+/** A community's federation policy. A server that says nothing lets every server in; a mode this
+ * app does not know counts as the strictest one, as the server reads it. */
+export const toPolicy = (p: W.Community['federation_policy']): FederationPolicy => {
+	if (!p) return { mode: 'open', domains: [] };
+	return { mode: p.mode === 'open' || p.mode === 'blocklist' ? p.mode : 'allowlist', domains: [...p.domains] };
+};

@@ -3,7 +3,7 @@
 
 // The mapping of personas, bots and the administration (desktop `real/account.rs` tests).
 import { describe, expect, it } from 'vitest';
-import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink, validUsername } from './wasm-admin';
+import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toServer, toSignupLink, validUsername } from './wasm-admin';
 
 describe('the administration, as the desktop maps it', () => {
 	it('the allowlist is typed as domains and comes back joined', () => {
@@ -39,5 +39,18 @@ describe('the administration, as the desktop maps it', () => {
 		expect(validUsername('no spaces')).toBe(false);
 		expect(validUsername('a@b')).toBe(false);
 		expect(validUsername('x'.repeat(161))).toBe(false);
+	});
+});
+
+describe('other servers in the administration', () => {
+	const seen = { domain: 'evil.example', people: 12, members: 3, reports: 2, last_seen_at: 5, blocked: 'admin', subdomains: true, covered_by: 'evil.example', note: 'spam', by: 'boss@a.test', at: 7 } as const;
+
+	it('map times to milliseconds', () => {
+		expect(toServer(seen)).toEqual({ domain: 'evil.example', people: 12, members: 3, reports: 2, lastSeen: 5000, blocked: 'admin', subdomains: true, coveredBy: 'evil.example', note: 'spam', by: 'boss@a.test', at: 7000 });
+	});
+
+	it('leave out what is null', () => {
+		const s = toServer({ ...seen, last_seen_at: null, blocked: 'no', subdomains: null, covered_by: null, note: null, by: null, at: null });
+		expect(s).toEqual({ domain: 'evil.example', people: 12, members: 3, reports: 2, blocked: 'no' });
 	});
 });

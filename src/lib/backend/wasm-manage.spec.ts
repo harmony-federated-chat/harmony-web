@@ -12,6 +12,7 @@ import {
 	overwritesWire,
 	reportItem,
 	roleSet,
+	toPolicy,
 	toRuleSpec
 } from './wasm-manage';
 
@@ -142,5 +143,17 @@ describe('content rules and the creation policy', () => {
 		expect(creationRefusal({ local: '', foreign: 'nobody', foreign_allow: [] }, 'a.org')).toBe(
 			"This server doesn't host communities for other servers."
 		);
+	});
+});
+
+describe('which servers may take part in a community', () => {
+	it('is taken as the server keeps it', () => {
+		expect(toPolicy({ mode: 'allowlist', domains: ['a.test'] })).toEqual({ mode: 'allowlist', domains: ['a.test'] });
+		expect(toPolicy({ mode: 'blocklist', domains: [] })).toEqual({ mode: 'blocklist', domains: [] });
+	});
+
+	it('is open when the server says nothing, and closed when it says what is not known', () => {
+		expect(toPolicy(undefined)).toEqual({ mode: 'open', domains: [] });
+		expect(toPolicy({ mode: 'strict', domains: ['a.test'] })).toEqual({ mode: 'allowlist', domains: ['a.test'] });
 	});
 });

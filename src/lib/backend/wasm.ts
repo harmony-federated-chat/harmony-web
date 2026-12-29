@@ -5,7 +5,7 @@ import { REFUSED_AS_TOO_LARGE, type FileLimit } from '../logic/files';
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import { readOwnStatus } from '../logic/own-status';
-import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toSignupLink } from './wasm-admin';
+import { creationPolicy, toAdminSettings, toAdminUser, toServer, toBot, toPersona, toSignupLink } from './wasm-admin';
 import type { Lookup } from '../logic/write';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
 import type {
@@ -17,6 +17,9 @@ import type {
 	AdminLinkInfo,
 	AdminSettings,
 	AdminUser,
+	FederationPolicy,
+	ServerInfo,
+	ServerList,
 	AdminUserDetail,
 	BotCreated,
 	BotInfo,
@@ -135,6 +138,7 @@ import {
 	overwritesWire,
 	reportItem,
 	roleSet,
+	toPolicy,
 	toRuleSpec,
 	toWebhook
 } from './wasm-manage';
@@ -1900,6 +1904,33 @@ export class WasmBackend implements Backend {
 
 	async adminCreateSignupLink(hours: number, uses: number): Promise<SignupLinkInfo> {
 		return toSignupLink(await this.client().adminCreateSignupLink(hours, uses).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async adminServers(search: string, page: number): Promise<ServerList> {
+		const list = await this.client().adminServers(search.trim(), page).catch((e) => Promise.reject(friendly(e)));
+		return { ...list, servers: list.servers.map(toServer) };
+	}
+
+	async adminBlockServer(domain: string, subdomains: boolean, note: string): Promise<ServerInfo> {
+		const chat = this.client();
+		let server: W.ServerRecord | undefined;
+		await this.sensitive(async (proof) => void (server = await chat.adminBlockServer(domain, subdomains, note.trim() || null, proof ?? null)));
+		return toServer(server!);
+	}
+
+	adminUnblockServer(domain: string): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.adminUnblockServer(domain, proof ?? null));
+	}
+
+	async federationPolicy(communityId: Id): Promise<FederationPolicy> {
+		const view = await this.client().getCommunity(communityId).catch((e) => Promise.reject(friendly(e)));
+		return toPolicy(view.community.federation_policy);
+	}
+
+	async setFederationPolicy(communityId: Id, policy: FederationPolicy): Promise<void> {
+		await this.client().setCommunityFederationPolicy(communityId, policy.mode, policy.domains).catch((e) => Promise.reject(friendly(e)));
+		this.views.delete(communityId);
 	}
 
 	adminDeleteSignupLink(id: Id): Promise<void> {
