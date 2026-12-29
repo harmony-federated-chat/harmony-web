@@ -338,3 +338,19 @@ test("names in the chat have their role's colour, readable in both themes", asyn
 	await page.screenshot({ path: `${SHOTS}/name-colours-light.png` });
 	expect(await colours()).not.toEqual(dark);
 });
+
+// With a mouse: on a phone the menu of a message copies its text (shell.spec.ts).
+test('copying messages takes their text, not the buttons beside them', async ({ page }) => {
+	await openChannel(page);
+	const text = await page.evaluate(() => {
+		const log = document.querySelector('[role="log"]')!;
+		getSelection()!.selectAllChildren(log);
+		return getSelection()!.toString();
+	});
+	const first = await page.getByRole('log').locator('.msg .text').first().innerText();
+	expect(text).toContain(first.trim().split('\n')[0]);
+	const buttons = await page.getByRole('log').locator('.msg .toolbar .emoji').evaluateAll((els) => [...new Set(els.map((e) => e.textContent!.trim()))].filter(Boolean));
+	expect(buttons.length).toBeGreaterThan(0);
+	const lines = text.split('\n').map((l) => l.trim());
+	expect(buttons.filter((b) => lines.includes(b))).toEqual([]);
+});

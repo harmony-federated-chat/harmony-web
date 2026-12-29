@@ -274,21 +274,6 @@ test('a file dropped on the conversation is attached, and one dropped elsewhere 
 	await expect(page.getByRole('list', { name: 'Attachments to send' }).getByRole('listitem')).toHaveCount(1);
 });
 
-test('copying messages takes their text, not the buttons beside them', async ({ page }) => {
-	await openChannel(page);
-	const text = await page.evaluate(() => {
-		const log = document.querySelector('[role="log"]')!;
-		getSelection()!.selectAllChildren(log);
-		return getSelection()!.toString();
-	});
-	const first = await page.getByRole('log').locator('.msg .text').first().innerText();
-	expect(text).toContain(first.trim().split('\n')[0]);
-	const buttons = await page.getByRole('log').locator('.msg .toolbar .emoji').evaluateAll((els) => [...new Set(els.map((e) => e.textContent!.trim()))].filter(Boolean));
-	expect(buttons.length).toBeGreaterThan(0);
-	const lines = text.split('\n').map((l) => l.trim());
-	expect(buttons.filter((b) => lines.includes(b))).toEqual([]);
-});
-
 test('the picture of a community fills its tile in the rail', async ({ page }) => {
 	await page.goto('/channels/@me');
 	await tab(page, 'Communities').click();
