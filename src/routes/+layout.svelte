@@ -61,6 +61,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			void goto(community ? channelPath(community, id) : dmPath(id));
 		};
 		window.addEventListener('harmony:open', onOpen);
+		const onLook = () => app.attend(document.visibilityState === 'visible' && document.hasFocus());
+		onLook();
+		window.addEventListener('focus', onLook);
+		window.addEventListener('blur', onLook);
+		document.addEventListener('visibilitychange', onLook);
 		// A click on a push notification, from the service worker: the path to open.
 		const onWorker = (e: MessageEvent) => {
 			if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string') void goto(e.data.url);
@@ -74,6 +79,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			stopPwa();
 			mq.removeEventListener('change', onChange);
 			window.removeEventListener('harmony:open', onOpen);
+			window.removeEventListener('focus', onLook);
+			window.removeEventListener('blur', onLook);
+			document.removeEventListener('visibilitychange', onLook);
 			navigator.serviceWorker?.removeEventListener('message', onWorker);
 		};
 	});

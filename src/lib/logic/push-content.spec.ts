@@ -128,6 +128,10 @@ describe('withContent', () => {
 		gone.reader.signedIn.mockResolvedValue(false);
 		for (const d of [...cases, refused.d, gone.d]) expect(await withContent(payload, d)).toEqual(present);
 	});
+	it('goes by itself when everything was read elsewhere before the push came', async () => {
+		const { d } = deps({ onScreen: async () => ({ from: 'm0', last: 'm1' }), use: async () => Promise.reject(new Error('nothing new')) });
+		expect(await withContent(payload, d)).toEqual({ ...present, title: 'Nothing new', body: '', transient: true });
+	});
 	it('falls back when the time is up, whatever comes later', async () => {
 		const { d, release } = deps({ use: () => never, wait: async () => {} });
 		const note = vi.fn();

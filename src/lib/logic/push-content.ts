@@ -134,6 +134,9 @@ function free(reader: Reader | undefined) {
 	}
 }
 
+/** What the reader rejects with when everything is read (`NoPreview::NothingNew` in the core). */
+const NOTHING_NEW = 'nothing new';
+
 /** How long a reader is shared: one that a call hangs in is left to it. */
 const SHARED_MS = 5000;
 
@@ -223,13 +226,17 @@ export async function withContent(payload: unknown, d: ContentDeps): Promise<Con
 			return { ...present, ...content, from: news.lines[0].id, last, tell, ...(again && { again }) };
 		});
 	};
+	let nothingNew = false;
 	const none = (why: unknown) => {
 		if (!over) d.note?.(why);
+		if (!over && (why as Error)?.message === NOTHING_NEW) nothingNew = true;
 		return undefined;
 	};
 	const shown = await Promise.race([read().catch(none), d.wait().then(() => none('it took too long'))]);
 	over = true;
 	release?.();
+	// Read on another device before the push came: a push must show something, so this goes by itself.
+	if (nothingNew) return { ...present, title: 'Nothing new', body: '', transient: true };
 	return shown ?? (before?.from ? { ...present, from: before.from } : present);
 }
 

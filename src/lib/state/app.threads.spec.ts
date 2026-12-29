@@ -81,6 +81,12 @@ describe('threads', () => {
 		expect(app.conversation(t.id).messages.map((m) => m.id)).toContain('m-2');
 		expect(app.threads.list.get(channel, t.id)!.lastRead).toBe('m-2');
 		expect(app.threads.list.unreadIn(channel)).toBe(0);
+		// Not while the window is out of use; then once it is used again.
+		app.attend(false);
+		app.handleEvent(other('m-3'));
+		expect(app.threads.list.unreadIn(channel)).toBe(1);
+		app.attend(true);
+		expect(app.threads.list.get(channel, t.id)!.lastRead).toBe('m-3');
 		stop();
 		expect(app.isWatched(t.id)).toBe(false);
 	});

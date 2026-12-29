@@ -1128,6 +1128,7 @@ export class AppState {
 		this.personas.stopRenewal();
 		this.personas = new PersonasState(this);
 		this.dms = [];
+		this.unseen.clear();
 		this.seen.clear();
 		this.dmRequests = [];
 		this.notAsked = {};
@@ -1532,7 +1533,26 @@ export class AppState {
 		}
 	}
 
+	/** Whether the user can see the app: its window is on the screen and in use. */
+	private attended = true;
+	/** What to mark read once they can. */
+	private readonly unseen = new Set<Id>();
+
+	/** The window came into use, or went out of it. What came meanwhile in an open conversation was
+	 * seen by nobody: told as read too early, the user's other devices have nothing to notify of. */
+	attend(now: boolean) {
+		this.attended = now;
+		if (!now) return;
+		const seen = [...this.unseen].filter((id) => this.isWatched(id));
+		this.unseen.clear();
+		for (const id of seen) this.markConversationRead(id);
+	}
+
 	markConversationRead(conversationId: Id) {
+		if (!this.attended) {
+			this.unseen.add(conversationId);
+			return;
+		}
 		// Not listed again since a break: it does not show what there is to read.
 		if (this.stale.has(conversationId)) return;
 		const list = this.conversations[conversationId]?.messages;
@@ -2654,7 +2674,11 @@ export class AppState {
 				this.refreshExpressionsFor(m);
 				this.refreshing.get(m.conversationId)?.changed.add(m.id);
 				if (m.nonce && m.authorId === this.meId && m.delivery === 'sent') this.outbox.delete(m.nonce);
-				if (m.inThread) this.threads.onMessage(m, this.isWatched(m.conversationId), this.isHidden(m));
+				if (m.inThread) {
+					const open = this.isWatched(m.conversationId);
+					if (open && !this.attended) this.unseen.add(m.conversationId);
+					this.threads.onMessage(m, open && this.attended, this.isHidden(m));
+				}
 				// After a jump the loaded page is not at the end: a newer message would leave a gap.
 				if (conv && !conv.hasNewer) conv.messages = insertMessage(conv.messages, m);
 				if (conv && this.isWatched(m.conversationId)) this.startPreviews(m.conversationId);

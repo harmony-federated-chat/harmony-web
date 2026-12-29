@@ -127,6 +127,20 @@ describe('jump to a message', () => {
 });
 
 describe('read state events', () => {
+	it('an open conversation is read only while somebody can see it', async () => {
+		const { app, channel, backend } = await start();
+		const read = vi.spyOn(backend, 'markRead');
+		const message = { conversationId: channel, authorId: 'other', content: 'new', createdAt: Date.now() + 1000, reactions: [], attachments: [], delivery: 'sent' as const };
+		app.attend(false);
+		app.handleEvent({ type: 'message.created', message: { ...message, id: 'zz1' } });
+		app.handleEvent({ type: 'message.created', message: { ...message, id: 'zz2' } });
+		expect(read).not.toHaveBeenCalled();
+		app.attend(true);
+		expect(read.mock.calls).toEqual([[channel, 'zz2']]);
+		app.handleEvent({ type: 'message.created', message: { ...message, id: 'zz3' } });
+		expect(read).toHaveBeenLastCalledWith(channel, 'zz3');
+	});
+
 	it('another device reading up to the newest clears the badge', async () => {
 		const { app, backend } = await start();
 		const [, second] = app.structure[app.communities[0].id].channels;
