@@ -190,7 +190,7 @@ export interface SignupLinkRecord {
 export interface OperatorReportRecord {
 	id: string; kind: 'message' | 'request' | 'server'; reason: string | null; created_at: number;
 	reporter: string; author: string | null; domain: string | null;
-	community?: { id: string; name: string } | null;
+	community?: { id: string; name: string; deleted?: boolean } | null;
 	status: 'open' | 'resolved' | 'dismissed';
 	moderators?: 'open' | 'resolved' | 'dismissed' | null;
 }

@@ -57,7 +57,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if r.domain && r.domain !== own}
 					<button class="btn danger wrap" onclick={() => servers.ask(r.domain)}>Block {r.domain}</button>
 				{/if}
-				{#if r.community}
+				{#if r.community && !r.community.deleted}
 					<button class="btn danger" onclick={() => communities.askClose(r.community!)}>Close community</button>
 				{/if}
 				{#if r.author && domainOfAddress(r.author) === own}

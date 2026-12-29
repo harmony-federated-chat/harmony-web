@@ -21,6 +21,8 @@ describe('how a report is listed', () => {
 	it('names the reason, who it is about and where', () => {
 		const m = { ...base, kind: 'message' as const, reason: 'self_harm', author: 'b@y.test', domain: 'y.test', community: { id: 'c', name: 'Club' } };
 		expect([reportTitle(m), reportAbout(m), reportPlace(m)]).toEqual(['Self harm', 'b@y.test', 'Club']);
+		expect(reportPlace({ ...m, community: { id: 'c', name: 'Club', deleted: true } })).toBe('Club (deleted)');
+		expect(reportPlace({ ...m, community: { id: 'c', name: '', deleted: true } })).toBe('A community (deleted)');
 		const q = { ...base, kind: 'request' as const, author: 'b@y.test', domain: 'y.test' };
 		expect([reportTitle(q), reportPlace(q)]).toEqual(['Message request', 'Direct message']);
 		const s = { ...base, kind: 'server' as const, reason: 'spam', domain: 'y.test' };

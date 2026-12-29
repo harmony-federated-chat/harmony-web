@@ -69,7 +69,8 @@ export interface OperatorReport {
 	author?: string;
 	/** The server of the author, or the reported one. */
 	domain?: string;
-	community?: { id: Id; name: string };
+	/** `deleted`: it is gone, `name` is what it was called. */
+	community?: { id: Id; name: string; deleted?: boolean };
 	status: 'open' | 'resolved' | 'dismissed';
 }
 

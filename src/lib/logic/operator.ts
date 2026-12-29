@@ -18,4 +18,8 @@ export function otherServer(address: string, mine: string | undefined): string |
 
 export const reportTitle = (r: OperatorReport) => (r.kind === 'request' || !r.reason ? 'Message request' : reasonLabel(r.reason));
 export const reportAbout = (r: OperatorReport) => r.author ?? r.domain ?? 'unknown';
-export const reportPlace = (r: OperatorReport) => (r.kind === 'server' ? 'The whole server' : (r.community?.name ?? 'Direct message'));
+export const reportPlace = (r: OperatorReport) => {
+	if (r.kind === 'server') return 'The whole server';
+	if (!r.community) return 'Direct message';
+	return r.community.deleted ? `${r.community.name || 'A community'} (deleted)` : r.community.name;
+};
