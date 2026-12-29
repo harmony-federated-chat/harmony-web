@@ -911,7 +911,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		padding: 0.35rem 0;
 	}
 	.radio input {
-		accent-color: var(--accent);
 		width: 1.1rem;
 		height: 1.1rem;
 	}

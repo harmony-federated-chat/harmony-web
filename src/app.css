@@ -129,6 +129,11 @@ h2 {
 	font-weight: 500;
 }
 
+input[type='checkbox'],
+input[type='radio'] {
+	accent-color: var(--accent);
+}
+
 button,
 input,
 textarea,
