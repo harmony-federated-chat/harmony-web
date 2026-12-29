@@ -81,7 +81,7 @@ test("the card on the phone: from the bottom edge, the picture over the banner, 
 	const more = dialog.getByRole('button', { name: 'More' });
 	expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 	await more.click();
-	await expect(dialog.getByRole('menuitem')).toHaveText(['Block']);
+	await expect(dialog.getByRole('menuitem')).toHaveText(['Report this server', 'Block']);
 	await shoot(page, `${info.project.name}-menu`);
 	// Escape closes the menu, then the card; a press outside closes it too.
 	await page.keyboard.press('Escape');
