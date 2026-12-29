@@ -4,21 +4,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <!-- Settings, Servers (server administrators): the other servers, and blocking them. State: `AdminServers` (logic/servers.svelte.ts). -->
 <script lang="ts">
-	import { AdminServers } from '../logic/servers.svelte';
+	import type { AdminServers } from '../logic/servers.svelte';
 	import type { ServerInfo } from '../backend/types';
 	import { counted, formatAgo } from '../logic/text';
-	import { useApp } from '../state/context';
-	import Dialog from './Dialog.svelte';
+	import BlockServerDialog from './BlockServerDialog.svelte';
 
-	const tab = new AdminServers(useApp().backend);
+	let { tab }: { tab: AdminServers } = $props();
 	$effect(() => {
 		void tab.load();
 	});
 	const here = (s: ServerInfo) => `${s.people === 1 ? '1 person' : `${s.people} people`}, ${counted(s.members, 'member')} here`;
 	const seen = (s: ServerInfo) => (s.lastSeen ? `Seen ${formatAgo(Date.now(), s.lastSeen)}` : 'Never seen');
 </script>
-
-<h1>Servers</h1>
 
 {#if tab.selected}
 	{@const s = tab.selected}
@@ -78,35 +75,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<button class="btn" onclick={() => tab.ask()}>Block another server</button>
 {/if}
 
-<Dialog bind:open={() => !!tab.form, (v) => { if (!v) tab.form = null; }} title="Block a server">
-	{#if tab.form}
-		{@const form = tab.form}
-		<form
-			onsubmit={(e) => {
-				e.preventDefault();
-				void tab.block();
-			}}
-		>
-			{#if form.fixed}
-				<strong class="domain">{form.domain}</strong>
-			{:else}
-				<div class="field">
-					<label for="block-domain">Domain</label>
-					<input id="block-domain" class="input" placeholder="example.org" bind:value={form.domain} autocomplete="off" autocapitalize="none" spellcheck="false" />
-				</div>
-			{/if}
-			<label class="switch"><input type="checkbox" bind:checked={form.subdomains} /> Also everything under it</label>
-			<div class="field">
-				<label for="block-note">Note (optional)</label>
-				<input id="block-note" class="input" bind:value={form.note} autocomplete="off" />
-			</div>
-			<p>Its people are signed out here at once and can't come back.</p>
-			<p class="muted small">Messages they already have stay with them, and people here can still visit that server.</p>
-			{#if form.error}<p class="error" role="alert">{form.error}</p>{/if}
-			<button class="btn block-it" disabled={tab.busy || (!form.fixed && !form.domain.trim())}>{tab.busy ? 'Working...' : 'Block server'}</button>
-		</form>
-	{/if}
-</Dialog>
+<BlockServerDialog {tab} />
 
 <style>
 	.card {
@@ -157,9 +126,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--text-muted);
 		font-size: 0.9rem;
 	}
-	.small {
-		font-size: 0.8rem;
-	}
 	.reports {
 		color: var(--warning);
 		font-size: 0.9rem;
@@ -177,25 +143,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-	}
-	form {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-	}
-	form p {
-		margin: 0;
-	}
-	.switch {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		min-height: 44px;
-	}
-	.block-it {
-		background: var(--danger);
-		border-color: var(--danger);
-		color: var(--bg-raised);
 	}
 	/* A phone has no room for two columns: what is on the right goes under the name. */
 	@media (max-width: 600px) {

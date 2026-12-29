@@ -3,7 +3,7 @@
 
 // The mapping of personas, bots and the administration (desktop `real/account.rs` tests).
 import { describe, expect, it } from 'vitest';
-import { creationPolicy, toAdminSettings, toAdminUser, toBot, toPersona, toServer, toSignupLink, validUsername } from './wasm-admin';
+import { creationPolicy, toAdminCommunity, toAdminSettings, toAdminUser, toReport, toReportDetail, toBot, toPersona, toServer, toSignupLink, validUsername } from './wasm-admin';
 
 describe('the administration, as the desktop maps it', () => {
 	it('the allowlist is typed as domains and comes back joined', () => {
@@ -52,5 +52,23 @@ describe('other servers in the administration', () => {
 	it('leave out what is null', () => {
 		const s = toServer({ ...seen, last_seen_at: null, blocked: 'no', subdomains: null, covered_by: null, note: null, by: null, at: null });
 		expect(s).toEqual({ domain: 'evil.example', people: 12, members: 3, reports: 2, blocked: 'no' });
+	});
+});
+
+describe('the report inbox and the communities', () => {
+	const report = { id: 'r1', kind: 'request' as const, reason: null, created_at: 10, reporter: 'a@x.test', author: 'b@y.test', domain: 'y.test', community: null, status: 'open' as const, moderators: null };
+
+	it('have their times in milliseconds and leave out what is not there', () => {
+		expect(toReport(report)).toEqual({ id: 'r1', kind: 'request', created: 10_000, reporter: 'a@x.test', author: 'b@y.test', domain: 'y.test', status: 'open' });
+		const d = toReportDetail({ ...report, comment: null, note: 'n', by: 'c@x.test', at: 20, sealed: false, messages: [{ author: 'b@y.test', at: 5, text: 'hi', attachments: 1 }] });
+		expect(d).toMatchObject({ note: 'n', by: 'c@x.test', at: 20_000, sealed: false, messages: [{ author: 'b@y.test', at: 5000, text: 'hi', attachments: 1 }] });
+		expect('comment' in d).toBe(false);
+	});
+
+	it('say whether a community is closed', () => {
+		const c = { id: 'c', name: 'Club', owner: 'a@x.test', members: 2, reports: 0, created_at: 1 };
+		expect(toAdminCommunity(c).closed).toBeUndefined();
+		expect(toAdminCommunity({ ...c, closed: null }).closed).toBeUndefined();
+		expect(toAdminCommunity({ ...c, closed: { by: 'a@x.test', at: 2, note: null } }).closed).toEqual({ by: 'a@x.test', at: 2000 });
 	});
 });

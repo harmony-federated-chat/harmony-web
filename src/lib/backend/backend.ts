@@ -14,6 +14,11 @@ import type {
 	FederationPolicy,
 	ServerInfo,
 	ServerList,
+	AdminCommunity,
+	AdminCommunityList,
+	OperatorReport,
+	OperatorReportDetail,
+	OperatorReportList,
 	Approval,
 	Attachment,
 	AuthStatus,
@@ -466,6 +471,17 @@ export interface Backend {
 	/** Blocks a server, or changes its block; a sensitive action, as is unblocking. */
 	adminBlockServer(domain: string, subdomains: boolean, note: string): Promise<ServerInfo>;
 	adminUnblockServer(domain: string): Promise<void>;
+	/** The report inbox; `closed` is the resolved and the dismissed ones. */
+	adminReports(status: 'open' | 'closed', page: number): Promise<OperatorReportList>;
+	adminReport(kind: OperatorReport['kind'], id: string): Promise<OperatorReportDetail>;
+	adminSetReportStatus(kind: OperatorReport['kind'], id: string, status: OperatorReport['status']): Promise<OperatorReportDetail>;
+	adminCommunities(search: string, page: number): Promise<AdminCommunityList>;
+	/** Closing, opening and deleting a community are sensitive actions; only a closed one is deleted. */
+	adminCloseCommunity(id: Id, note: string): Promise<AdminCommunity>;
+	adminOpenCommunity(id: Id): Promise<void>;
+	adminDeleteCommunity(id: Id): Promise<void>;
+	/** Tells the administrator of one's own server about another one. */
+	reportServer(domain: string, reason: string, comment: string): Promise<void>;
 	/** Which servers may take part in a community, as its server has it now. */
 	federationPolicy(communityId: Id): Promise<FederationPolicy>;
 	setFederationPolicy(communityId: Id, policy: FederationPolicy): Promise<void>;

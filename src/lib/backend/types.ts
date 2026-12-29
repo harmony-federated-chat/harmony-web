@@ -58,6 +58,61 @@ export interface ServerInfo {
 	at?: number;
 }
 
+/** A report in the administration's inbox (times in milliseconds). A request has no `reason`, a
+ * report of a server no `author`. `status` is the administrator's own. */
+export interface OperatorReport {
+	id: string;
+	kind: 'message' | 'request' | 'server';
+	reason?: string;
+	created: number;
+	reporter: string;
+	author?: string;
+	/** The server of the author, or the reported one. */
+	domain?: string;
+	community?: { id: Id; name: string };
+	status: 'open' | 'resolved' | 'dismissed';
+}
+
+export interface OperatorReportDetail extends OperatorReport {
+	/** The reporter's. */
+	comment?: string;
+	/** The administrator's, with who set the status and when. */
+	note?: string;
+	by?: string;
+	at?: number;
+	/** The reported messages, as their author signed them. */
+	messages: { author?: string; at?: number; text: string; attachments: number }[];
+	/** A message request: only its recipient can read it. */
+	sealed: boolean;
+}
+
+export interface OperatorReportList {
+	reports: OperatorReport[];
+	total: number;
+	/** All open reports, whichever are asked for. */
+	open: number;
+	page: number;
+	pages: number;
+}
+
+/** A community as the administration lists it. */
+export interface AdminCommunity {
+	id: Id;
+	name: string;
+	owner: string;
+	members: number;
+	reports: number;
+	created: number;
+	closed?: { by: string; at: number; note?: string };
+}
+
+export interface AdminCommunityList {
+	communities: AdminCommunity[];
+	total: number;
+	page: number;
+	pages: number;
+}
+
 export interface ServerList {
 	servers: ServerInfo[];
 	total: number;

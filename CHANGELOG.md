@@ -11,7 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Server administrators can block other servers: Settings, Servers lists them with their people and reports.
+- Server administrators can block other servers: Settings, Administration, Servers lists them with their people and reports.
+- Administration has tabs, with a report inbox (Reports) and a list of communities that can be closed, opened again and deleted (Communities).
+- "Report this server", in the menu and on the profile of somebody from another server, tells the administrator of your own server.
+- When the administrator closes a community, its members are told.
 - Community settings have a "Servers" page: everyone, everyone except some servers, or only some servers can take part.
 
 ### Fixed

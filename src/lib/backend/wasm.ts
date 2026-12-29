@@ -5,7 +5,7 @@ import { REFUSED_AS_TOO_LARGE, type FileLimit } from '../logic/files';
 import type { Restored } from '../logic/backup';
 import type { Backend, Unsubscribe } from './backend';
 import { readOwnStatus } from '../logic/own-status';
-import { creationPolicy, toAdminSettings, toAdminUser, toServer, toBot, toPersona, toSignupLink } from './wasm-admin';
+import { creationPolicy, toAdminCommunity, toReport, toReportDetail, toAdminSettings, toAdminUser, toServer, toBot, toPersona, toSignupLink } from './wasm-admin';
 import type { Lookup } from '../logic/write';
 import { BlockedByRule, ContentGuard, blockedMessage } from './wasm-rules';
 import type {
@@ -20,6 +20,11 @@ import type {
 	FederationPolicy,
 	ServerInfo,
 	ServerList,
+	AdminCommunity,
+	AdminCommunityList,
+	OperatorReport,
+	OperatorReportDetail,
+	OperatorReportList,
 	AdminUserDetail,
 	BotCreated,
 	BotInfo,
@@ -1921,6 +1926,45 @@ export class WasmBackend implements Backend {
 	adminUnblockServer(domain: string): Promise<void> {
 		const chat = this.client();
 		return this.sensitive((proof) => chat.adminUnblockServer(domain, proof ?? null));
+	}
+
+	async adminReports(status: 'open' | 'closed', page: number): Promise<OperatorReportList> {
+		const list = await this.client().adminReports(status, null, null, page).catch((e) => Promise.reject(friendly(e)));
+		return { ...list, reports: list.reports.map(toReport) };
+	}
+
+	async adminReport(kind: OperatorReport['kind'], id: string): Promise<OperatorReportDetail> {
+		return toReportDetail(await this.client().adminReport(kind, id).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async adminSetReportStatus(kind: OperatorReport['kind'], id: string, status: OperatorReport['status']): Promise<OperatorReportDetail> {
+		return toReportDetail(await this.client().adminSetReportStatus(kind, id, status, null).catch((e) => Promise.reject(friendly(e))));
+	}
+
+	async adminCommunities(search: string, page: number): Promise<AdminCommunityList> {
+		const list = await this.client().adminCommunities(search.trim(), page).catch((e) => Promise.reject(friendly(e)));
+		return { ...list, communities: list.communities.map(toAdminCommunity) };
+	}
+
+	async adminCloseCommunity(id: Id, note: string): Promise<AdminCommunity> {
+		const chat = this.client();
+		let community: W.AdminCommunityRecord | undefined;
+		await this.sensitive(async (proof) => void (community = await chat.adminCloseCommunity(id, note.trim() || null, proof ?? null)));
+		return toAdminCommunity(community!);
+	}
+
+	adminOpenCommunity(id: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.adminOpenCommunity(id, proof ?? null));
+	}
+
+	adminDeleteCommunity(id: Id): Promise<void> {
+		const chat = this.client();
+		return this.sensitive((proof) => chat.adminDeleteCommunity(id, proof ?? null));
+	}
+
+	async reportServer(domain: string, reason: string, comment: string): Promise<void> {
+		await this.client().reportServer(domain, reason, comment || null).catch((e) => Promise.reject(friendly(e)));
 	}
 
 	async federationPolicy(communityId: Id): Promise<FederationPolicy> {

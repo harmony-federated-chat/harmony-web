@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { counted } from '../logic/text';
 	/* Settings, Administration (desktop `view_account.rs::admin_page`); the logic is in `logic/admin.ts`. */
 	import { AdminFlow, adminWarning, chatAddress, foreignLabel, initialAdmin, localLabel } from '../logic/admin';
@@ -10,13 +11,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import Avatar from './Avatar.svelte';
 
-	let { me, demoted }: { me: string | null; demoted: () => void } = $props();
+	// `person` is the username of somebody to show at once.
+	let { me, demoted, person = null }: { me: string | null; demoted: () => void; person?: string | null } = $props();
 	const app = useApp();
 	const ui = $state(initialAdmin());
 	const flow = new AdminFlow(app.backend, ui, { me: () => me, demoted: () => demoted() });
 	$effect(() => {
-		void flow.load();
+		void show(person);
 	});
+	async function show(username: string | null) {
+		await flow.load();
+		if (!username) return;
+		await flow.search(username);
+		const user = ui.users?.find((u) => u.username === username);
+		if (!user) return;
+		await flow.select(user.id);
+		await tick();
+		document.querySelector('[aria-label="Selected user"]')?.scrollIntoView({ block: 'nearest' });
+	}
 	const mine = $derived(!!ui.selected && ui.selected.user.username === me);
 	// The person's avatar from their chat account, else their letters.
 	const address = (username: string) => chatAddress(username, app.me?.id);
@@ -27,8 +39,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const ago = (t?: number) => (t ? formatAgo(Date.now(), t) : 'never signed in');
 </script>
 
-<h1>Administration</h1>
-<p class="muted">People, sign-in links and server settings. Only server administrators see this.</p>
 {#if ui.notice}<p class="muted" role="status">{ui.notice}</p>{/if}
 
 <h2>Users</h2>

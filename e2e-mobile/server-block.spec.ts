@@ -24,7 +24,8 @@ async function noOverflow(page: Page) {
 
 async function blockAndUnblock(page: Page, project: string) {
 	await page.goto('/settings');
-	await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Servers' }).click();
+	await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Administration' }).click();
+	await page.getByRole('tab', { name: 'Servers' }).click();
 	const list = page.getByRole('list', { name: 'Servers' });
 	const row = list.getByRole('button', { name: /^chat\.example\.net/ });
 	await expect(row).toContainText('2 people, 2 members here');

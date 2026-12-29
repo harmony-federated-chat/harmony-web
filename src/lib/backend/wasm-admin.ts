@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 /** Personas, bots and the server administration of `harmony-wasm`, as the app shows them (desktop `real/account.rs`). */
-import type { AdminSettings, AdminUser, BotInfo, PersonaInfo, ServerInfo, SignupLinkInfo } from './types';
-import type { AdminUserRecord, BotRecord, PersonaRecord, ServerRecord, ServerSettingsRecord, SignupLinkRecord } from './wasm-api';
+import type { AdminCommunity, OperatorReport, OperatorReportDetail, AdminSettings, AdminUser, BotInfo, PersonaInfo, ServerInfo, SignupLinkInfo } from './types';
+import type { AdminCommunityRecord, OperatorReportRecord, OperatorReportDetailRecord, AdminUserRecord, BotRecord, PersonaRecord, ServerRecord, ServerSettingsRecord, SignupLinkRecord } from './wasm-api';
 
 export const toAdminUser = (u: AdminUserRecord): AdminUser => ({
 	id: u.id,
@@ -28,6 +28,38 @@ export const toServer = (s: ServerRecord): ServerInfo => ({
 	...(s.note ? { note: s.note } : {}),
 	...(s.by ? { by: s.by } : {}),
 	...(s.at != null ? { at: s.at * 1000 } : {})
+});
+
+export const toReport = (r: OperatorReportRecord): OperatorReport => ({
+	id: r.id,
+	kind: r.kind,
+	created: r.created_at * 1000,
+	reporter: r.reporter,
+	status: r.status,
+	...(r.reason ? { reason: r.reason } : {}),
+	...(r.author ? { author: r.author } : {}),
+	...(r.domain ? { domain: r.domain } : {}),
+	...(r.community ? { community: r.community } : {})
+});
+
+export const toReportDetail = (r: OperatorReportDetailRecord): OperatorReportDetail => ({
+	...toReport(r),
+	...(r.comment ? { comment: r.comment } : {}),
+	...(r.note ? { note: r.note } : {}),
+	...(r.by ? { by: r.by } : {}),
+	...(r.at != null ? { at: r.at * 1000 } : {}),
+	messages: r.messages.map((m) => ({ text: m.text, attachments: m.attachments, ...(m.author ? { author: m.author } : {}), ...(m.at != null ? { at: m.at * 1000 } : {}) })),
+	sealed: r.sealed
+});
+
+export const toAdminCommunity = (c: AdminCommunityRecord): AdminCommunity => ({
+	id: c.id,
+	name: c.name,
+	owner: c.owner,
+	members: c.members,
+	reports: c.reports,
+	created: c.created_at * 1000,
+	...(c.closed ? { closed: { by: c.closed.by, at: c.closed.at * 1000, ...(c.closed.note ? { note: c.closed.note } : {}) } } : {})
 });
 
 export const toSignupLink = (l: SignupLinkRecord): SignupLinkInfo => ({

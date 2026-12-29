@@ -38,6 +38,11 @@ import type {
 	FederationPolicy,
 	ServerInfo,
 	ServerList,
+	AdminCommunity,
+	AdminCommunityList,
+	OperatorReport,
+	OperatorReportDetail,
+	OperatorReportList,
 	AdminUserDetail,
 	BotCreated,
 	BotInfo,
@@ -1517,7 +1522,8 @@ export class MockBackend implements Backend {
 	private botList: BotInfo[] = [];
 	private adminUserList: AdminUser[] = [
 		{ id: 'u1', username: 'you', name: 'You', email: 'you@example.org', isAdmin: false, adminByConfig: false, disabled: false },
-		{ id: 'u2', username: 'bob', name: 'Bob', email: '', isAdmin: false, adminByConfig: false, disabled: false }
+		{ id: 'u2', username: 'bob', name: 'Bob', email: '', isAdmin: false, adminByConfig: false, disabled: false },
+		{ id: 'u3', username: 'ada', name: 'Ada Lindqvist', email: '', isAdmin: false, adminByConfig: false, disabled: false }
 	];
 	private signupList: SignupLinkInfo[] = [];
 	private settings: AdminSettings = { signups: true, emailLoginCodes: false, smtpConfigured: false, localCreation: 'everyone', foreignCreation: 'nobody', foreignAllow: '' };
@@ -1725,6 +1731,105 @@ export class MockBackend implements Backend {
 			// One that was never seen was only listed for its block.
 			.filter((s) => s.blocked !== 'no' || s.people > 0 || !!s.lastSeen);
 		await this.delay(null);
+	}
+
+	/** The administrator's inbox: a few of each kind, one of them closed. */
+	private inbox: OperatorReportDetail[] = (() => {
+		const ago = (hours: number) => Date.now() - hours * 3_600_000;
+		const report = (id: string, kind: OperatorReport['kind'], hours: number, rest: Partial<OperatorReportDetail>): OperatorReportDetail => ({
+			id, kind, created: ago(hours), reporter: 'bo@harmony.example', status: 'open', messages: [], sealed: false, ...rest
+		});
+		const said = (author: string, hours: number, text: string, attachments = 0) => ({ messages: [{ author, at: ago(hours), text, attachments }] });
+		return [
+			report('or-1', 'message', 1, { reason: 'spam', author: 'gus@elsewhere.example', domain: 'elsewhere.example', community: { id: 'co-cafe', name: 'Fediverse Café' }, comment: 'He posts this in every channel.', ...said('gus@elsewhere.example', 2, 'Free prizes for everyone, sign in with your passkey at https://prizes-for-you.example/claim', 1) }),
+			report('or-2', 'message', 5, { reason: 'harassment', author: 'ada@harmony.example', domain: 'harmony.example', community: { id: 'co-hw', name: 'Open Hardware Club' }, reporter: 'fay@harmony.example', ...said('ada@harmony.example', 6, 'Nobody wants you here. Leave.') }),
+			report('or-3', 'request', 9, { author: 'eli@chat.example.net', domain: 'chat.example.net', sealed: true }),
+			report('or-4', 'server', 26, { reason: 'spam', domain: 'elsewhere.example', comment: 'Many new accounts from there send the same advertisement.' }),
+			report('or-5', 'message', 80, { reason: 'other', author: 'hana@elsewhere.example', domain: 'elsewhere.example', status: 'dismissed', by: 'mira@harmony.example', at: ago(70), ...said('hana@elsewhere.example', 81, 'Meet me at the workshop.') })
+		];
+	})();
+
+	async adminReports(status: 'open' | 'closed', page: number): Promise<OperatorReportList> {
+		const found = this.inbox.filter((r) => (r.status === 'open') === (status === 'open')).sort((a, b) => b.created - a.created);
+		const reports = found.slice((page - 1) * 20, page * 20).map(({ comment: _c, note: _n, by: _b, at: _a, messages: _m, sealed: _s, ...r }) => r);
+		return this.delay(structuredClone({ reports, total: found.length, open: this.inbox.filter((r) => r.status === 'open').length, page, pages: Math.max(1, Math.ceil(found.length / 20)) }));
+	}
+
+	private inboxReport(kind: OperatorReport['kind'], id: string): OperatorReportDetail {
+		const report = this.inbox.find((r) => r.kind === kind && r.id === id);
+		if (!report) throw new Error('That report is gone.');
+		return report;
+	}
+
+	async adminReport(kind: OperatorReport['kind'], id: string): Promise<OperatorReportDetail> {
+		return this.delay(structuredClone(this.inboxReport(kind, id)));
+	}
+
+	async adminSetReportStatus(kind: OperatorReport['kind'], id: string, status: OperatorReport['status']): Promise<OperatorReportDetail> {
+		const report = this.inboxReport(kind, id);
+		report.status = status;
+		report.by = 'mira@harmony.example';
+		report.at = Date.now();
+		return this.delay(structuredClone(report));
+	}
+
+	private communityList: AdminCommunity[] | null = null;
+
+	/** The mock's own communities and two more, one of them closed. */
+	private adminCommunityList(): AdminCommunity[] {
+		const day = 86_400_000;
+		return (this.communityList ??= [
+			...[...this.communities.values()].map((c, i) => ({
+				id: c.community.id,
+				name: c.community.name,
+				owner: USERS.find((u) => u.id === c.community.ownerId)?.handle ?? c.community.ownerId,
+				members: c.members.length,
+				reports: this.inbox.filter((r) => r.community?.id === c.community.id).length,
+				created: Date.now() - (100 - i) * day
+			})),
+			{ id: 'co-prizes', name: 'Free Prizes and Giveaways Every Single Day', owner: 'winner@spam.example', members: 41, reports: 7, created: Date.now() - 4 * day },
+			{ id: 'co-old', name: 'Coin Doubling', owner: 'rich@elsewhere.example', members: 3, reports: 2, created: Date.now() - 20 * day, closed: { by: 'mira@harmony.example', at: Date.now() - day, note: 'Fraud' } },
+			{ id: 'co-empty', name: 'Left Behind', owner: '', members: 0, reports: 1, created: Date.now() - 30 * day, closed: { by: 'mira@harmony.example', at: Date.now() - 3 * day } }
+		]);
+	}
+
+	async adminCommunities(search: string, page: number): Promise<AdminCommunityList> {
+		const q = search.trim().toLowerCase();
+		const found = this.adminCommunityList().filter((c) => c.name.toLowerCase().includes(q)).sort((a, b) => b.reports - a.reports || b.members - a.members);
+		return this.delay(structuredClone({ communities: found.slice((page - 1) * 20, page * 20), total: found.length, page, pages: Math.max(1, Math.ceil(found.length / 20)) }));
+	}
+
+	private adminCommunity(id: Id): AdminCommunity {
+		const community = this.adminCommunityList().find((c) => c.id === id);
+		if (!community) throw new Error('That community is gone.');
+		return community;
+	}
+
+	async adminCloseCommunity(id: Id, note: string): Promise<AdminCommunity> {
+		const community = this.adminCommunity(id);
+		community.closed = { by: 'mira@harmony.example', at: Date.now(), ...(note.trim() ? { note: note.trim() } : {}) };
+		return this.delay(structuredClone(community));
+	}
+
+	async adminOpenCommunity(id: Id): Promise<void> {
+		const community = this.adminCommunity(id);
+		if (!community.owner) throw new Error('Nobody is left in it.');
+		delete community.closed;
+		await this.delay(null);
+	}
+
+	async adminDeleteCommunity(id: Id): Promise<void> {
+		if (!this.adminCommunity(id).closed) throw new Error('Close it first.');
+		this.communityList = this.adminCommunityList().filter((c) => c.id !== id);
+		await this.delay(null);
+	}
+
+	async reportServer(domain: string, reason: string, comment: string): Promise<void> {
+		const name = domain.split(':')[0];
+		this.inbox.push({ id: `or-${++this.counter}`, kind: 'server', reason, created: Date.now(), reporter: 'mira@harmony.example', domain: name, status: 'open', messages: [], sealed: false, ...(comment ? { comment } : {}) });
+		const server = this.serverList.find((s) => s.domain === name);
+		if (server) server.reports++;
+		await this.delay(undefined);
 	}
 
 	private policies = new Map<Id, FederationPolicy>();

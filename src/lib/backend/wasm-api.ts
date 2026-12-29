@@ -185,6 +185,26 @@ export interface SignupLinkRecord {
 	usage_limit: number;
 	usage_count: number;
 }
+/** A report in the administration's inbox (times are UNIX seconds). `reason` is null for a
+ * request, `author` for a server; `community` and `moderators` are left out where there is none. */
+export interface OperatorReportRecord {
+	id: string; kind: 'message' | 'request' | 'server'; reason: string | null; created_at: number;
+	reporter: string; author: string | null; domain: string | null;
+	community?: { id: string; name: string } | null;
+	status: 'open' | 'resolved' | 'dismissed';
+	moderators?: 'open' | 'resolved' | 'dismissed' | null;
+}
+/** An opened report: `comment` is the reporter's, `note` the administrator's. */
+export interface OperatorReportDetailRecord extends OperatorReportRecord {
+	comment: string | null; note: string | null; by: string | null; at: number | null;
+	messages: { author: string | null; at: number | null; text: string; attachments: number }[];
+	sealed: boolean;
+}
+/** A community as the administration lists it; `closed` is null or left out when it is open. */
+export interface AdminCommunityRecord {
+	id: string; name: string; owner: string; members: number; reports: number; created_at: number;
+	closed?: { by: string; at: number; note: string | null } | null;
+}
 export interface ServerSettingsRecord {
 	community_creation: { local: string; foreign: string; foreign_allow: string[] };
 	allow_signups: string;
@@ -803,6 +823,13 @@ export interface WasmChat extends WasmVoice {
 	adminServers(search: string, page: number): Promise<{ servers: ServerRecord[]; total: number; page: number; pages: number }>;
 	adminBlockServer(domain: string, subdomains: boolean, note: string | null, proof?: string | null): Promise<ServerRecord>;
 	adminUnblockServer(domain: string, proof?: string | null): Promise<void>;
+	adminReports(status: string | null, kind: string | null, domain: string | null, page: number): Promise<{ reports: OperatorReportRecord[]; total: number; open: number; page: number; pages: number }>;
+	adminReport(kind: string, id: string): Promise<OperatorReportDetailRecord>;
+	adminSetReportStatus(kind: string, id: string, status: string, note: string | null): Promise<OperatorReportDetailRecord>;
+	adminCommunities(search: string, page: number): Promise<{ communities: AdminCommunityRecord[]; total: number; page: number; pages: number }>;
+	adminCloseCommunity(id: string, note: string | null, proof?: string | null): Promise<AdminCommunityRecord>;
+	adminOpenCommunity(id: string, proof?: string | null): Promise<void>;
+	adminDeleteCommunity(id: string, proof?: string | null): Promise<void>;
 	adminUser(id: string): Promise<{ user: AdminUserRecord; passkeys: AccountMe['passkeys']; sessions: SessionRecord[] }>;
 	adminCreateUser(username: string, email: string, name: string): Promise<AdminUserRecord>;
 	adminUpdateUser(id: string, name: string, email: string, proof?: string | null): Promise<AdminUserRecord>;
@@ -914,6 +941,7 @@ export interface WasmChat extends WasmVoice {
 	banMember(community: string, fid: string, reason: string | null): Promise<void>;
 	timeoutMember(community: string, fid: string, until: number, reason: string | null): Promise<void>;
 	reportMessage(channel: string, message: string, reason: string, comment: string | null): Promise<RawReport>;
+	reportServer(domain: string, reason: string, comment: string | null): Promise<unknown>;
 	/** Reports a message a content rule matched, naming the rule. */
 	reportAutomodMatch(channel: string, message: string, rule: string): Promise<RawReport>;
 	listReports(community: string): Promise<RawReport[]>;
