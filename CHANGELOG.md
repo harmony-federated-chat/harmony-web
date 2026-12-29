@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Server administrators can block other servers: Settings, Servers lists them with their people and reports.
+- Community settings have a "Servers" page: everyone, everyone except some servers, or only some servers can take part.
+
 ### Fixed
 
 - On a phone a message held with a finger opens its menu reliably, also on a picture, and no text is selected instead; the menu has "Copy text".

@@ -12,6 +12,7 @@ const NEEDS = {
 	audit: 'auditLog',
 	rules: 'manageCommunity',
 	channels: 'manageChannels',
+	servers: 'manageCommunity',
 	roles: 'manageRoles',
 	expressions: 'manageExpressions',
 	webhooks: 'manageWebhooks'
@@ -38,7 +39,7 @@ describe('community settings and moderation', () => {
 	it('keep reports, audit log, rules and slow mode under moderation, the rest under settings', () => {
 		const all = { ...NO_PERMS, reports: true, auditLog: true, manageCommunity: true, manageChannels: true, manageRoles: true, manageExpressions: true, manageWebhooks: true };
 		expect(modTabs(all)).toEqual(['reports', 'audit', 'rules', 'channels']);
-		expect(settingsTabs(all)).toEqual(['overview', 'roles', 'expressions', 'webhooks']);
+		expect(settingsTabs(all)).toEqual(['overview', 'roles', 'expressions', 'webhooks', 'servers']);
 	});
 
 	it('open moderation on the first tab the user may use', () => {

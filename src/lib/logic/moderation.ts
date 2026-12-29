@@ -28,7 +28,7 @@ export const NO_PERMS: ModPerms = {
 	postAnnouncements: false
 };
 
-export type ModTab = 'reports' | 'audit' | 'rules' | 'channels' | 'overview' | 'roles' | 'expressions' | 'webhooks';
+export type ModTab = 'reports' | 'audit' | 'rules' | 'channels' | 'overview' | 'roles' | 'expressions' | 'webhooks' | 'servers';
 
 export type Screen = 'moderation' | 'settings';
 
@@ -41,7 +41,8 @@ export const TAB_LABELS: Record<ModTab, string> = {
 	overview: 'Name and pictures',
 	roles: 'Roles',
 	expressions: 'Emoji & stickers',
-	webhooks: 'Webhooks'
+	webhooks: 'Webhooks',
+	servers: 'Servers'
 };
 
 const tabsFor = (all: [ModTab, boolean][]): ModTab[] => all.filter(([, on]) => on).map(([t]) => t);
@@ -61,7 +62,8 @@ export const settingsTabs = (p: ModPerms): ModTab[] =>
 		['overview', true],
 		['roles', p.manageRoles],
 		['expressions', p.manageExpressions],
-		['webhooks', p.manageWebhooks]
+		['webhooks', p.manageWebhooks],
+		['servers', p.manageCommunity]
 	]);
 
 export const firstTab = (p: ModPerms): ModTab | null => modTabs(p)[0] ?? null;

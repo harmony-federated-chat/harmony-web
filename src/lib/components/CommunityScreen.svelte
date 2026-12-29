@@ -17,6 +17,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import ModRules from './ModRules.svelte';
 	import ModSlow from './ModSlow.svelte';
 	import ModHooks from './ModHooks.svelte';
+	import ModServers from './ModServers.svelte';
 
 	const app = useApp();
 	const m = app.manage;
@@ -59,6 +60,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<ExpressionsTab community={mod.community} />
 				{:else if mod.tab === 'webhooks'}
 					{#if mod.hooks}<ModHooks tab={mod.hooks} community={mod.community} />{/if}
+				{:else if mod.tab === 'servers'}
+					{#if mod.servers}<ModServers tab={mod.servers} community={mod.community} />{/if}
 				{/if}
 			</section>
 		</div>

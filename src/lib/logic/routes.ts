@@ -18,7 +18,7 @@ export type Route =
 	| { kind: 'unknown' };
 
 /** The pages of one's own settings. */
-export type SettingsSection = 'account' | 'personas' | 'backup' | 'sessions' | 'approve' | 'appearance' | 'bots' | 'admin';
+export type SettingsSection = 'account' | 'personas' | 'backup' | 'sessions' | 'approve' | 'appearance' | 'bots' | 'admin' | 'servers';
 
 /** The page an address of the settings asks for: `#security` is Security, as it was. */
 export const settingsSection = (hash: string): SettingsSection =>

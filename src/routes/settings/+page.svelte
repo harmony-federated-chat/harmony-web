@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Avatar from '../../lib/components/Avatar.svelte';
 	import Dialog from '../../lib/components/Dialog.svelte';
 	import Icon from '../../lib/components/Icon.svelte';
+	import AdminServers from '../../lib/components/AdminServers.svelte';
 	import AdminSection from '../../lib/components/AdminSection.svelte';
 	import BotsSection from '../../lib/components/BotsSection.svelte';
 	import AddDevice from '../../lib/components/AddDevice.svelte';
@@ -276,7 +277,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<img class="on-light" src="/brand/lockup-light.svg" alt="" />
 		</span>
 		<a class="back" href={back}><Icon name="chevron" size={14} /> Back to chat</a>
-		{#each [['account', 'Account'], ['personas', 'Personas'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in'], ['bots', 'Bots'], ...(acct.info?.isAdmin ? [['admin', 'Administration']] : [])] as [id, label]}
+		{#each [['account', 'Account'], ['personas', 'Personas'], ['sessions', 'Sessions'], ['backup', 'Security'], ['appearance', 'Appearance'], ['approve', 'Approve a sign-in'], ['bots', 'Bots'], ...(acct.info?.isAdmin ? [['admin', 'Administration'], ['servers', 'Servers']] : [])] as [id, label]}
 			<button
 				class:active={section === id}
 				aria-current={section === id ? 'page' : undefined}
@@ -641,6 +642,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					app.error = 'You are no longer a server administrator.';
 				}}
 			/>
+		{:else if section === 'servers' && acct.info?.isAdmin}
+			<AdminServers />
 		{:else if section === 'bots'}
 			<BotsSection />
 		{:else if section === 'appearance'}

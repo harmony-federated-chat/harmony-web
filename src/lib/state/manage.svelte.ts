@@ -30,6 +30,7 @@ import { checkImage } from '../logic/profile';
 import { AuditTab, HooksTab, ReportsTab, REPORT_REASONS, RulesTab, SlowTab } from '../logic/modtabs.svelte';
 import { doneText, type ModTarget } from '../logic/usermenu';
 import { MemberRoles, RolesTab } from '../logic/roles.svelte';
+import { CommunityServers } from '../logic/servers.svelte';
 import type { AppState } from './app.svelte';
 
 export type ChannelKind = 'text' | 'announcement' | 'forum' | 'voice';
@@ -44,6 +45,7 @@ export class ModerateState {
 	rules = $state<RulesTab | null>(null);
 	slow = $state<SlowTab | null>(null);
 	hooks = $state<HooksTab | null>(null);
+	servers = $state<CommunityServers | null>(null);
 	notice = $state<string | null>(null);
 	constructor(
 		readonly community: Id,
@@ -484,6 +486,13 @@ export class ManageState {
 					setSlowmode: (ch, secs) => this.backend.setSlowmode(ch, secs),
 					changed: () => this.app.loadCommunity(c)
 				});
+				break;
+			case 'servers':
+				m.servers ??= new CommunityServers({
+					load: () => this.backend.federationPolicy(c),
+					save: (policy) => this.backend.setFederationPolicy(c, policy)
+				});
+				await m.servers.load();
 				break;
 			case 'webhooks':
 				m.hooks ??= new HooksTab(
