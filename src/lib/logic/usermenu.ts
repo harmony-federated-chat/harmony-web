@@ -12,7 +12,7 @@ export const TIMEOUTS: [number, string][] = [
 	[604_800, '1 week']
 ];
 
-export type Item = { kind: 'profile' | 'message' | 'mention' | 'block' | 'unblock' | 'roles' | 'kick' | 'ban' } | { kind: 'timeout'; seconds: number };
+export type Item = { kind: 'profile' | 'message' | 'mention' | 'block' | 'unblock' | 'reportServer' | 'roles' | 'kick' | 'ban' } | { kind: 'timeout'; seconds: number };
 
 /** Who the menu is about, and what the user may do to them. */
 export interface Subject {
@@ -24,6 +24,8 @@ export interface Subject {
 	theirOwner: boolean;
 	/** The user blocked them. */
 	blocked?: boolean;
+	/** They are of another server, which can be reported. */
+	foreign?: boolean;
 }
 
 /** Whether the user may moderate this one (not themselves, not the owner, only below their rank). */
@@ -33,6 +35,7 @@ export const mayAct = (s: Subject) => s.inCommunity && !s.isMe && !s.theirOwner 
 export function items(s: Subject): Item[] {
 	const out: Item[] = [{ kind: 'profile' }];
 	if (!s.isMe) out.push({ kind: 'message' }, { kind: 'mention' }, { kind: s.blocked ? 'unblock' : 'block' });
+	if (!s.isMe && s.foreign) out.push({ kind: 'reportServer' });
 	if (mayAct(s)) {
 		if (s.perms.manageRoles) out.push({ kind: 'roles' });
 		if (s.perms.kick) {
@@ -45,7 +48,7 @@ export function items(s: Subject): Item[] {
 }
 
 /** Reads the subject from a community's roster; `community` absent (a DM) leaves no mod actions. */
-export function subjectOf(c: { me: Id; user: Id; owner?: Id; roles: Role[]; members: Member[]; perms: ModPerms; inCommunity?: boolean; blocked?: boolean }): Subject {
+export function subjectOf(c: { me: Id; user: Id; owner?: Id; roles: Role[]; members: Member[]; perms: ModPerms; inCommunity?: boolean; blocked?: boolean; foreign?: boolean }): Subject {
 	const rank = (u: Id) => {
 		const m = c.members.find((m) => m.userId === u);
 		return Math.max(0, ...c.roles.filter((r) => m?.roleIds.includes(r.id)).map((r) => r.position));
@@ -57,7 +60,8 @@ export function subjectOf(c: { me: Id; user: Id; owner?: Id; roles: Role[]; memb
 		myRank: rank(c.me),
 		theirRank: rank(c.user),
 		theirOwner: c.owner === c.user,
-		blocked: c.blocked
+		blocked: c.blocked,
+		foreign: c.foreign
 	};
 }
 
@@ -75,6 +79,8 @@ export const itemLabel = (i: Item): string => {
 			return 'Block';
 		case 'unblock':
 			return 'Unblock';
+		case 'reportServer':
+			return 'Report this server';
 		case 'roles':
 			return 'Roles...';
 		case 'timeout':

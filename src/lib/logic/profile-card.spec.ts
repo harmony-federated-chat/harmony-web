@@ -20,6 +20,11 @@ describe('cardActions', () => {
 		expect(a.menu.at(-1)).toMatchObject({ kind: 'block', danger: true });
 	});
 
+	it("can report the server of somebody from another one, blocked or not", () => {
+		expect(kinds(cardActions({ mine: false, blocked: false, hasStatus: false, foreign: true }))).toEqual(['message', 'report-server', 'block']);
+		expect(kinds(cardActions({ mine: false, blocked: true, hasStatus: false, foreign: true }))).toEqual(['unblock', 'report-server']);
+	});
+
 	it('has Unblock as the button on a blocked one, and no menu', () => {
 		expect(kinds(cardActions({ mine: false, blocked: true, hasStatus: false }))).toEqual(['unblock']);
 	});

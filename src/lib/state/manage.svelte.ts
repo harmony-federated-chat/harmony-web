@@ -93,6 +93,8 @@ export class ManageState {
 	moderate = $state<ModerateState | null>(null);
 	/** Reporting a message: the reason (an index into `REPORT_REASONS`) and a comment. */
 	reporting = $state<(Form & { channel: Id; message: Id; reason: number; comment: string }) | null>(null);
+	/** Reporting a whole server to the administrator of one's own. */
+	reportingServer = $state<(Form & { domain: string; reason: number; comment: string }) | null>(null);
 	/** The menu on a user, drawn at the pointer. `community` is absent in a DM. */
 	userMenu = $state<{
 		user: Id;
@@ -544,6 +546,23 @@ export class ManageState {
 		if (done) {
 			this.reporting = null;
 			this.modNote = 'Reported. The moderators will look at it.';
+		}
+	}
+
+	openServerReport(domain: string) {
+		this.reportingServer = { domain, reason: 0, comment: '', busy: false, error: null };
+	}
+
+	async submitServerReport() {
+		const r = this.reportingServer;
+		if (!r) return;
+		const done = await this.attempt(r, async () => {
+			await this.backend.reportServer(r.domain, REPORT_REASONS[Math.min(r.reason, REPORT_REASONS.length - 1)][0], r.comment.trim());
+			return true;
+		});
+		if (done) {
+			this.reportingServer = null;
+			this.modNote = 'Reported.';
 		}
 	}
 

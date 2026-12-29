@@ -9,16 +9,17 @@ import { canAssign } from './roles.svelte';
 
 export type MainAction = 'edit' | 'message' | 'unblock';
 export interface MenuAction {
-	kind: 'status' | 'block';
+	kind: 'status' | 'report-server' | 'block';
 	label: string;
 	danger?: boolean;
 }
 
 /** The one button under the card, and what is behind "…" (dangerous ones last). */
-export function cardActions(c: { mine: boolean; blocked: boolean; hasStatus: boolean }): { main: MainAction; menu: MenuAction[] } {
+export function cardActions(c: { mine: boolean; blocked: boolean; hasStatus: boolean; foreign?: boolean }): { main: MainAction; menu: MenuAction[] } {
 	if (c.mine) return { main: 'edit', menu: [{ kind: 'status', label: c.hasStatus ? 'Change status' : 'Set status' }] };
-	if (c.blocked) return { main: 'unblock', menu: [] };
-	return { main: 'message', menu: [{ kind: 'block', label: 'Block', danger: true }] };
+	const report: MenuAction[] = c.foreign ? [{ kind: 'report-server', label: 'Report this server' }] : [];
+	if (c.blocked) return { main: 'unblock', menu: report };
+	return { main: 'message', menu: [...report, { kind: 'block', label: 'Block', danger: true }] };
 }
 
 /** What the card shows of a profile. A persona's (`masked`) shows nothing that is the account's:

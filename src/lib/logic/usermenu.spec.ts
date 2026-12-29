@@ -104,3 +104,11 @@ describe('the user menu', () => {
 		});
 	});
 });
+
+describe('the menu on somebody of another server', () => {
+	const subject = { isMe: false, inCommunity: false, perms: NO_PERMS, myRank: 0, theirRank: 0, theirOwner: false };
+	it('offers to report the server', () => {
+		expect(items({ ...subject, foreign: true }).map(itemLabel)).toContain('Report this server');
+		expect(items(subject).map(itemLabel)).not.toContain('Report this server');
+	});
+});

@@ -126,6 +126,7 @@ describe('the words of the ways out', () => {
 	it('only a kick and a ban are told', () => {
 		expect(removedText('kicked', 'Books')).toBe('You were removed from Books');
 		expect(removedText('banned', 'Books')).toBe('You were banned from Books');
+		expect(removedText('closed', 'Books')).toBe("Books was closed by the server's administrator.");
 		expect(removedText('left', 'Books')).toBeNull();
 		expect(removedText('deleted', 'Books')).toBeNull();
 	});

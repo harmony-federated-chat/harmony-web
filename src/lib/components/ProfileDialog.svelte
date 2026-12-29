@@ -12,6 +12,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { dateText } from '../logic/profile';
 	import { cardActions, cardFacts, roleChips, ROLE_LIMIT } from '../logic/profile-card';
 	import { communityPath } from '../logic/routes';
+	import { otherServer } from '../logic/operator';
 	import { hueFor } from '../logic/members';
 	import { hexOf } from '../logic/roles.svelte';
 	import Avatar from './Avatar.svelte';
@@ -139,7 +140,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const name = $derived(shown?.name ?? user?.displayName ?? target?.userId ?? 'Profile');
 	const facts = $derived(view ? cardFacts(view, masked, persona, mine) : null);
 	const line = $derived(target ? app.statusLineOf(target.userId) : null);
-	const actions = $derived(target ? cardActions({ mine, blocked: app.isBlocked(target.userId), hasStatus: !!app.statuses[target.userId]?.custom }) : null);
+	/** Their server, when it is another one. */
+	const foreign = $derived(target ? otherServer(user?.handle ?? target.userId, app.me?.handle) : null);
+	const actions = $derived(target ? cardActions({ mine, blocked: app.isBlocked(target.userId), hasStatus: !!app.statuses[target.userId]?.custom, foreign: !!foreign }) : null);
 	const chips = $derived(roleChips(view?.roles ?? [], roles?.set ?? null, roles?.locked ?? false));
 	const held = $derived(allRoles ? chips.held : chips.held.slice(0, ROLE_LIMIT));
 	// The dot, not for somebody the place says nothing about.
@@ -194,10 +197,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		app.statusOpen = true;
 	}
 
-	function pick(kind: 'status' | 'block') {
+	function pick(kind: 'status' | 'report-server' | 'block') {
 		menu = false;
 		if (kind === 'status') setStatus();
-		else if (target) app.askBlock(target.userId, place);
+		else if (kind === 'report-server') {
+			const domain = foreign;
+			app.profileOpen = null;
+			if (domain) app.manage.openServerReport(domain);
+		} else if (target) app.askBlock(target.userId, place);
 	}
 
 	let more: HTMLButtonElement | undefined = $state();

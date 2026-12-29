@@ -9,6 +9,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { useApp } from '../state/context';
 	import { dmPath } from '../logic/routes';
 	import { REPORT_REASONS } from '../logic/modtabs.svelte';
+	import { domainOfAddress, otherServer } from '../logic/operator';
 	import { NO_PERMS } from '../logic/moderation';
 	import { confirmWords, itemLabel, items, subjectOf, type Item } from '../logic/usermenu';
 	import { voiceItemLabel, voiceItems, type VoiceItem } from '../logic/voice';
@@ -31,10 +32,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				members: r?.members ?? [],
 				perms: c ? app.permsOf(c) : NO_PERMS,
 				inCommunity: !!c,
-				blocked: app.isBlocked(menu.user)
+				blocked: app.isBlocked(menu.user),
+				foreign: !!serverOfUser(menu.user)
 			})
 		);
 	});
+	/** The server of somebody from another one, else `null`. */
+	const serverOfUser = (id: string) => otherServer(app.users[id]?.handle ?? id, app.me?.handle);
 	/** Moderator lines for someone in a voice room of this community (server mute, move, disconnect). */
 	const voiceSubject = $derived.by(() => {
 		if (!menu?.community || !app.me) return null;
@@ -79,6 +83,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			case 'unblock':
 				await app.unblock(mm.user);
 				break;
+			case 'reportServer': {
+				const domain = serverOfUser(mm.user);
+				if (domain) m.openServerReport(domain);
+				break;
+			}
 			case 'mention':
 				app.mentionRequest = { name, n: (app.mentionRequest?.n ?? 0) + 1 };
 				break;
@@ -95,6 +104,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const confirm = $derived(m.modConfirm);
 	const words = $derived(confirm ? confirmWords(confirm.target) : null);
 	const report = $derived(m.reporting);
+	const serverReport = $derived(m.reportingServer);
 
 	// The list may have changed on another device.
 	$effect(() => {
@@ -143,23 +153,39 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <Dialog bind:open={() => !!m.reporting, (v) => { if (!v) m.reporting = null; }} title="Report this message">
 	{#if report}
 		<p class="muted">The moderators of this community see the message, as its author signed it, and what you write here.</p>
-		<fieldset>
-			<legend class="muted">Why</legend>
-			{#each REPORT_REASONS as [key, label], i (key)}
-				<label><input type="radio" name="report-reason" checked={report.reason === i} onchange={() => (report.reason = i)} /> {label}</label>
-			{/each}
-		</fieldset>
-		<label class="field">
-			<span class="muted">Comment (optional)</span>
-			<textarea class="input" rows="3" aria-label="Comment" bind:value={report.comment}></textarea>
-		</label>
-		{#if report.error}<p class="error" role="alert">{report.error}</p>{/if}
+		{@render why(report)}
 		<div class="row">
 			<button class="btn" onclick={() => (m.reporting = null)}>Cancel</button>
 			<button class="btn primary" disabled={report.busy} onclick={() => m.submitReport()}>{report.busy ? 'Working...' : 'Report'}</button>
 		</div>
 	{/if}
 </Dialog>
+
+<Dialog bind:open={() => !!m.reportingServer, (v) => { if (!v) m.reportingServer = null; }} title="Report this server">
+	{#if serverReport}
+		<p><strong class="domain">{serverReport.domain}</strong></p>
+		<p class="muted">Goes to the administrator of {domainOfAddress(app.me?.handle ?? '') || 'this server'}.</p>
+		{@render why(serverReport)}
+		<div class="row">
+			<button class="btn" onclick={() => (m.reportingServer = null)}>Cancel</button>
+			<button class="btn primary" disabled={serverReport.busy} onclick={() => m.submitServerReport()}>{serverReport.busy ? 'Working...' : 'Report'}</button>
+		</div>
+	{/if}
+</Dialog>
+
+{#snippet why(form: { reason: number; comment: string; error: string | null })}
+	<fieldset>
+		<legend class="muted">Why</legend>
+		{#each REPORT_REASONS as [key, label], i (key)}
+			<label><input type="radio" name="report-reason" checked={form.reason === i} onchange={() => (form.reason = i)} /> {label}</label>
+		{/each}
+	</fieldset>
+	<label class="field">
+		<span class="muted">Comment (optional)</span>
+		<textarea class="input" rows="3" aria-label="Comment" bind:value={form.comment}></textarea>
+	</label>
+	{#if form.error}<p class="error" role="alert">{form.error}</p>{/if}
+{/snippet}
 
 {#if m.modNote}
 	<div class="toast" role="status">
@@ -230,6 +256,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		justify-content: flex-end;
 		gap: 0.5rem;
 		margin-top: 1rem;
+	}
+	.domain {
+		overflow-wrap: anywhere;
 	}
 	.toast {
 		position: fixed;
