@@ -197,26 +197,39 @@ test('push is registered at every server the account is on, one worker registrat
 	await expect.poll(scopes).toEqual(['/']);
 });
 
-// A new version: the same worker with another text, as the browser compares them.
-test('Reload works in both tabs, and a new version is taken at the next start', async ({ context, page }) => {
-	// A server in front that changes the worker: Playwright does not route what the browser fetches
-	// to look for an update.
-	let version = 0;
+/** A server in front that serves the build as another version once `next` is called: Playwright does
+ * not route what the browser fetches to look for an update. `extra` is added to the worker. */
+async function versions(extra = '') {
+	const upstream = `http://localhost:${process.env.PWA_PORT ?? 4174}`;
+	const built = ((await (await fetch(`${upstream}/_app/version.json`)).json()) as { version: string }).version;
+	let n = 0;
+	const served = () => (n ? `${built}${n}` : built);
 	const front = createServer(async (req, res) => {
-		const from = await fetch(`http://localhost:${process.env.PWA_PORT ?? 4174}${req.url}`);
-		const type = { 'content-type': from.headers.get('content-type') ?? '', 'cache-control': 'no-cache' };
-		res.writeHead(from.status, type);
-		res.write(Buffer.from(await from.arrayBuffer()));
-		res.end(req.url === '/service-worker.js' ? `\n// version ${version}` : '');
+		const from = await fetch(upstream + req.url);
+		const type = from.headers.get('content-type') ?? '';
+		const body = Buffer.from(await from.arrayBuffer());
+		res.writeHead(from.status, { 'content-type': type, 'cache-control': 'no-cache' });
+		const worker = req.url === '/service-worker.js';
+		if (!worker && !type.includes('html')) return void res.end(body);
+		res.end(body.toString().replaceAll(built, served()) + (worker ? extra : ''));
 	});
 	await new Promise<void>((done) => front.listen(0, 'localhost', done));
-	const origin = `http://localhost:${(front.address() as { port: number }).port}`;
+	return {
+		origin: `http://localhost:${(front.address() as { port: number }).port}`,
+		served,
+		next: () => void n++,
+		close: () => (front.closeAllConnections(), front.close())
+	};
+}
+
+test('Reload works in both tabs, and a new version is taken at the next start', async ({ context, page }) => {
+	const { origin, next, close } = await versions();
 	const open = async (p: Page) => {
 		await p.goto(`${origin}/login`);
 		await p.waitForFunction(() => !!navigator.serviceWorker.controller);
 	};
 	const update = async (p: Page) => {
-		version++;
+		next();
 		await p.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update()));
 	};
 	const loads = (p: Page) => p.evaluate(() => performance.timeOrigin);
@@ -246,6 +259,28 @@ test('Reload works in both tabs, and a new version is taken at the next start', 
 	await page.goto(`${origin}/login`);
 	await expect.poll(() => waits(page).catch(() => true)).toBe(false);
 	await expect(reload(page)).toHaveCount(0);
-	front.closeAllConnections();
-	front.close();
+	close();
+});
+
+// A browser lets a new version take over only when the old worker has nothing under way, which on a
+// phone can take minutes. Reload must bring the new version also then, and end the offer of it.
+test('Reload brings the new version also while the old worker is kept busy', async ({ page }) => {
+	test.setTimeout(60_000);
+	const { origin, served, next, close } = await versions("\nself.addEventListener('message', (e) => e.data === 'BUSY' && e.waitUntil(new Promise(() => {})));");
+	const shown = () => page.locator('meta[name="version"]').getAttribute('content').catch(() => null);
+	const reload = page.getByRole('button', { name: 'Reload' });
+
+	await page.goto(`${origin}/login`);
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+	expect(await shown()).toBe(served());
+	await page.evaluate(() => navigator.serviceWorker.controller!.postMessage('BUSY'));
+	next();
+	await page.evaluate(async () => void (await (await navigator.serviceWorker.getRegistration())!.update()));
+	await expect(reload).toBeVisible();
+	await reload.click();
+	await expect.poll(shown, { timeout: 10_000 }).toBe(served());
+	expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())!.waiting), 'the old worker is still there').toBe(true);
+	await page.waitForTimeout(2000);
+	await expect(reload).toHaveCount(0);
+	close();
 });

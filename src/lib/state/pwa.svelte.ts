@@ -10,7 +10,7 @@ export interface InstallEvent {
 
 /** A version of the service worker, as far as it is used here. */
 interface Version {
-	postMessage(m: unknown): void;
+	postMessage(m: unknown, transfer?: Transferable[]): void;
 	state?: string;
 }
 interface Registration {
@@ -20,8 +20,28 @@ interface Registration {
 
 /** How long the page waits for the new version to take control before it reloads anyway. */
 const TAKE_OVER_MS = 3000;
+/** How long a waiting version has to say which one it is: its worker may have to start first. */
+const ANSWER_MS = 5000;
 /** How often an app that comes back to the screen looks for a new version at most. */
 const LOOK_AGAIN_MS = 60 * 1000;
+
+/** The version of the page itself, from the shell it was loaded with. */
+const ownVersion = () => document.querySelector?.<HTMLMetaElement>('meta[name="version"]')?.content;
+
+/** Whether `worker` is the version this page runs already: the page can be ahead of the browser,
+ * which may take minutes to let a new worker take over (`takeOver` in the service worker). */
+async function isOwn(worker: Version): Promise<boolean> {
+	const own = ownVersion();
+	if (!own) return false;
+	const { port1, port2 } = new MessageChannel();
+	const theirs = await new Promise((done) => {
+		port1.onmessage = (e) => done(e.data);
+		setTimeout(done, ANSWER_MS);
+		worker.postMessage({ type: 'VERSION' }, [port2]);
+	});
+	port1.close();
+	return theirs === own;
+}
 
 /** The installable-app state: the network, the install prompt and a waiting new version. */
 export class Pwa {
@@ -116,13 +136,15 @@ export class Pwa {
 				if (!reg) return;
 				this.registration = reg;
 				this.looked = Date.now();
-				if (reg.waiting && sw.controller) {
-					this.waiting(reg.waiting);
-					this.takeOverAtStart(reg.waiting, reload);
-				}
+				const offer = async (next: Version, atStart = false) => {
+					const own = await isOwn(next);
+					if (!own) this.waiting(next);
+					if (atStart) this.takeOverAtStart(next, own ? () => {} : reload);
+				};
+				if (reg.waiting && sw.controller) void offer(reg.waiting, true);
 				const watch = (next: ServiceWorker | null) =>
 					next?.addEventListener('statechange', () => {
-						if (next.state === 'installed' && sw.controller) this.waiting(next);
+						if (next.state === 'installed' && sw.controller) void offer(next);
 					});
 				// One that was on its way already when the page started, and those found later.
 				watch(reg.installing);

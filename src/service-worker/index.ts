@@ -24,7 +24,8 @@ const [pushWasm] = Object.values(import.meta.glob<string>('../lib/wasm-push/harm
 
 // The app's own root: where this script lives, whatever the scope it is registered under.
 const appRoot = new URL('./', sw.location.href).href;
-const CACHE = `harmony-shell-${version}`;
+const SHELLS = 'harmony-shell-';
+const CACHE = `${SHELLS}${version}`;
 // Every page path is answered with the same single-page shell, so the one cached `/` stands in for all.
 const SHELL = new URL('./', appRoot).pathname;
 // The manifest paths are relative to the base path; the worker's scope is that base.
@@ -63,13 +64,27 @@ sw.addEventListener('activate', (event) => {
 	);
 });
 
+/** Takes over from the version before. The browser waits with that for as long as the old worker has
+ * something under way, on a phone for minutes. The old one then answers with this version's shell
+ * until it goes, so that the page that loads again (`TAKE_OVER_MS` in state/pwa) is the new one. */
+async function takeOver() {
+	void sw.skipWaiting();
+	await later(1500);
+	if (!sw.registration.waiting) return;
+	const shell = await (await caches.open(CACHE)).match(SHELL, { ignoreVary: true });
+	if (!shell) return;
+	for (const key of await caches.keys()) if (key.startsWith(SHELLS) && key !== CACHE) await (await caches.open(key)).put(SHELL, shell.clone());
+}
+
 sw.addEventListener('message', (event) => {
-	if (root && event.data?.type === 'SKIP_WAITING') void sw.skipWaiting();
+	if (root && event.data?.type === 'SKIP_WAITING') event.waitUntil(takeOver());
+	// A page asks whether this is the version it runs itself.
+	if (event.data?.type === 'VERSION') event.ports[0]?.postMessage(version);
 	// An app that just started: other tabs would lose the files of their version.
 	if (root && event.data?.type === 'SKIP_WAITING_IF_ALONE') {
 		event.waitUntil(
 			sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
-				if (open.length <= 1) void sw.skipWaiting();
+				if (open.length <= 1) return takeOver();
 			})
 		);
 	}

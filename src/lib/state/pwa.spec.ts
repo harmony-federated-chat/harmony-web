@@ -36,7 +36,7 @@ describe('Pwa', () => {
 		await new Promise((r) => setTimeout(r, 0));
 		installing.state = 'installed';
 		changed();
-		expect(pwa.updateReady).toBe(true);
+		await vi.waitFor(() => expect(pwa.updateReady).toBe(true));
 		stop();
 		vi.unstubAllGlobals();
 	});
