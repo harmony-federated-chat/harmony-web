@@ -1134,6 +1134,7 @@ export class AppState {
 		this.unseen.clear();
 		this.seen.clear();
 		this.dmRequests = [];
+		this.requestTexts = {};
 		this.notAsked = {};
 		this.statuses = {};
 		this.devices.reset();

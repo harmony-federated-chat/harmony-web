@@ -11,6 +11,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	 * (harmony-chat §3.3.1). Unverified: plain text, nothing is loaded from it. */
 	let { conversationId }: { conversationId: string } = $props();
 	const app = useApp();
+	/** A time no date can hold would throw and break the view. */
+	const valid = (ms: number) => !Number.isNaN(new Date(ms).getTime());
 </script>
 
 {#each app.requestTexts[conversationId] ?? [] as t (t.requestId)}
@@ -20,7 +22,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<div class="content">
 			<div class="head">
 				<strong>{author.name}</strong>
-				<time datetime={new Date(t.sentAt).toISOString()} title={dateAndTime(t.sentAt)}>{clockTime(t.sentAt)}</time>
+				{#if valid(t.sentAt)}
+					<time datetime={new Date(t.sentAt).toISOString()} title={dateAndTime(t.sentAt)}>{clockTime(t.sentAt)}</time>
+				{/if}
 				<small>From the message request</small>
 			</div>
 			<p>{t.text}</p>
