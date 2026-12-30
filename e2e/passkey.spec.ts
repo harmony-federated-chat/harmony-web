@@ -80,17 +80,17 @@ test('a signed-in account without a passkey adds one through the one-time link, 
 	const { credentials: used } = await key.cdp.send('WebAuthn.getCredentials', { authenticatorId: key.authenticatorId });
 	// As on a phone that opens the way back somewhere else: the page that asked is gone, and the
 	// window that comes back was not opened by it. The confirmation is kept for the next press.
-	const opened = page.waitForEvent('popup');
+	const asked = page.waitForEvent('popup');
 	await page.getByRole('button', { name: 'Yes, continue without them' }).click();
-	const popup = await opened;
-	await popup.addInitScript(() => void (window.opener = null));
-	await popup.waitForLoadState();
-	await addPasskeys(await authenticator(popup), used);
+	const back = await asked;
+	await back.addInitScript(() => void (window.opener = null));
+	await back.waitForLoadState();
+	await addPasskeys(await authenticator(back), used);
 	await page.reload();
-	await popup.getByRole('button', { name: 'Sign in', exact: true }).click();
-	await expect(popup.getByText('Press the same button once more to finish.')).toBeVisible({ timeout: 60_000 });
-	expect(new URL(popup.url()).search, 'the proof does not stay in the address').toBe('');
-	await popup.close();
+	await back.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(back.getByText('Press the same button once more to finish.')).toBeVisible({ timeout: 60_000 });
+	expect(new URL(back.url()).search, 'the proof does not stay in the address').toBe('');
+	await back.close();
 	await page.getByRole('button', { name: 'Continue without old messages' }).click();
 	const look = looked(page);
 	await page.getByRole('button', { name: 'Yes, continue without them' }).click();
