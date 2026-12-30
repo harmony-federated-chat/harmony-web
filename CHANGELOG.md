@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Confirming with a passkey on a phone works also when the phone opens the way back in another window than the one that asked.
 - On a phone a message held with a finger opens its menu reliably, also on a picture, and no text is selected instead; the menu has "Copy text".
 - On a phone a swipe to the right anywhere in a chat opens the communities and channels. It had to begin at the edge, which is Back on Android.
 - "New version available" goes away after Reload also when the browser is slow to let the new version take over, as on a phone: the page is the new version at once.

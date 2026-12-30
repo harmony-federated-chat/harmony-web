@@ -131,6 +131,11 @@ export interface Backend {
 	 * enrols this device. Returns the path the user started from, if any.
 	 */
 	completeLogin(callbackUrl: string): Promise<string | undefined>;
+	/** Whether the URL the browser came back to confirms a sensitive action, not a sign-in. */
+	isConfirmation(callbackUrl: string): boolean;
+	/** Keeps a confirmation that came back to a window nobody waited in, for the same action
+	 * chosen again. `false` if it was not started here; throws if it was refused. */
+	keepConfirmation(callbackUrl: string): boolean;
 	/** Where the started sign-in was to return to, while it has not worked. */
 	pendingReturn(): string | undefined;
 	/** Signs out this device: its keys go from this browser at once, then the server takes its key

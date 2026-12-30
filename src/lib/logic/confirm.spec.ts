@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { CALLBACK_MESSAGE, confirmInWindow, confirming, type ConfirmWindow } from './confirm';
+import { CALLBACK_MESSAGE, confirmInWindow, confirming, handOver, type ConfirmWindow } from './confirm';
 
 const ORIGIN = 'https://app.example';
 
@@ -48,6 +48,17 @@ describe('confirming in a second window', () => {
 		await expect(done).resolves.toBe(`${ORIGIN}/auth/callback?code=1`);
 		expect(get(confirming)).toBeNull();
 		expect(f.listeners.size).toBe(0);
+	});
+
+	it('takes the answer from a window it did not open, and only its own', async () => {
+		vi.useRealTimers();
+		const f = fakeWindow();
+		const done = confirmInWindow('https://idp/a', f.win, (url) => url.endsWith('state=mine'));
+		await expect(handOver(`${ORIGIN}/auth/callback?state=other`, null, ORIGIN)).resolves.toBe(false);
+		expect(get(confirming)).not.toBeNull();
+		await expect(handOver(`${ORIGIN}/auth/callback?state=mine`, null, ORIGIN)).resolves.toBe(true);
+		await expect(done).resolves.toBe(`${ORIGIN}/auth/callback?state=mine`);
+		await expect(handOver(`${ORIGIN}/auth/callback?state=mine`, null, ORIGIN), 'nobody waits any more').resolves.toBe(false);
 	});
 
 	it('closing the window cancels', async () => {

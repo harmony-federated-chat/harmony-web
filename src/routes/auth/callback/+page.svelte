@@ -6,22 +6,36 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { safeNext } from '../../../lib/logic/invite';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { CALLBACK_MESSAGE } from '../../../lib/logic/confirm';
+	import { handOver } from '../../../lib/logic/confirm';
 	import { useApp } from '../../../lib/state/context';
 
 	// Where the identity provider sends the browser back: after signing in (a full-page
-	// redirect), or after confirming a sensitive action in a popup, which hands the URL to the
-	// page that opened it.
+	// redirect), or after confirming a sensitive action, whose URL goes to the page that asked.
+	// On a phone that page may be gone, or not the one that opened this window.
 	const app = useApp();
 	let failed = $state('');
+	/** A confirmation: `again` if the action must be chosen once more. */
+	let confirmed = $state<'' | 'done' | 'again'>('');
 	/** "Try again" keeps the way back, an invitation for one. */
 	let again = $state('/login');
 
+	async function confirm(opener: Window | null) {
+		const taken = await handOver(location.href, opener, location.origin);
+		try {
+			confirmed = !taken && app.backend.keepConfirmation(location.href) ? 'again' : 'done';
+		} catch {
+			// Refused or cancelled, and nobody waits for the answer.
+			confirmed = 'done';
+		}
+		// The address holds the proof.
+		history.replaceState(history.state, '', location.pathname);
+		if (confirmed === 'done') window.close();
+	}
+
 	onMount(() => {
-		const opener = window.opener as Window | null;
-		if (opener && opener !== window) {
-			opener.postMessage({ type: CALLBACK_MESSAGE, url: location.href }, location.origin);
-			window.close();
+		const opener = window.opener === window ? null : (window.opener as Window | null);
+		if (opener || app.backend.isConfirmation(location.href)) {
+			void confirm(opener);
 			return;
 		}
 		app
@@ -43,6 +57,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<h1>Sign-in failed</h1>
 			<p role="alert">{failed}</p>
 			<a class="btn primary" href={again} data-sveltekit-reload>Try again</a>
+		</div>
+	{:else if confirmed}
+		<div class="card">
+			<h1>{confirmed === 'again' ? 'Almost done' : 'Back to Harmony'}</h1>
+			{#if confirmed === 'again'}<p role="status">Press the same button once more to finish.</p>{/if}
+			<a class="btn primary" href="/" data-sveltekit-reload>Open Harmony</a>
 		</div>
 	{:else}
 		<p role="status">Signing in… Harmony closes in your other tabs.</p>

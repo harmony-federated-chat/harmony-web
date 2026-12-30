@@ -584,6 +584,7 @@ export interface WasmLogin {
 
 export interface WasmStepUp {
 	readonly authorizeUrl: string;
+	save(): string;
 	finish(callbackUrl: string): string;
 	matchesState(query: string): boolean;
 }
@@ -1040,6 +1041,7 @@ export interface HarmonyWasm {
 	};
 	StepUp: {
 		start(session: WasmSession, nonce: string, redirectUri: string): Promise<WasmStepUp>;
+		restore(saved: string): WasmStepUp;
 	};
 	WebKeyStore: {
 		open(database?: string | null): Promise<WasmKeyStore>;

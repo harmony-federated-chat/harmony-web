@@ -579,6 +579,14 @@ export class MockBackend implements Backend {
 		return undefined;
 	}
 
+	isConfirmation(): boolean {
+		return false;
+	}
+
+	keepConfirmation(): boolean {
+		return false;
+	}
+
 	async completeLogin(): Promise<string | undefined> {
 		this.loggedIn = true;
 		return this.delay(undefined);

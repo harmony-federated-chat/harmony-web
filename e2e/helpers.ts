@@ -146,7 +146,7 @@ export async function idpPasskey(context: BrowserContext) {
  * is put on it as it was left by the last popup. */
 const latest = new Map<string, Awaited<ReturnType<typeof idpPasskey>>[number]>();
 
-async function addPasskeys(key: Awaited<ReturnType<typeof authenticator>>, passkeys: Awaited<ReturnType<typeof idpPasskey>>) {
+export async function addPasskeys(key: Awaited<ReturnType<typeof authenticator>>, passkeys: Awaited<ReturnType<typeof idpPasskey>>) {
 	key.cdp.on('WebAuthn.credentialAsserted', (e) => latest.set(e.credential.credentialId, e.credential));
 	for (const credential of passkeys) {
 		await key.cdp.send('WebAuthn.addCredential', { authenticatorId: key.authenticatorId, credential: latest.get(credential.credentialId) ?? credential });

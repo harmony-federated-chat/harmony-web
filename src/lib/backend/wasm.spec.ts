@@ -297,10 +297,17 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 				log.push(`StepUp.start ${s.sessionId} ${nonce} ${redirect}`);
 				return {
 					authorizeUrl: 'https://idp/step-up',
+					save: () => 'saved-step-up',
 					matchesState: () => true,
 					finish: (url) => `proof-of-${url}`
 				};
-			}
+			},
+			restore: () => ({
+				authorizeUrl: '',
+				save: () => 'saved-step-up',
+				matchesState: (query) => query.endsWith('state=y'),
+				finish: (url) => `proof-of-${url}`
+			})
 		},
 		WebKeyStore: {
 			open: async () => ({
@@ -369,11 +376,13 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 
 function env(tabs?: BrowserEnv['tabs']) {
 	const storage = memoryStorage();
+	const kept = memoryStorage();
 	const visited: string[] = [];
 	const popups: string[] = [];
 	const e: BrowserEnv = {
 		origin: ORIGIN,
 		storage,
+		kept,
 		navigate: (url) => void visited.push(url),
 		confirmInPopup: async (url) => {
 			popups.push(url);
@@ -383,7 +392,7 @@ function env(tabs?: BrowserEnv['tabs']) {
 		tabs,
 		reload: () => void visited.push('reload')
 	};
-	return { env: e, storage, visited, popups };
+	return { env: e, storage, kept, visited, popups };
 }
 
 describe('WasmBackend: sign-in', () => {
@@ -947,6 +956,40 @@ describe('WasmBackend: approval', () => {
 		expect(f.log).toContain(`StepUp.start sess-1 n1 ${ORIGIN}/auth/callback`);
 		expect(e.popups).toEqual(['https://idp/step-up']);
 		expect(f.proofs).toEqual([undefined, `proof-of-${ORIGIN}/auth/callback?code=x&state=y`]);
+	});
+
+	it('uses a confirmation that came back after the page was lost, once and for the same action', async () => {
+		const f = fake({ saved: true });
+		const e = env();
+		const back = `${ORIGIN}/auth/callback?id_token=t&state=y`;
+		e.env.confirmInPopup = (url) => {
+			e.popups.push(url);
+			return new Promise(() => {});
+		};
+		const lost = new WasmBackend(f.mod, e.env);
+		await lost.getAuthStatus();
+		void lost.approveDevice('sess-2');
+		await vi.waitFor(() => expect(e.popups).toHaveLength(1));
+
+		const callback = new WasmBackend(f.mod, e.env);
+		expect(callback.isConfirmation(`${ORIGIN}/auth/callback?code=c&state=login`)).toBe(false);
+		expect(callback.isConfirmation(`${ORIGIN}/auth/callback?error=access_denied&state=y`)).toBe(true);
+		expect(callback.keepConfirmation(`${ORIGIN}/auth/callback?id_token=t&state=other`)).toBe(false);
+		expect(callback.keepConfirmation(back)).toBe(true);
+
+		const b = new WasmBackend(f.mod, e.env);
+		await b.getAuthStatus();
+		await b.approveDevice('sess-2');
+		expect(f.proofs.at(-1)).toBe(`proof-of-${back}`);
+		expect(e.popups, 'no second confirmation').toHaveLength(1);
+		expect(e.kept.data.size).toBe(0);
+
+		// Another action does not get it.
+		void lost.approveDevice('sess-2');
+		await vi.waitFor(() => expect(e.popups).toHaveLength(2));
+		callback.keepConfirmation(back);
+		void b.deleteBackup();
+		await vi.waitFor(() => expect(e.popups).toHaveLength(3));
 	});
 
 	it('deletes the key backup through the same step-up popup', async () => {

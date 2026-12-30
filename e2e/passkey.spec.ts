@@ -5,7 +5,7 @@
 // of this test requires one (scripts/e2e.sh).
 import { expect, type Page } from '@playwright/test';
 import { test } from './csp';
-import { apiKey, authenticator, device, idpPasskey, idpSignIn, person, pocketId, stepUp } from './helpers';
+import { addPasskeys, apiKey, authenticator, device, idpPasskey, idpSignIn, person, pocketId } from './helpers';
 
 /** Takes every passkey of a user away, as an administrator of Pocket ID does. */
 async function removePasskeys(user: string) {
@@ -78,8 +78,22 @@ test('a signed-in account without a passkey adds one through the one-time link, 
 	await page.getByRole('button', { name: 'Continue without old messages' }).click();
 	// As it was left by the sign-in: Pocket ID refuses a sign counter that does not grow.
 	const { credentials: used } = await key.cdp.send('WebAuthn.getCredentials', { authenticatorId: key.authenticatorId });
+	// As on a phone that opens the way back somewhere else: the page that asked is gone, and the
+	// window that comes back was not opened by it. The confirmation is kept for the next press.
+	const opened = page.waitForEvent('popup');
+	await page.getByRole('button', { name: 'Yes, continue without them' }).click();
+	const popup = await opened;
+	await popup.addInitScript(() => void (window.opener = null));
+	await popup.waitForLoadState();
+	await addPasskeys(await authenticator(popup), used);
+	await page.reload();
+	await popup.getByRole('button', { name: 'Sign in', exact: true }).click();
+	await expect(popup.getByText('Press the same button once more to finish.')).toBeVisible({ timeout: 60_000 });
+	expect(new URL(popup.url()).search, 'the proof does not stay in the address').toBe('');
+	await popup.close();
+	await page.getByRole('button', { name: 'Continue without old messages' }).click();
 	const look = looked(page);
-	await stepUp(page, used, () => page.getByRole('button', { name: 'Yes, continue without them' }).click());
+	await page.getByRole('button', { name: 'Yes, continue without them' }).click();
 	await look;
 	await expect(home(page)).toBeVisible();
 	await expect(page.getByRole('dialog', { name: /passkey/i })).toBeHidden();
