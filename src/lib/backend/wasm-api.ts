@@ -318,6 +318,14 @@ export interface SignIn {
 	approved: boolean;
 }
 
+export interface RequestText {
+	request_id: string;
+	from: string;
+	text: string;
+	sent_at: number;
+	requested_at: number;
+}
+
 export interface DmRequest {
 	id: string;
 	from: string;
@@ -741,6 +749,7 @@ export interface WasmChat extends WasmVoice {
 	/** As `startDm`, presenting persona `pid` from the first message. */
 	startDmAs(peer: string, first: string, pid: string): Promise<Channel>;
 	listDmRequests(): Promise<DmRequest[]>;
+	requestTexts(channel: string): Promise<RequestText[]>;
 	acceptDmRequest(request: string): Promise<Channel>;
 	listSpaces(): Promise<Space[]>;
 	putSpace(space: Space): Promise<Space>;

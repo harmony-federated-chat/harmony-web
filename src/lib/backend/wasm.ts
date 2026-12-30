@@ -45,6 +45,7 @@ import type {
 	Community,
 	DirectConversation,
 	DmRequest,
+	RequestText,
 	Id,
 	InvitePreview,
 	Member,
@@ -1717,6 +1718,10 @@ export class WasmBackend implements Backend {
 	async held(conversationId: Id): Promise<Held | null> {
 		const held = await this.client().held(this.chan(conversationId));
 		return held && { userId: held.fid, mine: held.fid === this.client().fid, reason: held.reason };
+	}
+
+	async requestTexts(conversationId: Id): Promise<RequestText[]> {
+		return (await this.client().requestTexts(conversationId)).map((t) => ({ requestId: t.request_id, from: t.from, text: t.text, sentAt: t.sent_at }));
 	}
 
 	participantChanges(conversationId: Id): Promise<ParticipantChange[]> {

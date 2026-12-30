@@ -59,6 +59,7 @@ import type {
 	DmInvite,
 	DmPrivacy,
 	DmRequest,
+	RequestText,
 	NotifSettings,
 	RailEntry,
 	ReadReceipt,
@@ -1467,6 +1468,10 @@ export class MockBackend implements Backend {
 
 	async held(): Promise<Held | null> {
 		return null;
+	}
+
+	async requestTexts(): Promise<RequestText[]> {
+		return [];
 	}
 
 	async participantChanges(): Promise<ParticipantChange[]> {

@@ -13,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import BlockedLine from './BlockedLine.svelte';
 	import Icon from './Icon.svelte';
 	import MessageItem from './MessageItem.svelte';
+	import RequestTexts from './RequestTexts.svelte';
 	import { split } from '../logic/receipts.svelte';
 	import { AT_END, afterChange, anchorOf, lastTopAfter, onNewLast, pinnedAfterScroll, type Anchor } from '../logic/scroll';
 	import { formatAgo } from '../logic/text';
@@ -55,7 +56,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 	$effect(() => {
 		const id = conversationId;
-		if (!app.communityOf(id)) void app.loadParticipantChanges(id);
+		if (!app.communityOf(id)) {
+			void app.loadParticipantChanges(id);
+			untrack(() => void app.loadRequestTexts(id));
+		}
 	});
 	/** Who stopped reading under which message (desktop `receipts.rs`, `view_receipts.rs`). */
 	const under = $derived(app.prefs.receipts.under(conversationId, conv.messages, app.me?.id ?? ''));
@@ -313,6 +317,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<p>Say something to get things going.</p>
 				</div>
 			{/if}
+
+			<RequestTexts {conversationId} />
 
 			{#each items as item (item.key)}
 				{#if item.kind === 'day'}

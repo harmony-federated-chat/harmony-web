@@ -56,6 +56,7 @@ import type {
 	DmInvite,
 	DmPrivacy,
 	DmRequest,
+	RequestText,
 	NotifSettings,
 	RailEntry,
 	ReadReceipt,
@@ -363,6 +364,8 @@ export interface Backend {
 	deleteThread(channelId: Id, threadId: Id): Promise<void>;
 	/** How the people of a group DM changed, the oldest first. */
 	participantChanges(conversationId: Id): Promise<ParticipantChange[]>;
+	/** The texts of accepted message requests whose messages cannot be read yet. */
+	requestTexts(conversationId: Id): Promise<RequestText[]>;
 	/** Why nothing can be sent in the chat, if so. */
 	held(conversationId: Id): Promise<Held | null>;
 	/** The pinned messages of a channel or DM, newest pin first. */

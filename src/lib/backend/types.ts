@@ -640,6 +640,15 @@ export interface BackupWrapper {
 	createdAt: number;
 }
 
+/** The text of an accepted message request, whose message cannot be read yet. */
+export interface RequestText {
+	requestId: Id;
+	from: Id;
+	/** Unverified: show it as plain text. */
+	text: string;
+	sentAt: number;
+}
+
 /** A message request (harmony-chat §3.3.1): a DM from someone new, joined once accepted. */
 export interface DmRequest {
 	id: Id;

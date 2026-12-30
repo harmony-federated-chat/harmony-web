@@ -25,6 +25,7 @@ import type { PersonaMark,
 	DeviceMark,
 	DirectConversation,
 	DmRequest,
+	RequestText,
 	Id,
 	Member,
 	Expressions,
@@ -421,6 +422,8 @@ export class AppState {
 	pins = $state<Record<Id, Pin[]>>({});
 	/** How the people of a group DM changed: lines in its chat. */
 	participantChanges = $state<Record<Id, ParticipantChange[]>>({});
+	/** The texts of accepted message requests, until their messages can be read. */
+	requestTexts = $state<Record<Id, RequestText[]>>({});
 	/** The chats in which nothing can be sent, and why (`loadHold`). */
 	holds = $state<Record<Id, Held | null>>({});
 	/** Who reacted, by `message emoji`, once asked. */
@@ -2311,6 +2314,14 @@ export class AppState {
 		}
 	}
 
+	async loadRequestTexts(conversationId: Id) {
+		try {
+			this.requestTexts[conversationId] = await this.backend.requestTexts(conversationId);
+		} catch {
+			/* what was read before stays */
+		}
+	}
+
 	// --- pins ------------------------------------------------------------
 
 	async loadPins(conversationId: Id) {
@@ -2664,6 +2675,8 @@ export class AppState {
 		switch (e.type) {
 			case 'message.created': {
 				const m = e.message;
+				// The message of a request may have become readable: its kept text then goes.
+				if (this.requestTexts[m.conversationId]?.length) void this.loadRequestTexts(m.conversationId);
 				if (e.late) {
 					this.readLate(m);
 					break;
@@ -2933,6 +2946,7 @@ export class AppState {
 		const dm = await this.backend.acceptDmRequest(id);
 		this.dmRequests = this.dmRequests.filter((r) => r.id !== id);
 		this.handleEvent({ type: 'conversation.created', conversation: dm });
+		void this.loadRequestTexts(dm.id);
 		return dm;
 	}
 
