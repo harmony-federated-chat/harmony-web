@@ -7,6 +7,7 @@
  */
 
 import { DOUBT_NOTE, INVALID_NOTE, UNCHECKED_NOTE, UNSIGNED_NOTE } from '../logic/own-profile';
+import { noteReadable, quietLeft } from '../logic/waiting';
 import type * as W from './wasm-api';
 import { layout, pins } from './wasm-spaces';
 import type { StatusEmoji, UserStatus } from '../logic/status';
@@ -93,7 +94,11 @@ export function toMessage(m: W.ChatMessage, me?: string): Message {
 		out.content = 'Waiting for the keys to read this message...';
 		out.delivery = 'problem';
 		out.problem = 'This message cannot be read yet. It appears once this device has the keys.';
+		out.waiting = true;
+		// The quiet time starts when the app first has it, shown or not.
+		quietLeft(m.id);
 	}
+	if (!out.waiting) noteReadable(m.id);
 	return out;
 }
 

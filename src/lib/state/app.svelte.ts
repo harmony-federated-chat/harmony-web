@@ -2625,7 +2625,7 @@ export class AppState {
 		if (!conv) return;
 		conv.messages = conv.messages.map((m) =>
 			m.id === messageId
-				? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined, device: worse(m.device, device) }
+				? { ...m, content, editedAt: Date.now(), delivery: 'sent', problem: undefined, waiting: undefined, device: worse(m.device, device) }
 				: m
 		);
 	}

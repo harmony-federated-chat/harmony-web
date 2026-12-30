@@ -74,6 +74,7 @@ describe('messages', () => {
 		expect(m.delivery).toBe('problem');
 		expect(m.content).toContain('Waiting');
 		expect(m.problem).toContain('cannot be read yet');
+		expect(m.waiting).toBe(true);
 	});
 
 	it('shows a rejected message as not verified, with the reason', () => {
@@ -81,6 +82,7 @@ describe('messages', () => {
 		expect(m.delivery).toBe('problem');
 		expect(m.content).toBe('This message could not be verified.');
 		expect(m.problem).toBe('bad signature');
+		expect(m.waiting).toBeUndefined();
 	});
 });
 

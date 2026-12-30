@@ -23,6 +23,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Markdown from './Markdown.svelte';
 	import ImageViewer from './ImageViewer.svelte';
 	import InviteCard from './InviteCard.svelte';
+	import KeyWait from './KeyWait.svelte';
 	import { inviteKey } from '../logic/invite-card';
 	import MessageSheet from './MessageSheet.svelte';
 
@@ -218,7 +219,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Icon name="reply" size={12} />
 			{#if replied}
 				<strong>{replied.webhook ? app.writerName(replied) : app.shownAt(replied.conversationId, replied.authorId).name}</strong>
-				<span>{app.snippetOf(replied) || 'Attachment'}</span>
+				{#if replied.waiting}
+					<KeyWait id={replied.id}><span>{app.snippetOf(replied)}</span></KeyWait>
+				{:else}
+					<span>{app.snippetOf(replied) || 'Attachment'}</span>
+				{/if}
 			{:else}
 				<span>Original message not loaded</span>
 			{/if}
@@ -257,6 +262,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					<button class="btn primary" disabled={saving} onclick={saveEdit}>Save</button>
 					<button class="btn" disabled={saving} onclick={stopEdit}>Cancel</button>
 					<small class="hint">Enter to save, Escape to cancel</small>
+				</div>
+			{:else if message.waiting}
+				<div class="text">
+					<KeyWait id={message.id}><p class="text problem" title={message.problem}>{message.content}</p></KeyWait>
 				</div>
 			{:else if message.delivery === 'problem'}
 				<!-- Not readable (yet), or rejected: the desktop's `Delivery::Problem`. -->

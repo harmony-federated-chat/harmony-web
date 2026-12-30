@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A message that waits for its keys shows a quiet loading line for the first few seconds, and says what it waits for only if that takes longer.
 - Folders in the server list look and work as in the desktop app: the folder shows the pictures of its first four communities, and an open folder is a column of its own beside the list, with its name on top. An unnamed folder is called "Folder 1", "Folder 2" and so on.
 - An account without a passkey is asked to add one before anything else: without one it could not sign in again.
 - "Add a passkey" works also when the sign-in page of your server has forgotten you: it opens a one-time link that lets you in.

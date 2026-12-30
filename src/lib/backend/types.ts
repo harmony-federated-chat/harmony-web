@@ -245,6 +245,8 @@ export interface Message {
 	device?: DeviceMark;
 	/** Why the message cannot be shown, with `delivery: 'problem'`. */
 	problem?: string;
+	/** With `delivery: 'problem'`: the keys may still come. Not set for a rejected message. */
+	waiting?: boolean;
 	/** The id of the sticker of the community this message is. */
 	sticker?: Id;
 	/** The pictures of the emoji from outside the community, by emoji id. */
