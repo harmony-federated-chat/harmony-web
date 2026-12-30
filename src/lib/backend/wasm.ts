@@ -175,6 +175,8 @@ export interface BrowserEnv {
 	tabs?: TabEnv;
 	/** Loads the page again. */
 	reload(): void;
+	/** Calls `listener` when the page is shown again after it was away for a while. */
+	onBack?(listener: () => void): void;
 }
 
 /** How long a profile is kept before it is asked for again. */
@@ -348,6 +350,8 @@ export class WasmBackend implements Backend {
 			unsent: () => (this.signingOut ? undefined : this.unsent?.()),
 			signingIn: () => !!this.signingIn
 		});
+		// A phone stops a page that is not shown, and what was on its way then may be lost.
+		env.onBack?.(() => void this.recheck());
 	}
 
 	// --- one tab runs the client -------------------------------------------
@@ -484,6 +488,7 @@ export class WasmBackend implements Backend {
 			if (event.type === 'messageCreated' || event.type === 'messageDecrypted') this.noteThreadOf(event.message);
 			if (event.type === 'threadChanged') this.threadChan.set(event.thread.id, event.thread.channel_id);
 			if (event.type === 'keysUpdated' || (event.type === 'deviceApproved' && event.session_id === me.sessionId)) {
+				this.keyNews++;
 				void this.recheck();
 			}
 			if (event.type === 'profileUpdated') return this.emit({ type: 'profile.updated', profile: this.keepOwn(event.profile) });
@@ -622,6 +627,9 @@ export class WasmBackend implements Backend {
 		}
 		return m;
 	}
+
+	/** How often keys or certificates have come. */
+	private keyNews = 0;
 
 	/** Lists the channels with waiting messages again and hands on those now readable. */
 	private async recheck(): Promise<void> {
@@ -1599,9 +1607,13 @@ export class WasmBackend implements Backend {
 		if (opts.before) query.before = opts.before;
 		if (opts.around) query.around = opts.around;
 		query.limit = opts.limit;
+		const news = this.keyNews;
 		const page = await this.client().listMessages(channel, query);
+		const messages = page.items.map((m) => this.shown(m));
+		// The news of keys that came meanwhile was not for these messages: nobody had them yet.
+		if (this.keyNews !== news && page.items.some((m) => m.state === 'pending')) void this.recheck();
 		return {
-			messages: page.items.map((m) => this.shown(m)),
+			messages,
 			hasMore: page.has_more_before,
 			hasMoreAfter: page.has_more_after
 		};
