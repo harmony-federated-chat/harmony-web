@@ -1274,6 +1274,42 @@ describe('WasmBackend: messages that wait for keys', () => {
 		await new Promise((r) => setTimeout(r));
 		expect(seen.filter((e) => e.type !== 'readers.changed')).toEqual([]);
 	});
+
+	it('reads a page again when keys came while it was on its way, and what waits when the app is back', async () => {
+		const f = fake({ saved: true });
+		const e = env();
+		let back = () => {};
+		e.env.onBack = (listener) => void (back = listener);
+		const b = new WasmBackend(f.mod, e.env);
+		await b.getAuthStatus();
+		const waiting: W.ChatMessage = { id: 'm1', channel_id: 'c1', author: BOB, session_id: 's', created_at: 1, edited: false, thread_id: null, state: 'pending', pending: 'verify' };
+		const ready = { ...waiting, state: 'ready' as const, pending: undefined, body: { text: 'now', format: 'markdown', reply_to: null, silent: false, verification: 'currentVerified', attachments: [], sticker: null } };
+		const page = (m: W.ChatMessage) => ({ items: [m], has_more_before: false, has_more_after: false });
+		const chat = (b as unknown as { chat: W.WasmChat }).chat;
+		const seen: BackendEvent[] = [];
+		b.subscribe((x) => seen.push(x));
+		const now = { type: 'message.created', message: { id: 'm1', content: 'now' }, late: true };
+
+		// The page was read before the keys came, and gets here after the news of them.
+		let answer!: (p: W.MessagePage) => void;
+		chat.listMessages = () => new Promise((r) => (answer = r));
+		const listed = b.getMessages('c1', { limit: 50 });
+		f.emit({ type: 'keysUpdated' });
+		chat.listMessages = async () => page(ready);
+		answer(page(waiting));
+		expect((await listed).messages[0].waiting).toBe(true);
+		await new Promise((r) => setTimeout(r));
+		expect(seen.at(-1)).toMatchObject(now);
+
+		// Nothing tells of keys any more: the way back into the app is a reason to look.
+		chat.listMessages = async () => page(waiting);
+		await b.getMessages('c1', { limit: 50 });
+		seen.length = 0;
+		chat.listMessages = async () => page(ready);
+		back();
+		await new Promise((r) => setTimeout(r));
+		expect(seen.at(-1)).toMatchObject(now);
+	});
 });
 
 describe('WasmBackend: sessions, account, profile, status', () => {

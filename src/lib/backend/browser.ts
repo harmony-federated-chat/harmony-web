@@ -23,9 +23,24 @@ function tabs(): TabEnv | undefined {
 	};
 }
 
+/** A page that was hidden for less than this has missed nothing. */
+const AWAY_MS = 30_000;
+
+function onBack(listener: () => void): void {
+	let since = document.visibilityState === 'hidden' ? Date.now() : undefined;
+	document.addEventListener('visibilitychange', () => {
+		if (document.visibilityState === 'hidden') since ??= Date.now();
+		else {
+			if (since !== undefined && Date.now() - since >= AWAY_MS) listener();
+			since = undefined;
+		}
+	});
+}
+
 export const browserEnv = (): BrowserEnv => ({
 	tabs: tabs(),
 	reload: () => location.reload(),
+	onBack,
 	origin: location.origin,
 	storage: sessionStorage,
 	kept: localStorage,
