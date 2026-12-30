@@ -295,6 +295,8 @@ export interface ReadState {
 	lastReadId: Id | null;
 	unread: number;
 	mentions: number;
+	/** The newest message there was when this was asked for. */
+	newestId?: Id;
 }
 
 export interface Session {

@@ -840,7 +840,7 @@ describe('WasmBackend: messaging', () => {
 
 	it('counts unread from the read states and the last message of each channel', async () => {
 		const { b } = await signedIn();
-		expect(await b.getReadStates()).toEqual([{ conversationId: 'c1', lastReadId: '03', unread: 1, mentions: 2 }]);
+		expect(await b.getReadStates()).toEqual([{ conversationId: 'c1', lastReadId: '03', unread: 1, mentions: 2, newestId: expect.any(String) }]);
 	});
 
 	it('loads pictures of people and communities, nothing when there is none', async () => {

@@ -17,7 +17,8 @@ import {
 	toMessage,
 	toSignIn,
 	toStructure,
-	userOf
+	userOf,
+	toReadStates
 } from './wasm-map';
 
 const ME = 'alice@chat.example';
@@ -502,5 +503,12 @@ describe('signed profiles', () => {
 		expect(profileNote(p({ state: 'invalid', problem: 'bad_signature' }))).toBe('This profile is not right, so only the address is shown.');
 		expect(profileNote(p({ state: 'unsigned', problem: null }))).toBeUndefined();
 		expect(profileNote(p())).toBeUndefined();
+	});
+});
+
+describe('read states', () => {
+	it('name the newest message of what is unread', () => {
+		const states = toReadStates([{ id: 'c', last_message_id: 'm2' }], []);
+		expect(states).toEqual([{ conversationId: 'c', lastReadId: null, unread: 1, mentions: 0, newestId: 'm2' }]);
 	});
 });

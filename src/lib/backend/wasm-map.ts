@@ -121,7 +121,7 @@ export function toReadStates(channels: { id: string; last_message_id?: string | 
 		const unread = c.last_message_id && (read === null || read < c.last_message_id) ? 1 : 0;
 		const mentions = state?.mention_count ?? 0;
 		if (unread > 0 || mentions > 0) {
-			out.push({ conversationId: c.id, lastReadId: read, unread: Math.max(unread, mentions > 0 ? 1 : 0), mentions });
+			out.push({ conversationId: c.id, lastReadId: read, unread: Math.max(unread, mentions > 0 ? 1 : 0), mentions, ...(c.last_message_id ? { newestId: c.last_message_id } : {}) });
 		}
 	}
 	return out;

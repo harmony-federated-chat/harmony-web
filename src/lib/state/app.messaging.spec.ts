@@ -152,6 +152,54 @@ describe('read state events', () => {
 		expect(app.unreadFor(second.id)).toMatchObject({ unread: 0, mentions: 0 });
 		void backend;
 	});
+
+	const elsewhere = async () => {
+		const { app } = await start();
+		const [first, second] = app.structure[app.communities[0].id].channels;
+		await app.open(first.id);
+		const say = (id: string) =>
+			app.handleEvent({ type: 'message.created', message: { id, conversationId: second.id, authorId: 'u-ada', content: 'hi', createdAt: 1, attachments: [], reactions: [], delivery: 'sent' } });
+		const read = (lastReadId: string, mentions = 0) => app.handleEvent({ type: 'read.updated', conversationId: second.id, lastReadId, mentions });
+		app.readStates = {};
+		return { app, id: second.id, say, read };
+	};
+
+	it('clears the badge of a conversation never opened', async () => {
+		const { app, id, say, read } = await elsewhere();
+		say('zz1');
+		say('zz2');
+		read('zz2');
+		expect(app.unreadFor(id)).toMatchObject({ unread: 0, mentions: 0 });
+	});
+
+	it('a read behind the newest message keeps the badge', async () => {
+		const { app, id, say, read } = await elsewhere();
+		say('zz1');
+		say('zz2');
+		read('zz1', 1);
+		expect(app.unreadFor(id)).toMatchObject({ unread: 2, mentions: 1 });
+	});
+
+	it('knows the newest message from the start', async () => {
+		const { app, id, read } = await elsewhere();
+		app.readStates = { [id]: { conversationId: id, lastReadId: null, unread: 1, mentions: 0, newestId: 'zz5' } };
+		read('zz4');
+		expect(app.unreadFor(id)).toMatchObject({ unread: 1 });
+		read('zz5');
+		expect(app.unreadFor(id)).toMatchObject({ unread: 0 });
+	});
+
+	it('a message after the read counts again, and an older read changes nothing', async () => {
+		const { app, id, say, read } = await elsewhere();
+		say('zz2');
+		read('zz2');
+		say('zz1');
+		expect(app.unreadFor(id)).toMatchObject({ unread: 0 });
+		say('zz3');
+		expect(app.unreadFor(id)).toMatchObject({ unread: 1 });
+		read('zz1', 5);
+		expect(app.unreadFor(id)).toMatchObject({ unread: 1, mentions: 0 });
+	});
 });
 
 describe('attachments', () => {

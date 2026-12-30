@@ -263,6 +263,8 @@ export class AppState {
 	connected = $state<boolean | null>(null);
 	conversations = $state<Record<Id, Conversation>>({});
 	readStates = $state<ReadStates>({});
+	/** The newest message that came in for each conversation, threads aside. */
+	private newest = new Map<Id, Id>();
 	sessions = $state<Session[]>([]);
 	/** Why the session is over (the certificate lapsed, the server dropped it): sign in again. */
 	sessionEnded = $state<string | null>(null);
@@ -2594,6 +2596,20 @@ export class AppState {
 		return !!waiting;
 	}
 
+	/** Another device of this account has read up to `at`: the badge goes when that is the newest
+	 * message, known from the read states, from what came in or from what is loaded. */
+	private readElsewhere(conversationId: Id, at: Id | null, mentions: number) {
+		const state = this.readStates[conversationId];
+		// A late, older position changes nothing.
+		if (!at || (state?.lastReadId && at < state.lastReadId)) return;
+		const loaded = this.conversations[conversationId]?.messages.findLast((m) => !m.id.startsWith('pending:'))?.id;
+		const all = [state?.newestId, this.newest.get(conversationId), loaded].every((id) => !id || at >= id);
+		this.readStates = {
+			...this.readStates,
+			[conversationId]: { ...state, conversationId, lastReadId: at, unread: all ? 0 : (state?.unread ?? 0), mentions }
+		};
+	}
+
 	/** What was read elsewhere is not told of any more. */
 	private forgetRead(conversationId: Id, lastRead: Id | null) {
 		for (const [id, { m }] of this.unannounced) {
@@ -2676,6 +2692,7 @@ export class AppState {
 		switch (e.type) {
 			case 'message.created': {
 				const m = e.message;
+				if (!m.inThread && !m.id.startsWith('pending:') && m.id > (this.newest.get(m.conversationId) ?? '')) this.newest.set(m.conversationId, m.id);
 				// The message of a request may have become readable: its kept text then goes.
 				if (this.requestTexts[m.conversationId]?.length) void this.loadRequestTexts(m.conversationId);
 				if (e.late) {
@@ -2750,15 +2767,10 @@ export class AppState {
 				// Someone pinned or unpinned: the list of a channel that was looked at is read again.
 				if (this.pins[e.conversationId] || this.activeId === e.conversationId) void this.loadPins(e.conversationId);
 				break;
-			case 'read.updated': {
+			case 'read.updated':
 				this.forgetRead(e.conversationId, e.lastReadId);
-				const list = this.conversations[e.conversationId]?.messages;
-				const last = list?.findLast((m) => !m.id.startsWith('pending:'));
-				if (last && e.lastReadId && e.lastReadId >= last.id) {
-					this.readStates = { ...markReadState(this.readStates, e.conversationId, e.lastReadId), [e.conversationId]: { conversationId: e.conversationId, lastReadId: e.lastReadId, unread: 0, mentions: e.mentions } };
-				}
+				this.readElsewhere(e.conversationId, e.lastReadId, e.mentions);
 				break;
-			}
 			case 'message.updated':
 				this.touch(e.message.conversationId, e.message.id, 'changed');
 				this.rewrite(e.message);
