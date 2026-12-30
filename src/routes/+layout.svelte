@@ -185,7 +185,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/if}
 	<Toast />
 {:else}
-	<div class="splash" role="status">Loading Harmony…</div>
+	<div class="splash" role="status">Harmonizing...</div>
 {/if}
 
 <style>

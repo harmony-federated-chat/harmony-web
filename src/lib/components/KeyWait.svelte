@@ -3,10 +3,10 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	// Instead of the text of a message that waits for its keys: a quiet line for a moment, then
+	// Instead of the text of a message that waits for its keys: a quiet word for a moment, then
 	// what stands there.
 	import type { Snippet } from 'svelte';
-	import { lineWidth, quietLeft } from '../logic/waiting';
+	import { quietLeft } from '../logic/waiting';
 
 	let { id, children }: { id: string; children: Snippet } = $props();
 
@@ -22,26 +22,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 {#if quiet}
-	<span class="wait" role="img" aria-label="Loading message"><span style="width: {lineWidth(id)}%"></span></span>
+	<span class="wait" role="img" aria-label="Loading message">Harmonizing...</span>
 {:else}
 	{@render children()}
 {/if}
 
 <style>
-	/* As high as a line of text, so that nothing moves when the message arrives. */
+	/* A line of text, so that nothing moves when the message arrives. */
 	.wait {
-		display: flex;
-		flex: 1;
-		align-items: center;
-		width: 100%;
-		min-width: 8rem;
-		height: 1.5em;
-		height: 1lh;
-	}
-	span span {
-		height: 0.7em;
-		border-radius: 0.35em;
-		background: linear-gradient(90deg, var(--bg-hover) 35%, var(--bg-selected) 50%, var(--bg-hover) 65%) 100% 0 / 300% 100%;
+		color: transparent;
+		background: linear-gradient(90deg, var(--text-faint) 35%, var(--text) 50%, var(--text-faint) 65%) 100% 0 / 300% 100%;
+		background-clip: text;
+		-webkit-background-clip: text;
 		animation: shimmer 1.8s linear infinite;
 	}
 	@keyframes shimmer {
@@ -50,8 +42,16 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		span span {
+		.wait {
 			animation: none;
+			color: var(--text-muted);
+			background: none;
+		}
+	}
+	@media (forced-colors: active) {
+		.wait {
+			color: CanvasText;
+			background: none;
 		}
 	}
 </style>

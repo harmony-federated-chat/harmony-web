@@ -349,7 +349,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{/if}
 
 			{#if !conv.loaded && conv.loading}
-				<p class="loading">Loading messages…</p>
+				<p class="loading">Harmonizing...</p>
 			{/if}
 		</div>
 	</div>

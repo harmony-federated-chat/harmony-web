@@ -26,10 +26,3 @@ export function quietLeft(id: string, now = Date.now()): number {
 export function noteReadable(id: string): void {
 	since.delete(id);
 }
-
-/** The line's width in percent, so that several do not look like one block. */
-export function lineWidth(id: string): number {
-	let sum = 0;
-	for (const c of id) sum = (sum * 31 + c.charCodeAt(0)) % 997;
-	return 30 + (sum % 41);
-}
