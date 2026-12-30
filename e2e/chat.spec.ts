@@ -1023,6 +1023,8 @@ test('an invite link in a message shows the community, with Join and then Open',
 
 	const card = timeline(b.page).getByRole('group', { name: 'Invite to Garden' });
 	await expect(card.getByText('1 member')).toBeVisible();
+	// No empty space where a description would stand.
+	expect((await card.boundingBox())!.height).toBeLessThan(130);
 	await card.getByRole('button', { name: 'Join Garden' }).click();
 	// The way of the invite page, not past it.
 	await b.page.getByRole('button', { name: 'Accept invite' }).click();

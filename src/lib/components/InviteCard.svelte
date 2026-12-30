@@ -56,7 +56,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 </script>
 
-<!-- Of one height in every state, so that the messages do not move when it arrives. -->
+<!-- Of one height until it arrives and without a description, so that the messages seldom move. -->
 <div class="invite" role="group" aria-label={name ? `Invite to ${preview?.kind === 'dm' ? 'chat with ' : ''}${name}` : `Invite on ${server}`} {@attach visible}>
 	{#if preview}
 		<div class="head">
@@ -74,7 +74,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				</span>
 			</div>
 		</div>
-		<p class="description">{description}</p>
+		{#if description}<p class="description">{description}</p>{/if}
 		{#if preview.kind === 'dm'}
 			<button class="btn primary" aria-label="Message {name}" onclick={open}>Message</button>
 		{:else if member}
@@ -103,7 +103,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		gap: 0.5rem;
 		box-sizing: border-box;
 		width: min(24rem, 100%);
-		height: 10.5rem;
+		min-height: 7.25rem;
 		margin-top: 0.35rem;
 		padding: 0.75rem;
 		overflow: hidden;
@@ -134,8 +134,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0;
 	}
 	.description {
-		flex: 1;
-		min-height: 0;
+		flex: none;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;

@@ -219,6 +219,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		justify-content: center;
 		height: 2rem;
 		min-width: 0;
+		/* Some fonts draw an emoji wider than its column. */
+		overflow: hidden;
 		padding: 0;
 		border: 0;
 		border-radius: var(--h-radius-sm);
