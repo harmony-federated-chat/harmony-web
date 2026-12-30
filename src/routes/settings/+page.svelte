@@ -19,7 +19,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import SignOutDialog from '../../lib/components/SignOutDialog.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
 	import PersonasSection from '../../lib/components/PersonasSection.svelte';
-	import { MOVE_TEXTS, MoveFlow, initialMove } from '../../lib/logic/move';
+	import { MoveFlow, initialMove } from '../../lib/logic/move';
+	import MoveDialog from '../../lib/components/MoveDialog.svelte';
 	import { adminLinkNote } from '../../lib/logic/admin';
 	import { atRiskLine, TRUST_POINTS } from '../../lib/logic/approval';
 	import type { AdminLinkInfo } from '../../lib/backend/types';
@@ -72,7 +73,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 	const mv = $state(initialMove());
 	const move = new MoveFlow(app.backend, mv, {
-		done: (t) => (acct.notice = t),
 		save: (name, blob) => hooksSave(name, blob)
 	});
 	function hooksSave(name: string, blob: Blob) {
@@ -455,41 +455,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					</div>
 					<span class="muted">Moving: make the account on the other server first. Moving needs two steps, one as each account.</span>
 				</div>
-				<Dialog bind:open={mv.open} title={mv.finish ? MOVE_TEXTS.finishTitle : MOVE_TEXTS.startTitle}>
-					<form
-						class="col"
-						onsubmit={(e) => {
-							e.preventDefault();
-							void move.submit();
-						}}
-					>
-						{#if mv.finish}
-							<p class="muted">{MOVE_TEXTS.finishBody}</p>
-						{:else}
-							<p class="muted">{MOVE_TEXTS.startBody}</p>
-							<p class="muted">{MOVE_TEXTS.startSteps}</p>
-							<p class="muted">{MOVE_TEXTS.startNot}</p>
-						{/if}
-						<input
-							class="input"
-							aria-label={mv.finish ? 'Old account' : 'New account'}
-							placeholder={mv.finish ? 'Old account, like you@old.example' : 'New account, like you@new.example'}
-							value={mv.input}
-							oninput={(e) => move.input(e.currentTarget.value)}
-						/>
-						{#if !mv.finish}
-							<label class="radio"><input type="checkbox" bind:checked={mv.confirmed} /> I understand and want to start the move</label>
-						{/if}
-						{#if mv.busy}<p class="muted">Waiting for you in the browser...</p>{/if}
-						{#if mv.error}<p class="warning" role="alert">{mv.error}</p>{/if}
-						<div class="row end">
-							<button class="btn" type="button" onclick={() => move.close()}>Cancel</button>
-							<button class="btn primary" type="submit" disabled={!move.ready}>
-								{mv.busy ? 'Working...' : mv.finish ? 'Confirm the move' : 'Continue in browser'}
-							</button>
-						</div>
-					</form>
-				</Dialog>
+				<MoveDialog ui={mv} flow={move} />
 				{#if acct.notice}<p class="muted" role="status">{acct.notice}</p>{/if}
 			{/if}
 			<p class="muted">

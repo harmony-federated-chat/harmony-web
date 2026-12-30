@@ -2,51 +2,67 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 /**
- * Moving the account (desktop `account.rs`, `MoveState`; Settings, Account): "Move my account"
- * on the old account, "Finish a move to this account" on the new one. Widget: `MoveDialog.svelte`.
+ * Moving the account (desktop `account.rs`, `MoveState`; Settings, Account) in short steps: "Move
+ * my account" on the old account (address, confirm, what is left), "Finish a move" on the new one
+ * (address, result). Widget: `MoveDialog.svelte`.
  */
 
 import { plainText } from './errors';
 import type { Backend } from '../backend/backend';
 
 export const MOVE_TEXTS = {
-	finishTitle: 'Finish a move to this account',
-	finishBody:
-		'Use this when you started moving another of your accounts here. Enter that old account. Your old server then points people to this account.',
 	startTitle: 'Move my account',
-	startBody:
-		'Moving means starting over on another server with a new account, and telling this server about it. Create the new account first, then enter its address.',
-	startSteps:
-		'What happens: your browser asks to confirm it is you; a copy of your data is saved as a file; this server is asked to send people who look you up to the new account. Then you sign in as the new account and choose Finish a move.',
-	startNot:
-		"What does not happen: your old account is not deleted, and your messages stay where they are, still encrypted (they can't be moved). You can delete the old account yourself afterwards."
+	finishTitle: 'Finish a move',
+	newQuestion: 'What is your new account?',
+	newHint: 'Make it on the other server first.',
+	willFind: 'People who look you up find your new account',
+	willGetFile: 'You get a file with a copy of your data',
+	willStay: "Your messages stay here: they can't be moved",
+	confirming: 'Confirm it is you in the browser…',
+	confirmNew: 'Now confirm from your new account',
+	moved: 'You have moved',
+	oldQuestion: 'Which account are you moving from?'
 };
+
+/** An old server wants proof from the key of every device. */
+export const OTHER_DEVICES = 'This server needs your other devices signed out first. Sign them out in Settings, then try again.';
+
+/** Why a move failed, without codes, statuses or certificate numbers. */
+export function moveError(e: unknown): string {
+	const text = plainText(e);
+	if (/key trial for certificate/i.test(text)) return OTHER_DEVICES;
+	const detail = /^the server answered \d{3}: (.+)$/i.exec(text)?.[1];
+	return detail ? `${detail[0].toUpperCase()}${detail.slice(1).replace(/\.$/, '')}.` : text;
+}
 
 export interface MoveUi {
 	/** The dialog is open, for starting (`false`) or for finishing (`true`) a move. */
 	open: boolean;
 	finish: boolean;
+	/** From 1: three steps to start a move, two to finish one. */
+	step: number;
+	/** The other account's address; kept when going back. */
 	input: string;
-	confirmed: boolean;
 	busy: boolean;
 	error: string | null;
+	/** Both sides have confirmed. */
+	active: boolean;
 }
 
-export const initialMove = (): MoveUi => ({ open: false, finish: false, input: '', confirmed: false, busy: false, error: null });
+export const initialMove = (): MoveUi => ({ open: false, finish: false, step: 1, input: '', busy: false, error: null, active: false });
 
 /** `name@server`, with an optional `:port`. The server checks the rest. */
 export const isAddress = (s: string): boolean => /^[^@\s]+@[^@\s]+$/.test(s.trim());
 
-const message = plainText;
-
 export interface MoveHooks {
-	/** The result text, shown under the account section. */
-	done(text: string): void;
 	/** Gives the user the data file of a started move. */
 	save(name: string, blob: Blob): void;
 }
 
 export class MoveFlow {
+	/** Counts the dialogs opened and closed: a late answer belongs to the one that asked. */
+	private turn = 0;
+
 	constructor(
 		private backend: Backend,
 		public ui: MoveUi,
@@ -54,11 +70,14 @@ export class MoveFlow {
 	) {}
 
 	open(finish: boolean): void {
+		this.turn++;
 		Object.assign(this.ui, { ...initialMove(), open: true, finish });
 	}
 
 	close(): void {
+		this.turn++;
 		this.ui.open = false;
+		this.ui.busy = false;
 	}
 
 	input(v: string): void {
@@ -66,35 +85,53 @@ export class MoveFlow {
 		this.ui.error = null;
 	}
 
-	/** Whether the button works: an address, and for a start the tick. */
+	/** Whether the step's button works. */
 	get ready(): boolean {
-		return !this.ui.busy && this.ui.input.trim() !== '' && (this.ui.finish || this.ui.confirmed);
+		return !this.ui.busy && (this.ui.step > 1 || this.ui.input.trim() !== '');
 	}
 
-	async submit(): Promise<void> {
+	back(): void {
+		if (this.ui.busy || this.ui.finish || this.ui.step !== 2) return;
+		this.ui.step = 1;
+		this.ui.error = null;
+	}
+
+	/** The button of the step, also Enter. */
+	async next(): Promise<void> {
 		const ui = this.ui;
-		if (ui.busy || (!ui.finish && !ui.confirmed)) return;
+		if (ui.busy) return;
+		if (ui.step === (ui.finish ? 2 : 3)) return this.close();
 		const address = ui.input.trim();
-		if (!isAddress(address)) {
-			ui.error = 'Enter an address like name@server.example.';
-			return;
+		if (ui.step === 1) {
+			if (!isAddress(address)) {
+				ui.error = 'Enter an address like name@server.example.';
+				return;
+			}
+			ui.input = address;
+			if (!ui.finish) {
+				ui.step = 2;
+				return;
+			}
 		}
+		const { finish, turn } = { finish: ui.finish, turn: this.turn };
 		ui.busy = true;
 		ui.error = null;
 		try {
-			let text: string;
-			if (ui.finish) {
-				text = await this.backend.finishAccountMove(address);
+			let active: boolean;
+			if (finish) {
+				({ active } = await this.backend.finishAccountMove(address));
 			} else {
 				const started = await this.backend.startAccountMove(address);
 				this.hooks.save(started.archive.name, started.archive.blob);
-				text = started.message;
+				active = started.active;
 			}
-			ui.open = false;
-			this.hooks.done(text);
+			// Closed while waiting: it has happened all the same, so say what is left.
+			if (turn !== this.turn && ui.open) return;
+			Object.assign(ui, { open: true, finish, step: finish ? 2 : 3, input: address, busy: false, error: null, active });
 		} catch (e) {
-			ui.error = message(e);
+			if (turn !== this.turn) return;
+			ui.busy = false;
+			ui.error = moveError(e);
 		}
-		ui.busy = false;
 	}
 }

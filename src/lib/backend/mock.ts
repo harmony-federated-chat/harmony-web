@@ -1861,13 +1861,12 @@ export class MockBackend implements Backend {
 		return this.delay([]);
 	}
 
-	async startAccountMove(newAccount: string): Promise<{ message: string; archive: { name: string; blob: Blob } }> {
-		const archive = await this.exportMyData();
-		return { archive, message: `Your data is saved as ${archive.name}. Now sign in as ${newAccount.trim()} and choose Settings, Account, Finish a move, to confirm from there.` };
+	async startAccountMove(_newAccount: string): Promise<{ active: boolean; archive: { name: string; blob: Blob } }> {
+		return { archive: await this.exportMyData(), active: false };
 	}
 
-	async finishAccountMove(oldAccount: string): Promise<string> {
-		return this.delay(`Confirmed. ${oldAccount.trim()} still has to start the move from its side.`);
+	async finishAccountMove(_oldAccount: string): Promise<{ active: boolean }> {
+		return this.delay({ active: false });
 	}
 
 	async focus(_communityId: Id | null): Promise<void> {

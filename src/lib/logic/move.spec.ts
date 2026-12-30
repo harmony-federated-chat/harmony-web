@@ -2,69 +2,127 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 // The cases of the desktop's move tests (`account.rs`), for the web.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Backend } from '../backend/backend';
-import { MoveFlow, initialMove, isAddress } from './move';
+import { MoveFlow, OTHER_DEVICES, initialMove, isAddress, moveError } from './move';
 
 function setup(calls: Record<string, (...a: never[]) => Promise<unknown>> = {}) {
-	const done: string[] = [];
 	const saved: string[] = [];
-	const flow = new MoveFlow(calls as unknown as Backend, initialMove(), { done: (t) => void done.push(t), save: (n) => void saved.push(n) });
-	return { flow, ui: flow.ui, done, saved };
+	const flow = new MoveFlow(calls as unknown as Backend, initialMove(), { save: (n) => void saved.push(n) });
+	return { flow, ui: flow.ui, saved };
 }
-const started = async () => ({ message: 'saved as x', archive: { name: 'x.zip', blob: new Blob([]) } });
+const archive = { name: 'x.zip', blob: new Blob([]) };
+const started = (active: boolean) => async () => ({ active, archive });
 
 describe('moving the account', () => {
-	it('needs an address and the confirmation', async () => {
-		let asked: string[] = [];
-		const { flow, ui, done, saved } = setup({ startAccountMove: async (a: never) => (asked.push(a), started()) });
+	it('goes from the address to the confirmation to what is left', async () => {
+		const asked: string[] = [];
+		const { flow, ui, saved } = setup({ startAccountMove: async (a: never) => (asked.push(a), { active: false, archive }) });
 		flow.open(false);
-		await flow.submit();
-		expect(ui.busy).toBe(false);
+		expect([ui.step, flow.ready]).toEqual([1, false]);
 		flow.input('alice');
-		ui.confirmed = true;
-		await flow.submit();
+		await flow.next();
+		expect(ui.step).toBe(1);
 		expect(ui.error).not.toBeNull();
-		expect(asked).toEqual([]);
-		flow.input('alice@new.example');
+		flow.input(' alice@new.example ');
 		expect(ui.error).toBeNull();
-		ui.confirmed = false;
-		expect(flow.ready).toBe(false);
-		await flow.submit();
+		await flow.next();
+		expect([ui.step, ui.input]).toEqual([2, 'alice@new.example']);
 		expect(asked).toEqual([]);
-		ui.confirmed = true;
-		expect(flow.ready).toBe(true);
-		await flow.submit();
+		await flow.next();
 		expect(asked).toEqual(['alice@new.example']);
 		expect(saved).toEqual(['x.zip']);
+		expect([ui.step, ui.active, ui.open]).toEqual([3, false, true]);
+		await flow.next();
 		expect(ui.open).toBe(false);
-		expect(done).toEqual(['saved as x']);
 	});
 
-	it('a failure keeps the dialog open and says why', async () => {
-		const { flow, ui, done } = setup({ startAccountMove: async () => Promise.reject(new Error('no')) });
+	it('back keeps the address', async () => {
+		const { flow, ui } = setup();
 		flow.open(false);
 		flow.input('alice@new.example');
-		ui.confirmed = true;
-		await flow.submit();
-		expect(ui.open).toBe(true);
-		expect(ui.busy).toBe(false);
-		expect(ui.error).toBe('no');
-		expect(done).toEqual([]);
+		await flow.next();
+		flow.back();
+		expect([ui.step, ui.input]).toEqual([1, 'alice@new.example']);
 	});
 
-	it('finishing a move needs no tick but an address', async () => {
+	it('says when the new account had confirmed already', async () => {
+		const { flow, ui } = setup({ startAccountMove: started(true) });
+		flow.open(false);
+		flow.input('alice@new.example');
+		await flow.next();
+		await flow.next();
+		expect([ui.step, ui.active]).toEqual([3, true]);
+	});
+
+	it('an error stays in its step and can be tried again', async () => {
+		let fail = true;
+		const { flow, ui } = setup({ startAccountMove: async () => (fail ? Promise.reject(new Error('no')) : { active: false, archive }) });
+		flow.open(false);
+		flow.input('alice@new.example');
+		await flow.next();
+		await flow.next();
+		expect([ui.step, ui.busy, ui.error]).toEqual([2, false, 'no']);
+		fail = false;
+		await flow.next();
+		expect([ui.step, ui.error]).toEqual([3, null]);
+	});
+
+	it('closing while the browser waits leaves nothing busy', async () => {
+		let answer: (v: unknown) => void = () => {};
+		const { flow, ui, saved } = setup({ startAccountMove: () => new Promise((r) => (answer = r)) });
+		flow.open(false);
+		flow.input('alice@new.example');
+		await flow.next();
+		const waiting = flow.next();
+		expect(ui.busy).toBe(true);
+		flow.back();
+		expect(ui.step).toBe(2);
+		flow.close();
+		flow.open(false);
+		expect([ui.busy, ui.step]).toEqual([false, 1]);
+		answer({ active: false, archive });
+		await waiting;
+		// The file is saved; the dialog that was opened again is left alone.
+		expect(saved).toEqual(['x.zip']);
+		expect([ui.step, ui.input]).toEqual([1, '']);
+	});
+
+	it('a move that went through after closing says what is left', async () => {
+		let answer: (v: unknown) => void = () => {};
+		const { flow, ui } = setup({ startAccountMove: () => new Promise((r) => (answer = r)) });
+		flow.open(false);
+		flow.input('alice@new.example');
+		await flow.next();
+		const waiting = flow.next();
+		flow.close();
+		answer({ active: false, archive });
+		await waiting;
+		expect([ui.open, ui.step, ui.busy, ui.input]).toEqual([true, 3, false, 'alice@new.example']);
+	});
+
+	it('finishing a move is one question and its answer', async () => {
 		let asked = '';
-		const { flow, ui, done } = setup({ finishAccountMove: async (a: never) => ((asked = a), 'Done') });
+		const { flow, ui } = setup({ finishAccountMove: async (a: never) => ((asked = a), { active: false }) });
 		flow.open(true);
-		await flow.submit();
+		await flow.next();
 		expect(asked).toBe('');
 		flow.input('alice@old.example');
 		expect(flow.ready).toBe(true);
-		await flow.submit();
+		await flow.next();
 		expect(asked).toBe('alice@old.example');
-		expect(done).toEqual(['Done']);
+		expect([ui.step, ui.active]).toEqual([2, false]);
+		await flow.next();
 		expect(ui.open).toBe(false);
+	});
+
+	it('says in plain words why a move was refused', () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(moveError(new Error('the server answered 403: the key trial for certificate 9 is missing or does not verify'))).toBe(OTHER_DEVICES);
+		expect(moveError(new Error('Forbidden (403): the key trial for certificate 12 is missing or does not verify'))).toBe(OTHER_DEVICES);
+		expect(moveError(new Error('the server answered 409: the source confirmed another target'))).toBe('The source confirmed another target.');
+		expect(moveError(new Error('The sign-in was cancelled.'))).toBe('The sign-in was cancelled.');
+		vi.restoreAllMocks();
 	});
 
 	it('addresses', () => {

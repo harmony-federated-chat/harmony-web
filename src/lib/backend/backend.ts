@@ -445,9 +445,9 @@ export interface Backend {
 
 	/** Moving the account (desktop `start_account_move`). The old account's side: saves the data (a sensitive
 	 * action; `archive` is the file to download) and asks for a redirect to `newAccount`; `message` tells the user. */
-	startAccountMove(newAccount: string): Promise<{ message: string; archive: { name: string; blob: Blob } }>;
+	startAccountMove(newAccount: string): Promise<{ active: boolean; archive: { name: string; blob: Blob } }>;
 	/** The new account's side: confirms the redirect from `oldAccount`; tells the user what happened. */
-	finishAccountMove(oldAccount: string): Promise<string>;
+	finishAccountMove(oldAccount: string): Promise<{ active: boolean }>;
 
 	// Bots (desktop `view_automation.rs`); keys and deleting are sensitive actions (step-up popup)
 	bots(): Promise<BotInfo[]>;

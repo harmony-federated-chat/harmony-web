@@ -2072,25 +2072,17 @@ export class WasmBackend implements Backend {
 		return links.map((l) => ({ createdBy: l.created_by, createdAt: l.created_at * 1000, expiresAt: l.expires_at * 1000, used: l.session_record != null }));
 	}
 
-	async startAccountMove(newAccount: string): Promise<{ message: string; archive: { name: string; blob: Blob } }> {
+	async startAccountMove(newAccount: string): Promise<{ active: boolean; archive: { name: string; blob: Blob } }> {
 		const chat = this.client();
 		// A copy of the data first: it is also the step-up confirmation in the browser.
 		const archive = await this.exportMyData();
 		const status = await chat.requestAccountMove(newAccount).catch((e) => Promise.reject(friendly(e)));
-		const target = newAccount.trim();
-		return {
-			archive,
-			message:
-				status === 'active'
-					? `Moved: ${target} is now confirmed. Your data is saved as ${archive.name}.`
-					: `Your data is saved as ${archive.name}. Now sign in as ${target} and choose Settings, Account, Finish a move, to confirm from there.`
-		};
+		return { archive, active: status === 'active' };
 	}
 
-	async finishAccountMove(oldAccount: string): Promise<string> {
+	async finishAccountMove(oldAccount: string): Promise<{ active: boolean }> {
 		const status = await this.client().finishAccountMove(oldAccount).catch((e) => Promise.reject(friendly(e)));
-		const source = oldAccount.trim();
-		return status === 'active' ? `Done: ${source} now points to this account.` : `Confirmed. ${source} still has to start the move from its side.`;
+		return { active: status === 'active' };
 	}
 
 	// --- ephemeral state ---------------------------------------------------
