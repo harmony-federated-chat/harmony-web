@@ -1614,7 +1614,19 @@ export class WasmBackend implements Backend {
 
 	async sendMessage(conversationId: Id, message: NewMessage): Promise<Message> {
 		const channel = this.chan(conversationId);
-		await this.checkRules(channel, message.content);
+		// A send that hangs says where, for the next report of one.
+		let waitingFor = 'the content rules';
+		const slow = setTimeout(() => console.warn(`A message has waited 10 seconds for ${waitingFor}.`), 10_000);
+		try {
+			await this.checkRules(channel, message.content);
+			waitingFor = 'the client to encrypt and post it';
+			return await this.post(conversationId, channel, message);
+		} finally {
+			clearTimeout(slow);
+		}
+	}
+
+	private async post(conversationId: Id, channel: Id, message: NewMessage): Promise<Message> {
 		const draft: Parameters<W.WasmChat['sendMessage']>[1] = { text: message.content };
 		if (message.replyTo) draft.reply_to = message.replyTo;
 		if (message.mentions) draft.mentions = message.mentions;
