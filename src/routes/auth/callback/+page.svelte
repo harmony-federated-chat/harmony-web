@@ -22,6 +22,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	async function confirm(opener: Window | null) {
 		const taken = await handOver(location.href, opener, location.origin);
 		try {
+			if (!taken) await app.boot();
 			confirmed = !taken && app.backend.keepConfirmation(location.href) ? 'again' : 'done';
 		} catch {
 			// Refused or cancelled, and nobody waits for the answer.
@@ -32,21 +33,23 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		if (confirmed === 'done') window.close();
 	}
 
-	onMount(() => {
+	async function comeBack() {
 		const opener = window.opener === window ? null : (window.opener as Window | null);
-		if (opener || app.backend.isConfirmation(location.href)) {
-			void confirm(opener);
-			return;
+		// A window that was opened has nobody else to ask, and need not load the client.
+		if (opener) return confirm(opener);
+		try {
+			await app.boot();
+			if (app.backend.isConfirmation(location.href)) return confirm(null);
+			const back = await app.completeLogin(location.href);
+			await goto(safeNext(back ?? null), { replaceState: true });
+		} catch (e) {
+			const back = app.backend?.pendingReturn();
+			if (back) again = `/login?next=${encodeURIComponent(back)}`;
+			failed = e instanceof Error ? e.message : String(e);
 		}
-		app
-			.completeLogin(location.href)
-			.then((back) => goto(safeNext(back ?? null), { replaceState: true }))
-			.catch((e) => {
-				const back = app.backend.pendingReturn();
-				if (back) again = `/login?next=${encodeURIComponent(back)}`;
-				failed = e instanceof Error ? e.message : String(e);
-			});
-	});
+	}
+
+	onMount(() => void comeBack());
 </script>
 
 <svelte:head><title>Signing in · Harmony</title></svelte:head>

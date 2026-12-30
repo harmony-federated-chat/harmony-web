@@ -984,12 +984,24 @@ describe('WasmBackend: approval', () => {
 		expect(e.popups, 'no second confirmation').toHaveLength(1);
 		expect(e.kept.data.size).toBe(0);
 
-		// Another action does not get it.
-		void lost.approveDevice('sess-2');
-		await vi.waitFor(() => expect(e.popups).toHaveLength(2));
-		callback.keepConfirmation(back);
+		// Another action, or the same on something else, does not get it, nor does a late one.
+		const comesBack = async (popups: number) => {
+			void lost.approveDevice('sess-2');
+			await vi.waitFor(() => expect(e.popups).toHaveLength(popups));
+			callback.keepConfirmation(back);
+		};
+		await comesBack(2);
 		void b.deleteBackup();
 		await vi.waitFor(() => expect(e.popups).toHaveLength(3));
+		await comesBack(4);
+		void b.approveDevice('sess-3');
+		await vi.waitFor(() => expect(e.popups).toHaveLength(5));
+		await comesBack(6);
+		const now = Date.now();
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 100_000);
+		void b.approveDevice('sess-2');
+		await vi.waitFor(() => expect(e.popups).toHaveLength(7));
+		clock.mockRestore();
 	});
 
 	it('deletes the key backup through the same step-up popup', async () => {

@@ -182,12 +182,15 @@ const LOGIN_KEY = 'harmony.login';
 const CONFIRM_KEY = 'harmony.confirm';
 /** A little less than the server's five minutes for a challenge. */
 const CONFIRM_LIMIT = 280_000;
+/** How long a proof is kept: the server wants the passkey used within the last two minutes. */
+const PROOF_LIMIT = 90_000;
 /** A started confirmation of a sensitive action, with its proof once it came back to a window
  * that nobody waited in. */
 interface KeptConfirmation {
 	saved: string;
 	session: string;
 	action: string;
+	/** When it was started, or with a proof when that came. */
 	at: number;
 	proof?: string;
 }
@@ -792,15 +795,16 @@ export class WasmBackend implements Backend {
 
 	/** Runs a sensitive action; if the server wants it confirmed (core §6.6), the user
 	 * confirms at the identity provider in a popup, which keeps this page and its client. A
-	 * phone may lose the page all the same: the confirmation is then kept for the same `action`,
-	 * chosen again (`keepConfirmation`). */
-	private async sensitive(action: string, run: (proof?: string) => Promise<void>): Promise<void> {
+	 * phone may lose the page all the same: the confirmation is then kept for the same
+	 * action on the same target (`what`), chosen again (`keepConfirmation`). */
+	private async sensitive(what: unknown[], run: (proof?: string) => Promise<void>): Promise<void> {
 		try {
 			await run();
 		} catch (e) {
 			const nonce = (e as { nonce?: string }).nonce;
 			if (!(e instanceof Error) || e.name !== 'StepUpRequired' || !nonce || !this.session) throw friendly(e);
 			const session = this.session.sessionId;
+			const action = JSON.stringify(what);
 			const kept = this.keptConfirmation();
 			this.env.kept.removeItem(CONFIRM_KEY);
 			let proof = kept?.session === session && kept.action === action ? kept.proof : undefined;
@@ -820,7 +824,7 @@ export class WasmBackend implements Backend {
 	private keptConfirmation(): KeptConfirmation | undefined {
 		try {
 			const kept = JSON.parse(this.env.kept.getItem(CONFIRM_KEY) ?? 'null') as KeptConfirmation | null;
-			return kept && Date.now() - kept.at < CONFIRM_LIMIT ? kept : undefined;
+			return kept && Date.now() - kept.at < (kept.proof ? PROOF_LIMIT : CONFIRM_LIMIT) ? kept : undefined;
 		} catch {
 			return undefined;
 		}
@@ -840,7 +844,7 @@ export class WasmBackend implements Backend {
 		const started = this.startedConfirmation(callbackUrl);
 		if (!started) return false;
 		const proof = started.stepUp.finish(callbackUrl);
-		this.env.kept.setItem(CONFIRM_KEY, JSON.stringify({ ...started.kept, proof }));
+		this.env.kept.setItem(CONFIRM_KEY, JSON.stringify({ ...started.kept, proof, at: Date.now() }));
 		return true;
 	}
 
@@ -860,7 +864,7 @@ export class WasmBackend implements Backend {
 
 	approveDevice(session: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('approveDevice', (proof) => (proof ? chat.approveDevice(session, proof) : chat.approveDevice(session)));
+		return this.sensitive(['approveDevice', session], (proof) => (proof ? chat.approveDevice(session, proof) : chat.approveDevice(session)));
 	}
 
 	rejectSignIn(session: Id): Promise<void> {
@@ -878,7 +882,7 @@ export class WasmBackend implements Backend {
 	async replaceBackupKey(): Promise<LostBackup> {
 		const chat = this.client();
 		let result: LostBackup = 'unchecked';
-		await this.sensitive('replaceBackupKey', async (proof) => void (result = await (proof ? chat.replaceBackupKey(proof) : chat.replaceBackupKey())));
+		await this.sensitive(['replaceBackupKey'], async (proof) => void (result = await (proof ? chat.replaceBackupKey(proof) : chat.replaceBackupKey())));
 		return result;
 	}
 
@@ -889,7 +893,7 @@ export class WasmBackend implements Backend {
 	async remakeBackup(): Promise<string> {
 		const chat = this.client();
 		let code = '';
-		await this.sensitive('remakeBackup', async (proof) => void (code = await (proof ? chat.remakeBackup(proof) : chat.remakeBackup())));
+		await this.sensitive(['remakeBackup'], async (proof) => void (code = await (proof ? chat.remakeBackup(proof) : chat.remakeBackup())));
 		return code;
 	}
 
@@ -909,7 +913,7 @@ export class WasmBackend implements Backend {
 
 	startFresh(): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('startFresh', (proof) => (proof ? chat.startFresh(proof) : chat.startFresh()));
+		return this.sensitive(['startFresh'], (proof) => (proof ? chat.startFresh(proof) : chat.startFresh()));
 	}
 
 	// --- key backup --------------------------------------------------------
@@ -940,7 +944,7 @@ export class WasmBackend implements Backend {
 
 	deleteBackup(): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('deleteBackup', (proof) => (proof ? chat.deleteVault(proof) : chat.deleteVault()));
+		return this.sensitive(['deleteBackup'], (proof) => (proof ? chat.deleteVault(proof) : chat.deleteVault()));
 	}
 
 	backUpKeys(): Promise<number> {
@@ -1874,25 +1878,25 @@ export class WasmBackend implements Backend {
 	async createBot(username: string, name: string): Promise<BotCreated> {
 		const chat = this.client();
 		let made: { bot: W.BotRecord; secret: string } | undefined;
-		await this.sensitive('createBot', async (proof) => void (made = await chat.createBot(username, name, proof ?? null)));
+		await this.sensitive(['createBot', username, name], async (proof) => void (made = await chat.createBot(username, name, proof ?? null)));
 		return { bot: toBot(made!.bot), secret: made!.secret };
 	}
 
 	deleteBot(id: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('deleteBot', (proof) => chat.deleteBot(id, proof ?? null));
+		return this.sensitive(['deleteBot', id], (proof) => chat.deleteBot(id, proof ?? null));
 	}
 
 	async addBotKey(id: Id, name: string): Promise<KeyCreated> {
 		const chat = this.client();
 		let made: { key: W.BotKeyRecord; secret: string } | undefined;
-		await this.sensitive('addBotKey', async (proof) => void (made = await chat.addBotKey(id, name, proof ?? null)));
+		await this.sensitive(['addBotKey', id, name], async (proof) => void (made = await chat.addBotKey(id, name, proof ?? null)));
 		return { key: { id: made!.key.id, name: made!.key.name, hint: made!.key.hint }, secret: made!.secret };
 	}
 
 	deleteBotKey(id: Id, key: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('deleteBotKey', (proof) => chat.deleteBotKey(id, key, proof ?? null));
+		return this.sensitive(['deleteBotKey', id, key], (proof) => chat.deleteBotKey(id, key, proof ?? null));
 	}
 
 	async sendCommand(conversationId: Id, command: CommandUse): Promise<void> {
@@ -1919,44 +1923,44 @@ export class WasmBackend implements Backend {
 	async adminUpdateUser(id: Id, name: string, email: string): Promise<AdminUser> {
 		const chat = this.client();
 		let user: W.AdminUserRecord | undefined;
-		await this.sensitive('adminUpdateUser', async (proof) => void (user = await chat.adminUpdateUser(id, name.trim(), email.trim(), proof ?? null)));
+		await this.sensitive(['adminUpdateUser', id, name, email], async (proof) => void (user = await chat.adminUpdateUser(id, name.trim(), email.trim(), proof ?? null)));
 		return toAdminUser(user!);
 	}
 
 	async adminSetDisabled(id: Id, disabled: boolean): Promise<AdminUser> {
 		const chat = this.client();
 		let user: W.AdminUserRecord | undefined;
-		await this.sensitive('adminSetDisabled', async (proof) => void (user = await chat.adminSetDisabled(id, disabled, proof ?? null)));
+		await this.sensitive(['adminSetDisabled', id, disabled], async (proof) => void (user = await chat.adminSetDisabled(id, disabled, proof ?? null)));
 		return toAdminUser(user!);
 	}
 
 	async adminSetAdmin(id: Id, admin: boolean): Promise<AdminUser> {
 		const chat = this.client();
 		let user: W.AdminUserRecord | undefined;
-		await this.sensitive('adminSetAdmin', async (proof) => void (user = await chat.adminSetAdmin(id, admin, proof ?? null)));
+		await this.sensitive(['adminSetAdmin', id, admin], async (proof) => void (user = await chat.adminSetAdmin(id, admin, proof ?? null)));
 		return toAdminUser(user!);
 	}
 
 	adminDeleteUser(id: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('adminDeleteUser', (proof) => chat.adminDeleteUser(id, proof ?? null));
+		return this.sensitive(['adminDeleteUser', id], (proof) => chat.adminDeleteUser(id, proof ?? null));
 	}
 
 	async adminLoginLink(id: Id): Promise<AccessLink> {
 		const chat = this.client();
 		let l: W.RawAccessLink | undefined;
-		await this.sensitive('adminLoginLink', async (proof) => void (l = await chat.adminUserLoginLink(id, 60, proof ?? null)));
+		await this.sensitive(['adminLoginLink', id], async (proof) => void (l = await chat.adminUserLoginLink(id, 60, proof ?? null)));
 		return { url: l!.url, code: l!.token, expiresAt: l!.expires_at * 1000 };
 	}
 
 	adminRemovePasskey(id: Id, passkey: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('adminRemovePasskey', (proof) => chat.adminRemovePasskey(id, passkey, proof ?? null));
+		return this.sensitive(['adminRemovePasskey', id, passkey], (proof) => chat.adminRemovePasskey(id, passkey, proof ?? null));
 	}
 
 	adminRevokeSessions(id: Id, session: Id | null): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('adminRevokeSessions', (proof) => chat.adminRevokeSessions(id, session, proof ?? null));
+		return this.sensitive(['adminRevokeSessions', id, session], (proof) => chat.adminRevokeSessions(id, session, proof ?? null));
 	}
 
 	async adminSignupLinks(): Promise<SignupLinkInfo[]> {
@@ -1975,13 +1979,13 @@ export class WasmBackend implements Backend {
 	async adminBlockServer(domain: string, subdomains: boolean, note: string): Promise<ServerInfo> {
 		const chat = this.client();
 		let server: W.ServerRecord | undefined;
-		await this.sensitive('adminBlockServer', async (proof) => void (server = await chat.adminBlockServer(domain, subdomains, note.trim() || null, proof ?? null)));
+		await this.sensitive(['adminBlockServer', domain, subdomains, note], async (proof) => void (server = await chat.adminBlockServer(domain, subdomains, note.trim() || null, proof ?? null)));
 		return toServer(server!);
 	}
 
 	adminUnblockServer(domain: string): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('adminUnblockServer', (proof) => chat.adminUnblockServer(domain, proof ?? null));
+		return this.sensitive(['adminUnblockServer', domain], (proof) => chat.adminUnblockServer(domain, proof ?? null));
 	}
 
 	async adminReports(status: 'open' | 'closed', page: number): Promise<OperatorReportList> {
@@ -2005,18 +2009,18 @@ export class WasmBackend implements Backend {
 	async adminCloseCommunity(id: Id, note: string): Promise<AdminCommunity> {
 		const chat = this.client();
 		let community: W.AdminCommunityRecord | undefined;
-		await this.sensitive('adminCloseCommunity', async (proof) => void (community = await chat.adminCloseCommunity(id, note.trim() || null, proof ?? null)));
+		await this.sensitive(['adminCloseCommunity', id, note], async (proof) => void (community = await chat.adminCloseCommunity(id, note.trim() || null, proof ?? null)));
 		return toAdminCommunity(community!);
 	}
 
 	adminOpenCommunity(id: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('adminOpenCommunity', (proof) => chat.adminOpenCommunity(id, proof ?? null));
+		return this.sensitive(['adminOpenCommunity', id], (proof) => chat.adminOpenCommunity(id, proof ?? null));
 	}
 
 	adminDeleteCommunity(id: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('adminDeleteCommunity', (proof) => chat.adminDeleteCommunity(id, proof ?? null));
+		return this.sensitive(['adminDeleteCommunity', id], (proof) => chat.adminDeleteCommunity(id, proof ?? null));
 	}
 
 	async reportServer(domain: string, reason: string, comment: string): Promise<void> {
@@ -2127,7 +2131,7 @@ export class WasmBackend implements Backend {
 	async signOutOthers(): Promise<{ count: number; key: KeyRemoval }> {
 		const chat = this.client();
 		let done: { count: number; key: KeyRemoval } = { count: 0, key: 'no_key' };
-		await this.sensitive('signOutOthers', async (proof) => void (done = await (proof ? chat.signOutOthers(proof) : chat.signOutOthers())));
+		await this.sensitive(['signOutOthers'], async (proof) => void (done = await (proof ? chat.signOutOthers(proof) : chat.signOutOthers())));
 		return done;
 	}
 
@@ -2148,7 +2152,7 @@ export class WasmBackend implements Backend {
 	async reportLost(lost: Id[], keep: Id[]): Promise<LostReport> {
 		const chat = this.client();
 		let report: LostReport | undefined;
-		await this.sensitive('reportLost', async (proof) => void (report = await (proof ? chat.reportLost(lost, keep, proof) : chat.reportLost(lost, keep))));
+		await this.sensitive(['reportLost', lost, keep], async (proof) => void (report = await (proof ? chat.reportLost(lost, keep, proof) : chat.reportLost(lost, keep))));
 		return report!;
 	}
 
@@ -2175,13 +2179,13 @@ export class WasmBackend implements Backend {
 
 	async updateAccount(name: string, email: string): Promise<void> {
 		const chat = this.client();
-		await this.sensitive('updateAccount', async (proof) => void (await chat.updateAccount(name.trim(), email.trim(), proof ?? null)));
+		await this.sensitive(['updateAccount', name, email], async (proof) => void (await chat.updateAccount(name.trim(), email.trim(), proof ?? null)));
 	}
 
 	async newDeviceLink(): Promise<AccessLink> {
 		const chat = this.client();
 		let made: W.RawAccessLink | undefined;
-		await this.sensitive('newDeviceLink', async (proof) => void (made = await chat.loginLink(15, proof ?? null)));
+		await this.sensitive(['newDeviceLink'], async (proof) => void (made = await chat.loginLink(15, proof ?? null)));
 		const link = made!;
 		// The device given the link proves its secret and is approved without asking (§4.2.7);
 		// the fragment never reaches a server.
@@ -2194,7 +2198,7 @@ export class WasmBackend implements Backend {
 
 	async removePasskey(id: Id): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('removePasskey', (proof) => (proof ? chat.removePasskey(id, proof) : chat.removePasskey(id)));
+		return this.sensitive(['removePasskey', id], (proof) => (proof ? chat.removePasskey(id, proof) : chat.removePasskey(id)));
 	}
 
 	managePasskeysLink(): string {
@@ -2210,13 +2214,13 @@ export class WasmBackend implements Backend {
 	async exportMyData(): Promise<{ name: string; blob: Blob }> {
 		const chat = this.client();
 		let bytes: Uint8Array = new Uint8Array();
-		await this.sensitive('exportMyData', async (proof) => void (bytes = await (proof ? chat.exportData(proof) : chat.exportData())));
+		await this.sensitive(['exportMyData'], async (proof) => void (bytes = await (proof ? chat.exportData(proof) : chat.exportData())));
 		return { name: this.mod.exportFileName(chat.fid), blob: new Blob([bytes as BlobPart], { type: 'application/gzip' }) };
 	}
 
 	async deleteMyAccount(): Promise<void> {
 		const chat = this.client();
-		await this.sensitive('deleteMyAccount', (proof) => (proof ? chat.deleteAccount(proof) : chat.deleteAccount()));
+		await this.sensitive(['deleteMyAccount'], (proof) => (proof ? chat.deleteAccount(proof) : chat.deleteAccount()));
 		await this.logout();
 	}
 
@@ -2227,7 +2231,7 @@ export class WasmBackend implements Backend {
 
 	async approveSignIn(code: string): Promise<void> {
 		const chat = this.client();
-		return this.sensitive('approveSignIn', (proof) => (proof ? chat.approveSignIn(code.trim(), proof) : chat.approveSignIn(code.trim())));
+		return this.sensitive(['approveSignIn', code], (proof) => (proof ? chat.approveSignIn(code.trim(), proof) : chat.approveSignIn(code.trim())));
 	}
 
 	async denySignIn(code: string): Promise<void> {

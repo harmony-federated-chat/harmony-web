@@ -17,7 +17,7 @@ export const CALLBACK_MESSAGE = 'harmony-auth-callback';
 const CHANNEL = 'harmony-confirm';
 const TAKEN = 'harmony-auth-taken';
 /** How long the callback page waits for the page that asked. */
-const ANSWER_MS = 700;
+const ANSWER_MS = 1500;
 
 const BLOCKED = 'Allow pop-ups for this site to confirm, then try again.';
 
