@@ -3,13 +3,20 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script module lang="ts">
-	import { unsentSource } from '../logic/unsent';
+	import { takeTexts } from '../logic/rescue';
+	import { fieldSource, unsentSource } from '../logic/unsent';
 
 	// What was written and chosen but not sent survives switching conversations, and goes with
 	// its conversation from beside the chat to the middle ("Open as main chat"). The input fields
 	// keep it up to date, so the next one to show a conversation finds it.
 	const drafts = new Map<string, { text: string; files: File[] }>();
 	const keep = (id: string, text: string, files: File[]) => void (text || files.length ? drafts.set(id, { text, files }) : drafts.delete(id));
+	// What was here when the page had to load itself again.
+	if (typeof sessionStorage !== 'undefined') for (const [id, text] of Object.entries(takeTexts(sessionStorage))) keep(id, text, []);
+	fieldSource(() => ({
+		texts: Object.fromEntries([...drafts].map(([id, d]) => [id, d.text])),
+		files: [...drafts.values()].some((d) => d.files.length > 0)
+	}));
 	unsentSource(() => {
 		const all = [...drafts.values()];
 		return { drafts: all.filter((d) => d.text.trim()).length, uploads: all.reduce((sum, d) => sum + d.files.length, 0) };
@@ -375,6 +382,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<Icon name="clip" />
 		</button>
 		<textarea
+			data-message-field
 			bind:this={area}
 			bind:value={text}
 			{onkeydown}

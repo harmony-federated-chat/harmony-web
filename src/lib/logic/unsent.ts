@@ -14,6 +14,17 @@ export function unsentSource(source: () => Partial<Unsent>): () => void {
 	return () => void sources.delete(source);
 }
 
+/** The texts in the message fields, by conversation, and whether files are chosen there. */
+export interface Fields {
+	texts: Record<string, string>;
+	files: boolean;
+}
+let fields: () => Fields = () => ({ texts: {}, files: false });
+
+/** Says what is in the message fields. */
+export const fieldSource = (source: () => Fields) => void (fields = source);
+export const messageFields = (): Fields => fields();
+
 /** The sum of `more` and every source; undefined if there is nothing. */
 export function countUnsent(more: Partial<Unsent> = {}): Unsent | undefined {
 	const all = { messages: 0, drafts: 0, uploads: 0 };

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { DEFAULT_FILE_LIMIT, type FileLimit } from '../logic/files';
+import type { StuckTrace } from '../logic/rescue';
 import type { Lookup } from '../logic/write';
 import type { Restored } from '../logic/backup';
 import type { Brought, Backend, Unsubscribe } from './backend';
@@ -2039,6 +2040,21 @@ export class MockBackend implements Backend {
 	cancelUse(): void {}
 
 	watchTake(): void {}
+
+	private stuckListener: (trace: StuckTrace) => boolean = () => false;
+
+	watchStuck(listener: (trace: StuckTrace) => boolean): void {
+		this.stuckListener = listener;
+	}
+
+	/** For the tests: the client stops. */
+	simulateStuck(trace: StuckTrace): boolean {
+		return this.stuckListener(trace);
+	}
+
+	reload(): void {
+		location.reload();
+	}
 
 	onUnsent(): void {}
 

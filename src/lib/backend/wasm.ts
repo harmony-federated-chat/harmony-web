@@ -152,6 +152,7 @@ import { toDmInvite, toNotifSettings, toPrivacy, toReceiptSettings, toSetting } 
 import { draftOf } from '../logic/dm-draft';
 import { keepPins, layout, pins, spaces } from './wasm-spaces';
 import { parseDoc } from '../logic/markdown';
+import { watchAnswer, type StuckTrace } from '../logic/rescue';
 import { TabOwner, type TabEnv, type TakeState, type Unsent } from './owner';
 
 /** What the backend needs of the browser, so a test can stand in for it. */
@@ -177,6 +178,10 @@ export interface BrowserEnv {
 	reload(): void;
 	/** Calls `listener` when the page is shown again after it was away for a while. */
 	onBack?(listener: () => void): void;
+	/** Calls `listener` when the client crashed. */
+	onCrash?(listener: () => void): void;
+	/** Whether the page is shown and the device online. */
+	awake?(): boolean;
 }
 
 /** How long a profile is kept before it is asked for again. */
@@ -351,7 +356,54 @@ export class WasmBackend implements Backend {
 			signingIn: () => !!this.signingIn
 		});
 		// A phone stops a page that is not shown, and what was on its way then may be lost.
-		env.onBack?.(() => void this.recheck());
+		env.onBack?.(() => {
+			void this.recheck();
+			const chat = this.chat;
+			if (chat) this.expect(chat.keysFree(), 'back');
+		});
+		env.onCrash?.(() => void this.crash());
+	}
+
+	// --- a client that has stopped -------------------------------------------
+
+	private stuckListener?: (trace: StuckTrace) => boolean;
+
+	watchStuck(listener: (trace: StuckTrace) => boolean): void {
+		this.stuckListener = listener;
+	}
+
+	reload(): void {
+		this.env.reload();
+	}
+
+	private crashed = false;
+
+	/** Nothing works after a crash: at once, or when the call it would end is over. */
+	private async crash(): Promise<void> {
+		if (this.crashed) return;
+		this.crashed = true;
+		if (!(await this.stuck('crash'))) this.expect(new Promise(() => {}), 'crash');
+	}
+
+	private expect(answer: Promise<unknown>, why: StuckTrace['why']): void {
+		const chat = this.chat;
+		watchAnswer(answer, () => this.env.awake?.() ?? true, () => this.chat !== chat || this.stuck(why));
+	}
+
+	/** Tells of a client that does not answer; whether something was done about it. */
+	private async stuck(why: StuckTrace['why']): Promise<boolean> {
+		const ask = async () => this.chat?.waiting();
+		const client = await Promise.race([
+			ask().catch(() => undefined),
+			new Promise<undefined>((r) => setTimeout(() => r(undefined), 1000))
+		]);
+		// A send that waits for something else than the keys goes on by itself: only told.
+		if (why === 'send' && client && !client.sends.some((s) => s.at === 'keys')) {
+			if (client.sends.length === 0) return false;
+			console.warn('A message is slow:', JSON.stringify(client));
+			return true;
+		}
+		return this.stuckListener?.({ why, client }) ?? false;
 	}
 
 	// --- one tab runs the client -------------------------------------------
@@ -633,6 +685,23 @@ export class WasmBackend implements Backend {
 
 	/** Lists the channels with waiting messages again and hands on those now readable. */
 	private async recheck(): Promise<void> {
+		// One at a time: each reads whole pages.
+		if (this.rechecking) return void (this.recheckAgain = true);
+		this.rechecking = true;
+		try {
+			do {
+				this.recheckAgain = false;
+				await this.recheckOnce();
+			} while (this.recheckAgain);
+		} finally {
+			this.rechecking = false;
+		}
+	}
+
+	private rechecking = false;
+	private recheckAgain = false;
+
+	private async recheckOnce(): Promise<void> {
 		const chat = this.chat;
 		if (!chat) return;
 		for (const [channel, ids] of [...this.waiting]) {
@@ -1633,7 +1702,9 @@ export class WasmBackend implements Backend {
 		try {
 			await this.checkRules(channel, message.content);
 			waitingFor = 'the client to encrypt and post it';
-			return await this.post(conversationId, channel, message);
+			const posted = this.post(conversationId, channel, message);
+			this.expect(posted, 'send');
+			return await posted;
 		} finally {
 			clearTimeout(slow);
 		}

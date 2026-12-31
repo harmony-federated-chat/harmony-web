@@ -3,6 +3,7 @@
 
 import { confirmInWindow } from '../logic/confirm';
 import { OWNER_LOCK } from '../logic/push';
+import { isCrash } from '../logic/rescue';
 import type { TabEnv } from './owner';
 import type { BrowserEnv } from './wasm';
 
@@ -37,10 +38,17 @@ function onBack(listener: () => void): void {
 	});
 }
 
+function onCrash(listener: () => void): void {
+	window.addEventListener('error', (e) => isCrash(e.error) && listener());
+	window.addEventListener('unhandledrejection', (e) => isCrash(e.reason) && listener());
+}
+
 export const browserEnv = (): BrowserEnv => ({
 	tabs: tabs(),
 	reload: () => location.reload(),
 	onBack,
+	onCrash,
+	awake: () => document.visibilityState === 'visible' && navigator.onLine,
 	origin: location.origin,
 	storage: sessionStorage,
 	kept: localStorage,
