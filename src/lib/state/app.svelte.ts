@@ -8,8 +8,9 @@ import type { Edges } from '../logic/place-near';
 import { notAskedNote } from '../logic/write';
 import { isBlockedDm, isBlockedMessage, listedDms } from '../logic/blocks';
 import { askLogoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
-import { joinTexts, mayRescue, stash, takeTrace, writesElsewhere, type StuckTrace } from '../logic/rescue';
-import { countUnsent, messageFields } from '../logic/unsent';
+import { drafts } from '../logic/drafts';
+import { dropKept, mayRescue, showsMore, stash, takeKept, takeTrace, writesElsewhere, type StuckTrace } from '../logic/rescue';
+import { countUnsent } from '../logic/unsent';
 import { untrack } from 'svelte';
 import { VoiceUi } from './voice.svelte';
 import type { Backend } from '../backend/backend';
@@ -49,7 +50,7 @@ import type { PersonaMark,
 	OwnProfile
 } from '../backend/types';
 import { addPick, editChannels, picksAfterEdit, filterCommands, mentionsIn, namingChannels, parseCommand, resolve, toDisplay, type ChannelPick, type ChannelRef, type Mentionable } from '../logic/mentions';
-import { compareMessages, insertMessage, markFailed, createPending, reconcile, retryPending, messageName } from '../logic/optimistic';
+import { compareMessages, insertMessage, markFailed, withoutArrived, createPending, reconcile, retryPending, messageName } from '../logic/optimistic';
 import { mergeOlder, oldestLoadedId } from '../logic/pagination';
 import { applyReactionEvent, chosenReaction, hasReacted, reactionKey, toggleReaction } from '../logic/reactions';
 import { Files, mayAttach, safeFileName, type Preview, type Save } from '../logic/files';
@@ -466,7 +467,7 @@ export class AppState {
 		this.backend.watchTake((state) => (this.take = state));
 		this.backend.onUnsent(() => this.unsentCounts());
 		this.backend.watchStuck((trace) => this.rescue(trace));
-		const before = typeof sessionStorage === 'undefined' ? null : takeTrace(sessionStorage);
+		const before = takeTrace(() => sessionStorage);
 		if (before) console.warn('Harmony had stopped and loaded itself again:', before);
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		this.own = new OwnProfileState(this.backend, (now, before) => this.ownChanged(now, before), () => this.meId);
@@ -517,6 +518,7 @@ export class AppState {
 		this.adopt(user);
 		if (this.meId !== user.id) this.own.reset();
 		this.meId = user.id;
+		this.takeBack(user.id);
 		// The choice made on this device, which the client was started with.
 		const status = readOwnStatus(user.id);
 		this.users[user.id].presence = status;
@@ -1095,6 +1097,8 @@ export class AppState {
 	}
 
 	async logout() {
+		dropKept(() => sessionStorage);
+		drafts.clear();
 		const key = await this.backend.logout(async () => {
 			// While the session still works: delete this device's push registration.
 			await closeShown().catch(() => {});
@@ -1471,7 +1475,7 @@ export class AppState {
 				const page = await this.backend.getMessages(conversationId, { limit: PAGE_SIZE });
 				// Events may have arrived while loading; merge instead of replace.
 				this.learnAuthors(page.messages);
-				conv.messages = mergeOlder(conv.messages, this.withLate(page.messages));
+				conv.messages = mergeOlder(withoutArrived(conv.messages, page.messages), this.withLate(page.messages));
 				conv.hasMore = page.hasMore;
 				conv.hasNewer = false;
 				conv.loaded = true;
@@ -1533,7 +1537,7 @@ export class AppState {
 				before: oldestLoadedId(conv.messages)
 			});
 			this.learnAuthors(page.messages);
-				conv.messages = mergeOlder(conv.messages, this.withLate(page.messages));
+				conv.messages = mergeOlder(withoutArrived(conv.messages, page.messages), this.withLate(page.messages));
 			conv.hasMore = page.hasMore;
 		} finally {
 			conv.loading = false;
@@ -1780,41 +1784,80 @@ export class AppState {
 		return countUnsent({ messages, uploads, drafts });
 	}
 
+	/** The client has stopped and the page was not loaded again: the user is asked to. */
+	stopped = $state(false);
 	private toldStuck = false;
 
 	/** The client has stopped: loads the page again if that loses nothing. */
 	private rescue(trace: StuckTrace): boolean {
 		// A crashed client is over, whatever the connection says.
-		if (this.connected !== true && trace.why !== 'crash') return false;
-		const fields = messageFields();
-		const waiting = Object.entries(this.conversations).flatMap(([id, c]) =>
-			c.messages.filter((m) => m.id.startsWith('pending:')).map((m) => ({ id, text: this.mentionText(m.content, id) }))
-		);
-		const texts = joinTexts(waiting, fields.texts);
-		const loses =
-			!!this.voice.current ||
-			fields.files ||
-			[...this.outbox.values()].some((job) => job.files.length > 0) ||
-			Object.values(this.edits).some((e) => e.draft.trim() !== e.original) ||
-			// A chat that does not exist yet is not there after the reload.
-			Object.keys(texts).some(isDraft) ||
-			writesElsewhere(document) ||
-			!mayRescue(sessionStorage, Date.now());
-		if (!loses) {
-			try {
-				stash(sessionStorage, Date.now(), texts, trace);
-				this.backend.reload();
-				return true;
-			} catch {
-				// Not stored: as if it would lose something.
-			}
-		}
+		if ((this.connected !== true && trace.why !== 'crash') || !this.meId) return false;
+		if (!this.losesByReload() && mayRescue(() => sessionStorage, Date.now()) && this.reloadKeeping(trace)) return true;
 		if (!this.toldStuck) {
 			this.toldStuck = true;
 			console.warn('Harmony has stopped:', JSON.stringify(trace));
-			this.error = 'Harmony has stopped working. Keep a copy of what you were writing, then reload the page.';
+			this.stopped = true;
 		}
 		return false;
+	}
+
+	/** Whether a reload would take something from the user that cannot be kept. */
+	private losesByReload(): boolean {
+		const written = [...drafts].filter(([, d]) => d.text.trim()).map(([id]) => id);
+		const sending = Object.entries(this.conversations).flatMap(([id, c]) => (c.messages.some((m) => m.id.startsWith('pending:')) ? [id] : []));
+		const { busy, comparing, recovery } = this.approvalUi;
+		return (
+			!!this.voice.current ||
+			[...drafts.values()].some((d) => d.files.length > 0) ||
+			[...this.outbox.values()].some((job) => job.files.length > 0) ||
+			Object.values(this.edits).some((e) => e.draft.trim() !== e.original) ||
+			// A chat that does not exist yet is not there after the reload.
+			[...written, ...sending].some(isDraft) ||
+			// A recovery code is shown once.
+			this.devices.newWayUi.open ||
+			busy ||
+			!!comparing ||
+			!!recovery ||
+			showsMore(document, location.pathname) ||
+			writesElsewhere(document)
+		);
+	}
+
+	/** Loads the page again with the drafts and the messages on their way kept; `false` if the
+	 * browser does not keep them. */
+	private reloadKeeping(trace: StuckTrace): boolean {
+		if (!this.meId) return false;
+		const sent = Object.values(this.conversations).flatMap((c) =>
+			c.messages.flatMap(({ id, nonce, conversationId, content, createdAt, replyTo, sticker }) =>
+				id.startsWith('pending:') && nonce ? [{ conversationId, nonce, content, createdAt, replyTo, sticker }] : []
+			)
+		);
+		const texts = Object.fromEntries([...drafts].map(([id, d]) => [id, d.text]));
+		try {
+			stash(sessionStorage, Date.now(), { account: this.meId, drafts: texts, sent }, trace);
+		} catch {
+			dropKept(() => sessionStorage);
+			return false;
+		}
+		this.backend.reload();
+		return true;
+	}
+
+	/** The user chose to load the page again: what can be kept is. */
+	reloadStopped() {
+		if (!this.reloadKeeping({ why: 'user' })) this.backend.reload();
+	}
+
+	/** What was kept when the page loaded itself again: drafts in their fields, and messages that
+	 * were on their way as not sent. Those that had arrived go when the conversation is listed. */
+	private takeBack(account: Id) {
+		const kept = takeKept(() => sessionStorage, account);
+		if (!kept) return;
+		for (const [id, text] of Object.entries(kept.drafts)) if (!drafts.has(id)) drafts.set(id, { text, files: [] });
+		for (const { createdAt, ...m } of kept.sent) {
+			const conv = this.ensure(m.conversationId);
+			conv.messages = markFailed(insertMessage(conv.messages, createPending({ ...m, authorId: account, now: createdAt })), m.nonce);
+		}
 	}
 
 	/** The texts of the messages that are not sent yet. */

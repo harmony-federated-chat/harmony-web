@@ -27,7 +27,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	// Where the fields are now: they grow with their text and come and go with the panels.
 	$effect(() => {
-		if (!app.error) return;
+		if (!app.error && !app.stopped) return;
 		const place = () => {
 			const tops = [...document.querySelectorAll('.composer, nav[aria-label="Main"]')]
 				.map((el) => el.getBoundingClientRect())
@@ -41,7 +41,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-{#if app.error}
+{#if app.stopped}
+	<div class="toast" role="alert" style:bottom="{bottom}px">
+		<span>Harmony has stopped working. Keep a copy of what you need from this page, then reload it.</span>
+		<button class="btn small" onclick={() => app.reloadStopped()}>Reload</button>
+		<button class="icon-btn" aria-label="Dismiss" title="Dismiss" onclick={() => (app.stopped = false)}>×</button>
+	</div>
+{:else if app.error}
 	<div
 		class="toast"
 		role="alert"

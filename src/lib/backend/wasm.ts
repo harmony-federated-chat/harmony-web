@@ -152,7 +152,7 @@ import { toDmInvite, toNotifSettings, toPrivacy, toReceiptSettings, toSetting } 
 import { draftOf } from '../logic/dm-draft';
 import { keepPins, layout, pins, spaces } from './wasm-spaces';
 import { parseDoc } from '../logic/markdown';
-import { watchAnswer, type StuckTrace } from '../logic/rescue';
+import { STUCK_MS, watchAnswer, type StuckTrace } from '../logic/rescue';
 import { TabOwner, type TabEnv, type TakeState, type Unsent } from './owner';
 
 /** What the backend needs of the browser, so a test can stand in for it. */
@@ -398,8 +398,9 @@ export class WasmBackend implements Backend {
 			new Promise<undefined>((r) => setTimeout(() => r(undefined), 1000))
 		]);
 		// A send that waits for something else than the keys goes on by itself: only told.
-		if (why === 'send' && client && !client.sends.some((s) => s.at === 'keys')) {
-			if (client.sends.length === 0) return false;
+		if (why === 'send' && client && !client.sends.some((s) => s.at === 'keys' && s.here >= STUCK_MS)) {
+			// Some send may have begun to wait only now.
+			if (client.sends.length === 0 || client.sends.some((s) => s.at === 'keys')) return false;
 			console.warn('A message is slow:', JSON.stringify(client));
 			return true;
 		}

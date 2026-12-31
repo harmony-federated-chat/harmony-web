@@ -1,70 +1,105 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// A client that has stopped answering is loaded again by the page itself. What was written comes
-// back in the input fields, and what the client was waiting for is told in the console after it.
+// A client that has stopped answering is loaded again by the page itself. What was written is
+// back in the message fields, what was on its way is back as "not sent", and what the client was waiting for is told in the console after it.
 
 /** How long the client may give no answer on a page that is shown and online. */
 export const STUCK_MS = 10_000;
-/** Not again within this time: a client that stops at each start would go round and round. */
-export const AGAIN_MS = 120_000;
+/** Only so often within that time: a client that stops at each start would go round and round. */
+export const RELOADS = 3;
+export const RELOADS_MS = 600_000;
 
 /** What is told of a hang: no content, names or keys. */
 export interface StuckTrace {
-	/** The client crashed (`crash`), did not answer after a break (`back`), or a send got nowhere. */
-	why: 'crash' | 'back' | 'send';
+	/** The client crashed (`crash`), did not answer after a break (`back`), a send got nowhere (`send`), or
+	 * the user loaded the page again after being told of it (`user`). */
+	why: 'crash' | 'back' | 'send' | 'user';
 	/** What the client says of itself; undefined if it did not answer that either. */
-	client?: { keysInUse: boolean; sends: { ms: number; at: string }[] };
+	client?: { keysInUse: boolean; sends: { ms: number; at: string; here: number }[] };
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const TRACE = 'harmony.rescue.trace';
-const TEXTS = 'harmony.rescue.texts';
-const LAST = 'harmony.rescue.last';
+const KEPT = 'harmony.rescue.kept';
+const TIMES = 'harmony.rescue.times';
 
-export interface Texts {
-	[conversation: string]: string;
+/** A message that was on its way. Its nonce stays, so that one the server already has is not
+ * posted twice. */
+export interface KeptMessage {
+	conversationId: string;
+	nonce: string;
+	content: string;
+	createdAt: number;
+	replyTo?: string;
+	sticker?: string;
 }
 
-/** Whether the page may load itself again now. */
-export function mayRescue(store: Store, now: number): boolean {
-	const last = Number(store.getItem(LAST) ?? NaN);
-	return !(Math.abs(now - last) < AGAIN_MS);
+/** What is kept over the reload, for one account. */
+export interface Kept {
+	account: string;
+	drafts: Record<string, string>;
+	sent: KeptMessage[];
 }
 
-/** Keeps the texts and the trace over the reload. Throws if the browser does not store them. */
-export function stash(store: Store, now: number, texts: Texts, trace: StuckTrace): void {
-	store.setItem(TEXTS, JSON.stringify(texts));
-	store.setItem(TRACE, JSON.stringify({ ...trace, at: new Date(now).toISOString() }));
-	store.setItem(LAST, String(now));
-}
-
-function take(store: Store, key: string): string | null {
-	const value = store.getItem(key);
-	if (value !== null) store.removeItem(key);
-	return value;
-}
-
-/** The kept texts, once. */
-export function takeTexts(store: Store): Texts {
+function reloads(store: Store, now: number): number[] {
+	let times: unknown;
 	try {
-		return (JSON.parse(take(store, TEXTS) ?? '{}') as Texts | null) ?? {};
+		times = JSON.parse(store.getItem(TIMES) ?? '[]');
+	} catch (e) {
+		// A broken entry is none; a browser without storage cannot count.
+		if (!(e instanceof SyntaxError)) throw e;
+	}
+	return Array.isArray(times) ? times.filter((t) => typeof t === 'number' && Math.abs(now - t) < RELOADS_MS) : [];
+}
+
+/** Whether the page may load itself again now. Not in a browser that cannot count the times. */
+export function mayRescue(store: () => Store, now: number): boolean {
+	try {
+		return reloads(store(), now).length < RELOADS;
 	} catch {
-		return {};
+		return false;
 	}
 }
+
+/** Keeps `kept` and the trace over the reload, and counts it. Throws if the browser does not
+ * store them. */
+export function stash(store: Store, now: number, kept: Kept, trace: StuckTrace): void {
+	store.setItem(TIMES, JSON.stringify([...reloads(store, now), now]));
+	store.setItem(TRACE, JSON.stringify({ ...trace, at: new Date(now).toISOString() }));
+	store.setItem(KEPT, JSON.stringify(kept));
+}
+
+function take(store: () => Store, key: string): string | null {
+	try {
+		const value = store().getItem(key);
+		if (value !== null) store().removeItem(key);
+		return value;
+	} catch {
+		return null;
+	}
+}
+
+/** What was kept for `account`, once. What is another account's goes. */
+export function takeKept(store: () => Store, account: string): Kept | null {
+	try {
+		const kept = JSON.parse(take(store, KEPT) ?? 'null') as Kept | null;
+		return kept?.account === account ? kept : null;
+	} catch {
+		return null;
+	}
+}
+
+/** At a sign-out. */
+export const dropKept = (store: () => Store): void => void take(store, KEPT);
 
 /** What to say in the console of the hang before this load, once. */
-export const takeTrace = (store: Store): string | null => take(store, TRACE);
+export const takeTrace = (store: () => Store): string | null => take(store, TRACE);
 
-/** What was sent and has not left, before what is in the input field. */
-export function joinTexts(sent: { id: string; text: string }[], drafts: Texts): Texts {
-	const all: Texts = {};
-	for (const { id, text } of [...sent, ...Object.entries(drafts).map(([id, text]) => ({ id, text }))]) {
-		if (text.trim()) all[id] = all[id] ? `${all[id]}\n${text}` : text;
-	}
-	return all;
-}
+/** Whether the page shows what may exist only there, such as a code that is shown once: in a
+ * dialog, or anywhere in the settings. */
+export const showsMore = (root: Pick<ParentNode, 'querySelector'>, path: string): boolean =>
+	/^\/settings(\/|$)/.test(path) || root.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]') !== null;
 
 /** Whether something is written in a field that a reload would empty. The message fields
  * (`data-message-field`) are kept. */
@@ -89,8 +124,13 @@ export function watchAnswer(answer: Promise<unknown>, awake: () => boolean, stuc
 	const timer = setInterval(async () => {
 		if (busy || !awake() || ++seconds * 1000 < STUCK_MS) return;
 		busy = true;
-		if (await stuck()) clearInterval(timer);
-		busy = false;
+		try {
+			if (await stuck()) clearInterval(timer);
+		} catch (e) {
+			console.warn('Could not look at a client that has stopped:', e);
+		} finally {
+			busy = false;
+		}
 	}, 1000);
 	const done = () => clearInterval(timer);
 	answer.then(done, done);

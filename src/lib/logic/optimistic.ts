@@ -63,3 +63,9 @@ function setDelivery(list: Message[], nonce: string, delivery: Message['delivery
 
 export const markFailed = (list: Message[], nonce: string) => setDelivery(list, nonce, 'failed');
 export const retryPending = (list: Message[], nonce: string) => setDelivery(list, nonce, 'pending');
+
+/** The list without the messages still on their way, or not sent, that `page` shows as arrived. */
+export function withoutArrived(list: Message[], page: Message[]): Message[] {
+	const nonces = new Set(page.flatMap((m) => (m.nonce ? [m.nonce] : [])));
+	return list.filter((m) => !(m.id.startsWith('pending:') && m.nonce && nonces.has(m.nonce)));
+}

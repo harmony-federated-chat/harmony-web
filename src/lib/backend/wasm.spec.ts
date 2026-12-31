@@ -1297,15 +1297,19 @@ describe('WasmBackend: a client that stops', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const t = await started();
 		t.chat.sendMessage = never;
-		t.chat.waiting = async () => ({ keysInUse: false, sends: [{ ms: 10_000, at: 'post' }] });
+		t.chat.waiting = async () => ({ keysInUse: false, sends: [{ ms: 10_000, at: 'post', here: 10_000 }] });
 		void t.b.sendMessage('ch1', { content: 'hi', nonce: 'n' } as never);
 		await vi.advanceTimersByTimeAsync(20_000);
 		expect(t.told).toEqual([]);
-		const client = { keysInUse: true, sends: [{ ms: 10_000, at: 'keys' }] };
-		t.chat.waiting = async () => client;
+		// Each send has waited only a moment.
+		const wait = (here: number) => ({ keysInUse: true, sends: [{ ms: 12_000, at: 'keys', here }] });
+		t.chat.waiting = async () => wait(300);
 		void t.b.sendMessage('ch1', { content: 'hi', nonce: 'n' } as never);
 		await vi.advanceTimersByTimeAsync(20_000);
-		expect(t.told).toEqual([{ why: 'send', client }]);
+		expect(t.told).toEqual([]);
+		t.chat.waiting = async () => wait(10_000);
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(t.told).toEqual([{ why: 'send', client: wait(10_000) }]);
 		warn.mockRestore();
 	});
 });

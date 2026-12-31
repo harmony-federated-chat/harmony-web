@@ -148,4 +148,17 @@ test('what was written while the phone had stopped the app is there when it come
 	await expect(composer(b.page)).toHaveValue('half a sentence');
 	await slow(b.page, 'and the rest');
 	await expect(timeline(a.page).getByText('and the rest')).toBeVisible();
+
+	// What is shown once is not taken from the user: they are asked.
+	await composer(b.page).fill('another half');
+	await b.page.evaluate(() => {
+		document.body.append(Object.assign(document.createElement('dialog'), { open: true, id: 'code' }));
+		setTimeout(() => { throw new WebAssembly.RuntimeError('unreachable'); });
+	});
+	const ask = b.page.getByRole('button', { name: 'Reload', exact: true });
+	await expect(ask).toBeVisible();
+	const again = b.page.waitForEvent('load');
+	await ask.click();
+	await again;
+	await expect(composer(b.page)).toHaveValue('another half');
 });
