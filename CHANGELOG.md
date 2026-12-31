@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Writing a message of several lines no longer hides the newest messages behind the field.
 - Server administrators can block other servers: Settings, Administration, Servers lists them with their people and reports.
 - Administration has tabs, with a report inbox (Reports) and a list of communities that can be closed, opened again and deleted (Communities).
 - "Report this server", in the menu and on the profile of somebody from another server, tells the administrator of your own server.
