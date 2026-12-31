@@ -104,6 +104,7 @@ export const blockWords = (name: string) => ({
 export function removedText(reason: string, name: string): string | null {
 	if (reason === 'kicked') return `You were removed from ${name}`;
 	if (reason === 'banned') return `You were banned from ${name}`;
+	if (reason === 'moved') return 'Moved to your new account';
 	if (reason === 'closed') return `${name} was closed by the server's administrator.`;
 	return null;
 }

@@ -123,6 +123,10 @@ describe('the words of the ways out', () => {
 		expect(w.body).not.toContain('arrive');
 	});
 
+	it('a membership that moved is not said as a removal', () => {
+		expect(removedText('moved', 'Books')).toBe('Moved to your new account');
+	});
+
 	it('only a kick and a ban are told', () => {
 		expect(removedText('kicked', 'Books')).toBe('You were removed from Books');
 		expect(removedText('banned', 'Books')).toBe('You were banned from Books');
