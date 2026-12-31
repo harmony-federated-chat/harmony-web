@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- If the app stops working after it was in the background, or while a message is being sent, it loads itself again. What you were writing is kept.
 - Confirming with a passkey on a phone works also when the phone opens the way back in another window than the one that asked.
 - On a phone a message held with a finger opens its menu reliably, also on a picture, and no text is selected instead; the menu has "Copy text".
 - On a phone a swipe to the right anywhere in a chat opens the communities and channels. It had to begin at the edge, which is Back on Android.

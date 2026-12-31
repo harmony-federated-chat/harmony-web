@@ -3,6 +3,7 @@
 
 import type { FileLimit } from '../logic/files';
 import type { Lookup } from '../logic/write';
+import type { StuckTrace } from '../logic/rescue';
 import type { TakeState, Unsent } from './owner';
 import type { Restored } from '../logic/backup';
 import type { UserStatus } from '../logic/status';
@@ -120,6 +121,11 @@ export interface Backend {
 	cancelUse(): void;
 	/** Tells the listener where "Use it here" is. */
 	watchTake(listener: (state: TakeState) => void): void;
+	/** Tells the listener that the client has stopped answering. It says whether it did something
+	 * about it (`reload`); if not, it is told again. */
+	watchStuck(listener: (trace: StuckTrace) => boolean): void;
+	/** Loads the page again. */
+	reload(): void;
 	/** Says what a hand-over would lose in this tab. */
 	onUnsent(provider: () => Unsent | undefined): void;
 

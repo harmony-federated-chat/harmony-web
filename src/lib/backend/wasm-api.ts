@@ -810,6 +810,10 @@ export interface WasmChat extends WasmVoice {
 	pinMessage(channel: string, message: string): Promise<void>;
 	unpinMessage(channel: string, message: string): Promise<void>;
 	sendTyping(channel: string): Promise<void>;
+	/** Resolves once the keys are free to use. If it does not, the client is stuck. */
+	keysFree(): Promise<void>;
+	/** What the client is waiting for: neither content nor ids. */
+	waiting(): Promise<{ keysInUse: boolean; sends: { ms: number; at: string }[] }>;
 	setPresence(status: string): Promise<void>;
 	focus(community: string | null): Promise<void>;
 	listCommands(community: string): Promise<BotCommands[]>;

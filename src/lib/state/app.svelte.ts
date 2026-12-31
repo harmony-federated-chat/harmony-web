@@ -8,7 +8,8 @@ import type { Edges } from '../logic/place-near';
 import { notAskedNote } from '../logic/write';
 import { isBlockedDm, isBlockedMessage, listedDms } from '../logic/blocks';
 import { askLogoutRisk, removedText, type LogoutRisk } from '../logic/wayout';
-import { countUnsent } from '../logic/unsent';
+import { joinTexts, mayRescue, stash, takeTrace, writesElsewhere, type StuckTrace } from '../logic/rescue';
+import { countUnsent, messageFields } from '../logic/unsent';
 import { untrack } from 'svelte';
 import { VoiceUi } from './voice.svelte';
 import type { Backend } from '../backend/backend';
@@ -464,6 +465,9 @@ export class AppState {
 		this.backend.watchTab((value) => (this.elsewhere = value));
 		this.backend.watchTake((state) => (this.take = state));
 		this.backend.onUnsent(() => this.unsentCounts());
+		this.backend.watchStuck((trace) => this.rescue(trace));
+		const before = typeof sessionStorage === 'undefined' ? null : takeTrace(sessionStorage);
+		if (before) console.warn('Harmony had stopped and loaded itself again:', before);
 		this.approval = new ApprovalFlow(this.backend, this.approvalUi, (text) => (this.error = text), (ids) => this.chatNames(ids));
 		this.own = new OwnProfileState(this.backend, (now, before) => this.ownChanged(now, before), () => this.meId);
 		this.devices = new DevicesState(this.backend, {
@@ -1774,6 +1778,43 @@ export class AppState {
 		const uploads = [...this.outbox.values()].reduce((n, job) => n + job.files.length - job.uploaded.filter(Boolean).length, 0);
 		const drafts = Object.values(this.edits).filter((e) => e.draft.trim() !== e.original).length;
 		return countUnsent({ messages, uploads, drafts });
+	}
+
+	private toldStuck = false;
+
+	/** The client has stopped: loads the page again if that loses nothing. */
+	private rescue(trace: StuckTrace): boolean {
+		// A crashed client is over, whatever the connection says.
+		if (this.connected !== true && trace.why !== 'crash') return false;
+		const fields = messageFields();
+		const waiting = Object.entries(this.conversations).flatMap(([id, c]) =>
+			c.messages.filter((m) => m.id.startsWith('pending:')).map((m) => ({ id, text: this.mentionText(m.content, id) }))
+		);
+		const texts = joinTexts(waiting, fields.texts);
+		const loses =
+			!!this.voice.current ||
+			fields.files ||
+			[...this.outbox.values()].some((job) => job.files.length > 0) ||
+			Object.values(this.edits).some((e) => e.draft.trim() !== e.original) ||
+			// A chat that does not exist yet is not there after the reload.
+			Object.keys(texts).some(isDraft) ||
+			writesElsewhere(document) ||
+			!mayRescue(sessionStorage, Date.now());
+		if (!loses) {
+			try {
+				stash(sessionStorage, Date.now(), texts, trace);
+				this.backend.reload();
+				return true;
+			} catch {
+				// Not stored: as if it would lose something.
+			}
+		}
+		if (!this.toldStuck) {
+			this.toldStuck = true;
+			console.warn('Harmony has stopped:', JSON.stringify(trace));
+			this.error = 'Harmony has stopped working. Keep a copy of what you were writing, then reload the page.';
+		}
+		return false;
 	}
 
 	/** The texts of the messages that are not sent yet. */

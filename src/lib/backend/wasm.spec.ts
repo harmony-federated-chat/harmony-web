@@ -77,6 +77,8 @@ function fake(opts: { saved?: boolean; offline?: boolean; expired?: boolean; han
 	// What the server says when asked whether the session goes on, and when it first said no.
 	const server: { says: 'goesOn' | 'over' | 'nothing'; first?: number } = { says: 'goesOn' };
 	const chat: Partial<W.WasmChat> = {
+		keysFree: async () => {},
+		waiting: async () => ({ keysInUse: false, sends: [] }),
 		held: async (channel) => (channel === 'ch1' ? { fid: BOB, session_id: 's', reason: 'unapproved' } : null),
 		fid: ME,
 		sessionId: 'sess-1',
@@ -1239,6 +1241,72 @@ describe('WasmBackend: key backup', () => {
 		expect(f.log).toEqual(
 			expect.arrayContaining(['removeVaultWrapper w2', 'restoreWithPasskey', 'restoreWithRecoveryCode CODE'])
 		);
+	});
+});
+
+describe('WasmBackend: a client that stops', () => {
+	const never = () => new Promise<never>(() => {});
+
+	async function started() {
+		const f = fake({ saved: true });
+		const e = env();
+		let back = () => {};
+		let crash = () => {};
+		e.env.onBack = (listener) => void (back = listener);
+		e.env.onCrash = (listener) => void (crash = listener);
+		const b = new WasmBackend(f.mod, e.env);
+		await b.getAuthStatus();
+		const told: unknown[] = [];
+		let does = true;
+		b.watchStuck((trace) => (told.push(trace), does));
+		const chat = (b as unknown as { chat: W.WasmChat }).chat;
+		chat.keysFree = async () => {};
+		chat.waiting = async () => ({ keysInUse: true, sends: [] });
+		vi.useFakeTimers();
+		return { b, chat, told, back: () => back(), crash: () => crash(), refuse: (v: boolean) => (does = !v) };
+	}
+	afterEach(() => void vi.useRealTimers());
+
+	it('is told of when it does not answer after a break', async () => {
+		const t = await started();
+		t.back();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(t.told).toEqual([]);
+		t.chat.keysFree = never;
+		t.back();
+		await vi.advanceTimersByTimeAsync(9_500);
+		expect(t.told).toEqual([]);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(t.told).toEqual([{ why: 'back', client: { keysInUse: true, sends: [] } }]);
+	});
+
+	it('is told of at once when it crashed, and again while nothing is done', async () => {
+		const t = await started();
+		t.chat.waiting = never;
+		t.refuse(true);
+		t.crash();
+		t.crash();
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(t.told).toEqual([{ why: 'crash', client: undefined }]);
+		t.refuse(false);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(t.told).toHaveLength(2);
+	});
+
+	it('is told of when a send waits for the keys, not when it waits for the server', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const t = await started();
+		t.chat.sendMessage = never;
+		t.chat.waiting = async () => ({ keysInUse: false, sends: [{ ms: 10_000, at: 'post' }] });
+		void t.b.sendMessage('ch1', { content: 'hi', nonce: 'n' } as never);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(t.told).toEqual([]);
+		const client = { keysInUse: true, sends: [{ ms: 10_000, at: 'keys' }] };
+		t.chat.waiting = async () => client;
+		void t.b.sendMessage('ch1', { content: 'hi', nonce: 'n' } as never);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(t.told).toEqual([{ why: 'send', client }]);
+		warn.mockRestore();
 	});
 });
 
