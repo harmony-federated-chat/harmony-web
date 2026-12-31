@@ -26,7 +26,7 @@ test('what is left after starting a move is one button to the new server', async
 	await dialog.getByRole('textbox', { name: 'New account' }).fill('you@new.example');
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
 	await expect(dialog.getByText('Your communities and roles move to it')).toBeVisible();
-	await expect(dialog.getByText("Older messages can't be read from the new account yet")).toBeVisible();
+	await expect(dialog.getByText('Some older messages may not be readable')).toBeVisible();
 	await dialog.getByRole('button', { name: 'Continue in browser' }).click();
 	await expect(dialog.getByText('Nothing changes until you confirm there.')).toBeVisible();
 	const open = dialog.getByRole('link', { name: 'Open chat.new.example' });

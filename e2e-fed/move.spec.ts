@@ -3,7 +3,7 @@
 
 // A whole move between two servers: the old account (a) owns a community there and has a role in
 // one of b; after "Finish a move" the new account (b) has both and can talk in them, and the old
-// one has neither.
+// one has none of them.
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
 import { authenticator, composer, fromCommunityMenu, send, stepUp, timeline } from '../e2e/helpers';
@@ -53,6 +53,15 @@ async function writes(page: Page, text: string) {
 	await expect.soft(composer(page), `"${text}" is not left in the field`).toHaveValue('');
 }
 
+/** Sends where no other member is online: the device gets into the group by itself, at once. */
+async function writesAlone(page: Page, text: string) {
+	await send(page, text);
+	await expect(timeline(page).getByText(text)).toBeVisible();
+	await expect(page.locator('.msg.pending'), `"${text}" has left`).toHaveCount(0, { timeout: 15_000 });
+	await expect(page.getByText('Message not sent.')).toHaveCount(0);
+	await expect(composer(page)).toHaveValue('');
+}
+
 /** What was written before the move: there, but not readable. */
 async function unreadable(page: Page, text: string) {
 	await expect.soft(timeline(page).getByText('Waiting for the keys to read this message...').first()).toBeVisible({ timeout: 60_000 });
@@ -95,6 +104,8 @@ test('a move takes the communities, the ownership and the role to the new accoun
 	const invite = await create(owner.page, 'Role place');
 
 	await join(old.page, invite, 'Role place');
+	// One with nobody else in it.
+	await create(old.page, 'Solo place');
 
 	// A role there, which the old account gets.
 	await fromCommunityMenu(owner.page, 'Community settings');
@@ -143,13 +154,14 @@ test('a move takes the communities, the ownership and the role to the new accoun
 	await next.page.goto(link);
 	const finish = next.page.getByRole('dialog', { name: 'Finish a move' });
 	await finish.getByRole('button', { name: 'Confirm the move' }).click();
-	await expect(finish.getByText('2 communities came along')).toBeVisible({ timeout: 90_000 });
+	await expect(finish.getByText('3 communities came along')).toBeVisible({ timeout: 90_000 });
 	await expect(finish.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 	await finish.getByRole('button', { name: 'Done' }).click();
 	await next.page.getByRole('link', { name: 'Back to chat' }).click();
 
-	// Both are there, without a reload.
+	// All are there, without a reload.
 	await expect(listed(next.page, 'Own place')).toBeVisible();
+	await expect(listed(next.page, 'Solo place')).toBeVisible();
 	await listed(next.page, 'Role place').click();
 	await (await member(next.page, 'tove Test')).click();
 	await expect(next.page.getByRole('list', { name: 'Roles' }).getByText('Helpers')).toBeVisible();
@@ -159,22 +171,17 @@ test('a move takes the communities, the ownership and the role to the new accoun
 	await expect(next.page.getByRole('heading', { name: 'You cannot leave Own place' }).or(next.page.getByText('You cannot leave Own place')).first()).toBeVisible();
 	await next.page.keyboard.press('Escape');
 
-	// Alone in Own place. A device is added to a channel's group by a member's client that runs
-	// (the core has no join of its own here), so with none there the new account cannot send yet.
+	// Alone in Own place, whose other member's app was closed a moment ago.
 	await open(next.page, 'Own place');
 	await unreadable(next.page, 'own, before the move');
-	await send(next.page, 'own, alone after the move');
-	const unsent = next.page.getByText('Message not sent.');
-	await expect(unsent).toBeVisible({ timeout: 120_000 });
+	await writesAlone(next.page, 'own, alone after the move');
+	await open(next.page, 'Solo place');
+	await writesAlone(next.page, 'solo, after the move');
 	const back = await friend.context.newPage();
 	await back.goto(`${origin('a')}/`);
 	await open(back, 'Own place');
+	await open(next.page, 'Own place');
 	await reads(back, 'own, before the move');
-	// Her client has added the new device: trying again sends it.
-	await expect(async () => {
-		await next.page.getByRole('button', { name: 'Retry' }).click({ timeout: 2_000 }).catch(() => {});
-		await expect(unsent).toHaveCount(0, { timeout: 10_000 });
-	}).toPass({ timeout: 90_000 });
 	await reads(back, 'own, alone after the move');
 	await writes(back, 'own, an answer');
 	await reads(next.page, 'own, an answer');
@@ -189,7 +196,7 @@ test('a move takes the communities, the ownership and the role to the new accoun
 	await writes(owner.page, 'role, an answer');
 	await reads(next.page, 'role, an answer');
 
-	// The old account has neither, also after a reload.
+	// The old account has none of them, also after a reload.
 	const again = await old.context.newPage();
 	await again.goto(`${origin('a')}/`);
 	old.page = again;
@@ -198,6 +205,6 @@ test('a move takes the communities, the ownership and the role to the new accoun
 		await expect(old.page.getByRole('heading', { name: 'Direct messages', level: 2 }).or(rail(old.page)).first()).toBeVisible();
 		// The list is read from each server: give a late answer the time to show.
 		await old.page.waitForTimeout(5_000);
-		for (const name of ['Own place', 'Role place']) await expect(listed(old.page, name)).toHaveCount(0);
+		for (const name of ['Own place', 'Role place', 'Solo place']) await expect(listed(old.page, name)).toHaveCount(0);
 	}
 });

@@ -18,7 +18,7 @@ export const MOVE_TEXTS = {
 	willFind: 'People who look you up find your new account',
 	willGetFile: 'You get a file with a copy of your data',
 	willBring: 'Your communities and roles move to it',
-	olderMessages: "Older messages can't be read from the new account yet",
+	olderMessages: 'Some older messages may not be readable',
 	confirming: 'Confirm it is you in the browser…',
 	confirmNew: 'Now confirm from your new account',
 	moved: 'You have moved',
