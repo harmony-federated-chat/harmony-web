@@ -2597,7 +2597,8 @@ export class AppState {
 	}
 
 	/** Another device of this account has read up to `at`: the badge goes when that is the newest
-	 * message, known from the read states, from what came in or from what is loaded. */
+	 * message, known from the read states, from what came in or from what is loaded. `mentions` is
+	 * the count of the server, which may know of a mention that has yet to be counted here. */
 	private readElsewhere(conversationId: Id, at: Id | null, mentions: number) {
 		const state = this.readStates[conversationId];
 		// A late, older position changes nothing.
@@ -2606,7 +2607,7 @@ export class AppState {
 		const all = [state?.newestId, this.newest.get(conversationId), loaded].every((id) => !id || at >= id);
 		this.readStates = {
 			...this.readStates,
-			[conversationId]: { ...state, conversationId, lastReadId: at, unread: all ? 0 : (state?.unread ?? 0), mentions }
+			[conversationId]: { ...state, conversationId, lastReadId: at, unread: all ? 0 : (state?.unread ?? 0), mentions: Math.min(state?.mentions ?? 0, mentions) }
 		};
 	}
 

@@ -176,8 +176,16 @@ describe('read state events', () => {
 		const { app, id, say, read } = await elsewhere();
 		say('zz1');
 		say('zz2');
+		app.readStates = { [id]: { ...app.readStates[id], mentions: 2 } };
 		read('zz1', 1);
 		expect(app.unreadFor(id)).toMatchObject({ unread: 2, mentions: 1 });
+	});
+
+	it('a read elsewhere never raises the mentions: the message counts them itself', async () => {
+		const { app, id, say, read } = await elsewhere();
+		say('zz1');
+		read('zz1', 1);
+		expect(app.unreadFor(id)).toMatchObject({ mentions: 0 });
 	});
 
 	it('knows the newest message from the start', async () => {
