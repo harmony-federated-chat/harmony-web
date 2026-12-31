@@ -18,8 +18,12 @@ export function mentionsUser(content: string, me: Id, roles: Id[]): boolean {
 	return tokenizeMentions(content).some((t) => t.kind === 'everyone' || (t.kind === 'user' && t.id === me) || (t.kind === 'role' && roles.includes(t.id)));
 }
 
+/** Whether the counts of `state` came from the server with message `id` in them already. */
+export const countedIn = (state: ReadState | undefined, id: Id): boolean => !!state?.newestId && id <= state.newestId;
+
 export function applyIncoming(states: ReadStates, message: Message, ctx: IncomingContext): ReadStates {
 	if (message.authorId === ctx.selfId || message.conversationId === ctx.activeId) return states;
+	if (countedIn(states[message.conversationId], message.id)) return states;
 	const prev = states[message.conversationId] ?? {
 		conversationId: message.conversationId,
 		lastReadId: null,

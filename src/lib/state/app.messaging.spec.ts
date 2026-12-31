@@ -355,6 +355,19 @@ describe('a message that could be read late (K14)', () => {
 		expect(app.unreadFor(other.id)).toMatchObject({ unread: 1, mentions: 0 });
 	});
 
+	it('is not counted when the counts of the start had it already', async () => {
+		const { app } = await start();
+		const [, other] = app.structure[app.communities[0].id].channels;
+		const hi = (id: string, late = false) => app.handleEvent({ type: 'message.created', message: { ...message(other.id, `hi <@${app.me!.id}>`), id }, late });
+		app.readStates = { [other.id]: { conversationId: other.id, lastReadId: null, unread: 1, mentions: 1, newestId: 'zz-late' } };
+		app.handleEvent({ type: 'message.created', message: message(other.id, 'Waiting') });
+		hi('zz-late', true);
+		hi('zz-late');
+		expect(app.unreadFor(other.id)).toMatchObject({ unread: 1, mentions: 1 });
+		hi('zz-later');
+		expect(app.unreadFor(other.id)).toMatchObject({ unread: 2, mentions: 2 });
+	});
+
 	it('counts a mention that could not be seen before', async () => {
 		const { app } = await start();
 		const [, other] = app.structure[app.communities[0].id].channels;

@@ -93,7 +93,7 @@ import {
 	type OfferedEmoji
 } from '../logic/expressions';
 import { noStatus, statusLine, statusParts, type StatusEmoji, type UserStatus } from '../logic/status';
-import { applyIncoming, markReadState, sumUnread, type ReadStates, mentionsUser } from '../logic/unread';
+import { applyIncoming, countedIn, markReadState, sumUnread, type ReadStates, mentionsUser } from '../logic/unread';
 
 export const PAGE_SIZE = 40;
 const TYPING_TIMEOUT = 8000;
@@ -2571,7 +2571,7 @@ export class AppState {
 		if (this.rewrite(m)) return;
 		// It was counted when it arrived, but a mention could not be seen then.
 		const state = this.readStates[m.conversationId];
-		if (m.authorId === this.meId || this.isHidden(m) || m.inThread || !state?.unread || m.id <= (state.lastReadId ?? '')) return;
+		if (m.authorId === this.meId || this.isHidden(m) || m.inThread || !state?.unread || m.id <= (state.lastReadId ?? '') || countedIn(state, m.id)) return;
 		const community = this.communityOf(m.conversationId);
 		const mine = community ? this.roster[community]?.members.find((x) => x.userId === this.meId) : undefined;
 		if (!mentionsUser(m.content, this.meId ?? '', mine?.roleIds ?? [])) return;
@@ -2632,7 +2632,7 @@ export class AppState {
 			if (!roster || (state?.lastReadId && id <= state.lastReadId) || this.isHidden(m)) continue;
 			const roles = roster.members.find((x) => x.userId === this.meId)?.roleIds ?? [];
 			// A thread's messages are not counted here.
-			if (!counted && !m.inThread && m.authorId !== this.meId && state?.unread && mentionsUser(m.content, this.meId ?? '', roles)) {
+			if (!counted && !countedIn(state, id) && !m.inThread && m.authorId !== this.meId && state?.unread && mentionsUser(m.content, this.meId ?? '', roles)) {
 				this.readStates = { ...this.readStates, [m.conversationId]: { ...state, mentions: state.mentions + 1 } };
 			}
 			const list = byConversation.get(m.conversationId);
