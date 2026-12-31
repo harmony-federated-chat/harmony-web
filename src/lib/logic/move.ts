@@ -47,16 +47,37 @@ export interface MoveUi {
 	error: string | null;
 	/** Both sides have confirmed. */
 	active: boolean;
+	/** Where the new account finishes a started move; `null` when it is not known. */
+	link: string | null;
+	/** Opened by such a link: the old address is filled in. */
+	linked: boolean;
+	/** The account the link is for, else ''. */
+	as: string;
 }
 
-export const initialMove = (): MoveUi => ({ open: false, finish: false, step: 1, input: '', busy: false, error: null, active: false });
+export const initialMove = (): MoveUi => ({ open: false, finish: false, step: 1, input: '', busy: false, error: null, active: false, link: null, linked: false, as: '' });
 
 /** `name@server`, with an optional `:port`. The server checks the rest. */
 export const isAddress = (s: string): boolean => /^[^@\s]+@[^@\s]+$/.test(s.trim());
 
+/** What a link to "Finish a move" asks for (`/settings?finish-move=…&as=…`); only addresses. */
+export function finishMoveParams(params: URLSearchParams): { old: string; as: string } | null {
+	const read = (name: string) => {
+		const value = params.get(name)?.trim() ?? '';
+		return isAddress(value) ? value : '';
+	};
+	const old = read('finish-move');
+	return old ? { old, as: read('as') } : null;
+}
+
+/** Whether the link was for another account than the signed-in one. */
+export const wrongAccount = (ui: MoveUi, me: string): boolean => ui.finish && ui.as !== '' && ui.as.toLowerCase() !== me.toLowerCase();
+
 export interface MoveHooks {
 	/** Gives the user the data file of a started move. */
 	save(name: string, blob: Blob): void;
+	/** The signed-in account's address. */
+	me(): string;
 }
 
 export class MoveFlow {
@@ -74,6 +95,12 @@ export class MoveFlow {
 		Object.assign(this.ui, { ...initialMove(), open: true, finish });
 	}
 
+	/** From a link: the field is filled in, the person still confirms. */
+	openFinish(old: string, as: string): void {
+		this.open(true);
+		Object.assign(this.ui, { input: old, as, linked: true });
+	}
+
 	close(): void {
 		this.turn++;
 		this.ui.open = false;
@@ -87,7 +114,8 @@ export class MoveFlow {
 
 	/** Whether the step's button works. */
 	get ready(): boolean {
-		return !this.ui.busy && (this.ui.step > 1 || this.ui.input.trim() !== '');
+		if (this.ui.busy || wrongAccount(this.ui, this.hooks.me())) return false;
+		return this.ui.step > 1 || this.ui.input.trim() !== '';
 	}
 
 	back(): void {
@@ -101,6 +129,7 @@ export class MoveFlow {
 		const ui = this.ui;
 		if (ui.busy) return;
 		if (ui.step === (ui.finish ? 2 : 3)) return this.close();
+		if (wrongAccount(ui, this.hooks.me())) return;
 		const address = ui.input.trim();
 		if (ui.step === 1) {
 			if (!isAddress(address)) {
@@ -118,16 +147,19 @@ export class MoveFlow {
 		ui.error = null;
 		try {
 			let active: boolean;
+			let link: string | null = null;
 			if (finish) {
 				({ active } = await this.backend.finishAccountMove(address));
 			} else {
 				const started = await this.backend.startAccountMove(address);
 				this.hooks.save(started.archive.name, started.archive.blob);
 				active = started.active;
+				// Without the link the steps are written out: the move has gone through either way.
+				if (!active) link = await this.backend.finishMoveLink(address).catch(() => null);
 			}
 			// Closed while waiting: it has happened all the same, so say what is left.
 			if (turn !== this.turn && ui.open) return;
-			Object.assign(ui, { open: true, finish, step: finish ? 2 : 3, input: address, busy: false, error: null, active });
+			Object.assign(ui, { open: true, finish, step: finish ? 2 : 3, input: address, busy: false, error: null, active, link });
 		} catch (e) {
 			if (turn !== this.turn) return;
 			ui.busy = false;

@@ -36,8 +36,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	// Sign in on this device with a code another, signed-in device approves.
 	const dev = $state(initialDeviceSignIn());
 	const device = new DeviceSignInFlow(app.backend, dev, async () => {
+		// Read before: once signed in, the page is on its way elsewhere and `next` is gone.
+		const to = next();
 		await app.completeSignIn();
-		await goto(next());
+		await goto(to);
 	});
 	/** "Enter a code from my other device", one step at a time. */
 	let pasting = $state<'enter' | 'finish' | null>(null);
@@ -61,8 +63,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		busy = true;
 		failed = '';
 		try {
+			const to = next();
 			await app.login(page.url.searchParams.get('next') ?? undefined);
-			await goto(next());
+			await goto(to);
 		} catch (err) {
 			// The client library sends nothing to an unencrypted address: trying again is no use.
 			failed = /not secure/.test(String(err)) ? NOT_SECURE : 'Sign-in failed. Please try again.';

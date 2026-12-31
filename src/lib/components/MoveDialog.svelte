@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Dialog from './Dialog.svelte';
 	import Icon from './Icon.svelte';
 	import Steps from './Steps.svelte';
-	import { MOVE_TEXTS, isAddress, type MoveFlow, type MoveUi } from '../logic/move';
+	import { MOVE_TEXTS, isAddress, wrongAccount, type MoveFlow, type MoveUi } from '../logic/move';
 	import { useApp } from '../state/context';
 
 	const app = useApp();
@@ -17,6 +17,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	/** The step with the field to type in. */
 	const asks = $derived(ui.step === 1);
 	const last = $derived(ui.step === (ui.finish ? 2 : 3));
+	/** The last step of a started move, with the link to the new server. */
+	const link = $derived(last && !ui.finish && !ui.active ? ui.link : null);
 	const heading = $derived.by(() => {
 		if (asks) return ui.finish ? MOVE_TEXTS.oldQuestion : MOVE_TEXTS.newQuestion;
 		if (ui.finish) return ui.active ? `You have moved: ${ui.input} now points here` : `Almost there: start the move from ${ui.input} too`;
@@ -46,8 +48,27 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 	}
 
-	const focusHere = (node: HTMLInputElement) => queueMicrotask(() => node.focus());
+	const focusHere = (node: HTMLInputElement) => {
+		// Filled in by a link: the button is next.
+		if (!ui.linked) queueMicrotask(() => node.focus());
+	};
+	const focusLinked = (node: HTMLButtonElement) => {
+		if (ui.linked && asks) queueMicrotask(() => node.focus());
+	};
 </script>
+
+{#snippet written()}
+	<ol>
+		<li>Sign in as <b>{ui.input}</b></li>
+		<li>Open Settings, Account, Finish a move</li>
+		<li>
+			Enter <b>{me}</b>
+			<button class="btn" type="button" aria-label="Copy your old address" onclick={copy}>
+				<Icon name="copy" />{copied ? 'Copied' : 'Copy'}
+			</button>
+		</li>
+	</ol>
+{/snippet}
 
 <Dialog bind:open={() => ui.open, (open) => !open && flow.close()} title={ui.finish ? MOVE_TEXTS.finishTitle : MOVE_TEXTS.startTitle}>
 	<!-- Enter goes on: from the field by itself, from the focused heading of a step without one. -->
@@ -77,6 +98,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 					use:focusHere
 				/>
 				{#if !ui.finish}<span class="muted">{MOVE_TEXTS.newHint}</span>{/if}
+				{#if wrongAccount(ui, me)}<p>You are signed in as {me}. Sign in as {ui.as} to finish the move.</p>{/if}
 			{:else if ui.finish}
 				{#if !ui.active}<p>Sign in as {ui.input}, open Settings, Account, Move my account.</p>{/if}
 			{:else if ui.step === 2}
@@ -88,20 +110,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			{:else if ui.active}
 				<p>People who look you up now find {ui.input}.</p>
 			{:else}
-				<ol>
-					<li>Sign in as <b>{ui.input}</b></li>
-					<li>Open Settings, Account, Finish a move</li>
-					<li>
-						Enter <b>{me}</b>
-						<button class="btn" type="button" aria-label="Copy your old address" onclick={copy}>
-							<Icon name="copy" />{copied ? 'Copied' : 'Copy'}
-						</button>
-					</li>
-				</ol>
+				{#if link}
+					<p>Nothing changes until you confirm there.</p>
+					<a class="btn primary" href={link} target="_blank" rel="noopener noreferrer">Open {new URL(link).host}</a>
+					<details>
+						<summary>Do it yourself</summary>
+						{@render written()}
+					</details>
+				{:else}
+					{@render written()}
+				{/if}
 			{/if}
 			{#if ui.busy && !ui.finish}<p class="muted" role="status">{MOVE_TEXTS.confirming}</p>{/if}
 			{#if ui.error}<p class="error" role="alert">{ui.error}</p>{/if}
-			<button class="btn primary" type="submit" disabled={!flow.ready}>{label}</button>
+			<button class="btn" class:primary={!link} class:quiet={!!link} type="submit" disabled={!flow.ready} use:focusLinked>{label}</button>
 		</Steps>
 	</form>
 </Dialog>
@@ -112,6 +134,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	p {
 		margin: 0;
+	}
+	.quiet {
+		background: transparent;
+		border-color: transparent;
+		color: var(--text-muted);
+	}
+	details ol {
+		margin-top: 0.6rem;
 	}
 	.error {
 		color: var(--danger);

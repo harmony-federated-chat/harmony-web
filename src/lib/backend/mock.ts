@@ -237,7 +237,7 @@ export class MockBackend implements Backend {
 	private timers: ReturnType<typeof setTimeout>[] = [];
 	private interval?: ReturnType<typeof setInterval>;
 	private rand = mulberry32(42);
-	private loggedIn = true;
+	private loggedIn = typeof window === 'undefined' || !window.localStorage?.getItem('mock-signed-out');
 	/** The key backup: its wrappers, and the recovery codes by wrapper. */
 	// In the browser the account has a backup, unless `mock-no-backup` is in its storage.
 	private backup: BackupWrapper[] =
@@ -1867,6 +1867,12 @@ export class MockBackend implements Backend {
 
 	async finishAccountMove(_oldAccount: string): Promise<{ active: boolean }> {
 		return this.delay({ active: false });
+	}
+
+	async finishMoveLink(newAccount: string): Promise<string | null> {
+		const old = this.users.get(ME)!.handle;
+		const query = new URLSearchParams({ 'finish-move': old, as: newAccount });
+		return this.delay(`https://chat.${newAccount.split('@')[1]}/settings?${query}`);
 	}
 
 	async focus(_communityId: Id | null): Promise<void> {

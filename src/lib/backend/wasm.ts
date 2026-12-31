@@ -2097,6 +2097,10 @@ export class WasmBackend implements Backend {
 		return { active: status === 'active' };
 	}
 
+	finishMoveLink(newAccount: string): Promise<string | null> {
+		return this.client().finishMoveLink(newAccount);
+	}
+
 	// --- ephemeral state ---------------------------------------------------
 
 	async sendTyping(conversationId: Id): Promise<void> {

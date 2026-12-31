@@ -448,6 +448,8 @@ export interface Backend {
 	startAccountMove(newAccount: string): Promise<{ active: boolean; archive: { name: string; blob: Blob } }>;
 	/** The new account's side: confirms the redirect from `oldAccount`; tells the user what happened. */
 	finishAccountMove(oldAccount: string): Promise<{ active: boolean }>;
+	/** Where `newAccount` finishes a move from this one, in its server's web app; `null` if that server cannot be looked up. */
+	finishMoveLink(newAccount: string): Promise<string | null>;
 
 	// Bots (desktop `view_automation.rs`); keys and deleting are sensitive actions (step-up popup)
 	bots(): Promise<BotInfo[]>;

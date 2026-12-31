@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import DownloadLink from '../../lib/components/DownloadLink.svelte';
 	import { counted } from '../../lib/logic/text';
 	import { plainText } from '../../lib/logic/errors';
+	import { untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '../../lib/components/Avatar.svelte';
@@ -19,7 +20,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import SignOutDialog from '../../lib/components/SignOutDialog.svelte';
 	import KeyBackup from '../../lib/components/KeyBackup.svelte';
 	import PersonasSection from '../../lib/components/PersonasSection.svelte';
-	import { MoveFlow, initialMove } from '../../lib/logic/move';
+	import { MoveFlow, finishMoveParams, initialMove } from '../../lib/logic/move';
 	import MoveDialog from '../../lib/components/MoveDialog.svelte';
 	import { adminLinkNote } from '../../lib/logic/admin';
 	import { atRiskLine, TRUST_POINTS } from '../../lib/logic/approval';
@@ -73,7 +74,24 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 	const mv = $state(initialMove());
 	const move = new MoveFlow(app.backend, mv, {
-		save: (name, blob) => hooksSave(name, blob)
+		save: (name, blob) => hooksSave(name, blob),
+		me: () => app.me?.handle ?? ''
+	});
+	// A link from the old account's app (`MoveFlow`): opens "Finish a move", once. Signed out,
+	// the address is left as it is, for the sign-in to lead back here.
+	$effect(() => {
+		if (!app.me || !page.url.searchParams.has('finish-move')) return;
+		const url = new URL(page.url.href);
+		const asked = finishMoveParams(url.searchParams);
+		url.searchParams.delete('finish-move');
+		url.searchParams.delete('as');
+		untrack(() => {
+			if (asked) {
+				section = 'account';
+				move.openFinish(asked.old, asked.as);
+			}
+			void goto(url.pathname + url.search + url.hash, { replace: true, reset: false });
+		});
 	});
 	function hooksSave(name: string, blob: Blob) {
 		const url = URL.createObjectURL(blob);

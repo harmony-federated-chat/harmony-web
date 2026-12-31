@@ -4,11 +4,15 @@
 // The cases of the desktop's move tests (`account.rs`), for the web.
 import { describe, expect, it, vi } from 'vitest';
 import type { Backend } from '../backend/backend';
-import { MoveFlow, OTHER_DEVICES, initialMove, isAddress, moveError } from './move';
+import { safeNext } from './invite';
+import { MoveFlow, OTHER_DEVICES, finishMoveParams, initialMove, isAddress, moveError, wrongAccount } from './move';
 
-function setup(calls: Record<string, (...a: never[]) => Promise<unknown>> = {}) {
+const LINK = 'https://chat.new.example/settings?finish-move=alice%40old.example&as=alice%40new.example';
+
+function setup(calls: Record<string, (...a: never[]) => Promise<unknown>> = {}, me = 'alice@new.example') {
 	const saved: string[] = [];
-	const flow = new MoveFlow(calls as unknown as Backend, initialMove(), { save: (n) => void saved.push(n) });
+	const all = { finishMoveLink: async () => null, ...calls };
+	const flow = new MoveFlow(all as unknown as Backend, initialMove(), { save: (n) => void saved.push(n), me: () => me });
 	return { flow, ui: flow.ui, saved };
 }
 const archive = { name: 'x.zip', blob: new Blob([]) };
@@ -114,6 +118,69 @@ describe('moving the account', () => {
 		expect([ui.step, ui.active]).toEqual([2, false]);
 		await flow.next();
 		expect(ui.open).toBe(false);
+	});
+
+	async function started2(calls: Record<string, (...a: never[]) => Promise<unknown>>) {
+		const s = setup({ startAccountMove: started(false), ...calls });
+		s.flow.open(false);
+		s.flow.input('alice@new.example');
+		await s.flow.next();
+		await s.flow.next();
+		return s;
+	}
+
+	it('has the link to the new server when what is left is shown', async () => {
+		let asked = '';
+		const { ui } = await started2({ finishMoveLink: async (a: never) => ((asked = a), LINK) });
+		expect([asked, ui.step, ui.link]).toEqual(['alice@new.example', 3, LINK]);
+	});
+
+	it('a failed lookup does not make the move look failed', async () => {
+		const { ui } = await started2({ finishMoveLink: async () => Promise.reject(new Error('offline')) });
+		expect([ui.step, ui.link, ui.error, ui.busy]).toEqual([3, null, null, false]);
+	});
+
+	it('needs no link when the move is done', async () => {
+		const { ui } = await started2({ startAccountMove: started(true), finishMoveLink: async () => LINK });
+		expect([ui.step, ui.link]).toEqual([3, null]);
+	});
+
+	it('a link opens finishing with the old address, and confirms nothing by itself', async () => {
+		let asked = 0;
+		const { flow, ui } = setup({ finishAccountMove: async () => (asked++, { active: true }) });
+		flow.openFinish('alice@old.example', 'alice@new.example');
+		expect([ui.open, ui.finish, ui.step, ui.input, ui.linked, flow.ready, asked]).toEqual([true, true, 1, 'alice@old.example', true, true, 0]);
+		await flow.next();
+		expect(asked).toBe(1);
+	});
+
+	it('a link for another account cannot be confirmed', async () => {
+		let asked = 0;
+		const { flow, ui } = setup({ finishAccountMove: async () => (asked++, { active: true }) }, 'bob@new.example');
+		flow.openFinish('alice@old.example', 'alice@new.example');
+		expect(wrongAccount(ui, 'bob@new.example')).toBe(true);
+		expect(flow.ready).toBe(false);
+		await flow.next();
+		expect([asked, ui.step]).toEqual([0, 1]);
+		// Opened by hand, it is a plain question again.
+		flow.open(true);
+		expect(wrongAccount(ui, 'bob@new.example')).toBe(false);
+	});
+
+	it('reads only addresses from a link', () => {
+		const read = (q: string) => finishMoveParams(new URLSearchParams(q));
+		expect(read('finish-move=alice%40old.example&as=alice%40new.example')).toEqual({ old: 'alice@old.example', as: 'alice@new.example' });
+		expect(read('finish-move=alice%40old.example')).toEqual({ old: 'alice@old.example', as: '' });
+		expect(read('finish-move=alice%40old.example&as=nobody')).toEqual({ old: 'alice@old.example', as: '' });
+		for (const q of ['', 'finish-move=', 'finish-move=alice', 'finish-move=a+b%40c', 'as=alice%40new.example']) expect(read(q), q).toBeNull();
+	});
+
+	it('the link is kept through the sign-in', () => {
+		const url = new URL(LINK);
+		const login = new URL(`https://chat.new.example/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+		const back = new URL(safeNext(login.searchParams.get('next')), login);
+		expect(back.pathname).toBe('/settings');
+		expect(finishMoveParams(back.searchParams)).toEqual({ old: 'alice@old.example', as: 'alice@new.example' });
 	});
 
 	it('says in plain words why a move was refused', () => {

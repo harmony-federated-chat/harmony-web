@@ -855,6 +855,7 @@ export interface WasmChat extends WasmVoice {
 	adminSettings(): Promise<ServerSettingsRecord>;
 	adminSetSettings(settings: Partial<ServerSettingsRecord>): Promise<ServerSettingsRecord>;
 	requestAccountMove(newAccount: string): Promise<string>;
+	finishMoveLink(newAccount: string): Promise<string | null>;
 	finishAccountMove(oldAccount: string): Promise<string>;
 	listReadStates(): Promise<ReadState[]>;
 	newDeviceLinkSecret(): string;
