@@ -906,6 +906,11 @@ export class AppState {
 		if (!this.pending()) this.recovered();
 	}
 
+	/** The list changed by no event of its own: a move brought communities along. */
+	reloadCommunities(): void {
+		void this.reload('');
+	}
+
 	/** Loads the conversations in view that could not be loaded when they were opened. */
 	private openUnloaded() {
 		for (const id of new Set([this.activeId, ...Object.keys(this.watching)])) {

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// The last step of "Move my account" and the link it gives to "Finish a move", on the mock
-// backend.
+// The last step of "Move my account", the link it gives to "Finish a move" and what that says
+// about the communities, on the mock backend.
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
 import { mkdirSync } from 'node:fs';
@@ -25,6 +25,8 @@ test('what is left after starting a move is one button to the new server', async
 	const dialog = page.getByRole('dialog', { name: 'Move my account' });
 	await dialog.getByRole('textbox', { name: 'New account' }).fill('you@new.example');
 	await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(dialog.getByText('Your communities and roles move to it')).toBeVisible();
+	await expect(dialog.getByText('Some older messages may not be readable')).toBeVisible();
 	await dialog.getByRole('button', { name: 'Continue in browser' }).click();
 	await expect(dialog.getByText('Nothing changes until you confirm there.')).toBeVisible();
 	const open = dialog.getByRole('link', { name: 'Open chat.new.example' });
@@ -68,5 +70,18 @@ test('a link is kept through the sign-in and waits for the press', async ({ page
 	// A reload does not open it again.
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Sign-in' })).toBeVisible();
+	await expect(dialog).toBeHidden();
+});
+
+test('finishing a move says what came along and can try the rest again', async ({ page }, info) => {
+	await page.goto(link(''));
+	const dialog = page.getByRole('dialog', { name: 'Finish a move' });
+	await dialog.getByRole('button', { name: 'Confirm the move' }).click();
+	await expect(dialog.getByText('3 communities came along')).toBeVisible();
+	await expect(dialog.getByText('Could not reach: old.example')).toBeVisible();
+	await shot(page, info, 'move-finish-result');
+	await dialog.getByRole('button', { name: 'Try again' }).click();
+	await expect(dialog.getByText('6 communities came along')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Done' }).click();
 	await expect(dialog).toBeHidden();
 });

@@ -75,7 +75,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	const mv = $state(initialMove());
 	const move = new MoveFlow(app.backend, mv, {
 		save: (name, blob) => hooksSave(name, blob),
-		me: () => app.me?.handle ?? ''
+		me: () => app.me?.handle ?? '',
+		reload: () => app.reloadCommunities()
 	});
 	// A link from the old account's app (`MoveFlow`): opens "Finish a move", once. Signed out,
 	// the address is left as it is, for the sign-in to lead back here.

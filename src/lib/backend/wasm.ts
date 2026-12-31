@@ -3,7 +3,7 @@
 
 import { REFUSED_AS_TOO_LARGE, type FileLimit } from '../logic/files';
 import type { Restored } from '../logic/backup';
-import type { Backend, Unsubscribe } from './backend';
+import type { Brought, Backend, Unsubscribe } from './backend';
 import { readOwnStatus } from '../logic/own-status';
 import { creationPolicy, toAdminCommunity, toReport, toReportDetail, toAdminSettings, toAdminUser, toServer, toBot, toPersona, toSignupLink } from './wasm-admin';
 import type { Lookup } from '../logic/write';
@@ -2095,6 +2095,10 @@ export class WasmBackend implements Backend {
 	async finishAccountMove(oldAccount: string): Promise<{ active: boolean }> {
 		const status = await this.client().finishAccountMove(oldAccount).catch((e) => Promise.reject(friendly(e)));
 		return { active: status === 'active' };
+	}
+
+	bringCommunities(oldAccount: string): Promise<Brought> {
+		return this.client().bringCommunities(oldAccount).catch((e) => Promise.reject(friendly(e)));
 	}
 
 	finishMoveLink(newAccount: string): Promise<string | null> {
