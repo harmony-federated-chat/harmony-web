@@ -180,6 +180,18 @@ test('writing, and the buttons on messages', async ({ browser }) => {
 	await page.keyboard.type('a word to xaver');
 	await page.keyboard.press('Enter');
 	await expect(msg(lane, 'a word to xaver')).toBeVisible();
+	// Typing without a field goes to the conversation that was clicked last.
+	const main = page.locator('.main');
+	await msg(lane, 'a word to xaver').locator('.text').click();
+	await expect.soft(composer(lane), 'a click on a message leaves the field').not.toBeFocused();
+	await page.keyboard.type('here');
+	await expect.soft(composer(lane), 'typed after a click in the lane').toHaveValue('here');
+	await composer(lane).fill('');
+	await main.locator('.text').last().click();
+	await page.keyboard.type('there');
+	await expect.soft(composer(main), 'typed after a click in the main chat').toHaveValue('there');
+	await expect.soft(composer(lane)).toHaveValue('');
+	await composer(main).fill('');
 	await composer(page.locator('.main')).focus();
 	await tool(lane, 'a word to xaver', 'Reply');
 	await expect.soft(composer(lane), 'Reply beside goes to that field').toBeFocused({ timeout: 3000 });

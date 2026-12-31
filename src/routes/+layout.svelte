@@ -103,6 +103,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 
 	// Ctrl+K: quick search; Alt+Left and Alt+Right are the browser's own back and forward.
+	/** The conversation that was pressed last: with several beside each other, the one to write in. */
+	let pressed: Element | null = null;
+	const onpointerdowncapture = (e: PointerEvent) => (pressed = e.target instanceof Element ? e.target.closest('[data-pane]') : null);
+
 	function onkeydown(e: KeyboardEvent) {
 		if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && app.me) {
 			e.preventDefault();
@@ -114,7 +118,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		// down, and so gets the letter.
 		const active = document.activeElement;
 		if (app.me && startsTyping(e, { field: isField(active), overlay: overlayOpen() })) {
-			const field = paneField(active) ?? document.querySelector<HTMLTextAreaElement>('.main textarea[data-composer]');
+			const field = paneField(active) ?? paneField(pressed?.isConnected ? pressed : null) ?? document.querySelector<HTMLTextAreaElement>('.main textarea[data-composer]');
 			if (field?.checkVisibility()) field.focus();
 		}
 	}
@@ -136,7 +140,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	});
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onpointerdowncapture} />
 <svelte:head><title>Harmony</title></svelte:head>
 
 <PwaBanner />
