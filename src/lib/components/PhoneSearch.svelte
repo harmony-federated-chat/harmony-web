@@ -6,9 +6,11 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { tick, untrack } from 'svelte';
 	import { useApp } from '../state/context';
 	import type { MessageHit } from '../logic/phoneviews';
+	import Icon from './Icon.svelte';
+	import MenuButton from './MenuButton.svelte';
 	import SearchHit from './SearchHit.svelte';
 
-	/** The phone's Search tab: channels and conversations by name, and the loaded messages by their
+	/** A phone's search: channels and conversations by name, and the loaded messages by their
 	 * text (there is no server-side message search yet). */
 	const app = useApp();
 	let query = $state('');
@@ -34,6 +36,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <section class="view" aria-label="Search">
 	<header>
+		<MenuButton />
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -44,6 +47,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			placeholder="Search messages and channels"
 			aria-label="Search messages and channels"
 		/>
+		<button class="icon-btn" aria-label="Close search" onclick={() => (app.phoneView = null)}><Icon name="x" /></button>
 	</header>
 	<div class="results">
 		<h3>{query.trim() ? 'Channels' : 'Recent'}</h3>
@@ -87,11 +91,15 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		background: var(--bg-main);
 	}
 	header {
-		padding: 0.75rem 1rem;
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0.45rem 0.5rem;
 		border-bottom: 1px solid var(--border);
 	}
 	.input {
-		width: 100%;
+		flex: 1;
+		min-width: 0;
 		box-sizing: border-box;
 		min-height: 44px;
 	}
@@ -111,7 +119,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		margin: 0;
 		padding: 0;
 	}
-	button {
+	.results button {
 		display: grid;
 		gap: 0.1rem;
 		width: 100%;
@@ -123,7 +131,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		color: var(--text);
 		text-align: left;
 	}
-	button:hover {
+	.results button:hover {
 		background: var(--bg-hover);
 	}
 	.label {

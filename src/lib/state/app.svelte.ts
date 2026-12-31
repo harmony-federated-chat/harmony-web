@@ -377,12 +377,18 @@ export class AppState {
 	writing = $state<string | null>(null);
 	/** "Create a community" or "Join with an invite" was asked for. */
 	railAsk = $state<'create' | 'join' | null>(null);
-	/** On a phone: what the navigation drawer shows, the communities or the direct messages. */
+	/** On a phone: what the navigation drawer shows, a community's channels or the direct messages. */
 	navTab = $state<'servers' | 'messages'>('servers');
-	/** On a phone: the Threads or Search tab covering the chat (null: the chat itself). */
+	/** On a phone: the thread list or the search covering the chat (null: the chat itself). */
 	phoneView = $state<'threads' | 'search' | null>(null);
-	/** On a phone: the on-screen keyboard is open (the tab bar gives its row to it). */
+	/** On a phone: the on-screen keyboard is open. */
 	keyboardOpen = $state(false);
+	/** On a phone: opens the drawer on what the screen belongs to, and takes the keyboard away. */
+	openNav(dm: boolean): void {
+		(globalThis.document?.activeElement as HTMLElement | null | undefined)?.blur();
+		this.navTab = dm ? 'messages' : 'servers';
+		this.navOpen = true;
+	}
 	error = $state<string | null>(null);
 	/** The message of `error` that is not a failure (it stays a shorter time), and its button. */
 	noted = $state<{ text: string; action?: { label: string; href: string } } | null>(null);

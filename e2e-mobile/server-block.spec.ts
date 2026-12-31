@@ -5,6 +5,7 @@
 // backend: on the phones, and once on a wide window. Pictures go to SHOTS_DIR.
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
+import { openCommunity, start } from './menu';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
@@ -105,8 +106,8 @@ test('a server is blocked and unblocked', async ({ page }, info) => {
 
 test('a community takes only these servers', async ({ page }, info) => {
 	await onlyThese(page, info.project.name, async () => {
-		await page.goto('/channels/@me');
-		await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Communities' }).click();
+		await start(page);
+		await openCommunity(page);
 		await communitySettings(page);
 	});
 });

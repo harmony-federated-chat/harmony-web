@@ -6,6 +6,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import VoiceStage from '../../../../lib/components/VoiceStage.svelte';
 	import ChatView from '../../../../lib/components/ChatView.svelte';
+	import MenuButton from '../../../../lib/components/MenuButton.svelte';
 	import Waiting from '../../../../lib/components/Waiting.svelte';
 	import { useApp } from '../../../../lib/state/context';
 
@@ -15,6 +16,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 {#if app.arriving(page.params.community ?? '')}
+	<MenuButton float />
 	<Waiting />
 {:else if voiceChannel}
 	<VoiceStage channel={voiceChannel.id} title={voiceChannel.name} lockedIn={voiceChannel.private ? voiceChannel.communityId : undefined} />
@@ -29,6 +31,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	{/key}
 {:else}
 	{@const note = app.unreachableNote(page.params.community ?? '')}
+	<MenuButton float />
 	<div class="missing">
 		<p>{note ?? 'This channel does not exist.'}</p>
 		<a class="btn" href="/channels/@me">Go to the start page</a>

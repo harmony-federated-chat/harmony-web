@@ -236,9 +236,6 @@ a {
 
 /* Phones: touch targets of at least 44 px, and no rubber-banding of the whole page. */
 @media (max-width: 760px) {
-	:root {
-		--tabbar-h: calc(3.5rem + env(safe-area-inset-bottom));
-	}
 	.icon-btn {
 		width: 2.75rem;
 		height: 2.75rem;

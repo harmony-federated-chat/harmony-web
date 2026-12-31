@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- On a phone the bar at the bottom is gone: direct messages are in the left menu, behind the button at the top of the community rail, and every screen has a button that opens the menu.
 - "Harmonizing..." stands where the app or a conversation is loading.
 - A message that waits for its keys shows "Harmonizing..." for the first few seconds, and says what it waits for only if that takes longer.
 - Folders in the server list look and work as in the desktop app: the folder shows the pictures of its first four communities, and an open folder is a column of its own beside the list, with its name on top. An unnamed folder is called "Folder 1", "Folder 2" and so on.

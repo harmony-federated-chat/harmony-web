@@ -10,6 +10,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { show, watch } from '../voice/tile-actions';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import MenuButton from './MenuButton.svelte';
 
 	/** The view of one call: a voice channel's page, or a DM's page (`?call=1`). */
 	let { channel, title, back, lockedIn }: { channel: string; title: string; back?: { label: string; href: string }; lockedIn?: string } = $props();
@@ -80,6 +81,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <section class="stage" aria-label={`Voice channel ${title}`} data-testid="voice-stage">
 	<header>
+		<MenuButton />
 		<h2>{title}</h2>
 		{#if lockedIn}{#key channel}<ReadersButton {channel} community={lockedIn} />{/key}{/if}
 		{#if back}<a href={back.href}>{back.label}</a>{/if}
@@ -360,6 +362,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.main:fullscreen {
 		padding: 0;
 		background: var(--bg-sidebar);
+	}
+	@media (max-width: 760px) {
+		header {
+			align-items: center;
+			min-height: 2.75rem;
+		}
 	}
 	@media (max-width: 520px) {
 		.tile:not(.big) {

@@ -3,7 +3,6 @@ SPDX-FileCopyrightText: 2026 Harmony contributors
 SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { swipes } from '../swipe-action';
 	import type { Swipe } from '../logic/swipe';
 	import { untrack } from 'svelte';
@@ -14,6 +13,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import DeleteMessageDialog from './DeleteMessageDialog.svelte';
 	import ForumView from './ForumView.svelte';
 	import Icon from './Icon.svelte';
+	import MenuButton from './MenuButton.svelte';
 	import LaneContent from './LaneContent.svelte';
 	import LaneRow from './LaneRow.svelte';
 	import ReadersButton from './ReadersButton.svelte';
@@ -137,9 +137,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <div class="chat" use:swipes={onswipe}>
 	<div class="main" data-pane>
 		<header>
-			<button class="icon-btn menu" aria-label="Back" title={isChannel ? 'Channels and communities' : 'Direct messages'} onclick={() => (isChannel ? (app.navOpen = true) : void goto('/channels/@me'))}>
-				<Icon name="left" />
-			</button>
+			<MenuButton />
 			{#if isChannel}
 				<span class="hash"><Icon name="hash" size={20} /></span>
 			{:else if peer}
@@ -362,7 +360,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	.spacer {
 		flex: 1;
 	}
-	.menu,
 	.search,
 	.online {
 		display: none;
@@ -450,7 +447,6 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font-size: 1rem;
 	}
 	@media (max-width: 760px) {
-		.menu,
 		.search {
 			display: inline-grid;
 		}
@@ -471,6 +467,9 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		}
 		header {
 			gap: 0.25rem;
+		}
+		.main > header {
+			padding-left: 0.5rem;
 		}
 		header :global(.icon-btn) {
 			flex: none;

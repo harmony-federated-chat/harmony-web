@@ -7,6 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { page } from '$app/state';
 	import VoiceStage from '../../../../lib/components/VoiceStage.svelte';
 	import ChatView from '../../../../lib/components/ChatView.svelte';
+	import MenuButton from '../../../../lib/components/MenuButton.svelte';
 	import Waiting from '../../../../lib/components/Waiting.svelte';
 	import { dmPath } from '../../../../lib/logic/routes';
 	import { useApp } from '../../../../lib/state/context';
@@ -31,8 +32,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		<ChatView conversationId={dm.id} title={app.dmTitle(dm)} peerId={app.dmPeer(dm)?.id} draft={!!dm.draft} />
 	{/key}
 {:else if app.filling}
+	<MenuButton float />
 	<Waiting />
 {:else}
+	<MenuButton float />
 	<p class="missing">This conversation does not exist.</p>
 {/if}
 

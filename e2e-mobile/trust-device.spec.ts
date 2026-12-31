@@ -42,7 +42,7 @@ test('trust only this device: below the list, apart from signing out, and in sho
 
 test('a device that waits for approval can continue without old messages', async ({ page }, info) => {
 	await page.goto('/channels/@me');
-	await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+	await expect(page.locator('.nav.open')).toBeVisible();
 	await page.evaluate(() => ((window as unknown as { __app: { approvalUi: { state: string } } }).__app.approvalUi.state = 'waiting'));
 	await expect(page.getByText('No device and no recovery code?')).toBeVisible();
 	await page.getByRole('button', { name: 'Continue without old messages' }).click();

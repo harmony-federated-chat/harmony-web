@@ -16,7 +16,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Icon from './Icon.svelte';
 	import Dialog from './Dialog.svelte';
 
-	let { communityId, onnavigate }: { communityId: string; onnavigate?: () => void } = $props();
+	let { communityId, onnavigate, onthreads }: { communityId: string; onnavigate?: () => void; onthreads?: () => void } = $props();
 	const app = useApp();
 	/** A voice channel opens its own view, and joins the call. */
 	function openVoice(id: string) {
@@ -294,6 +294,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 			<p class="muted failed" role="alert">
 				Parts of this community could not be loaded. They are tried again by themselves.
 			</p>
+		{/if}
+		<!-- A phone only: the threads of all its channels. -->
+		{#if onthreads}
+			<button class="threads-row" onclick={onthreads}><Icon name="thread" size={16} /> Threads</button>
 		{/if}
 		<!-- The user's pinned channels, in their order; they stay in their category too. -->
 		{#if pinnedChannels.length > 0}
@@ -631,6 +635,25 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		opacity: 1;
 	}
 	/* A finger needs more room. */
+	.threads-row {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		width: 100%;
+		min-height: 44px;
+		padding: 0 0.5rem;
+		border: 0;
+		border-radius: var(--h-radius-sm);
+		background: transparent;
+		color: var(--text-muted);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.threads-row:hover {
+		background: var(--bg-hover);
+		color: var(--text);
+	}
 	@media (max-width: 760px) {
 		.row:has(.more) .chan {
 			padding-right: 2.8rem;

@@ -254,9 +254,10 @@ test('the search finds loaded messages and goes to them, at desktop and phone si
 	expect(heard.filter((h) => /sult/i.test(h))).toEqual([]);
 	expect(page.url()).not.toMatch(/sult/i);
 
-	// The phone's tab finds and shows the same, and goes there too.
+	// The phone's search, from the menu, finds and shows the same, and goes there too.
 	await page.setViewportSize({ width: 390, height: 800 });
-	await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Search' }).click();
+	await page.getByRole('button', { name: 'Open navigation' }).click();
+	await page.locator('.nav').getByRole('button', { name: 'Search', exact: true }).click();
 	const tab = page.getByRole('region', { name: 'Search' });
 	await tab.getByRole('searchbox', { name: 'Search messages and channels' }).fill('sult');
 	await expect(tab.getByText('Searches the messages loaded on this device.')).toBeVisible();

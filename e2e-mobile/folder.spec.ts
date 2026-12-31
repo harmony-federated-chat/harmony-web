@@ -5,11 +5,11 @@
 // overflow.
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
+import { start } from './menu';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
 
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const rail = (page: Page) => page.getByRole('navigation', { name: 'Communities' });
 
 /** A finger swipe to the left with real touch events (Chromium DevTools protocol). */
@@ -24,8 +24,7 @@ async function swipeLeft(page: Page, from: number, to: number) {
 
 /** Makes a folder of the first two communities; returns their names. */
 async function makeFolder(page: Page) {
-	await page.goto('/channels/@me');
-	await tabs(page).getByRole('button', { name: 'Communities', exact: true }).click();
+	await start(page);
 	const icons = rail(page).locator('.slot button.item');
 	const names = [(await icons.nth(0).getAttribute('title'))!, (await icons.nth(1).getAttribute('title'))!];
 	await rail(page).getByTitle(names[0], { exact: true }).click({ button: 'right' });

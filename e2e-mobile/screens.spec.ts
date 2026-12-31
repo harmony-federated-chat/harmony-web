@@ -5,12 +5,11 @@
 // composer above the on-screen keyboard (emulated by shrinking the viewport).
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
+import { menuButton, openCommunity, openMenu, start } from './menu';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
 
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
-const tab = (page: Page, name: string) => tabs(page).getByRole('button', { name, exact: true });
 
 async function shot(page: Page, info: { project: { name: string } }, name: string) {
 	mkdirSync(SHOTS, { recursive: true });
@@ -22,9 +21,8 @@ async function noOverflow(page: Page) {
 }
 
 async function openChannel(page: Page) {
-	await page.goto('/channels/@me');
-	await expect(tabs(page)).toBeVisible();
-	await tab(page, 'Communities').click();
+	await start(page);
+	await openCommunity(page);
 	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /general/ }).first().click();
 	// The history is there: what is sent before it would be replaced by it.
 	await expect(page.getByRole('log').locator('.msg').first()).toBeVisible();
@@ -47,11 +45,11 @@ async function startThread(page: Page, text: string, name: string) {
 	await expect(page).toHaveURL(/\?thread=/);
 }
 
-test('the channel header: back, name, online count, threads, search', async ({ page }, info) => {
+test('the channel header: menu, name, online count, threads, search', async ({ page }, info) => {
 	await openChannel(page);
 	const header = page.locator('.chat .main > header');
 	await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
-	await expect(header.getByRole('button', { name: 'Back' })).toBeVisible();
+	await expect(header.getByRole('button', { name: 'Open navigation' })).toBeVisible();
 	await expect(header.getByText(/\d+ online/)).toBeVisible();
 	for (const name of ['Threads', 'Search']) {
 		const box = await header.getByRole('button', { name, exact: true }).boundingBox();
@@ -79,10 +77,13 @@ test('open a channel, send, open a thread and reply', async ({ page }, info) => 
 	await expect(screen).toBeHidden();
 });
 
-test('the Threads tab lists the threads of the community', async ({ page }, info) => {
+test('the Threads row lists the threads of the community', async ({ page }, info) => {
 	await openChannel(page);
 	await startThread(page, 'topic for a thread', 'Listed thread');
-	await tab(page, 'Threads').click();
+	// The thread screen has its own way back; then the menu button is there again.
+	await page.getByRole('region', { name: 'Thread' }).getByRole('button', { name: 'Back' }).click();
+	await openMenu(page);
+	await page.locator('.nav').getByRole('button', { name: 'Threads', exact: true }).click();
 	const view = page.getByRole('region', { name: 'Threads' });
 	await expect(view.getByRole('button', { name: /Listed thread/ })).toBeVisible();
 	await expect(view).toContainText('general');
@@ -92,12 +93,12 @@ test('the Threads tab lists the threads of the community', async ({ page }, info
 	await expect(page.getByRole('region', { name: 'Thread' }).locator('header h2', { hasText: 'Listed thread' })).toBeVisible();
 });
 
-test('the Search tab finds a message and opens its channel', async ({ page }, info) => {
+test('the search finds a message and opens its channel', async ({ page }, info) => {
 	await openChannel(page);
 	await send(page, /Message #/, 'zebra crossing ahead');
 	await expect(page.getByRole('log')).toContainText('zebra crossing');
-	await tab(page, 'Communities').click();
-	await tab(page, 'Search').click();
+	await openMenu(page);
+	await page.locator('.nav').getByRole('button', { name: 'Search', exact: true }).click();
 	const view = page.getByRole('region', { name: 'Search' });
 	// What is listed changes only with the words, and a message still on its way is not listed.
 	await expect(async () => {
@@ -121,8 +122,7 @@ test('the composer stays above the keyboard (the viewport shrinks)', async ({ pa
 	const b = (await box.boundingBox())!;
 	expect(b.y).toBeGreaterThanOrEqual(0);
 	expect(b.y + b.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-	// The tab bar gives its row to the keyboard; the drawer is closed (not mid-slide), nothing scrolls sideways.
-	await expect(tabs(page)).toBeHidden();
+	// With the keyboard up the drawer is closed (not mid-slide), nothing scrolls sideways.
 	await expect(page.locator('.nav')).toBeHidden();
 	await expect(page.locator('.nav')).toHaveCSS('transform', /matrix\(1, 0, 0, 1, -\d+/);
 	const w = page.viewportSize()!.width;
@@ -131,8 +131,12 @@ test('the composer stays above the keyboard (the viewport shrinks)', async ({ pa
 	expect(c.x).toBeGreaterThanOrEqual(0);
 	expect(c.x + c.width).toBeLessThanOrEqual(w);
 	await shot(page, info, 'w2-keyboard');
+	// The menu button works while the keyboard is up: the menu opens, the keyboard goes.
+	await menuButton(page).click();
+	await expect(page.locator('.nav.open')).toBeVisible();
+	await expect(box).not.toBeFocused();
 	await page.setViewportSize({ width, height });
-	await expect(tabs(page)).toBeVisible();
+	await expect(page.locator('.nav.open')).toBeVisible();
 });
 
 test('the pinned messages lane shows its header above the list', async ({ page }) => {
@@ -192,9 +196,7 @@ test('follow-up messages sit one line apart, without blank lines', async ({ page
 });
 
 test('a DM header fits a phone screen: the title shrinks, the buttons stay inside', async ({ page }) => {
-	await page.goto('/channels/@me');
-	await expect(tabs(page)).toBeVisible();
-	await tab(page, 'Messages').click();
+	await start(page);
 	await page.getByRole('group', { name: 'Direct messages' }).getByRole('link').first().click();
 	await expect(page.getByRole('log')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Start a call' })).toBeVisible();
@@ -275,8 +277,8 @@ test('a file dropped on the conversation is attached, and one dropped elsewhere 
 });
 
 test('the picture of a community fills its tile in the rail', async ({ page }) => {
-	await page.goto('/channels/@me');
-	await tab(page, 'Communities').click();
+	await start(page);
+	await openCommunity(page);
 	const tile = page.locator('.item:has(img.icon)').first();
 	await expect(tile).toBeVisible();
 	const [outer, inner] = [(await tile.boundingBox())!, (await tile.locator('img.icon').boundingBox())!];

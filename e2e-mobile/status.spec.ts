@@ -4,6 +4,7 @@
 // A community emoji as the custom status on a phone (mock backend).
 import { expect } from '@playwright/test';
 import { test } from '../e2e/csp';
+import { openCommunity, start } from './menu';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
@@ -27,8 +28,8 @@ test('a community emoji set as status is a picture, chosen with no community ope
 });
 
 test('the picture shows in the member list', async ({ page }, info) => {
-	await page.goto('/channels/@me');
-	await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Communities', exact: true }).click();
+	await start(page);
+	await openCommunity(page);
 	await page.getByRole('group', { name: 'Channels' }).getByRole('link').first().click();
 	await expect(page.getByRole('log')).toBeVisible();
 	await page.waitForFunction(() => Object.values((window as any).__app.expressions).some((x: any) => x.emoji.length));

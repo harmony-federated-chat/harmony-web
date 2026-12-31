@@ -4,11 +4,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 -->
 <script lang="ts">
 	import { useApp } from '../state/context';
+	import Icon from './Icon.svelte';
+	import MenuButton from './MenuButton.svelte';
 	import { communityThreads } from '../logic/phoneviews';
 	import { replyCount, replies, isUnread } from '../logic/threads.svelte';
 	import { formatAgo } from '../logic/text';
 
-	/** The phone's Threads tab: the active threads of every channel of the community. */
+	/** A phone's thread list: the active threads of every channel of the community. */
 	let { communityId }: { communityId: string | undefined } = $props();
 	const app = useApp();
 	const channels = $derived(communityId ? (app.structure[communityId]?.channels ?? []) : []);
@@ -27,8 +29,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 <section class="view" aria-label="Threads">
 	<header>
+		<MenuButton />
 		<h2>Threads</h2>
 		{#if communityId}<span class="sub">{app.community(communityId)?.name ?? ''}</span>{/if}
+		<button class="icon-btn close" aria-label="Close threads" onclick={() => (app.phoneView = null)}><Icon name="x" /></button>
 	</header>
 	<ul>
 		{#each entries as { thread, channelName } (thread.id)}
@@ -58,10 +62,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	header {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		gap: 0.6rem;
-		padding: 0.9rem 1rem 0.6rem;
+		padding: 0.45rem 0.5rem;
 		border-bottom: 1px solid var(--border);
+	}
+	.close {
+		margin-left: auto;
+		flex: none;
 	}
 	h2 {
 		margin: 0;

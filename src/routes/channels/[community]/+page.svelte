@@ -5,6 +5,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import MenuButton from '../../../lib/components/MenuButton.svelte';
 	import Waiting from '../../../lib/components/Waiting.svelte';
 	import { channelPath } from '../../../lib/logic/routes';
 	import { useApp } from '../../../lib/state/context';
@@ -21,8 +22,10 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 </script>
 
 {#if app.arriving(page.params.community ?? '')}
+	<MenuButton float />
 	<Waiting />
 {:else}
+	<MenuButton float />
 	<p class="missing">{app.unreachableNote(page.params.community ?? '') ?? 'This community has no channels yet.'}</p>
 {/if}
 

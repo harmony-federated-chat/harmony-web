@@ -12,7 +12,8 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import { FOLDER_COLORS, MAX_FOLDERS, lineAt, sameItem, type Place, type Target } from '../logic/rail.svelte';
 	import type { Community, Folder, RailItem } from '../backend/types';
 
-	let { onnavigate }: { onnavigate?: () => void } = $props();
+	// `dmShown` and `onhome` are a phone's: the drawer lists the conversations beside the rail.
+	let { onnavigate, dmShown, onhome }: { onnavigate?: () => void; dmShown?: boolean; onhome?: () => void } = $props();
 	const app = useApp();
 
 	const prefs = app.prefs;
@@ -124,11 +125,12 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	}
 	const menuFolders = $derived(prefs.rail.entries.flatMap((e) => ('folder' in e ? [e.folder] : [])));
 
-	const inDm = $derived(page.url.pathname.startsWith('/channels/@me'));
+	const inDm = $derived(dmShown ?? page.url.pathname.startsWith('/channels/@me'));
 	const activeCommunity = $derived(inDm ? undefined : page.params.community);
 
 	function go(communityId: string) {
 		app.keepNav = app.navOpen;
+		app.navTab = 'servers';
 		void goto(communityEntry(communityId, app.structure[communityId]));
 	}
 </script>
@@ -141,7 +143,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		href={dmPath()}
 		aria-label={app.requestWaiting ? 'Direct messages, a message request waits' : 'Direct messages'}
 		aria-current={inDm ? 'page' : undefined}
-		onclick={() => onnavigate?.()}
+		onclick={(e) => {
+			// A phone shows the conversations here in the drawer, which stays open.
+			if (onhome) {
+				e.preventDefault();
+				onhome();
+			} else onnavigate?.();
+		}}
 	>
 		<Icon name="chat" size={22} />
 		{#if app.dmUnread().unread > 0}

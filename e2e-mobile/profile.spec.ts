@@ -17,7 +17,7 @@ type App = {
 
 async function start(page: Page) {
 	await page.goto('/channels/@me');
-	await expect(page.getByRole('navigation', { name: 'Main' }).or(page.getByRole('navigation', { name: 'Communities' })).first()).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Communities' })).toBeVisible();
 	await page.evaluate(() => {
 		const app = (window as unknown as { __app: App }).__app;
 		const profileOf = app.backend.profileOf.bind(app.backend);

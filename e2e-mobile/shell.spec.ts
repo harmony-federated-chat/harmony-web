@@ -1,16 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Harmony contributors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-// The phone shell on the mock backend: bottom tabs, drawers by tap and by swipe, no overflow.
+// The phone shell on the mock backend: the menu at the top left, drawers by tap and by swipe, no overflow.
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
 import { mkdirSync } from 'node:fs';
+import { closeMenu, drawer, menuButton, openCommunity, openMenu, rail, start } from './menu';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
-
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'Main' });
-const tab = (page: Page, name: string) => tabs(page).getByRole('button', { name, exact: true });
-const rail = (page: Page) => page.getByRole('navigation', { name: 'Communities' });
 
 /** A finger swipe with real touch events (Chromium DevTools protocol). */
 async function swipe(page: Page, from: [number, number], to: [number, number]) {
@@ -32,88 +29,145 @@ async function noOverflow(page: Page) {
 }
 
 async function openChannel(page: Page) {
-	await page.goto('/channels/@me');
-	await expect(tabs(page)).toBeVisible();
-	await tab(page, 'Communities').click();
-	await expect(page.getByRole('group', { name: 'Channels' })).toBeVisible();
-	await page.getByRole('group', { name: 'Channels' }).getByRole('link').first().click();
+	await start(page);
+	await openCommunity(page);
+	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /general/ }).first().click();
+	// The history is there: what is sent before it would be replaced by it.
+	await expect(page.getByRole('log').locator('.msg').first()).toBeVisible();
+}
+
+async function openDm(page: Page) {
+	await openMenu(page);
+	await rail(page).getByRole('link', { name: /^Direct messages/ }).click();
+	await page.getByRole('group', { name: 'Direct messages' }).getByRole('link').first().click();
 	await expect(page.getByRole('log')).toBeVisible();
+	await expect(drawer(page)).toBeHidden();
+}
+
+/** The menu button: at the top left, big enough to tap, and nothing lies over it. */
+async function atTopLeft(page: Page) {
+	await expect(drawer(page)).toBeHidden();
+	const button = menuButton(page).last();
+	await expect(button).toBeVisible();
+	const box = (await button.boundingBox())!;
+	expect(box.width).toBeGreaterThanOrEqual(43.9);
+	expect(box.height).toBeGreaterThanOrEqual(43.9);
+	expect(box.x).toBeLessThanOrEqual(16);
+	expect(box.y).toBeLessThanOrEqual(16);
+	await button.click({ trial: true });
 }
 
 test.beforeEach(async ({ page }) => {
-	await page.goto('/channels/@me');
-	await expect(tabs(page)).toBeVisible();
+	await start(page);
 });
 
-test('the four tabs are there, big enough, inside the screen', async ({ page }, info) => {
-	for (const name of ['Communities', 'Messages', 'Threads', 'Search']) {
-		const box = await tab(page, name).boundingBox();
-		expect(box!.height).toBeGreaterThanOrEqual(44);
-		expect(box!.width).toBeGreaterThanOrEqual(44);
-		expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-	}
+test('the start page is the menu on the conversations, and there is no bar at the bottom', async ({ page }, info) => {
+	const list = drawer(page).getByRole('group', { name: 'Direct messages' });
+	await expect(list).toBeVisible();
+	await expect(rail(page)).toBeVisible();
+	await expect(rail(page).getByRole('link', { name: /^Direct messages/ })).toHaveAttribute('aria-current', 'page');
+	await expect(drawer(page).getByRole('button', { name: 'Write to somebody' })).toBeVisible();
+	await expect(drawer(page).getByRole('link', { name: 'Settings' })).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Direct messages' })).toHaveCount(1);
+	await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+	expect(await page.locator('.shell').evaluate((e) => e.getBoundingClientRect().height)).toBe(page.viewportSize()!.height);
 	await noOverflow(page);
 	mkdirSync(SHOTS, { recursive: true });
-	await page.screenshot({ path: `${SHOTS}/${info.project.name}-home.png` });
-});
-
-test('the start page is the list of conversations, over the whole screen', async ({ page }, info) => {
-	const list = page.getByRole('main').getByRole('group', { name: 'Direct messages' });
-	await expect(list).toBeVisible();
-	expect((await list.boundingBox())!.width).toBeGreaterThan(page.viewportSize()!.width - 20);
-	await expect(page.getByText('Pick a conversation from the list')).toBeHidden();
-	await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
-	await expect(tab(page, 'Messages')).toHaveAttribute('aria-current', 'page');
-	await noOverflow(page);
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-start.png` });
-	// The tab and the back arrow of a conversation lead to it, without the drawer.
+	await closeMenu(page);
+	await atTopLeft(page);
+	await list.page().getByRole('button', { name: 'Open navigation' }).click();
 	await list.getByRole('link').first().click();
 	await expect(page.getByRole('log')).toBeVisible();
-	await page.getByRole('button', { name: 'Back', exact: true }).click();
-	await expect(list).toBeVisible();
-	await expect(page.locator('.nav')).toBeHidden();
-	await openChannel(page);
-	await tab(page, 'Messages').click();
-	await expect(list).toBeVisible();
-	await expect(page.locator('.nav')).toBeHidden();
-	await expect(page.getByRole('log')).toHaveCount(0);
+	await expect(drawer(page)).toBeHidden();
 });
 
-test('Servers shows the rail and the channel list, Messages the DM list', async ({ page }, info) => {
-	await tab(page, 'Messages').click();
-	await expect(page.getByRole('group', { name: 'Direct messages' })).toBeVisible();
-	await expect(tab(page, 'Messages')).toHaveAttribute('aria-current', 'page');
-	await page.screenshot({ path: `${SHOTS}/${info.project.name}-messages.png` });
-	await tab(page, 'Communities').click();
-	await expect(rail(page)).toBeVisible();
-	await expect(page.getByRole('group', { name: 'Channels' })).toBeVisible();
-	await expect(tab(page, 'Communities')).toHaveAttribute('aria-current', 'page');
+test('the menu shows a community or the conversations beside the rail, and stays open', async ({ page }, info) => {
+	await openCommunity(page);
+	await expect(drawer(page)).toBeVisible();
+	await expect(rail(page).getByRole('link', { name: /^Direct messages/ })).not.toHaveAttribute('aria-current', 'page');
+	await expect(page).toHaveURL(/\/channels\/(?!@me)[^/]+\/[^/]+/);
+	const url = page.url();
 	await noOverflow(page);
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-servers.png` });
+	// The DM button: the list takes the channels' place, and the page stays.
+	await rail(page).getByRole('link', { name: /^Direct messages/ }).click();
+	await expect(drawer(page).getByRole('group', { name: 'Direct messages' })).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Channels' })).toHaveCount(0);
+	await expect(rail(page)).toBeVisible();
+	await expect(drawer(page)).toBeVisible();
+	expect(page.url()).toBe(url);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-messages.png` });
 });
 
-test('Search opens the search screen', async ({ page }) => {
-	await tab(page, 'Search').click();
-	await expect(page.getByRole('region', { name: 'Search' })).toBeVisible();
-	await expect(tab(page, 'Search')).toHaveAttribute('aria-current', 'page');
-	await tab(page, 'Communities').click();
-	await expect(page.getByRole('region', { name: 'Search' })).toBeHidden();
-});
-
-test('Threads opens the thread list of the channel', async ({ page }, info) => {
+test('a channel and a DM have the menu button, which opens what they belong to', async ({ page }, info) => {
 	await openChannel(page);
-	await tab(page, 'Threads').click();
-	await expect(page.getByRole('heading', { name: 'Threads' })).toBeVisible();
+	await atTopLeft(page);
+	await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-channel.png` });
+	await openMenu(page);
+	await expect(page.getByRole('group', { name: 'Channels' })).toBeVisible();
+	await closeMenu(page);
+	await openDm(page);
+	await atTopLeft(page);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-dm.png` });
+	await openMenu(page);
+	await expect(drawer(page).getByRole('group', { name: 'Direct messages' })).toBeVisible();
+});
+
+test('the search of the menu and of the chat header is the phone search, with the menu button', async ({ page }, info) => {
+	await expect(drawer(page).getByText('Ctrl K')).toBeHidden();
+	await expect(drawer(page).getByRole('button', { name: /^(Back|Forward)$/ })).toHaveCount(0);
+	await drawer(page).getByRole('button', { name: 'Search', exact: true }).click();
+	const view = page.getByRole('region', { name: 'Search' });
+	await expect(view).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0);
+	await atTopLeft(page);
+	await noOverflow(page);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-search.png` });
+	await view.getByRole('button', { name: 'Close search' }).click();
+	await expect(view).toBeHidden();
+	await openChannel(page);
+	await page.locator('.chat .main > header').getByRole('button', { name: 'Search', exact: true }).click();
+	await expect(view).toBeVisible();
+	// Back to the channel by the menu, also to the one that is open.
+	await openMenu(page);
+	await page.getByRole('group', { name: 'Channels' }).getByRole('link', { name: /general/ }).first().click();
+	await expect(view).toBeHidden();
+});
+
+test('the Threads row of a community opens its thread list', async ({ page }, info) => {
+	await expect(drawer(page).getByRole('button', { name: 'Threads', exact: true })).toHaveCount(0);
+	await openCommunity(page);
+	await drawer(page).getByRole('button', { name: 'Threads', exact: true }).click();
+	const view = page.getByRole('region', { name: 'Threads' });
+	await expect(view).toBeVisible();
+	await atTopLeft(page);
 	await noOverflow(page);
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-threads.png` });
+	await view.getByRole('button', { name: 'Close threads' }).click();
+	await expect(view).toBeHidden();
+});
+
+test('a new account has its ways in front of it, and the menu closed', async ({ page }, info) => {
+	await page.evaluate(() => {
+		const app = (window as unknown as { __app: { dms: unknown[]; communities: unknown[] } }).__app;
+		app.communities = [];
+		app.dms = [];
+	});
+	await expect(page.locator('.ways').getByRole('button', { name: 'Write to somebody' })).toBeVisible();
+	await expect(drawer(page)).toBeHidden();
+	await atTopLeft(page);
+	await noOverflow(page);
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-empty.png` });
 });
 
 test('the navigation drawer opens and closes by tap and by swipe', async ({ page }) => {
 	const w = page.viewportSize()!.width;
 	const drawer = page.locator('.nav');
-	await expect(drawer).toBeHidden();
-	await tab(page, 'Communities').click();
 	await expect(drawer).toBeVisible();
+	await closeMenu(page);
+	await openMenu(page);
 	await page.getByRole('button', { name: 'Close navigation' }).click({ position: { x: w - 8, y: 300 } });
 	await expect(drawer).toBeHidden();
 	await swipe(page, [4, 400], [w * 0.7, 410]);
@@ -202,14 +256,14 @@ test('an edit is saved or left with a button: a phone has no Escape key', async 
 	await expect(box).not.toBeFocused();
 	await startEdit();
 	await edit.fill('a typo here');
-	await page.getByRole('button', { name: 'Save', exact: true }).tap();
+	await page.locator('.msg').filter({ has: edit }).getByRole('button', { name: 'Save', exact: true }).tap();
 	await expect(edit).toHaveCount(0);
 	await expect(msg).toContainText('a typo here');
 });
 
 test('the menu button of a channel lies in its row', async ({ page }, info) => {
 	await openChannel(page);
-	await tab(page, 'Communities').click();
+	await openMenu(page);
 	const row = page.locator('.nav .row').filter({ has: page.locator('.chan.active') }).first();
 	const more = row.getByRole('button', { name: /^Menu of / });
 	// Once the drawer has stopped sliding.
@@ -227,11 +281,10 @@ test('the menu button of a channel lies in its row', async ({ page }, info) => {
 
 test('picking a community in the drawer keeps its channels in view', async ({ page }) => {
 	const drawer = page.locator('.nav');
-	await tab(page, 'Communities').click();
-	// The first community is listed before any is picked: another one.
+	await openMenu(page);
+	await expect(drawer.locator('.community-name')).toHaveCount(0);
 	const other = rail(page).locator('.slot button.item').nth(1);
 	const name = (await other.getAttribute('title'))!;
-	await expect(drawer.locator('.community-name')).not.toHaveText(name);
 	await other.click();
 	await expect(drawer.locator('.community-name')).toHaveText(name);
 	await expect(page).toHaveURL(/\/channels\/(?!@me)[^/]+\/[^/]+/);
@@ -261,7 +314,7 @@ test('the member list is a drawer, by tap and by swipe', async ({ page }, info) 
 
 test('touch targets in the chat header are at least 44 px', async ({ page }) => {
 	await openChannel(page);
-	for (const name of ['Back', 'Threads', 'Pinned messages', 'Toggle member list']) {
+	for (const name of ['Open navigation', 'Threads', 'Pinned messages', 'Toggle member list']) {
 		const box = await page.getByRole('button', { name, exact: true }).first().boundingBox();
 		expect(box!.width, name).toBeGreaterThanOrEqual(43.9);
 		expect(box!.height, name).toBeGreaterThanOrEqual(43.9);

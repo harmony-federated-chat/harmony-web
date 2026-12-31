@@ -8,6 +8,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 
 	/** Back and forward through the places visited (the browser's history) and the search. */
 	const app = useApp();
+
+	/** A phone has a screen of its own for it, not the quick search. */
+	function search() {
+		if (matchMedia('(max-width: 760px)').matches) {
+			app.navOpen = false;
+			app.phoneView = 'search';
+		} else app.nav.searchOpen = true;
+	}
 </script>
 
 <div class="navbar">
@@ -17,7 +25,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	<button class="icon-btn" aria-label="Forward" title="Forward (Alt+Right)" disabled={!app.nav.canForward} onclick={() => app.nav.forward()}>
 		<Icon name="right" size={16} />
 	</button>
-	<button class="search" aria-label="Search" title="Search messages and channels (Ctrl+K)" onclick={() => (app.nav.searchOpen = true)}>
+	<button class="search" aria-label="Search" title="Search messages and channels (Ctrl+K)" onclick={search}>
 		<Icon name="search" size={14} />
 		<span>Search</span>
 		<kbd>Ctrl K</kbd>
@@ -63,5 +71,14 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		font: inherit;
 		font-size: 0.68rem;
 		color: var(--text-faint);
+	}
+	@media (max-width: 760px) {
+		.navbar .icon-btn,
+		kbd {
+			display: none;
+		}
+		.search {
+			min-height: 44px;
+		}
 	}
 </style>

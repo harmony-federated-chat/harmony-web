@@ -23,8 +23,8 @@ test('an empty account says what to do, and writes to one person and to a group 
 
 	// The buttons open the same dialogs as the ones beside the list, also on a phone.
 	await page.setViewportSize({ width: 390, height: 800 });
-	// Also after the Messages tab, whose drawer has no community rail.
-	await page.getByRole('button', { name: 'Messages', exact: true }).click();
+	// Also after the menu, which lies over them with the list of conversations.
+	await page.getByRole('button', { name: 'Open navigation' }).click();
 	await expect(page.getByText('No conversations yet')).toBeVisible();
 	await page.keyboard.press('Escape');
 	await ways.getByRole('button', { name: 'Join with an invite' }).click();
@@ -55,12 +55,13 @@ test('an empty account says what to do, and writes to one person and to a group 
 	const messages = emil.getByRole('link', { name: 'Direct messages, a message request waits' });
 	await expect(messages).toBeVisible({ timeout: 30_000 });
 	await emil.setViewportSize({ width: 390, height: 800 });
-	await expect(emil.getByRole('button', { name: 'Messages, a message request waits' })).toBeVisible();
-	await emil.getByRole('button', { name: 'Messages, a message request waits' }).click();
+	await emil.getByRole('button', { name: 'Open navigation' }).click();
+	await expect(messages).toBeVisible();
+	await messages.click();
 	await emil.getByRole('button', { name: /^Message requests/ }).click();
 	await emil.getByRole('button', { name: 'Accept' }).click();
 	await expect(asked).toHaveCount(0, { timeout: 30_000 });
-	await expect(emil.getByRole('button', { name: 'Messages', exact: true })).toBeVisible();
+	await expect(emil.getByRole('link', { name: 'Direct messages', exact: true })).toBeVisible();
 
 	// Ctrl+K with an address offers to write to it.
 	await page.keyboard.press('Control+k');

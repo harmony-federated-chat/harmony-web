@@ -5,6 +5,7 @@
 // question about the own profile, on the phone and in a wide window.
 import { expect, type Page } from '@playwright/test';
 import { test } from '../e2e/csp';
+import { closeMenu } from './menu';
 import { mkdirSync } from 'node:fs';
 
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results-mobile/shots';
@@ -23,7 +24,7 @@ type App = {
 
 async function start(page: Page) {
 	await page.goto('/channels/@me');
-	await expect(page.getByRole('navigation', { name: 'Main' }).or(page.getByRole('navigation', { name: 'Communities' })).first()).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Communities' })).toBeVisible();
 }
 
 async function shoot(page: Page, name: string) {
@@ -53,6 +54,8 @@ test('the card in each state', async ({ page }, info) => {
 });
 
 async function ask(page: Page) {
+	// A phone comes up with the menu over the start page and its notice.
+	if (await page.locator('.nav.open').count()) await closeMenu(page);
 	await page.evaluate(() => (window as unknown as { __app: App }).__app.backend.mockToConfirm({ name: 'Mira V', bio: '' }));
 	await page.getByRole('region', { name: 'Your profile' }).getByRole('button', { name: 'Check' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Is this still your profile?' });
