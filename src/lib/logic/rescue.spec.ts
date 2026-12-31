@@ -2,35 +2,63 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AGAIN_MS, isCrash, joinTexts, mayRescue, stash, takeTexts, takeTrace, watchAnswer, writesElsewhere } from './rescue';
+import { dropKept, isCrash, mayRescue, RELOADS_MS, showsMore, stash, takeKept, takeTrace, watchAnswer, writesElsewhere, type Kept } from './rescue';
 
 const store = () => {
 	const m = new Map<string, string>();
 	return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
 };
 
+const kept: Kept = { account: 'a@x', drafts: { c1: 'half a sent' }, sent: [{ conversationId: 'c1', nonce: 'n', content: 'hi', createdAt: 3 }] };
+
 describe('what is kept over the reload', () => {
-	it('gives the texts and the trace back once', () => {
+	it('is given back once', () => {
 		const s = store();
-		expect(takeTexts(s)).toEqual({});
-		stash(s, 5, { c1: 'half a sent' }, { why: 'send', client: { keysInUse: true, sends: [{ ms: 10_000, at: 'keys' }] } });
-		expect(takeTexts(s)).toEqual({ c1: 'half a sent' });
-		expect(takeTexts(s)).toEqual({});
-		expect(JSON.parse(takeTrace(s)!)).toEqual({ why: 'send', at: '1970-01-01T00:00:00.005Z', client: { keysInUse: true, sends: [{ ms: 10_000, at: 'keys' }] } });
-		expect(takeTrace(s)).toBeNull();
+		expect(takeKept(() => s, 'a@x')).toBeNull();
+		const client = { keysInUse: true, sends: [{ ms: 12_000, at: 'keys', here: 10_000 }] };
+		stash(s, 5, kept, { why: 'send', client });
+		expect(takeKept(() => s, 'a@x')).toEqual(kept);
+		expect(takeKept(() => s, 'a@x')).toBeNull();
+		expect(JSON.parse(takeTrace(() => s)!)).toEqual({ why: 'send', at: '1970-01-01T00:00:00.005Z', client });
+		expect(takeTrace(() => s)).toBeNull();
 	});
 
-	it('is not done again right away', () => {
+	it('is for the same account only, and gone after a sign-out', () => {
 		const s = store();
-		expect(mayRescue(s, 1000)).toBe(true);
-		stash(s, 1000, {}, { why: 'crash' });
-		expect(mayRescue(s, 1000 + AGAIN_MS - 1)).toBe(false);
-		expect(mayRescue(s, 1000 + AGAIN_MS)).toBe(true);
+		stash(s, 5, kept, { why: 'crash' });
+		expect(takeKept(() => s, 'b@x')).toBeNull();
+		expect(takeKept(() => s, 'a@x')).toBeNull();
+		stash(s, 5, kept, { why: 'crash' });
+		dropKept(() => s);
+		expect(takeKept(() => s, 'a@x')).toBeNull();
 	});
 
-	it('has what was sent before what is being written', () => {
-		expect(joinTexts([{ id: 'a', text: 'one' }, { id: 'a', text: 'two' }, { id: 'b', text: ' ' }], { a: 'three', c: 'four' })).toEqual({ a: 'one\ntwo\nthree', c: 'four' });
+	it('happens three times in ten minutes at most', () => {
+		const s = store();
+		for (const at of [1000, 2000, 3000]) {
+			expect(mayRescue(() => s, at)).toBe(true);
+			stash(s, at, kept, { why: 'crash' });
+		}
+		expect(mayRescue(() => s, 4000)).toBe(false);
+		expect(mayRescue(() => s, 1000 + RELOADS_MS)).toBe(true);
 	});
+
+	it('does not happen without storage, and nothing throws', () => {
+		const none = () => {
+			throw new Error('denied');
+		};
+		expect(mayRescue(none, 1)).toBe(false);
+		expect(takeKept(none, 'a')).toBeNull();
+		expect(takeTrace(none)).toBeNull();
+		expect(() => dropKept(none)).not.toThrow();
+	});
+});
+
+it('sees dialogs and the settings', () => {
+	const root = (found: unknown) => ({ querySelector: () => found }) as never;
+	expect(showsMore(root(null), '/channels/a/b')).toBe(false);
+	expect(showsMore(root({}), '/channels/a/b')).toBe(true);
+	expect(showsMore(root(null), '/settings')).toBe(true);
 });
 
 it('sees what is written in other fields', () => {
@@ -62,6 +90,18 @@ describe('the wait for an answer', () => {
 		expect(stuck).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(stuck).toHaveBeenCalledTimes(2);
+	});
+
+	it('goes on after a failure of what it calls', async () => {
+		const stuck = vi.fn(async () => {
+			if (stuck.mock.calls.length === 1) throw new Error('no');
+			return true;
+		});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		watchAnswer(new Promise(() => {}), () => true, stuck);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(stuck).toHaveBeenCalledTimes(2);
+		warn.mockRestore();
 	});
 
 	it('ends with the answer, also a failure', async () => {

@@ -813,7 +813,7 @@ export interface WasmChat extends WasmVoice {
 	/** Resolves once the keys are free to use. If it does not, the client is stuck. */
 	keysFree(): Promise<void>;
 	/** What the client is waiting for: neither content nor ids. */
-	waiting(): Promise<{ keysInUse: boolean; sends: { ms: number; at: string }[] }>;
+	waiting(): Promise<{ keysInUse: boolean; sends: { ms: number; at: string; here: number }[] }>;
 	setPresence(status: string): Promise<void>;
 	focus(community: string | null): Promise<void>;
 	listCommands(community: string): Promise<BotCommands[]>;
