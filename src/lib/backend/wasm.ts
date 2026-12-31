@@ -392,8 +392,9 @@ export class WasmBackend implements Backend {
 
 	/** Tells of a client that does not answer; whether something was done about it. */
 	private async stuck(why: StuckTrace['why']): Promise<boolean> {
+		const ask = async () => this.chat?.waiting();
 		const client = await Promise.race([
-			this.chat?.waiting().catch(() => undefined),
+			ask().catch(() => undefined),
 			new Promise<undefined>((r) => setTimeout(() => r(undefined), 1000))
 		]);
 		// A send that waits for something else than the keys goes on by itself: only told.
