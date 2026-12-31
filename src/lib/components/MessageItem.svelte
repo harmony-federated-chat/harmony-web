@@ -780,6 +780,20 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 		box-shadow: var(--shadow);
 		z-index: 2;
 	}
+	/* A phone: one row; the buttons give way when all of them do not fit at a finger's width. */
+	@media (max-width: 760px) {
+		.toolbar {
+			flex-wrap: nowrap;
+			gap: 0;
+		}
+		.toolbar > * {
+			flex: 0 1 2.75rem;
+			min-width: 0;
+		}
+		.pickwrap > .icon-btn {
+			width: 100%;
+		}
+	}
 	.msg:hover .toolbar,
 	.msg:focus-visible .toolbar,
 	.msg:has(:focus-visible) .toolbar,
