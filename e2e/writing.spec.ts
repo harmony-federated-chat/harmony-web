@@ -15,7 +15,14 @@ const SHOTS = 'test-results/shots';
 
 /** A finger that stays on `target` for `ms`, moving by `move` on the way (DevTools touch events). */
 async function press(page: Page, target: Locator, ms: number, move: [number, number] = [0, 0]) {
-	const box = (await target.boundingBox())!;
+	// A list that still scrolls (a reaction came under a message) would put the finger beside it.
+	let box = (await target.boundingBox())!;
+	for (let still = 0; still < 3; ) {
+		await page.waitForTimeout(50);
+		const now = (await target.boundingBox())!;
+		still = now.y === box.y && now.height === box.height ? still + 1 : 0;
+		box = now;
+	}
 	const at = [box.x + Math.min(box.width / 2, 100), box.y + box.height / 2];
 	const cdp = await page.context().newCDPSession(page);
 	const point = (x: number, y: number) => [{ x, y, id: 1 }];
