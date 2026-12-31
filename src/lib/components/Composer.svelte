@@ -129,8 +129,13 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	$effect(() => {
 		void text;
 		if (!area) return;
+		// The row keeps its height while the field is measured: a list that grows for a moment is
+		// scrolled up by the browser, and then no longer follows its end.
+		const row = area.parentElement!;
+		row.style.height = row.offsetHeight + 'px';
 		area.style.height = 'auto';
 		area.style.height = Math.min(area.scrollHeight, 200) + 'px';
+		row.style.height = '';
 	});
 
 	/** Takes the focus, unless that would steal it or bring up a phone's keyboard unasked. After
