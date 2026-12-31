@@ -346,6 +346,13 @@ export class AppState {
 	get requestWaiting(): boolean {
 		return this.dmRequests.some((r) => !r.ignored);
 	}
+	/** Something waits outside the conversation that is open: a message request, an unread DM or a
+	 * mention in a channel, muted ones as the rail counts them. */
+	waitsElsewhere(open: Id | undefined): boolean {
+		if (this.requestWaiting) return true;
+		if (this.listedDms.some((d) => d.id !== open && this.unreadFor(d.id).unread > 0)) return true;
+		return this.communities.some((c) => this.structure[c.id]?.channels.some((ch) => ch.id !== open && this.unreadFor(ch.id).mentions > 0));
+	}
 	/** Who the sender of a message request still waits for, or `null`. */
 	requestNoteOf(conversationId: Id): string | null {
 		const pending = this.dm(conversationId)?.pending ?? [];

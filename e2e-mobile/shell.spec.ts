@@ -162,6 +162,90 @@ test('a new account has its ways in front of it, and the menu closed', async ({ 
 	await page.screenshot({ path: `${SHOTS}/${info.project.name}-empty.png` });
 });
 
+test('the menu button has a dot when something waits elsewhere', async ({ page }, info) => {
+	await openChannel(page);
+	type Mock = {
+		activeId: string;
+		readStates: Record<string, { unread: number; mentions: number }>;
+		dmRequests: unknown[];
+		listedDms: { id: string }[];
+		structure: Record<string, { channels: { id: string }[] }>;
+		prefs: { chooseNotification(scope: string, id: string, choice: unknown): Promise<void> };
+	};
+	/** Only this waits: in the open channel, another one or a conversation. */
+	const wait = (where: 'open' | 'channel' | 'dm' | 'nowhere', unread: number, mentions = 0) =>
+		page.evaluate(
+			([where, unread, mentions]) => {
+				const app = (window as unknown as { __app: Mock }).__app;
+				const other = Object.values(app.structure).flatMap((c) => c.channels).find((c) => c.id !== app.activeId)!;
+				const id = { open: app.activeId, channel: other.id, dm: app.listedDms[0].id, nowhere: '' }[where as 'open'];
+				app.dmRequests = [];
+				app.readStates = id ? { [id]: { unread: unread as number, mentions: mentions as number } } : {};
+			},
+			[where, unread, mentions] as const
+		);
+	const button = menuButton(page);
+	const dot = button.locator('.waiting');
+	const none = async () => {
+		await expect(dot).toHaveCount(0);
+		await expect(button).toHaveAccessibleName('Open navigation');
+	};
+	const some = async () => {
+		await expect(dot).toBeVisible();
+		await expect(button).toHaveAccessibleName('Open navigation, new messages');
+	};
+	await wait('nowhere', 0);
+	await none();
+	await wait('channel', 3);
+	await none();
+	await wait('open', 1, 1);
+	await none();
+	await wait('channel', 1, 1);
+	await some();
+	await wait('dm', 1);
+	await some();
+	await page.screenshot({ path: `${SHOTS}/${info.project.name}-channel-dot.png` });
+	// Muted as the rail counts it.
+	await page.evaluate(async () => {
+		const app = (window as unknown as { __app: Mock }).__app;
+		await app.prefs.chooseNotification('channel', app.listedDms[0].id, { mute: 'forever' });
+	});
+	await none();
+	await page.evaluate(() => {
+		(window as unknown as { __app: Mock }).__app.dmRequests = [{ conversationId: 'x', ignored: false }];
+	});
+	await some();
+	await openMenu(page);
+	await expect(page.locator('.menu-button .waiting')).toHaveCount(0);
+});
+
+test('the menu button is there on a call, a missing page and a community without channels', async ({ page }) => {
+	const opens = async () => {
+		await atTopLeft(page);
+		await openMenu(page);
+		await closeMenu(page);
+	};
+	await page.goto('/channels/@me/dm-ada?call=1');
+	await expect(page.getByTestId('voice-stage')).toBeVisible();
+	await opens();
+	await page.goto('/channels/@me/nothing-here');
+	await expect(page.getByText('This conversation does not exist.')).toBeVisible();
+	await opens();
+	// A community whose channels are taken away: first the open one does not exist, then none is left.
+	await openChannel(page);
+	await page.evaluate(() => {
+		const app = (window as unknown as { __app: { structure: Record<string, { channels: unknown[] }> } }).__app;
+		for (const c of Object.values(app.structure)) c.channels = [];
+	});
+	await expect(page.getByText('This channel does not exist.')).toBeVisible();
+	await opens();
+	await openMenu(page);
+	await rail(page).locator('.slot button[title]').first().click();
+	await expect(page.getByText('This community has no channels yet.')).toBeVisible();
+	await closeMenu(page);
+	await opens();
+});
+
 test('the navigation drawer opens and closes by tap and by swipe', async ({ page }) => {
 	const w = page.viewportSize()!.width;
 	const drawer = page.locator('.nav');
@@ -314,9 +398,11 @@ test('the member list is a drawer, by tap and by swipe', async ({ page }, info) 
 
 test('touch targets in the chat header are at least 44 px', async ({ page }) => {
 	await openChannel(page);
-	for (const name of ['Open navigation', 'Threads', 'Pinned messages', 'Toggle member list']) {
-		const box = await page.getByRole('button', { name, exact: true }).first().boundingBox();
-		expect(box!.width, name).toBeGreaterThanOrEqual(43.9);
-		expect(box!.height, name).toBeGreaterThanOrEqual(43.9);
+	// The menu button's name also says whether something waits.
+	for (const name of [/^Open navigation/, 'Threads', 'Pinned messages', 'Toggle member list']) {
+		// In the header: the drawer, still sliding away, has a Threads button too.
+		const box = await page.locator('.chat .main > header').getByRole('button', { name, exact: true }).boundingBox();
+		expect(box!.width, String(name)).toBeGreaterThanOrEqual(43.9);
+		expect(box!.height, String(name)).toBeGreaterThanOrEqual(43.9);
 	}
 });
