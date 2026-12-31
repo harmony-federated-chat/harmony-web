@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Dialog from './Dialog.svelte';
 	import Icon from './Icon.svelte';
 	import Steps from './Steps.svelte';
-	import { MOVE_TEXTS, broughtLines, isAddress, wrongAccount, type MoveFlow, type MoveUi } from '../logic/move';
+	import { MOVE_TEXTS, STILL_NO_ANSWER, broughtLines, isAddress, wrongAccount, type MoveFlow, type MoveUi } from '../logic/move';
 	import { useApp } from '../state/context';
 
 	const app = useApp();
@@ -103,6 +103,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if !ui.active}<p>Sign in as {ui.input}, open Settings, Account, Move my account.</p>{/if}
 				{#if ui.brought}
 					{#each broughtLines(ui.brought) as line (line)}<p>{line}</p>{/each}
+					{#if ui.stillFailed}<p role="status">{STILL_NO_ANSWER}</p>{/if}
 					{#if ui.brought.failed.length}
 						<button class="btn" type="button" disabled={ui.busy} onclick={() => flow.retry()}>{ui.busy ? 'Working…' : 'Try again'}</button>
 					{/if}

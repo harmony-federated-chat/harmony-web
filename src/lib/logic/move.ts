@@ -31,6 +31,9 @@ export const OTHER_DEVICES = 'This server needs your other devices signed out fi
 /** No community takes a move that a device which is not approved started. */
 export const NOT_APPROVED = 'Approve this device first, or start the move from another device.';
 
+/** After a "Try again" that changed nothing for the better. */
+export const STILL_NO_ANSWER = 'Still no answer. Try again later.';
+
 /** What to say about the communities of a finished move; only what applies. */
 export function broughtLines({ moved, failed, refused, restart }: Brought): string[] {
 	const lines: string[] = [];
@@ -69,9 +72,11 @@ export interface MoveUi {
 	as: string;
 	/** What came along, once a move is finished. */
 	brought: Brought | null;
+	/** The last "Try again" did not reach everything either. */
+	stillFailed: boolean;
 }
 
-export const initialMove = (): MoveUi => ({ open: false, finish: false, step: 1, input: '', busy: false, error: null, active: false, link: null, linked: false, as: '', brought: null });
+export const initialMove = (): MoveUi => ({ open: false, finish: false, step: 1, input: '', busy: false, error: null, active: false, link: null, linked: false, as: '', brought: null, stillFailed: false });
 
 /** `name@server`, with an optional `:port`. The server checks the rest. */
 export const isAddress = (s: string): boolean => /^[^@\s]+@[^@\s]+$/.test(s.trim());
@@ -196,14 +201,18 @@ export class MoveFlow {
 		const { turn } = this;
 		const before = ui.brought;
 		ui.busy = true;
+		ui.stillFailed = false;
 		try {
 			const { active } = await this.backend.finishAccountMove(ui.input);
 			if (!active) return;
 			const now = await this.bring(ui.input);
-			if (turn === this.turn) ui.brought = { ...now, moved: before.moved + now.moved };
+			if (turn !== this.turn) return;
+			ui.brought = { ...now, moved: before.moved + now.moved };
+			ui.stillFailed = now.failed.length > 0;
 		} catch (e) {
 			// The move is done; what was not reached still stands there.
 			console.warn('trying the move again failed', e);
+			if (turn === this.turn) ui.stillFailed = true;
 		} finally {
 			if (turn === this.turn) ui.busy = false;
 		}

@@ -259,6 +259,28 @@ describe('moving the account', () => {
 		expect([ui.busy, ui.error, ui.active, ui.brought?.failed]).toEqual([false, null, true, ['old.example']]);
 	});
 
+	it('a try again that fails says so, and one that works does not', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const offline = () => Promise.reject(new Error('offline'));
+		let confirm: () => Promise<{ active: boolean }> = async () => ({ active: true });
+		let answer = brought({ failed: ['b.example'] });
+		const { flow, ui } = await finished({ finishAccountMove: () => confirm(), bringCommunities: async () => answer });
+		expect(ui.stillFailed).toBe(false);
+		// Some server still does not answer.
+		await flow.retry();
+		expect([ui.stillFailed, ui.error, ui.active]).toEqual([true, null, true]);
+		// Nor does the old one.
+		confirm = offline;
+		ui.stillFailed = false;
+		await flow.retry();
+		expect([ui.stillFailed, ui.error, ui.active]).toEqual([true, null, true]);
+		confirm = async () => ({ active: true });
+		answer = brought({ moved: 1 });
+		await flow.retry();
+		expect(ui.stillFailed).toBe(false);
+		vi.restoreAllMocks();
+	});
+
 	it('says only what applies', () => {
 		expect(broughtLines(brought())).toEqual([]);
 		expect(broughtLines(brought({ moved: 1 }))).toEqual(['1 community came along']);
