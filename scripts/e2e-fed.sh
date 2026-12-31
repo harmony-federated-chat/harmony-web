@@ -102,7 +102,7 @@ user() { # stack name
     done
     users="$users${users:+,}\"$name\":{\"id\":\"$id\",\"stack\":\"$s\"}"
 }
-for n in alma arne aino asta axel ake ada agnes astrid anja arild arvid aud tora; do user a $n; done
+for n in alma arne aino asta axel ake ada agnes astrid anja arild arvid aud tora tyra; do user a $n; done
 for n in bert bo bjorn bea bruno berit boel birk bodil britt brage tove liv; do user b $n; done
 echo "ok: the users exist"
 
