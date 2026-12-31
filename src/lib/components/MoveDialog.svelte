@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 	import Dialog from './Dialog.svelte';
 	import Icon from './Icon.svelte';
 	import Steps from './Steps.svelte';
-	import { MOVE_TEXTS, isAddress, wrongAccount, type MoveFlow, type MoveUi } from '../logic/move';
+	import { MOVE_TEXTS, broughtLines, isAddress, wrongAccount, type MoveFlow, type MoveUi } from '../logic/move';
 	import { useApp } from '../state/context';
 
 	const app = useApp();
@@ -101,11 +101,18 @@ SPDX-License-Identifier: Apache-2.0 OR MIT
 				{#if wrongAccount(ui, me)}<p>You are signed in as {me}. Sign in as {ui.as} to finish the move.</p>{/if}
 			{:else if ui.finish}
 				{#if !ui.active}<p>Sign in as {ui.input}, open Settings, Account, Move my account.</p>{/if}
+				{#if ui.brought}
+					{#each broughtLines(ui.brought) as line (line)}<p>{line}</p>{/each}
+					{#if ui.brought.failed.length}
+						<button class="btn" type="button" disabled={ui.busy} onclick={() => flow.retry()}>{ui.busy ? 'Working…' : 'Try again'}</button>
+					{/if}
+				{/if}
 			{:else if ui.step === 2}
 				<ul>
 					<li><Icon name="users" /><span>{MOVE_TEXTS.willFind}</span></li>
+					<li><Icon name="hash" /><span>{MOVE_TEXTS.willBring}</span></li>
 					<li><Icon name="file" /><span>{MOVE_TEXTS.willGetFile}</span></li>
-					<li><Icon name="chat" /><span>{MOVE_TEXTS.willStay}</span></li>
+					<li><Icon name="chat" /><span>{MOVE_TEXTS.olderMessages}</span></li>
 				</ul>
 			{:else if ui.active}
 				<p>People who look you up now find {ui.input}.</p>

@@ -4,11 +4,11 @@
 /**
  * Moving the account (desktop `account.rs`, `MoveState`; Settings, Account) in short steps: "Move
  * my account" on the old account (address, confirm, what is left), "Finish a move" on the new one
- * (address, result). Widget: `MoveDialog.svelte`.
+ * (address, result, with the communities that came along). Widget: `MoveDialog.svelte`.
  */
 
 import { plainText } from './errors';
-import type { Backend } from '../backend/backend';
+import type { Backend, Brought } from '../backend/backend';
 
 export const MOVE_TEXTS = {
 	startTitle: 'Move my account',
@@ -17,7 +17,8 @@ export const MOVE_TEXTS = {
 	newHint: 'Make it on the other server first.',
 	willFind: 'People who look you up find your new account',
 	willGetFile: 'You get a file with a copy of your data',
-	willStay: "Your messages stay here: they can't be moved",
+	willBring: 'Your communities and roles move to it',
+	olderMessages: "Older messages can't be read from the new account yet",
 	confirming: 'Confirm it is you in the browser…',
 	confirmNew: 'Now confirm from your new account',
 	moved: 'You have moved',
@@ -26,6 +27,19 @@ export const MOVE_TEXTS = {
 
 /** An old server wants proof from the key of every device. */
 export const OTHER_DEVICES = 'This server needs your other devices signed out first. Sign them out in Settings, then try again.';
+
+/** No community takes a move that a device which is not approved started. */
+export const NOT_APPROVED = 'Approve this device first, or start the move from another device.';
+
+/** What to say about the communities of a finished move; only what applies. */
+export function broughtLines({ moved, failed, refused, restart }: Brought): string[] {
+	const lines: string[] = [];
+	if (moved > 0) lines.push(`${moved} ${moved === 1 ? 'community' : 'communities'} came along`);
+	if (failed.length > 0) lines.push(`Could not reach: ${failed.join(', ')}`);
+	if (refused > 0) lines.push("Some communities don't let your new server in");
+	if (restart) lines.push('Start the move again from your old account, then finish it here.');
+	return lines;
+}
 
 /** Why a move failed, without codes, statuses or certificate numbers. */
 export function moveError(e: unknown): string {
@@ -53,9 +67,11 @@ export interface MoveUi {
 	linked: boolean;
 	/** The account the link is for, else ''. */
 	as: string;
+	/** What came along, once a move is finished. */
+	brought: Brought | null;
 }
 
-export const initialMove = (): MoveUi => ({ open: false, finish: false, step: 1, input: '', busy: false, error: null, active: false, link: null, linked: false, as: '' });
+export const initialMove = (): MoveUi => ({ open: false, finish: false, step: 1, input: '', busy: false, error: null, active: false, link: null, linked: false, as: '', brought: null });
 
 /** `name@server`, with an optional `:port`. The server checks the rest. */
 export const isAddress = (s: string): boolean => /^[^@\s]+@[^@\s]+$/.test(s.trim());
@@ -78,6 +94,8 @@ export interface MoveHooks {
 	save(name: string, blob: Blob): void;
 	/** The signed-in account's address. */
 	me(): string;
+	/** Loads the communities again, after some have come along. */
+	reload(): void;
 }
 
 export class MoveFlow {
@@ -148,9 +166,13 @@ export class MoveFlow {
 		try {
 			let active: boolean;
 			let link: string | null = null;
+			let brought: Brought | null = null;
 			if (finish) {
 				({ active } = await this.backend.finishAccountMove(address));
+				if (active) brought = await this.bring(address);
 			} else {
+				// A provider that cannot say does not stop the move: starting it then says why.
+				if ((await this.backend.approvalStatus().catch(() => 'approved')) !== 'approved') throw new Error(NOT_APPROVED);
 				const started = await this.backend.startAccountMove(address);
 				this.hooks.save(started.archive.name, started.archive.blob);
 				active = started.active;
@@ -159,11 +181,43 @@ export class MoveFlow {
 			}
 			// Closed while waiting: it has happened all the same, so say what is left.
 			if (turn !== this.turn && ui.open) return;
-			Object.assign(ui, { open: true, finish, step: finish ? 2 : 3, input: address, busy: false, error: null, active, link });
+			Object.assign(ui, { open: true, finish, step: finish ? 2 : 3, input: address, busy: false, error: null, active, link, brought });
 		} catch (e) {
 			if (turn !== this.turn) return;
 			ui.busy = false;
 			ui.error = moveError(e);
+		}
+	}
+
+	/** Runs "Finish a move" again, for what could not be brought the first time. */
+	async retry(): Promise<void> {
+		const ui = this.ui;
+		if (ui.busy || !ui.finish || !ui.brought) return;
+		const { turn } = this;
+		const before = ui.brought;
+		ui.busy = true;
+		try {
+			const { active } = await this.backend.finishAccountMove(ui.input);
+			if (!active) return;
+			const now = await this.bring(ui.input);
+			if (turn === this.turn) ui.brought = { ...now, moved: before.moved + now.moved };
+		} catch (e) {
+			// The move is done; what was not reached still stands there.
+			console.warn('trying the move again failed', e);
+		} finally {
+			if (turn === this.turn) ui.busy = false;
+		}
+	}
+
+	/** Never fails: by now the move is confirmed, whatever becomes of the communities. */
+	private async bring(old: string): Promise<Brought> {
+		try {
+			return await this.backend.bringCommunities(old);
+		} catch (e) {
+			console.warn('the communities did not come along', e);
+			return { moved: 0, failed: [old.slice(old.indexOf('@') + 1)], refused: 0, restart: false };
+		} finally {
+			this.hooks.reload();
 		}
 	}
 }

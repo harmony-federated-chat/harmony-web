@@ -104,6 +104,18 @@ import type {
 
 export type Unsubscribe = () => void;
 
+/** What bringing the communities of a moved account did. */
+export interface Brought {
+	/** Communities that came along. */
+	moved: number;
+	/** Servers that could not be asked or refused. */
+	failed: string[];
+	/** Communities whose federation policy shuts this account's server out. */
+	refused: number;
+	/** The move has to be started again at the old account. */
+	restart: boolean;
+}
+
 /**
  * Everything the UI needs from a server. The real implementation talks
  * polyproto and the Harmony chat extension; `MockBackend` is an in-memory
@@ -448,6 +460,9 @@ export interface Backend {
 	startAccountMove(newAccount: string): Promise<{ active: boolean; archive: { name: string; blob: Blob } }>;
 	/** The new account's side: confirms the redirect from `oldAccount`; tells the user what happened. */
 	finishAccountMove(oldAccount: string): Promise<{ active: boolean }>;
+	/** After a confirmed move: the communities and roles of `oldAccount` come to this one. Calling
+	 * it again tries what failed. */
+	bringCommunities(oldAccount: string): Promise<Brought>;
 	/** Where `newAccount` finishes a move from this one, in its server's web app; `null` if that server cannot be looked up. */
 	finishMoveLink(newAccount: string): Promise<string | null>;
 

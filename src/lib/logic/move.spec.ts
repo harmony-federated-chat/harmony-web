@@ -3,18 +3,20 @@
 
 // The cases of the desktop's move tests (`account.rs`), for the web.
 import { describe, expect, it, vi } from 'vitest';
-import type { Backend } from '../backend/backend';
+import type { Backend, Brought } from '../backend/backend';
 import { safeNext } from './invite';
-import { MoveFlow, OTHER_DEVICES, finishMoveParams, initialMove, isAddress, moveError, wrongAccount } from './move';
+import { MoveFlow, NOT_APPROVED, OTHER_DEVICES, broughtLines, finishMoveParams, initialMove, isAddress, moveError, wrongAccount } from './move';
 
 const LINK = 'https://chat.new.example/settings?finish-move=alice%40old.example&as=alice%40new.example';
 
 function setup(calls: Record<string, (...a: never[]) => Promise<unknown>> = {}, me = 'alice@new.example') {
 	const saved: string[] = [];
-	const all = { finishMoveLink: async () => null, ...calls };
-	const flow = new MoveFlow(all as unknown as Backend, initialMove(), { save: (n) => void saved.push(n), me: () => me });
-	return { flow, ui: flow.ui, saved };
+	const all = { finishMoveLink: async () => null, approvalStatus: async () => 'approved', bringCommunities: async () => brought(), ...calls };
+	let reloaded = 0;
+	const flow = new MoveFlow(all as unknown as Backend, initialMove(), { save: (n) => void saved.push(n), me: () => me, reload: () => void reloaded++ });
+	return { flow, ui: flow.ui, saved, reloads: () => reloaded };
 }
+const brought = (over: Partial<Brought> = {}): Brought => ({ moved: 0, failed: [], refused: 0, restart: false, ...over });
 const archive = { name: 'x.zip', blob: new Blob([]) };
 const started = (active: boolean) => async () => ({ active, archive });
 
@@ -79,6 +81,8 @@ describe('moving the account', () => {
 		flow.input('alice@new.example');
 		await flow.next();
 		const waiting = flow.next();
+		// The approval is asked for first.
+		await new Promise((r) => setTimeout(r));
 		expect(ui.busy).toBe(true);
 		flow.back();
 		expect(ui.step).toBe(2);
@@ -99,6 +103,8 @@ describe('moving the account', () => {
 		flow.input('alice@new.example');
 		await flow.next();
 		const waiting = flow.next();
+		// The approval is asked for first.
+		await new Promise((r) => setTimeout(r));
 		flow.close();
 		answer({ active: false, archive });
 		await waiting;
@@ -190,6 +196,90 @@ describe('moving the account', () => {
 		expect(moveError(new Error('the server answered 409: the source confirmed another target'))).toBe('The source confirmed another target.');
 		expect(moveError(new Error('The sign-in was cancelled.'))).toBe('The sign-in was cancelled.');
 		vi.restoreAllMocks();
+	});
+
+	/** Finishes a move from `alice@old.example`, confirmed by the server unless `calls` say otherwise. */
+	async function finished(calls: Record<string, (...a: never[]) => Promise<unknown>> = {}) {
+		const s = setup({ finishAccountMove: async () => ({ active: true }), ...calls });
+		s.flow.open(true);
+		s.flow.input('alice@old.example');
+		await s.flow.next();
+		return s;
+	}
+
+	it('brings the communities after a confirmed move, busy until they are there', async () => {
+		let answer: (v: Brought) => void = () => {};
+		const asked: string[] = [];
+		const { flow, ui, reloads } = setup({
+			finishAccountMove: async () => ({ active: true }),
+			bringCommunities: (old: never) => (asked.push(old), new Promise((r) => (answer = r)))
+		});
+		flow.open(true);
+		flow.input('alice@old.example');
+		const waiting = flow.next();
+		// The approval is asked for first.
+		await new Promise((r) => setTimeout(r));
+		await vi.waitFor(() => expect(asked).toEqual(['alice@old.example']));
+		expect([ui.busy, flow.ready, ui.step]).toEqual([true, false, 1]);
+		await flow.next();
+		expect(asked).toHaveLength(1);
+		answer(brought({ moved: 2 }));
+		await waiting;
+		expect([ui.step, ui.active, ui.busy, ui.brought?.moved, reloads()]).toEqual([2, true, false, 2, 1]);
+	});
+
+	it('brings nothing while the move is not confirmed', async () => {
+		let asked = 0;
+		const { ui, reloads } = await finished({ finishAccountMove: async () => ({ active: false }), bringCommunities: async () => (asked++, brought()) });
+		expect([ui.step, ui.brought, asked, reloads()]).toEqual([2, null, 0, 0]);
+	});
+
+	it('communities that do not come never make the move look failed', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { ui } = await finished({ bringCommunities: async () => Promise.reject(new Error('offline')) });
+		expect([ui.step, ui.active, ui.error, ui.busy]).toEqual([2, true, null, false]);
+		expect(ui.brought?.failed).toEqual(['old.example']);
+		vi.restoreAllMocks();
+	});
+
+	it('try again runs it once more and adds what came', async () => {
+		let n = 0;
+		const { flow, ui, reloads } = await finished({ bringCommunities: async () => (n++ === 0 ? brought({ moved: 1, failed: ['b.example'] }) : brought({ moved: 2 })) });
+		await flow.retry();
+		expect([ui.step, ui.busy, ui.brought?.moved, ui.brought?.failed, reloads()]).toEqual([2, false, 3, [], 2]);
+	});
+
+	it('a try again that cannot reach the old server keeps what was said', async () => {
+		let n = 0;
+		const { flow, ui } = await finished({
+			finishAccountMove: async () => (n++ === 0 ? { active: true } : Promise.reject(new Error('offline'))),
+			bringCommunities: async () => brought({ moved: 1, failed: ['old.example'] })
+		});
+		await flow.retry();
+		expect([ui.busy, ui.error, ui.active, ui.brought?.failed]).toEqual([false, null, true, ['old.example']]);
+	});
+
+	it('says only what applies', () => {
+		expect(broughtLines(brought())).toEqual([]);
+		expect(broughtLines(brought({ moved: 1 }))).toEqual(['1 community came along']);
+		expect(broughtLines(brought({ moved: 3, failed: ['a.example', 'b.example'], refused: 2, restart: true }))).toEqual([
+			'3 communities came along',
+			'Could not reach: a.example, b.example',
+			"Some communities don't let your new server in",
+			'Start the move again from your old account, then finish it here.'
+		]);
+	});
+
+	it('does not start a move from a device that is not approved', async () => {
+		for (const state of ['waiting', 'noRoot']) {
+			let asked = 0;
+			const { flow, ui, saved } = setup({ approvalStatus: async () => state, startAccountMove: async () => (asked++, { active: false, archive }) });
+			flow.open(false);
+			flow.input('alice@new.example');
+			await flow.next();
+			await flow.next();
+			expect([ui.step, ui.busy, ui.error, asked, saved]).toEqual([2, false, NOT_APPROVED, 0, []]);
+		}
 	});
 
 	it('addresses', () => {

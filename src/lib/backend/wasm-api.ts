@@ -857,6 +857,7 @@ export interface WasmChat extends WasmVoice {
 	requestAccountMove(newAccount: string): Promise<string>;
 	finishMoveLink(newAccount: string): Promise<string | null>;
 	finishAccountMove(oldAccount: string): Promise<string>;
+	bringCommunities(oldAccount: string): Promise<{ moved: number; failed: string[]; refused: number; restart: boolean }>;
 	listReadStates(): Promise<ReadState[]>;
 	newDeviceLinkSecret(): string;
 	requestApproval(secret?: string | null): Promise<void>;

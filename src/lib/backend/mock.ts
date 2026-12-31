@@ -4,7 +4,7 @@
 import { DEFAULT_FILE_LIMIT, type FileLimit } from '../logic/files';
 import type { Lookup } from '../logic/write';
 import type { Restored } from '../logic/backup';
-import type { Backend, Unsubscribe } from './backend';
+import type { Brought, Backend, Unsubscribe } from './backend';
 import type { VoiceEngine } from '../voice/types';
 import { draftOf } from '../logic/dm-draft';
 import { parseToken } from '../logic/expressions';
@@ -1866,7 +1866,11 @@ export class MockBackend implements Backend {
 	}
 
 	async finishAccountMove(_oldAccount: string): Promise<{ active: boolean }> {
-		return this.delay({ active: false });
+		return this.delay({ active: true });
+	}
+
+	async bringCommunities(oldAccount: string): Promise<Brought> {
+		return this.delay({ moved: 3, failed: [oldAccount.split('@')[1]], refused: 0, restart: false });
 	}
 
 	async finishMoveLink(newAccount: string): Promise<string | null> {
